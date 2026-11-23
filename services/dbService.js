@@ -1630,19 +1630,34 @@ async function replyReport(reportId, replyMessage, adminName = 'FOBS Admin') {
   return { success: true, report: target };
 }
 
-async function getUnreadReportReplies({ userId, deviceId, reportIds }) {
+async function getUnreadReportReplies({ userId, deviceId, reportIds, userEmail, userName }) {
   const reports = await getAllReports();
   const idList = Array.isArray(reportIds) ? reportIds.map(String) : [];
   const uId = userId ? String(userId).trim() : '';
   const dId = deviceId ? String(deviceId).trim() : '';
+  const email = userEmail ? String(userEmail).trim().toLowerCase() : '';
+  const name = userName ? String(userName).trim().toLowerCase() : '';
 
   const matched = reports.filter(r => {
     if (!r.adminReply || r.replyRead === true) return false;
     const rId = String(r.id || '');
     const roId = String(r._id || '');
+
+    // 1. Matched by ID
     if (idList.length > 0 && (idList.includes(rId) || idList.includes(roId))) return true;
+
+    // 2. Matched by User Email (case-insensitive)
+    if (email && r.userEmail && r.userEmail.trim().toLowerCase() === email) return true;
+
+    // 3. Matched by User ID
     if (uId && r.userId && String(r.userId) === uId) return true;
+
+    // 4. Matched by Device ID
     if (dId && r.deviceId && String(r.deviceId) === dId) return true;
+
+    // 5. Matched by User Name
+    if (name && r.userName && r.userName.trim().toLowerCase() === name) return true;
+
     return false;
   });
 

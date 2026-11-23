@@ -7620,15 +7620,15 @@ window.renderDownloadsList = renderDownloadsList;;
 
       const overlay = document.createElement('div');
       overlay.id = 'fobsReportReplyModal';
-      overlay.style.cssText = 'position: fixed; inset: 0; background: rgba(0,0,0,0.85); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); z-index: 99999999; display: flex; align-items: center; justify-content: center; padding: 20px; box-sizing: border-box;';
+      overlay.style.cssText = 'position: fixed !important; inset: 0 !important; background: rgba(0,0,0,0.85) !important; backdrop-filter: blur(12px) !important; -webkit-backdrop-filter: blur(12px) !important; z-index: 999999999 !important; display: flex !important; align-items: center !important; justify-content: center !important; padding: 20px !important; box-sizing: border-box !important;';
       overlay.innerHTML = `
-        <div style="background: linear-gradient(145deg, #1e293b, #0f172a); border: 1px solid rgba(59, 130, 246, 0.45); border-radius: 20px; max-width: 420px; width: 100%; padding: 24px 22px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8), 0 0 25px rgba(59, 130, 246, 0.25); text-align: center; box-sizing: border-box;">
+        <div style="background: linear-gradient(145deg, #1e293b, #0f172a); border: 1px solid rgba(59, 130, 246, 0.45); border-radius: 20px; max-width: 420px; width: 100%; padding: 24px 22px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8), 0 0 25px rgba(59, 130, 246, 0.25); text-align: center; box-sizing: border-box; z-index: 999999999 !important; position: relative;">
           <div style="width: 58px; height: 58px; border-radius: 50%; background: rgba(59, 130, 246, 0.18); display: flex; align-items: center; justify-content: center; margin: 0 auto 16px; border: 1px solid rgba(59, 130, 246, 0.5); box-shadow: 0 0 15px rgba(59, 130, 246, 0.3);">
             <i class="fa-solid fa-headset" style="font-size: 26px; color: #60a5fa;"></i>
           </div>
           <h3 style="margin: 0 0 8px; font-size: 18px; font-weight: 700; color: #f8fafc; letter-spacing: -0.3px;">রিপোর্টের উত্তর এসেছে!</h3>
           <p style="margin: 0 0 16px; font-size: 13px; color: #94a3b8; line-height: 1.4;">
-            <strong style="color: #cbd5e1;">${escapeXml(mediaTitle)}</strong>
+            ভিডিও: <strong style="color: #cbd5e1;">${escapeXml(mediaTitle)}</strong>
           </p>
           <div style="background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(255,255,255,0.09); border-radius: 14px; padding: 14px 16px; text-align: left; margin-bottom: 20px; box-shadow: inset 0 2px 4px rgba(0,0,0,0.4);">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
@@ -7655,15 +7655,20 @@ window.renderDownloadsList = renderDownloadsList;;
       try {
         if (isReplyModalOpen) return;
         const submitted = JSON.parse(localStorage.getItem('fobs_submitted_reports') || '[]');
-        const user = window.currentUser || JSON.parse(localStorage.getItem('fobs_user') || '{}');
-        const deviceId = localStorage.getItem('fobs_device_id') || '';
+        let user = {};
+        try { user = window.currentUser || JSON.parse(localStorage.getItem('fobs_user') || '{}'); } catch (_) {}
+        let deviceId = localStorage.getItem('fobs_device_id') || '';
+        if (!deviceId) {
+          deviceId = 'dev_' + Math.random().toString(36).substring(2, 10) + Date.now().toString(36);
+          localStorage.setItem('fobs_device_id', deviceId);
+        }
 
-        if (submitted.length === 0 && !user.id && !user.googleId && !deviceId) return;
-
-        const baseUrl = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL) ? API_BASE_URL : 'https://fobstv.duckdns.org';
+        const baseUrl = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL) ? API_BASE_URL : '';
         const params = new URLSearchParams();
         if (submitted.length > 0) params.set('reportIds', JSON.stringify(submitted));
         if (user.id || user.googleId) params.set('userId', user.id || user.googleId);
+        if (user.email) params.set('userEmail', user.email);
+        if (user.name) params.set('userName', user.name);
         if (deviceId) params.set('deviceId', deviceId);
 
         const res = await fetch(`${baseUrl}/api/reports/unread-replies?${params.toString()}`);
@@ -7672,12 +7677,16 @@ window.renderDownloadsList = renderDownloadsList;;
         if (data.success && Array.isArray(data.replies) && data.replies.length > 0) {
           showReportReplyPopup(data.replies[0]);
         }
-      } catch (_) {}
+      } catch (err) {
+        console.warn('checkReportReplies error:', err);
+      }
     }
 
     window.checkReportReplies = checkReportReplies;
-    setTimeout(checkReportReplies, 3500);
-    setInterval(checkReportReplies, 45000);
+    setTimeout(checkReportReplies, 1500);
+    setTimeout(checkReportReplies, 4000);
+    setTimeout(checkReportReplies, 8000);
+    setInterval(checkReportReplies, 15000);
   } catch (err) {
     console.warn('Report reply popup engine error:', err);
   }

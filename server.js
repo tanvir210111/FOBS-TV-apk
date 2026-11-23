@@ -3522,7 +3522,7 @@ app.post('/api/admin/reports/:id/reply', adminService.authenticate, async (req, 
 
 app.get('/api/reports/unread-replies', async (req, res) => {
   try {
-    const { userId, deviceId, reportIds } = req.query;
+    const { userId, deviceId, reportIds, userEmail, userName } = req.query;
     let parsedReportIds = [];
     if (reportIds) {
       try {
@@ -3534,6 +3534,8 @@ app.get('/api/reports/unread-replies', async (req, res) => {
     const unread = await dbService.getUnreadReportReplies({
       userId: userId || req.headers['x-user-id'],
       deviceId: deviceId || req.headers['x-device-id'],
+      userEmail: userEmail || req.headers['x-user-email'],
+      userName: userName || req.headers['x-user-name'],
       reportIds: parsedReportIds
     });
     res.json({ success: true, replies: unread });
