@@ -1264,12 +1264,31 @@ class AdminService {
         let mbEpisodesTotal = it.episodesCount || it.totalEpisodes || 0;
 
         if (matchedSeries) {
-          fobsEpisodesCount = (matchedSeries.episodes || []).length;
-          if (mbEpisodesTotal > fobsEpisodesCount) {
+          let epCount = 0;
+          if (Array.isArray(matchedSeries.episodes) && matchedSeries.episodes.length > 0) {
+            epCount = Math.max(epCount, matchedSeries.episodes.length);
+          }
+          if (Array.isArray(matchedSeries.seasons)) {
+            const sumSeasons = matchedSeries.seasons.reduce((sum, sea) => sum + (Array.isArray(sea.episodes) ? sea.episodes.length : (sea.episodesCount || sea.episodeCount || 0)), 0);
+            epCount = Math.max(epCount, sumSeasons);
+          }
+          if (matchedSeries.episodesCount) {
+            epCount = Math.max(epCount, matchedSeries.episodesCount);
+          }
+          fobsEpisodesCount = epCount;
+          if (mbEpisodesTotal > fobsEpisodesCount && fobsEpisodesCount > 0) {
             newEpisodesCount = mbEpisodesTotal - fobsEpisodesCount;
             hasNewEpisodes = true;
             updateType = 'new_episode';
             updateBadge = `Ep ${fobsEpisodesCount + 1}-${mbEpisodesTotal} Released!`;
+          } else if (fobsEpisodesCount >= mbEpisodesTotal && mbEpisodesTotal > 0) {
+            hasNewEpisodes = false;
+            updateType = 'already_synced';
+            updateBadge = matchedSeries.isOngoing ? `Ongoing (Ep ${fobsEpisodesCount})` : 'Synced';
+          } else if (fobsEpisodesCount === 0 && mbEpisodesTotal > 0) {
+            hasNewEpisodes = false;
+            updateType = 'new_title';
+            updateBadge = formatUploadDateBadge(uploadDate);
           } else {
             hasNewEpisodes = false;
             updateType = 'already_synced';
@@ -3732,7 +3751,29 @@ class AdminService {
   async checkSeriesUpdates(identifier) {
     const content = readContent();
     const seriesList = content.series || [];
-    const target = seriesList.find(s => s.id === identifier || s.subjectId === identifier || String(s.subjectId) === String(identifier));
+    const cleanId = String(identifier || '').replace(/^mb-s-/, '');
+    let target = seriesList.find(s => 
+      s.id === identifier || 
+      String(s.id).replace(/^mb-s-/, '') === cleanId ||
+      s.subjectId === identifier || 
+      String(s.subjectId) === String(identifier) ||
+      String(s.subjectId) === cleanId
+    );
+
+    // If still not found, check custom catalog
+    if (!target) {
+      try {
+        const custom = readCustomCatalog();
+        target = (custom.series || []).find(s => 
+          s.id === identifier || 
+          String(s.id).replace(/^mb-s-/, '') === cleanId ||
+          s.subjectId === identifier || 
+          String(s.subjectId) === String(identifier) ||
+          String(s.subjectId) === cleanId
+        );
+      } catch (_) {}
+    }
+
     if (!target) throw new Error('Series not found in database');
 
     const sId = target.subjectId || (target.id && target.id.startsWith('mb-s-') ? target.id.replace('mb-s-', '') : null);
@@ -3742,22 +3783,56 @@ class AdminService {
     const autoDetail = await movieboxService.getDetail(sId, target.detailPath || '', { forceRefresh: true });
     if (!autoDetail) throw new Error('Could not fetch latest details from MovieBox API');
 
-    // Existing episodes currently stored in FOBS TV
-    const existingSeasons = Array.isArray(target.seasons) && target.seasons.length > 0
-      ? target.seasons
-      : [{ seasonNumber: 1, episodes: target.episodes || [] }];
-
-    let currentEpisodesTotal = 0;
+    // Existing episodes currently stored in FOBS TV (collect from BOTH seasons array and flat episodes array)
     const existingKeys = new Set();
 
-    for (const s of existingSeasons) {
-      const seNum = s.seasonNumber || 1;
-      const eps = Array.isArray(s.episodes) ? s.episodes : [];
-      currentEpisodesTotal += eps.length;
-      for (const ep of eps) {
-        const epNum = ep.episode || parseInt(ep.number, 10);
-        existingKeys.add(`s${seNum}_e${epNum}`);
+    // 1. Collect from seasons array (including any nested episodes)
+    if (Array.isArray(target.seasons)) {
+      for (const s of target.seasons) {
+        const seNum = parseInt(s.seasonNumber || s.season || s.se, 10) || 1;
+        if (Array.isArray(s.episodes)) {
+          for (const ep of s.episodes) {
+            const epNum = parseInt(ep.episode || ep.episodeNumber || ep.number || ep.epNum || ep.ep, 10);
+            if (epNum) {
+              existingKeys.add(`s${seNum}_e${epNum}`);
+              existingKeys.add(`s${seNum}_e${String(epNum).padStart(2, '0')}`);
+              existingKeys.add(`e${epNum}`);
+            }
+          }
+        }
       }
+    }
+
+    // 2. Collect from flat episodes array (common when series are imported or synced)
+    if (Array.isArray(target.episodes)) {
+      for (const ep of target.episodes) {
+        const seNum = parseInt(ep.seasonNumber || ep.season || ep.se, 10) || 1;
+        const epNum = parseInt(ep.episode || ep.episodeNumber || ep.number || ep.epNum || ep.ep, 10);
+        if (epNum) {
+          existingKeys.add(`s${seNum}_e${epNum}`);
+          existingKeys.add(`s${seNum}_e${String(epNum).padStart(2, '0')}`);
+          existingKeys.add(`e${epNum}`);
+        }
+      }
+    }
+
+    // Determine current episodes total
+    const distinctEpisodes = new Set();
+    for (const k of existingKeys) {
+      const m = k.match(/^s(\d+)_e(\d+)$/);
+      if (m) distinctEpisodes.add(`s${parseInt(m[1], 10)}_e${parseInt(m[2], 10)}`);
+    }
+
+    let currentEpisodesTotal = Math.max(
+      distinctEpisodes.size,
+      Array.isArray(target.episodes) ? target.episodes.length : 0,
+      target.episodesCount || 0
+    );
+
+    // If target has seasons with episodesCount, sum them up as a floor
+    if (Array.isArray(target.seasons)) {
+      const sumSeasons = target.seasons.reduce((sum, sea) => sum + (Array.isArray(sea.episodes) ? sea.episodes.length : (sea.episodesCount || sea.episodeCount || 0)), 0);
+      if (sumSeasons > currentEpisodesTotal) currentEpisodesTotal = sumSeasons;
     }
 
     // MovieBox released episodes
@@ -3783,8 +3858,10 @@ class AdminService {
       mbReleasedTotal += mEp;
 
       for (let epNum = 1; epNum <= mEp; epNum++) {
-        const key = `s${seNum}_e${epNum}`;
-        if (!existingKeys.has(key)) {
+        const key1 = `s${seNum}_e${epNum}`;
+        const key2 = `s${seNum}_e${String(epNum).padStart(2, '0')}`;
+        const alreadyHas = existingKeys.has(key1) || existingKeys.has(key2) || (seNum === 1 && existingKeys.has(`e${epNum}`));
+        if (!alreadyHas) {
           newEpisodes.push({
             seasonNumber: seNum,
             episode: epNum,
@@ -3823,12 +3900,25 @@ class AdminService {
     const content = readContent();
     const seriesList = content.series || [];
     const cleanId = String(identifier || '').replace(/^mb-s-/, '');
-    const target = seriesList.find(s => 
+    let target = seriesList.find(s => 
       s.id === identifier || 
       String(s.id).replace(/^mb-s-/, '') === cleanId ||
       String(s.subjectId) === String(identifier) || 
       String(s.subjectId) === cleanId
     );
+
+    if (!target) {
+      try {
+        const custom = readCustomCatalog();
+        target = (custom.series || []).find(s => 
+          s.id === identifier || 
+          String(s.id).replace(/^mb-s-/, '') === cleanId ||
+          String(s.subjectId) === String(identifier) || 
+          String(s.subjectId) === cleanId
+        );
+      } catch (_) {}
+    }
+
     if (!target) throw new Error('Series not found in database');
 
     if (!Array.isArray(target.seasons) || target.seasons.length === 0) {
@@ -3838,6 +3928,20 @@ class AdminService {
         name: 'Season 1',
         episodes: Array.isArray(target.episodes) ? [...target.episodes] : []
       }];
+    }
+
+    // Ensure season.episodes is populated if target.episodes had them
+    if (Array.isArray(target.episodes) && target.episodes.length > 0) {
+      for (const s of target.seasons) {
+        const seNum = parseInt(s.seasonNumber || 1, 10);
+        if (!Array.isArray(s.episodes) || s.episodes.length === 0) {
+          s.episodes = target.episodes.filter(e => (parseInt(e.seasonNumber || e.season || 1, 10)) === seNum);
+        }
+      }
+    }
+
+    if (!Array.isArray(target.episodes)) {
+      target.episodes = [];
     }
 
     let addedCount = 0;
@@ -3870,38 +3974,41 @@ class AdminService {
         season.episodes.sort((a, b) => (a.episode || 0) - (b.episode || 0));
         season.episodesCount = season.episodes.length;
 
-        if (Array.isArray(target.episodes)) {
-          const flatIdx = target.episodes.findIndex(e => (e.episode || parseInt(e.number, 10)) === epNum && (e.season || 1) === seNum);
-          if (flatIdx === -1) target.episodes.push(newEpObj);
+        const flatIdx = target.episodes.findIndex(e => (e.episode || parseInt(e.number, 10)) === epNum && (e.season || 1) === seNum);
+        if (flatIdx === -1) {
+          target.episodes.push(newEpObj);
+        } else {
+          target.episodes[flatIdx] = newEpObj;
         }
         addedCount++;
       }
     }
 
-    if (Array.isArray(target.episodes)) {
-      target.episodes.sort((a, b) => ((a.season || 1) - (b.season || 1)) || ((a.episode || 0) - (b.episode || 0)));
-    }
-
+    target.episodes.sort((a, b) => ((a.season || 1) - (b.season || 1)) || ((a.episode || 0) - (b.episode || 0)));
     target.seasons.sort((a, b) => (a.seasonNumber || 1) - (b.seasonNumber || 1));
     target.seasonsCount = target.seasons.length;
-    target.episodesCount = target.seasons.reduce((sum, s) => sum + (s.episodes ? s.episodes.length : 0), 0);
+    target.episodesCount = target.episodes.length;
     target.updatedAt = new Date().toISOString();
+    target.lastEpisodeAddedAt = new Date().toISOString();
 
-    const idx = content.series.findIndex(s => s.id === target.id);
+    const idx = content.series.findIndex(s => s.id === target.id || s.subjectId === target.subjectId);
     if (idx !== -1) {
       content.series[idx] = target;
-      writeContent(content);
+    } else {
+      content.series.unshift(target);
     }
+    writeContent(content);
 
     try {
       const custom = readCustomCatalog();
-      if (Array.isArray(custom.series)) {
-        const cIdx = custom.series.findIndex(s => s.id === target.id);
-        if (cIdx !== -1) {
-          custom.series[cIdx] = { ...custom.series[cIdx], ...target, isCustom: true };
-          writeCustomCatalog(custom);
-        }
+      if (!Array.isArray(custom.series)) custom.series = [];
+      const cIdx = custom.series.findIndex(s => s.id === target.id || s.subjectId === target.subjectId);
+      if (cIdx !== -1) {
+        custom.series[cIdx] = { ...custom.series[cIdx], ...target, isCustom: true };
+      } else {
+        custom.series.unshift({ ...target, isCustom: true });
       }
+      writeCustomCatalog(custom);
     } catch (_) {}
 
     return {

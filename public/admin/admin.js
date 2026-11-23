@@ -2334,6 +2334,7 @@ function filterReportsTable() {
 
 function getReasonBadgeClass(reason) {
   const r = (reason || '').toLowerCase();
+  if (r.includes('auto-sync') || r.includes('auto sync') || r.includes('সিঙ্ক')) return 'buffering';
   if (r.includes('mismatch') || r.includes('wrong') || r.includes('ভুল')) return 'audio-sync';
   if (r.includes('play') || r.includes('black') || r.includes('error')) return 'not-playing';
   if (r.includes('audio') || r.includes('sound') || r.includes('sync')) return 'audio-sync';
@@ -3804,7 +3805,10 @@ async function submitSyncNewEpisodes() {
   }
 }
 
-function checkSeriesUpdatesByItem(item) {
+async function checkSeriesUpdatesByItem(item) {
+  if (!state.series || state.series.length === 0) {
+    try { await loadSeries(); } catch (_) {}
+  }
   const sid = String(item.subjectId || item.id || '').trim();
   const dPath = String(item.detailPath || '').trim();
   const rawTitle = String(item.title || '').trim();

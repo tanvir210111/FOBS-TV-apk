@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.2.3 (Sub Auto-Sync, 2-Finger Pinch Subtitle Resize, Spanish/Spain Mapping & Top 30 Curator)
+// FOBS TV Live OTA Patch Bundle v2.2.4 (Sub Auto-Sync Report Option & Series Episode Sync Fix)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.2.3 (Sub Auto-Sync, 2-Finger Pinch Subtitle Resize, Spanish/Spain Mapping & Top 30 Curator) executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.2.3';
+  console.log('⚡ FOBS TV Live Patch v2.2.4 (Sub Auto-Sync Report Option & Series Episode Sync Fix) executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.2.4';
 
   const REMARRIED_EP5 = {
     id: 'mb-s-579116273137862480_s1_e5',
@@ -7611,39 +7611,61 @@ window.renderDownloadsList = renderDownloadsList;;
     console.warn('Country display fix warning:', err);
   }
 
-  // 38. Dynamic Mismatch Video Report Option Injection
+  // 38. Dynamic Mismatch & Subtitle Auto-Sync Video Report Options Injection
   try {
-    function injectMismatchReportOption() {
+    function injectReportOptions() {
       const grid = document.querySelector('#reportModal .report-options-grid');
       if (!grid) return;
-      const existing = grid.querySelector('input[value*="Mismatch Video"]');
-      if (existing) return;
 
-      const item = document.createElement('label');
-      item.className = 'report-option-item';
-      item.style.cssText = 'display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.04); padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); cursor: pointer;';
-      item.innerHTML = `
-        <input type="radio" name="reportReason" value="Mismatch Video / Wrong Video / ভুল ভিডিও" style="accent-color: #ff4757;">
-        <span style="font-size: 13.5px; color: #f1f5f9;">🔀 ভুল ভিডিও / Mismatch Video (ভিন্ন মুভি চলছে)</span>
-      `;
+      // 1. Sub Auto-Sync issue option
+      const existingSubSync = grid.querySelector('input[value*="Auto-Sync"]');
+      if (!existingSubSync) {
+        const subItem = document.createElement('label');
+        subItem.className = 'report-option-item';
+        subItem.style.cssText = 'display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.04); padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); cursor: pointer;';
+        subItem.innerHTML = `
+          <input type="radio" name="reportReason" value="Subtitle Auto-Sync Issue / সাবটাইটেল অটো সিঙ্ক মিলছে না" style="accent-color: #ff4757;">
+          <span style="font-size: 13.5px; color: #f1f5f9;">⚡ অটো সিঙ্ক করার পরও সাবটাইটেল মিলছে না</span>
+        `;
+        const subOpt = grid.querySelector('input[value*="Subtitle issue"]')?.closest('label');
+        if (subOpt && subOpt.nextSibling) {
+          grid.insertBefore(subItem, subOpt.nextSibling);
+        } else {
+          const otherOpt = grid.querySelector('input[value="Other"]')?.closest('label');
+          if (otherOpt) grid.insertBefore(subItem, otherOpt);
+          else grid.appendChild(subItem);
+        }
+      }
 
-      const otherOption = grid.querySelector('input[value="Other"]')?.closest('label');
-      if (otherOption) {
-        grid.insertBefore(item, otherOption);
-      } else {
-        grid.appendChild(item);
+      // 2. Mismatch Video option
+      const existingMismatch = grid.querySelector('input[value*="Mismatch Video"]');
+      if (!existingMismatch) {
+        const item = document.createElement('label');
+        item.className = 'report-option-item';
+        item.style.cssText = 'display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.04); padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); cursor: pointer;';
+        item.innerHTML = `
+          <input type="radio" name="reportReason" value="Mismatch Video / Wrong Video / ভুল ভিডিও" style="accent-color: #ff4757;">
+          <span style="font-size: 13.5px; color: #f1f5f9;">🔀 ভুল ভিডিও / Mismatch Video (ভিন্ন মুভি চলছে)</span>
+        `;
+
+        const otherOption = grid.querySelector('input[value="Other"]')?.closest('label');
+        if (otherOption) {
+          grid.insertBefore(item, otherOption);
+        } else {
+          grid.appendChild(item);
+        }
       }
     }
 
     if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', injectMismatchReportOption);
+      document.addEventListener('DOMContentLoaded', injectReportOptions);
     } else {
-      injectMismatchReportOption();
+      injectReportOptions();
     }
-    setTimeout(injectMismatchReportOption, 1500);
-    setTimeout(injectMismatchReportOption, 4000);
+    setTimeout(injectReportOptions, 1500);
+    setTimeout(injectReportOptions, 4000);
   } catch (e) {
-    console.warn('Mismatch report option inject error:', e);
+    console.warn('Report options inject error:', e);
   }
 
   // 39. In-App Video Report Reply Popup Engine
