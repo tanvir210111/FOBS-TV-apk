@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v1.9.6 (Restore Original Mobile Subtitle Font Size & Keep PC/TV Scaling)
+// FOBS TV Live OTA Patch Bundle v1.9.7 (Synchronized Background Refresh with Instant Fresh Content Reveal)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v1.9.6 (Restore Original Mobile Subtitle Font Size) executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '1.9.6';
+  console.log('⚡ FOBS TV Live Patch v1.9.7 (Synchronized Startup Refresh & Zero-Delay Reveal) executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '1.9.7';
 
   const REMARRIED_EP5 = {
     id: 'mb-s-579116273137862480_s1_e5',
@@ -6914,5 +6914,117 @@ window.renderDownloadsList = renderDownloadsList;;
     console.error('v1.9.3 patch error:', err);
   }
 
-  console.log('✅ FOBS TV Live Patch v1.9.4 active: The Remarried Empress Episode 8 + FOBS Bangla Sub active.');
+  // ============================================================
+  // v1.9.7: SYNCHRONIZED STARTUP REFRESH WITH ZERO-DELAY REVEAL
+  // ============================================================
+  try {
+    // 1. Hook normalizeContentData to populate season episodes from s.episodes
+    if (typeof window.normalizeContentData === 'function' && !window.normalizeContentData._seasonEpisodesHooked) {
+      const origNormalize = window.normalizeContentData;
+      window.normalizeContentData = function(data) {
+        if (data && Array.isArray(data.series)) {
+          data.series.forEach(s => {
+            if (s && s.seasons && Array.isArray(s.episodes)) {
+              s.seasons.forEach(sea => {
+                if (!sea.episodes || sea.episodes.length === 0) {
+                  sea.episodes = s.episodes.filter(e => e.season === sea.seasonNumber || e.season === sea.season);
+                  if (sea.episodes.length === 0 && s.seasons.length === 1) {
+                    sea.episodes = s.episodes;
+                  }
+                }
+              });
+            }
+          });
+        }
+        return origNormalize.apply(this, arguments);
+      };
+      window.normalizeContentData._seasonEpisodesHooked = true;
+    }
+
+    // 2. Synchronize playAppIntroAndSync with background sync
+    if (typeof window.playAppIntroAndSync === 'function' && !window.playAppIntroAndSync._syncCoordHooked) {
+      const origPlayAppIntroAndSync = window.playAppIntroAndSync;
+      window.playAppIntroAndSync = function() {
+        const overlay = document.getElementById('appIntroOverlay');
+        const video = document.getElementById('appIntroVideo');
+        const statusText = document.getElementById('introStatusText');
+        const progressFill = document.getElementById('introProgressFill');
+
+        let _syncFinished = false;
+        let _videoFinished = false;
+
+        if (video) {
+          video.onended = function() {
+            _videoFinished = true;
+            if (_syncFinished) {
+              if (typeof window.finishIntroAndShowApp === 'function') window.finishIntroAndShowApp();
+            } else {
+              try { video.pause(); } catch(e){}
+              if (progressFill) progressFill.style.width = '100%';
+              if (statusText) statusText.innerText = 'Loading latest movies & series...';
+              setTimeout(() => {
+                if (typeof window.finishIntroAndShowApp === 'function' && !window._introFinished) {
+                  window.finishIntroAndShowApp();
+                }
+              }, 2800);
+            }
+          };
+
+          video.onerror = function() {
+            _videoFinished = true;
+            if (_syncFinished) {
+              if (typeof window.finishIntroAndShowApp === 'function') window.finishIntroAndShowApp();
+            } else {
+              setTimeout(() => {
+                if (typeof window.finishIntroAndShowApp === 'function' && !window._introFinished) {
+                  window.finishIntroAndShowApp();
+                }
+              }, 2000);
+            }
+          };
+        }
+
+        // Trigger background sync immediately while video plays
+        if (typeof window.syncContentWithBackend === 'function') {
+          (async () => {
+            try {
+              if (statusText) statusText.innerText = 'Refreshing latest movies & series...';
+              await window.syncContentWithBackend({ force: true, isBackground: false });
+              _syncFinished = true;
+              if (statusText) statusText.innerText = 'Fresh content loaded!';
+              if (_videoFinished) {
+                if (typeof window.finishIntroAndShowApp === 'function') window.finishIntroAndShowApp();
+              }
+            } catch(e) {
+              _syncFinished = true;
+              if (_videoFinished) {
+                if (typeof window.finishIntroAndShowApp === 'function') window.finishIntroAndShowApp();
+              }
+            }
+          })();
+        }
+
+        // Pre-hook finishIntroAndShowApp to re-render fresh content right before fading
+        if (typeof window.finishIntroAndShowApp === 'function' && !window.finishIntroAndShowApp._preRenderHooked) {
+          const origFinish = window.finishIntroAndShowApp;
+          window.finishIntroAndShowApp = function() {
+            try {
+              if (typeof window.renderAllViews === 'function') {
+                window.renderAllViews();
+              }
+            } catch(_) {}
+            return origFinish.apply(this, arguments);
+          };
+          window.finishIntroAndShowApp._preRenderHooked = true;
+        }
+
+        return origPlayAppIntroAndSync.apply(this, arguments);
+      };
+      window.playAppIntroAndSync._syncCoordHooked = true;
+    }
+  } catch (err) {
+    console.warn('v1.9.7 sync startup hook warning:', err);
+  }
+
+  console.log('✅ FOBS TV Live Patch v1.9.7 active: Synchronized Startup Refresh & Zero-Delay Content Reveal.');
 })();

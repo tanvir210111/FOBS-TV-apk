@@ -378,12 +378,23 @@ function createRangeSlicer(start, end) {
 let _cachedContentData = null;
 let _cachedMtimeMs = 0;
 
+let _contentApiCache = {
+  payload: null,
+  etag: null,
+  timestamp: 0
+};
+
+function invalidateContentApiCache() {
+  _contentApiCache = { payload: null, etag: null, timestamp: 0 };
+}
+
 function getContentData() {
   return adminService.readContent();
 }
 
 // Helper to save data
 function saveContentData(data) {
+  invalidateContentApiCache();
   return adminService.writeContent(data);
 }
 
@@ -1067,6 +1078,17 @@ app.get('/api/content', async (req, res) => {
 
     res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
 
+    // Lightning-fast RAM cache check (60s TTL)
+    if (_contentApiCache.payload && _contentApiCache.etag && (Date.now() - _contentApiCache.timestamp < 60000)) {
+      const clientEtag = req.headers['if-none-match'];
+      if (clientEtag && clientEtag === _contentApiCache.etag) {
+        return res.status(304).end();
+      }
+      res.setHeader('ETag', _contentApiCache.etag);
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      return res.send(_contentApiCache.payload);
+    }
+
     const data = getContentData();
     const nowMs = Date.now();
     if (data.movies) {
@@ -1202,7 +1224,28 @@ app.get('/api/content', async (req, res) => {
       }
     }
 
-    res.json(data);
+    // Optimization: Deduplicate episodes in series.seasons (cuts 30MB of redundant JSON string)
+    if (Array.isArray(data.series)) {
+      data.series.forEach(s => {
+        if (s.seasons && Array.isArray(s.episodes) && s.episodes.length > 0) {
+          s.seasons = s.seasons.map(sea => {
+            const { episodes, ...rest } = sea;
+            return { ...rest, episodesCount: (episodes ? episodes.length : s.episodes.length) };
+          });
+        }
+      });
+    }
+
+    const jsonString = JSON.stringify(data);
+    const hash = crypto.createHash('md5').update(jsonString).digest('hex');
+    _contentApiCache = {
+      payload: jsonString,
+      etag: `"${hash}"`,
+      timestamp: Date.now()
+    };
+    res.setHeader('ETag', _contentApiCache.etag);
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.send(jsonString);
   } catch (err) {
     console.error('Error serving /api/content:', err);
     res.status(500).json({ error: err.message });
@@ -2890,7 +2933,7 @@ app.all('/api/stream', async (req, res) => {
 // ============================================================
 let livePatchConfig = {
   enabled: true,
-  version: "1.9.6",
+  version: "1.9.7",
   scriptUrl: "/api/live-patch/bundle.js"
 };
 

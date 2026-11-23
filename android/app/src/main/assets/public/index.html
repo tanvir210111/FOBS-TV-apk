@@ -115,7 +115,7 @@
   </div>
 
   <script>
-    // Fail-safe: Always dismiss intro splash within 4 seconds max so PC/Mobile/TV never gets stuck
+    // Fail-safe: Always dismiss intro splash within 6.5 seconds max so PC/Mobile/TV never gets stuck
     window._introInlineFailsafe = setTimeout(function() {
       try {
         var ov = document.getElementById('appIntroOverlay');
@@ -130,7 +130,7 @@
           }
         }
       } catch(e) {}
-    }, 4000);
+    }, 6500);
   </script>
 
   <!-- Mobile Frame Container -->

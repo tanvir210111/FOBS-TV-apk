@@ -556,6 +556,9 @@ function playAppIntroAndSync() {
   };
   startPlay();
 
+  let _syncFinished = false;
+  let _videoFinished = false;
+
   // Update progress bar as video plays
   video.ontimeupdate = () => {
     if (video.duration && isFinite(video.duration) && video.duration > 0) {
@@ -564,26 +567,47 @@ function playAppIntroAndSync() {
     }
   };
 
-  // Video runs full duration, then finishes smoothly
+  // Video runs full duration, then coordinates smoothly with background sync!
   video.onended = () => {
-    finishIntroAndShowApp();
+    _videoFinished = true;
+    if (_syncFinished) {
+      finishIntroAndShowApp();
+    } else {
+      // Intro video reached end, hold on last frame while background sync completes
+      try { video.pause(); } catch(e){}
+      if (progressFill) progressFill.style.width = '100%';
+      if (statusText) statusText.innerText = 'Loading latest movies & series...';
+      setTimeout(() => {
+        if (!_introFinished) finishIntroAndShowApp();
+      }, 2800);
+    }
   };
 
   video.onerror = () => {
     console.warn('Intro video playback notice, proceeding to app');
-    finishIntroAndShowApp();
+    _videoFinished = true;
+    if (_syncFinished) {
+      finishIntroAndShowApp();
+    } else {
+      setTimeout(() => { if (!_introFinished) finishIntroAndShowApp(); }, 2000);
+    }
   };
 
   // Background refresh: Fetch latest fresh content from backend while video plays!
   (async () => {
     try {
-      if (statusText) statusText.innerText = 'Refreshing new movies & series...';
+      if (statusText) statusText.innerText = 'Refreshing latest movies & series...';
       const syncResult = await syncContentWithBackend({ isBackground: false, force: true });
-      if (syncResult && syncResult.updated) {
-        if (statusText) statusText.innerText = 'Fresh content loaded!';
+      _syncFinished = true;
+      if (statusText) statusText.innerText = 'Fresh content loaded!';
+      if (_videoFinished) {
+        // Video already finished, content is ready -> reveal fresh app NOW!
+        finishIntroAndShowApp();
       }
     } catch (err) {
       console.warn('Intro background sync notice:', err.message);
+      _syncFinished = true;
+      if (_videoFinished) finishIntroAndShowApp();
     }
   })();
 
@@ -592,7 +616,7 @@ function playAppIntroAndSync() {
     if (!_introFinished) {
       finishIntroAndShowApp();
     }
-  }, 8800);
+  }, 6800);
 }
 window.playAppIntroAndSync = playAppIntroAndSync;
 
@@ -604,6 +628,13 @@ function finishIntroAndShowApp() {
   if (window._introInlineFailsafe) {
     try { clearTimeout(window._introInlineFailsafe); } catch(e){}
   }
+
+  // Pre-render all views before fading out so all feeds have fresh content instantly!
+  try {
+    if (typeof renderAllViews === 'function') {
+      renderAllViews();
+    }
+  } catch(e) {}
 
   const overlay = document.getElementById('appIntroOverlay');
   const video = document.getElementById('appIntroVideo');
@@ -767,7 +798,22 @@ function normalizeContentData(data) {
   };
   if (data.featured) sanitizeItem(data.featured);
   if (data.movies) data.movies.forEach(m => { m.type = 'movie'; sanitizeItem(m); });
-  if (data.series) data.series.forEach(s => { s.type = 'series'; sanitizeItem(s); });
+  if (data.series) {
+    data.series.forEach(s => {
+      s.type = 'series';
+      sanitizeItem(s);
+      if (s.seasons && Array.isArray(s.episodes)) {
+        s.seasons.forEach(sea => {
+          if (!sea.episodes || sea.episodes.length === 0) {
+            sea.episodes = s.episodes.filter(e => e.season === sea.seasonNumber || e.season === sea.season);
+            if (sea.episodes.length === 0 && s.seasons.length === 1) {
+              sea.episodes = s.episodes;
+            }
+          }
+        });
+      }
+    });
+  }
   if (data.liveTv) data.liveTv.forEach(t => { t.type = 'liveTv'; sanitizeItem(t); });
   if (data.upcoming) data.upcoming.forEach(u => { u.type = u.type || 'series'; sanitizeItem(u); });
   return data;
@@ -6288,8 +6334,6 @@ async function setupSubtitlesForMedia(media) {
   }
 
   // 3. Ensure English & Bangla exist
-  const isRemarriedEmpress = (cleanTitle || '').toLowerCase().includes('remarried empress');
-
   if (isRemarriedEmpress) {
     // Strictly for The Remarried Empress:
     // Remove all AI and SubSource subtitles; keep ONLY English and add FOBS Special Subtitle!
