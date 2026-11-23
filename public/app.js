@@ -5395,8 +5395,8 @@ function syncPlayPauseIcons() {
   const ptIcon = document.getElementById('portraitPlayIcon');
   if (!video) return;
 
-  const isBuffering = (video.readyState < 3 && !video.paused && (!video.currentTime || video.currentTime < 0.1));
-  const isPaused = video.paused || isBuffering;
+  // If video is attempting to play/buffering, it must show PAUSE icon, NOT play icon!
+  const isPaused = video.paused;
   const iconClass = isPaused ? 'fa-solid fa-play' : 'fa-solid fa-pause';
   if (centerIcon) centerIcon.className = iconClass;
   if (bottomIcon) bottomIcon.className = iconClass;

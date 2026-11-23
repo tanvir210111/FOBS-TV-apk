@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.2.0 (Drive The Pretenders Fix, Mismatch Report Option & Admin Reply Popup)
+// FOBS TV Live OTA Patch Bundle v2.2.1 (Fast Video Startup, 480p Default, Fixed Play/Pause Sync, Report Reply Popup)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.2.0 (Drive The Pretenders Fix, Mismatch Report Option & Admin Reply Popup) executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.2.0';
+  console.log('⚡ FOBS TV Live Patch v2.2.1 (Fast Video Startup, 480p Default, Fixed Play/Pause Sync, Report Reply Popup) executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.2.1';
 
   const REMARRIED_EP5 = {
     id: 'mb-s-579116273137862480_s1_e5',
@@ -742,27 +742,39 @@
       }
     }
 
-    // Proactive background quality discovery & continuous 30-sec ahead buffer starter
+    // Proactive background quality discovery & continuous 30-sec ahead buffer starter (deferred so initial stream gets 100% bandwidth)
     if (typeof fastUrl === 'string' && fastUrl.includes('/api/moviebox/stream')) {
       const initJsonUrl = (fastUrl.includes('?') ? (fastUrl + '&') : (fastUrl + '?')) + 'json=1';
-      fetch(initJsonUrl, { cache: 'no-store' })
-        .then(r => r.json())
-        .then(data => {
-          if (data) {
-            const state = getAppState() || window.appState || {};
-            if (Array.isArray(data.qualities) && data.qualities.length > 0) {
-              state.availableQualities = data.qualities;
-              if (window.appState) window.appState.availableQualities = data.qualities;
-              if (typeof renderDynamicQualityButtons === 'function') {
-                renderDynamicQualityButtons(data.qualities, state.selectedQuality || '480p');
+      const triggerQualityDiscovery = () => {
+        if (vp._qualityDiscoveryDone) return;
+        vp._qualityDiscoveryDone = true;
+        fetch(initJsonUrl, { cache: 'no-store' })
+          .then(r => r.json())
+          .then(data => {
+            if (data) {
+              const state = getAppState() || window.appState || {};
+              if (Array.isArray(data.qualities) && data.qualities.length > 0) {
+                state.availableQualities = data.qualities;
+                if (window.appState) window.appState.availableQualities = data.qualities;
+                if (typeof renderDynamicQualityButtons === 'function') {
+                  renderDynamicQualityButtons(data.qualities, state.selectedQuality || '480p');
+                }
+              }
+              if (window.fobsBufferEngine && vp) {
+                window.fobsBufferEngine.start(vp, data.streamUrl || fastUrl, data.size || 0);
               }
             }
-            if (window.fobsBufferEngine && vp) {
-              window.fobsBufferEngine.start(vp, data.streamUrl || fastUrl, data.size || 0);
-            }
-          }
-        })
-        .catch(() => {});
+          })
+          .catch(() => {});
+      };
+
+      if (vp) {
+        vp.addEventListener('canplay', triggerQualityDiscovery, { once: true });
+        vp.addEventListener('playing', triggerQualityDiscovery, { once: true });
+        setTimeout(triggerQualityDiscovery, 4000);
+      } else {
+        setTimeout(triggerQualityDiscovery, 2000);
+      }
     }
 
     // Fail-Safe Watchdog & Token Auto-Renew: If direct /api/moviebox/stream hangs or throws error, fetch fresh token and play
@@ -1312,15 +1324,15 @@
 
       if (!video) return;
 
-      // Keep preload auto
+      // Keep preload auto so Android WebView / ExoPlayer natively buffers continuous chunks ahead
       video.preload = 'auto';
 
       // Set up mid-playback buffering indicators
       this.setupBufferingListeners(video);
 
-      // Start continuous background buffer loop
-      this.timer = setInterval(() => this.tick(), 1500);
-      console.log('⚡ [FobsBufferEngine] Continuous 30s ahead chunk buffer engine started.');
+      // Start buffer health monitoring
+      this.timer = setInterval(() => this.tick(), 2000);
+      console.log('⚡ [FobsBufferEngine] Continuous buffer engine active with preload=auto.');
     }
 
     stop() {
@@ -1342,7 +1354,7 @@
           loader.classList.add('active');
           const txt = loader.querySelector('.loader-text');
           if (txt) {
-            txt.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin" style="color: #00d26a; margin-right: 8px;"></i> Buffering... (filling 30s buffer)';
+            txt.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin" style="color: #00d26a; margin-right: 8px;"></i> Buffering... (filling continuous stream)';
           }
         }
       };
@@ -1377,57 +1389,59 @@
       return 0;
     }
 
-    async tick() {
+    tick() {
       const v = this.video;
-      if (!v || v.ended || !this.streamUrl) return;
+      if (!v || v.ended || v.paused) return;
 
-      const dur = v.duration;
-      if (!dur || isNaN(dur) || dur <= 0) return;
-      this.duration = dur;
-
-      const ct = v.currentTime || 0;
       const ahead = this.getAheadBufferedSeconds();
-
-      // If already buffered until the end of video (within 2s), we don't need more
-      if (ct + ahead >= dur - 2) return;
-
-      // Keep at least 30s ahead continuously!
-      if (ahead < 30 && !this.isPrefetching) {
-        this.isPrefetching = true;
-        try {
-          if (!this.totalBytes || this.totalBytes <= 0) {
-            try {
-              const headResp = await fetch(this.streamUrl, { method: 'HEAD' });
-              const cl = headResp.headers.get('content-length');
-              if (cl) this.totalBytes = parseInt(cl, 10);
-            } catch (_) {}
-          }
-
-          if (this.totalBytes > 0 && this.duration > 0) {
-            const byteRate = this.totalBytes / this.duration;
-            const currentBufferedSec = ct + ahead;
-            const startByte = Math.max(0, Math.floor(currentBufferedSec * byteRate));
-            const endByte = Math.min(this.totalBytes - 1, startByte + this.chunkSizeBytes - 1);
-
-            if (endByte > startByte) {
-              await fetch(this.streamUrl, {
-                headers: {
-                  'Range': `bytes=${startByte}-${endByte}`
-                },
-                cache: 'default'
-              });
-            }
-          }
-        } catch (_) {
-          // Will re-attempt on next 1.5s tick
-        } finally {
-          this.isPrefetching = false;
+      // If buffer runs low (< 1s) while actively playing, display subtle buffering HUD
+      if (ahead < 1.0 && !v.paused && v.currentTime > 0.5) {
+        const loader = document.getElementById('videoLoader');
+        if (loader && !loader.classList.contains('active')) {
+          loader.classList.add('active');
         }
       }
     }
   }
 
   const fobsBufferEngine = new ContinuousBufferEngine();
+  window.fobsBufferEngine = fobsBufferEngine;
+
+  // Fix Play/Pause UI Button State Race: Ensure icon strictly matches video.paused and does not flip to Play during buffering
+  window.syncPlayPauseIcons = function () {
+    const video = document.getElementById('mainVideoPlayer');
+    const centerIcon = document.getElementById('lsCenterPlayIcon');
+    const bottomIcon = document.getElementById('lsBottomPlayIcon');
+    const ptIcon = document.getElementById('portraitPlayIcon');
+    if (!video) return;
+
+    // A video that is NOT paused is in playing/loading state: it must show PAUSE icon, NOT play icon!
+    const isPaused = video.paused;
+    const iconClass = isPaused ? 'fa-solid fa-play' : 'fa-solid fa-pause';
+    if (centerIcon) centerIcon.className = iconClass;
+    if (bottomIcon) bottomIcon.className = iconClass;
+    if (ptIcon) ptIcon.className = iconClass;
+  };
+
+  const _origTogglePlay = window.togglePlayPauseVideo;
+  window.togglePlayPauseVideo = function () {
+    const video = document.getElementById('mainVideoPlayer');
+    if (!video) return;
+    // If video is still connecting/loading initial bytes, ignore accidental pause taps
+    if (video.readyState < 2 && !video.paused) {
+      console.log('[PlayPause] Video is loading initial stream, keeping play active.');
+      video.play().catch(() => {});
+      if (typeof window.syncPlayPauseIcons === 'function') window.syncPlayPauseIcons();
+      return;
+    }
+    if (typeof _origTogglePlay === 'function') {
+      _origTogglePlay.apply(this, arguments);
+    } else {
+      if (video.paused) video.play().catch(() => {});
+      else video.pause();
+      if (typeof window.syncPlayPauseIcons === 'function') window.syncPlayPauseIcons();
+    }
+  };
   window.fobsBufferEngine = fobsBufferEngine;
 
   const origOpenQualitySheet = window.openQualitySheet;
@@ -3560,6 +3574,9 @@
               submitted.push(repId);
               localStorage.setItem('fobs_submitted_reports', JSON.stringify(submitted));
             }
+            if (payload.userEmail) localStorage.setItem('fobs_last_reporter_email', payload.userEmail);
+            if (payload.userName) localStorage.setItem('fobs_last_reporter_name', payload.userName);
+            if (typeof checkReportReplies === 'function') setTimeout(checkReportReplies, 1000);
           }
         } catch (_) {}
         if (typeof showToast === 'function') showToast('✅ আপনার রিপোর্ট জমা নেওয়া হয়েছে। দ্রুত সমাধান করা হবে।');
@@ -7656,19 +7673,38 @@ window.renderDownloadsList = renderDownloadsList;;
         if (isReplyModalOpen) return;
         const submitted = JSON.parse(localStorage.getItem('fobs_submitted_reports') || '[]');
         let user = {};
-        try { user = window.currentUser || JSON.parse(localStorage.getItem('fobs_user') || '{}'); } catch (_) {}
+        try {
+          if (typeof currentUser !== 'undefined' && currentUser) user = currentUser;
+          else if (window.currentUser) user = window.currentUser;
+          else {
+            const raw = localStorage.getItem('fobs_user');
+            if (raw) user = JSON.parse(raw);
+            else {
+              const match = document.cookie.match(/fobs_user=([^;]+)/);
+              if (match) user = JSON.parse(decodeURIComponent(match[1]));
+            }
+          }
+        } catch (_) {}
+
+        let lastEmail = localStorage.getItem('fobs_last_reporter_email') || '';
+        let lastName = localStorage.getItem('fobs_last_reporter_name') || '';
+
         let deviceId = localStorage.getItem('fobs_device_id') || '';
         if (!deviceId) {
           deviceId = 'dev_' + Math.random().toString(36).substring(2, 10) + Date.now().toString(36);
           localStorage.setItem('fobs_device_id', deviceId);
         }
 
-        const baseUrl = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL) ? API_BASE_URL : '';
+        const baseUrl = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL)
+          ? API_BASE_URL
+          : (window.location.origin.includes('localhost') || window.location.origin.includes('file:') || window.location.origin.includes('capacitor:'))
+            ? 'https://fobstv.duckdns.org'
+            : '';
         const params = new URLSearchParams();
         if (submitted.length > 0) params.set('reportIds', JSON.stringify(submitted));
         if (user.id || user.googleId) params.set('userId', user.id || user.googleId);
-        if (user.email) params.set('userEmail', user.email);
-        if (user.name) params.set('userName', user.name);
+        if (user.email || lastEmail) params.set('userEmail', user.email || lastEmail);
+        if (user.name || lastName) params.set('userName', user.name || lastName);
         if (deviceId) params.set('deviceId', deviceId);
 
         const res = await fetch(`${baseUrl}/api/reports/unread-replies?${params.toString()}`);
@@ -7686,10 +7722,10 @@ window.renderDownloadsList = renderDownloadsList;;
     setTimeout(checkReportReplies, 1500);
     setTimeout(checkReportReplies, 4000);
     setTimeout(checkReportReplies, 8000);
-    setInterval(checkReportReplies, 15000);
+    setInterval(checkReportReplies, 12000);
   } catch (err) {
     console.warn('Report reply popup engine error:', err);
   }
 
-  console.log('✅ FOBS TV Live Patch v2.2.0 active: Drive The Pretenders Fix, Mismatch Report Option & Admin Reply Popup.');
+  console.log('✅ FOBS TV Live Patch v2.2.1 active: Fast Startup, Fixed Pause Button Sync, & Admin Reply Popup.');
 })();

@@ -2938,7 +2938,7 @@ app.all('/api/stream', async (req, res) => {
 // ============================================================
 let livePatchConfig = {
   enabled: true,
-  version: "2.1.0",
+  version: "2.2.1",
   scriptUrl: "/api/live-patch/bundle.js"
 };
 
