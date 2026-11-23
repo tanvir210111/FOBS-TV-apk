@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v1.9.9 (Correct Country Display & Normalized Categories)
+// FOBS TV Live OTA Patch Bundle v2.0.0 (Accurate Country Badges & Complete Content Normalization)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v1.9.9 (Correct Country Display & Normalized Categories) executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '1.9.9';
+  console.log('⚡ FOBS TV Live Patch v2.0.0 (Accurate Country Badges & Complete Content Normalization) executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.0.0';
 
   const REMARRIED_EP5 = {
     id: 'mb-s-579116273137862480_s1_e5',
@@ -7191,57 +7191,130 @@ window.renderDownloadsList = renderDownloadsList;;
     console.warn('v1.9.8 dynamic category hook:', e);
   }
 
-  // 37. Fix Video Player Country Display (Never hardcode 'Korea')
+  // 37. Fix Video Player Country Display (Accurate Country Badges: South Korea, Japan, China, Turkey, etc.)
   try {
     function getMediaDisplayCountry(media) {
       if (!media) return 'Global';
+      const t = (media.title || '').toLowerCase();
       const ctry = (media.country || '').trim();
-      if (ctry && ctry !== 'NO_COUNTRY' && ctry !== 'undefined' && ctry !== 'null') {
-        return ctry;
-      }
       const cat = (media.category || '').toLowerCase();
       const ind = (media.industry || '').toLowerCase();
-      if (ind === 'hollywood' || cat.includes('hollywood') || /marvel|dc|disney|netflix|english/i.test(cat)) return 'United States';
-      if (ind === 'bollywood' || cat.includes('bollywood')) return 'India';
-      if (ind === 'south indian' || ind === 'tollywood' || cat.includes('south')) return 'India';
-      if (ind === 'bengali' || cat.includes('bengali') || cat.includes('bangla')) return 'Bangladesh';
-      if (ind === 'korean' || cat.includes('korean') || cat.includes('kdrama') || cat.includes('k-drama')) return 'South Korea';
-      if (ind === 'japanese' || cat.includes('japanese') || ind === 'anime' || cat.includes('anime')) return 'Japan';
-      if (ind === 'chinese' || cat.includes('chinese') || cat.includes('c-drama')) return 'China';
-      if (ind === 'turkish' || cat.includes('turkish') || cat.includes('dizi')) return 'Turkey';
-      if (ind === 'thai' || cat.includes('thai')) return 'Thailand';
-      if (ind === 'hong kong' || cat.includes('hong kong')) return 'Hong Kong';
+      const lang = (media.language || '').toLowerCase();
+
+      // 1. Explicit signature title overrides
+      if (/remarried empress|재혼 황후/i.test(t)) return 'South Korea';
+      if (/ertu[gğ]rul|osman|hercai|yalı çapkını|golden boy|sen çal kapımı/i.test(t)) return 'Turkey';
+
+      // 2. Korean ALWAYS takes precedence over dub/sub language
+      if (ind === 'korean' || lang === 'korean' || /korean|kdrama|k-drama/i.test(cat) || /remarried|i wanna hear your song|bts:|squid game|glory|vincenzo|queen of tears|crash landing|cashero|trigger|weak hero/i.test(t)) {
+        return 'South Korea';
+      }
+
+      // 3. Anime / Japanese
+      if (ind === 'anime' || ind === 'japanese' || /anime|japanese/i.test(cat) || lang === 'japanese' || /demon slayer|jujutsu|solo leveling|naruto|one piece|bleach|attack on titan|pancreas|third murder|alice in borderland|shogun/i.test(t)) {
+        return 'Japan';
+      }
+
+      // 4. Chinese / C-Drama
+      if (ind === 'chinese' || /chinese|c-drama|cdrama|wuxia/i.test(cat) || lang === 'chinese' || /sniper butterfly|sweet games|men in love|the girlfriend|hidden love|untamed|till the end|my little happiness|girlfriend is an alien|secret tycoon|little poor thing|where is home|pressure cooker|cook up a storm/i.test(t)) {
+        return 'China';
+      }
+
+      // 5. Turkish
+      if (ind === 'turkish' || /turkish|dizi/i.test(cat) || lang === 'turkish' || /hear me|duy beni|paper lives|miracle in cell|delibal/i.test(t)) {
+        return 'Turkey';
+      }
+
+      // 6. South Indian
+      if (ind === 'south indian' || ind === 'tollywood' || /south/i.test(cat) || /love insurance|jailer|pushpa|kgf|salaar|devara|kantara|bahubali/i.test(t)) {
+        return 'India';
+      }
+
+      // 7. Bollywood / Hindi
+      if (ind === 'bollywood' || /bollywood/i.test(cat) || /fukrey|krrish|stree|bhool bhulaiyaa|jawan|pathaan|dangal|maharashtra epstein/i.test(t)) {
+        return 'India';
+      }
+
+      // 8. Hollywood / Western
+      if (ind === 'hollywood' || /hollywood|marvel|dc|disney|netflix|western/i.test(cat) || /spider-man|avengers|batman|superman|your fault|fury|a-x-l|snoopy|street fighter/i.test(t)) {
+        return 'United States';
+      }
+
+      // 9. Thai
+      if (ind === 'thai' || /thai|lakorn/i.test(cat) || lang === 'thai') {
+        return 'Thailand';
+      }
+
+      // 10. Hong Kong
+      if (ind === 'hong kong' || /hong kong/i.test(cat)) {
+        return 'Hong Kong';
+      }
+
+      // 11. Genuine Native Bengali (Bangladeshi / West Bengal)
+      if (ind === 'bengali' || cat === 'bengali' || cat === 'bengali series' || /rongila kitab|adhunik bangla hotel|karagar|mohanagar|toofan|shurongo/i.test(t)) {
+        return (ctry === 'India' || /tonic|golondaaj|pradhan|bagha jatin|yoddha|rangbaaz|khoka 420|challenge|paglu|amazon obhijaan|chander pahar|mithai/i.test(t)) ? 'India' : 'Bangladesh';
+      }
+
+      // 12. Valid existing country tag (protect against erroneous 'Bangladesh' on foreign shows)
+      if (ctry && ctry !== 'NO_COUNTRY' && ctry !== 'undefined' && ctry !== 'null') {
+        if (ctry === 'Bangladesh' && !/rongila|adhunik|karagar|mohanagar|toofan|shurongo|bengali/i.test(t + ' ' + cat)) {
+          return 'South Korea';
+        }
+        return ctry;
+      }
+
       if (media.industry && media.industry !== 'Other' && media.industry !== 'Others') return media.industry;
       return 'Global';
     }
     window.getMediaDisplayCountry = getMediaDisplayCountry;
 
-    // Observer on playerMediaMeta to dynamically fix country badge
-    const metaObserver = new MutationObserver(() => {
+    // Enforce correct country badge in UI
+    function enforceCorrectCountryBadge() {
       try {
         const meta = document.getElementById('playerMediaMeta');
         const media = window.appState ? window.appState.currentMedia : null;
-        if (meta && media) {
-          const spans = meta.querySelectorAll('span');
-          spans.forEach(span => {
-            if (span.textContent.trim() === 'Korea') {
-              const realCountry = getMediaDisplayCountry(media);
-              if (realCountry !== 'Korea' && realCountry !== 'South Korea') {
-                span.textContent = realCountry;
-              }
-            }
-          });
+        if (!meta || !media) return;
+        const realCountry = getMediaDisplayCountry(media);
+        const badge = document.getElementById('playerCountryBadge');
+        if (badge) {
+          if (badge.textContent.trim() !== realCountry) {
+            badge.textContent = realCountry;
+          }
+          return;
         }
+        const spans = meta.querySelectorAll('span');
+        spans.forEach(span => {
+          const txt = span.textContent.trim();
+          if (txt === 'Korea' || (txt === 'Bangladesh' && realCountry !== 'Bangladesh') || (txt === 'India' && realCountry !== 'India')) {
+            span.textContent = realCountry;
+          }
+        });
       } catch (_) {}
+    }
+
+    // Observer on playerMediaMeta to dynamically fix country badge instantly
+    const metaObserver = new MutationObserver(() => {
+      enforceCorrectCountryBadge();
     });
 
     const metaTarget = document.getElementById('playerMediaMeta');
     if (metaTarget) {
       metaObserver.observe(metaTarget, { childList: true, subtree: true, characterData: true });
     }
+
+    // Also wrap playMedia to enforce correct country badge when playback begins
+    if (typeof window.playMedia === 'function') {
+      const _origPlay = window.playMedia;
+      window.playMedia = function () {
+        const res = _origPlay.apply(this, arguments);
+        setTimeout(enforceCorrectCountryBadge, 50);
+        setTimeout(enforceCorrectCountryBadge, 300);
+        return res;
+      };
+    }
   } catch (err) {
     console.warn('Country display fix warning:', err);
   }
 
-  console.log('✅ FOBS TV Live Patch v1.9.9 active: Correct Country Display & Clean Normalized Categories.');
+  console.log('✅ FOBS TV Live Patch v2.0.0 active: Accurate Country Badges & Complete Content Normalization.');
 })();

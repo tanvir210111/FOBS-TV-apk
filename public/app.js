@@ -4273,22 +4273,74 @@ function openPlayer(media, episodeIndex = null, resumeSeekTime = null) {
 
 function getMediaDisplayCountry(media) {
   if (!media) return 'Global';
+  const t = (media.title || '').toLowerCase();
   const ctry = (media.country || '').trim();
-  if (ctry && ctry !== 'NO_COUNTRY' && ctry !== 'undefined' && ctry !== 'null') {
-    return ctry;
-  }
   const cat = (media.category || '').toLowerCase();
   const ind = (media.industry || '').toLowerCase();
-  if (ind === 'hollywood' || cat.includes('hollywood') || /marvel|dc|disney|netflix|english/i.test(cat)) return 'United States';
-  if (ind === 'bollywood' || cat.includes('bollywood')) return 'India';
-  if (ind === 'south indian' || ind === 'tollywood' || cat.includes('south')) return 'India';
-  if (ind === 'bengali' || cat.includes('bengali') || cat.includes('bangla')) return 'Bangladesh';
-  if (ind === 'korean' || cat.includes('korean') || cat.includes('kdrama') || cat.includes('k-drama')) return 'South Korea';
-  if (ind === 'japanese' || cat.includes('japanese') || ind === 'anime' || cat.includes('anime')) return 'Japan';
-  if (ind === 'chinese' || cat.includes('chinese') || cat.includes('c-drama')) return 'China';
-  if (ind === 'turkish' || cat.includes('turkish') || cat.includes('dizi')) return 'Turkey';
-  if (ind === 'thai' || cat.includes('thai')) return 'Thailand';
-  if (ind === 'hong kong' || cat.includes('hong kong')) return 'Hong Kong';
+  const lang = (media.language || '').toLowerCase();
+
+  // 1. Explicit title overrides for signature shows
+  if (/remarried empress|재혼 황후/i.test(t)) return 'South Korea';
+  if (/ertu[gğ]rul|osman|hercai|yalı çapkını|golden boy|sen çal kapımı/i.test(t)) return 'Turkey';
+
+  // 2. Korean ALWAYS takes precedence over subtitles/dubbing language
+  if (ind === 'korean' || lang === 'korean' || /korean|kdrama|k-drama/i.test(cat) || /remarried|bts:|squid game|glory|vincenzo|queen of tears|crash landing/i.test(t)) {
+    return 'South Korea';
+  }
+
+  // 3. Anime / Japanese
+  if (ind === 'anime' || ind === 'japanese' || /anime|japanese/i.test(cat) || lang === 'japanese' || /demon slayer|jujutsu|solo leveling|naruto|one piece|bleach|attack on titan/i.test(t)) {
+    return 'Japan';
+  }
+
+  // 4. Chinese / C-Drama
+  if (ind === 'chinese' || /chinese|c-drama|cdrama|wuxia/i.test(cat) || lang === 'chinese' || /hidden love|untamed|till the end/i.test(t)) {
+    return 'China';
+  }
+
+  // 5. Turkish
+  if (ind === 'turkish' || /turkish|dizi/i.test(cat) || lang === 'turkish') {
+    return 'Turkey';
+  }
+
+  // 6. South Indian
+  if (ind === 'south indian' || ind === 'tollywood' || /south/i.test(cat) || /jailer|pushpa|kgf|salaar|devara|kantara|bahubali/i.test(t)) {
+    return 'India';
+  }
+
+  // 7. Bollywood / Hindi
+  if (ind === 'bollywood' || /bollywood/i.test(cat) || /fukrey|krrish|stree|bhool bhulaiyaa|jawan|pathaan|dangal/i.test(t)) {
+    return 'India';
+  }
+
+  // 8. Hollywood / Western
+  if (ind === 'hollywood' || /hollywood|marvel|dc|disney|netflix|western/i.test(cat) || /spider-man|avengers|batman|superman/i.test(t)) {
+    return 'United States';
+  }
+
+  // 9. Thai
+  if (ind === 'thai' || /thai|lakorn/i.test(cat) || lang === 'thai') {
+    return 'Thailand';
+  }
+
+  // 10. Hong Kong
+  if (ind === 'hong kong' || /hong kong/i.test(cat)) {
+    return 'Hong Kong';
+  }
+
+  // 11. Genuine Native Bengali (Bangladeshi / West Bengal) - NEVER for foreign dubbed titles!
+  if (ind === 'bengali' || cat === 'bengali' || cat === 'bengali series' || /rongila kitab|adhunik bangla hotel|karagar|mohanagar|toofan|shurongo/i.test(t)) {
+    return ctry === 'India' ? 'India' : 'Bangladesh';
+  }
+
+  // 12. Valid existing country tag
+  if (ctry && ctry !== 'NO_COUNTRY' && ctry !== 'undefined' && ctry !== 'null') {
+    if (ctry === 'Bangladesh' && !/rongila|adhunik|karagar|mohanagar|toofan|shurongo|bengali/i.test(t + ' ' + cat)) {
+      return 'South Korea';
+    }
+    return ctry;
+  }
+
   if (media.industry && media.industry !== 'Other' && media.industry !== 'Others') return media.industry;
   return 'Global';
 }
