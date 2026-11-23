@@ -2403,6 +2403,8 @@ class AdminService {
         selectedAudio: isHindi ? 'Hindi dub' : 'Original Audio',
         streamUrl: `/api/moviebox/stream?id=${subjectId}&path=${encodeURIComponent(detailPath || '')}&se=0&ep=0`,
         addedAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        lastEpisodeAddedAt: new Date().toISOString(),
         createdAt: new Date().toISOString(),
         releaseDate: year ? (year + '-10-25') : new Date().toISOString().split('T')[0],
         originalReleaseDate: year ? (year + '-01-01') : '2026-01-01',
@@ -2636,6 +2638,8 @@ class AdminService {
         selectedAudio: isHindi ? 'Hindi dub' : 'Original Audio',
         seasonsCount: seasons.length,
         addedAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        lastEpisodeAddedAt: new Date().toISOString(),
         createdAt: new Date().toISOString(),
         releaseDate: year ? (year + '-10-25') : new Date().toISOString().split('T')[0],
         originalReleaseDate: year ? (year + '-01-01') : '2026-01-01',
@@ -3611,8 +3615,11 @@ class AdminService {
 
     if (result.success && result.item) {
       const updated = result.item;
-      // Preserve original views
+      // Preserve original views and bump update timestamp so new episodes appear at top of Recently Added
       updated.views = existingViews;
+      updated.updatedAt = new Date().toISOString();
+      updated.lastEpisodeAddedAt = new Date().toISOString();
+      updated.addedAt = new Date().toISOString();
       const newEpsCount = updated.episodesCount || 0;
       const newSeasonsCount = updated.seasonsCount || 1;
       const diffEps = newEpsCount - prevEpsCount;
@@ -4113,6 +4120,70 @@ class AdminService {
         upcoming: catalogData.upcoming.length
       }
     };
+  }
+
+  /**
+   * Top 30 Curated Trending & Ranking System
+   */
+  getCuratedTrending() {
+    const curatorFile = path.join(__dirname, '..', 'data', 'curated_trending.json');
+    if (fs.existsSync(curatorFile)) {
+      try {
+        const raw = fs.readFileSync(curatorFile, 'utf8');
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          return {
+            movies: Array.isArray(parsed.movies) ? parsed.movies.slice(0, 30) : [],
+            series: Array.isArray(parsed.series) ? parsed.series.slice(0, 30) : [],
+            anime: Array.isArray(parsed.anime) ? parsed.anime.slice(0, 30) : [],
+            home: Array.isArray(parsed.home) ? parsed.home.slice(0, 30) : [],
+            updatedAt: parsed.updatedAt || new Date().toISOString()
+          };
+        }
+      } catch (_) {}
+    }
+
+    // Auto-seed from catalog if not created yet
+    const content = readContent();
+    const movies = (content.movies || []).slice(0, 30).map(m => m.id);
+    const series = (content.series || []).slice(0, 30).map(s => s.id);
+    const anime = [...(content.movies || []), ...(content.series || [])]
+      .filter(x => (x.category || '').toLowerCase().includes('anime') || (x.industry || '').toLowerCase() === 'anime')
+      .slice(0, 30)
+      .map(a => a.id);
+    const home = [...movies.slice(0, 10), ...series.slice(0, 10)];
+
+    const initial = {
+      movies,
+      series,
+      anime,
+      home,
+      updatedAt: new Date().toISOString()
+    };
+
+    try {
+      fs.writeFileSync(curatorFile, JSON.stringify(initial, null, 2), 'utf8');
+    } catch (_) {}
+
+    return initial;
+  }
+
+  saveCuratedTrending(rankings) {
+    if (!rankings || typeof rankings !== 'object') {
+      throw new Error('Invalid rankings payload');
+    }
+
+    const curatorFile = path.join(__dirname, '..', 'data', 'curated_trending.json');
+    const sanitized = {
+      movies: Array.isArray(rankings.movies) ? rankings.movies.slice(0, 30) : [],
+      series: Array.isArray(rankings.series) ? rankings.series.slice(0, 30) : [],
+      anime: Array.isArray(rankings.anime) ? rankings.anime.slice(0, 30) : [],
+      home: Array.isArray(rankings.home) ? rankings.home.slice(0, 30) : [],
+      updatedAt: new Date().toISOString()
+    };
+
+    fs.writeFileSync(curatorFile, JSON.stringify(sanitized, null, 2), 'utf8');
+    return { success: true, rankings: sanitized, message: '🎉 Top 30 Trending rankings successfully saved!' };
   }
 
   /**

@@ -95,6 +95,11 @@
           <span>Live Channels</span>
           <span id="badge-channels-count" class="badge-count">0</span>
         </a>
+        <a href="#curator" class="nav-item" data-tab="curator">
+          <i class="fa-solid fa-fire-flame-curved" style="color: #f97316;"></i>
+          <span>Trending Curator</span>
+          <span class="badge-pill live" style="background: rgba(249, 115, 22, 0.2); color: #fb923c; border-color: rgba(249, 115, 22, 0.4); margin-left: auto;">Top 30</span>
+        </a>
 
         <div class="nav-section-label">ENGAGEMENT & FEEDBACK</div>
         <a href="#reports" class="nav-item highlight-red" data-tab="reports">
@@ -446,6 +451,74 @@
               </thead>
               <tbody id="channels-tbody">
                 <tr><td colspan="5" class="text-center">Loading channels...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: TOP 30 TRENDING CURATOR & RANKING MANAGER -->
+      <section id="tab-curator" class="tab-content">
+        <div class="section-top-bar glass">
+          <div class="section-desc">
+            <h3><i class="fa-solid fa-fire-flame-curved" style="color: #f97316;"></i> Top 30 Trending &amp; Manual Ranking Curator</h3>
+            <p>Manually organize, pin, and rank the exact Top 30 items for Movies, Series, Anime &amp; Home Screen in FOBS TV.</p>
+          </div>
+          <div class="section-actions" style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <button type="button" class="btn-secondary" onclick="autoPopulateCuratorFromViews()" title="Auto-fill top 30 from highest viewer counts">
+              <i class="fa-solid fa-wand-magic-sparkles"></i> Auto-Fill from Views
+            </button>
+            <button type="button" class="btn-primary glow" id="btn-save-curator" onclick="saveCuratorRankings()" style="background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);">
+              <i class="fa-solid fa-floppy-disk"></i> Save Top 30 Rankings
+            </button>
+          </div>
+        </div>
+
+        <!-- Curator Sub-Navigation Tabs -->
+        <div style="display: flex; gap: 8px; margin: 18px 0 14px 0; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 12px; overflow-x: auto;">
+          <button type="button" class="btn-secondary curator-tab active" data-curator-cat="movies" onclick="switchCuratorCategory('movies')">
+            <i class="fa-solid fa-film"></i> Trending Movies (<span id="curator-count-movies">0</span>/30)
+          </button>
+          <button type="button" class="btn-secondary curator-tab" data-curator-cat="series" onclick="switchCuratorCategory('series')">
+            <i class="fa-solid fa-tv"></i> Trending Series (<span id="curator-count-series">0</span>/30)
+          </button>
+          <button type="button" class="btn-secondary curator-tab" data-curator-cat="anime" onclick="switchCuratorCategory('anime')">
+            <i class="fa-solid fa-dragon"></i> Trending Anime (<span id="curator-count-anime">0</span>/30)
+          </button>
+          <button type="button" class="btn-secondary curator-tab" data-curator-cat="home" onclick="switchCuratorCategory('home')">
+            <i class="fa-solid fa-house-fire"></i> Home Spotlight (<span id="curator-count-home">0</span>/30)
+          </button>
+        </div>
+
+        <!-- Add Item Search Bar -->
+        <div class="card glass" style="margin-bottom: 16px; padding: 14px 18px;">
+          <div style="position: relative;">
+            <div style="display: flex; gap: 10px; align-items: center;">
+              <i class="fa-solid fa-magnifying-glass" style="color: #f97316;"></i>
+              <input type="text" id="curator-search-input" class="form-input" placeholder="Search any movie or TV series title to add to this Top 30 list..." style="flex: 1;" oninput="searchCuratorCandidates(this.value)">
+              <button type="button" class="btn-secondary" onclick="document.getElementById('curator-search-input').value=''; searchCuratorCandidates('');">Clear</button>
+            </div>
+            <!-- Live Search Candidate Results Dropdown -->
+            <div id="curator-search-dropdown" style="display: none; position: absolute; top: 100%; left: 0; right: 0; background: #0f172a; border: 1px solid rgba(249, 115, 22, 0.35); box-shadow: 0 10px 30px rgba(0,0,0,0.8); border-radius: 10px; margin-top: 6px; max-height: 280px; overflow-y: auto; z-index: 1000; padding: 6px;"></div>
+          </div>
+        </div>
+
+        <!-- Ranked Items Table -->
+        <div class="card glass">
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th style="width: 70px; text-align: center;">Rank</th>
+                  <th style="width: 70px;">Poster</th>
+                  <th>Title &amp; Meta</th>
+                  <th>Category / Industry</th>
+                  <th style="width: 120px; text-align: center;">Order Control</th>
+                  <th style="width: 80px; text-align: right;">Remove</th>
+                </tr>
+              </thead>
+              <tbody id="curator-tbody">
+                <tr><td colspan="6" class="text-center" style="padding: 30px; color: #64748b;">Loading Top 30 Rankings...</td></tr>
               </tbody>
             </table>
           </div>

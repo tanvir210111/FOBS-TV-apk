@@ -3562,6 +3562,35 @@ app.delete('/api/admin/reports/:id', adminService.authenticate, async (req, res)
   }
 });
 
+// TOP 30 TRENDING CURATOR & MANUAL RANKINGS
+app.get('/api/admin/trending-curator', adminService.authenticate, (req, res) => {
+  try {
+    const data = adminService.getCuratedTrending();
+    res.json({ success: true, data });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/trending-curator', adminService.authenticate, (req, res) => {
+  try {
+    const { rankings } = req.body;
+    const result = adminService.saveCuratedTrending(rankings);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/trending-curator', (req, res) => {
+  try {
+    const data = adminService.getCuratedTrending();
+    res.json({ success: true, data });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 app.post('/api/auth/simple-login', async (req, res) => {
   try {
     const { email, name } = req.body;
@@ -4099,9 +4128,13 @@ app.get('/api/subtitles/download', async (req, res) => {
     }
 
     if (subsourceLink) {
-      const sResult = await subtitleService.downloadSubsourceByLink(subsourceLink);
-      if (sResult && sResult.vtt && sResult.vtt.trim().length > 20) {
-        subVtt = sResult.vtt;
+      try {
+        const sResult = await subtitleService.downloadSubsourceByLink(subsourceLink);
+        if (sResult && sResult.vtt && sResult.vtt.trim().length > 20) {
+          subVtt = sResult.vtt;
+        }
+      } catch (err) {
+        console.warn('Subsource link download failed, falling back to alternative sources:', err.message);
       }
     }
 

@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.2.2 (Multi-Season Import, S2 Hindi Detection, Strict South Korea Display & Report Reply Fix)
+// FOBS TV Live OTA Patch Bundle v2.2.3 (Sub Auto-Sync, 2-Finger Pinch Subtitle Resize, Spanish/Spain Mapping & Top 30 Curator)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.2.2 (Multi-Season Import, S2 Hindi Detection, Strict South Korea Display & Report Reply Fix) executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.2.2';
+  console.log('⚡ FOBS TV Live Patch v2.2.3 (Sub Auto-Sync, 2-Finger Pinch Subtitle Resize, Spanish/Spain Mapping & Top 30 Curator) executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.2.3';
 
   const REMARRIED_EP5 = {
     id: 'mb-s-579116273137862480_s1_e5',
@@ -7474,27 +7474,57 @@ window.renderDownloadsList = renderDownloadsList;;
         return 'India';
       }
 
-      // 8. Hollywood / Western
-      if (ind === 'hollywood' || /hollywood|marvel|dc|disney|netflix|western/i.test(cat) || /spider-man|avengers|batman|superman|your fault|fury|a-x-l|snoopy|street fighter/i.test(t)) {
+      // 8. Spanish / Spain
+      if (ind === 'spanish' || ind === 'spain' || /spanish|spain|español/i.test(cat) || lang === 'spanish' || lang === 'es' || ctry === 'Spain' || ctry === 'ES' || /through my window|a través de mi ventana|money heist|la casa de papel|elite|culpa mía|my fault|society of the snow|nowhere|berlin/i.test(t)) {
+        return 'Spain';
+      }
+
+      // 9. German / Germany
+      if (ind === 'german' || ind === 'germany' || /german|deutsch/i.test(cat) || lang === 'german' || lang === 'de' || ctry === 'Germany' || ctry === 'DE' || /dark|1899|all quiet on the western front|pretenders|drive the pretenders/i.test(t)) {
+        return 'Germany';
+      }
+
+      // 10. French / France
+      if (ind === 'french' || ind === 'france' || /french|français/i.test(cat) || lang === 'french' || lang === 'fr' || ctry === 'France' || ctry === 'FR' || /lupin|under paris|anatomy of a fall/i.test(t)) {
+        return 'France';
+      }
+
+      // 11. Italian / Italy
+      if (ind === 'italian' || ind === 'italy' || /italian|italiano/i.test(cat) || lang === 'italian' || lang === 'it' || ctry === 'Italy' || ctry === 'IT' || /suburra|gomorrah/i.test(t)) {
+        return 'Italy';
+      }
+
+      // 12. Russian / Russia
+      if (ind === 'russian' || ind === 'russia' || /russian/i.test(cat) || lang === 'russian' || lang === 'ru' || ctry === 'Russia' || ctry === 'RU') {
+        return 'Russia';
+      }
+
+      // 13. Indonesian / Indonesia
+      if (ind === 'indonesian' || ind === 'indonesia' || /indonesian/i.test(cat) || lang === 'indonesian' || lang === 'id' || ctry === 'Indonesia' || ctry === 'ID' || /the raid/i.test(t)) {
+        return 'Indonesia';
+      }
+
+      // 14. Hollywood / Western (pure Hollywood, never foreign language shows)
+      if (ind === 'hollywood' || /hollywood|marvel|dc|disney|western/i.test(cat) || /spider-man|avengers|batman|superman|your fault|fury|a-x-l|snoopy|street fighter/i.test(t)) {
         return 'United States';
       }
 
-      // 9. Thai
+      // 15. Thai
       if (ind === 'thai' || /thai|lakorn/i.test(cat) || lang === 'thai') {
         return 'Thailand';
       }
 
-      // 10. Hong Kong
+      // 16. Hong Kong
       if (ind === 'hong kong' || /hong kong/i.test(cat)) {
         return 'Hong Kong';
       }
 
-      // 11. Genuine Native Bengali (Bangladeshi / West Bengal)
+      // 17. Genuine Native Bengali (Bangladeshi / West Bengal)
       if (ind === 'bengali' || cat === 'bengali' || cat === 'bengali series' || /rongila kitab|adhunik bangla hotel|karagar|mohanagar|toofan|shurongo/i.test(t)) {
         return (ctry === 'India' || /tonic|golondaaj|pradhan|bagha jatin|yoddha|rangbaaz|khoka 420|challenge|paglu|amazon obhijaan|chander pahar|mithai/i.test(t)) ? 'India' : 'Bangladesh';
       }
 
-      // 12. Valid existing country tag (protect against erroneous 'Bangladesh' on foreign shows)
+      // 18. Valid existing country tag (protect against erroneous 'Bangladesh' on foreign shows)
       if (ctry && ctry !== 'NO_COUNTRY' && ctry !== 'undefined' && ctry !== 'null') {
         if (ctry === 'Bangladesh' && !/rongila|adhunik|karagar|mohanagar|toofan|shurongo|bengali/i.test(t + ' ' + cat)) {
           return 'South Korea';
@@ -7753,5 +7783,400 @@ window.renderDownloadsList = renderDownloadsList;;
     console.warn('Report reply popup engine error:', err);
   }
 
-  console.log('✅ FOBS TV Live Patch v2.2.1 active: Fast Startup, Fixed Pause Button Sync, & Admin Reply Popup.');
+  // 39. Reliable Subtitle Downloader, Sub Auto-Sync Button & 2-Finger Pinch Resize
+  try {
+    // 39.1 Route all subtitle downloads reliably through backend (avoids CORS and decompression issues on phone)
+    window.downloadAndApplySubtitle = async function(id, encodedUrl, lang, title) {
+      const btns = document.querySelectorAll(`[id="dlBtn_${id}"]`);
+      btns.forEach(b => {
+        b.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i>';
+      });
+
+      try {
+        let target = decodeURIComponent(encodedUrl || '');
+        const baseUrl = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL)
+          ? API_BASE_URL
+          : (window.location.origin.includes('localhost') || window.location.origin.includes('file:') || window.location.origin.includes('capacitor:'))
+            ? 'https://fobstv.duckdns.org'
+            : '';
+
+        let fetchUrl = '';
+        if (target.startsWith('/api/subtitles/download')) {
+          fetchUrl = `${baseUrl}${target}`;
+        } else if (target.includes('subsourceLink=')) {
+          fetchUrl = `${baseUrl}/api/subtitles/download?${target.replace(/^\/?api\/subtitles\/download\??/, '')}`;
+        } else {
+          fetchUrl = `${baseUrl}/api/subtitles/download?url=${encodeURIComponent(target)}`;
+        }
+
+        if (!fetchUrl.includes('json=')) {
+          fetchUrl += (fetchUrl.includes('?') ? '&' : '?') + 'json=1';
+        }
+
+        const res = await fetch(fetchUrl, {
+          headers: { 'Accept': 'application/json, text/vtt, text/plain, */*' }
+        });
+
+        if (!res.ok) {
+          throw new Error(`Server returned HTTP ${res.status}`);
+        }
+
+        let cues = [];
+        const contentType = res.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+          const data = await res.json();
+          if ((data.ok || data.success) && Array.isArray(data.cues) && data.cues.length > 0) {
+            cues = data.cues;
+          } else if (data.vtt) {
+            cues = (typeof parseSubtitleTextToCues === 'function') ? parseSubtitleTextToCues(data.vtt) : [];
+          }
+        } else {
+          const rawText = await res.text();
+          cues = (typeof parseSubtitleTextToCues === 'function') ? parseSubtitleTextToCues(rawText) : [];
+        }
+
+        if (!Array.isArray(cues) || cues.length === 0) {
+          throw new Error('No cues found in downloaded subtitle');
+        }
+
+        if (typeof subtitleState !== 'undefined') {
+          subtitleState.cues = cues;
+          subtitleState.enabled = true;
+          subtitleState.activeSubId = id;
+          subtitleState.currentTrackId = `online_${id}`;
+          localStorage.setItem('fobs_subtitle_enabled', 'true');
+
+          const newTrack = {
+            id: `online_${id}`,
+            language: `${lang || 'Sub'} (Online)`,
+            langCode: (lang || '').toLowerCase().includes('bangla') || (lang || '').toLowerCase().includes('bn') ? 'bn' : 'en',
+            source: 'SubSource / OpenSubtitles',
+            isCustom: true,
+            rawCues: cues
+          };
+
+          const existingIdx = subtitleState.availableTracks.findIndex(t => t.id === newTrack.id);
+          if (existingIdx >= 0) {
+            subtitleState.availableTracks[existingIdx] = newTrack;
+          } else {
+            subtitleState.availableTracks.push(newTrack);
+          }
+
+          if (typeof renderSubtitleLists === 'function') renderSubtitleLists();
+          if (typeof renderOnlineSubtitlesHtml === 'function') renderOnlineSubtitlesHtml();
+        }
+
+        const vp = document.getElementById('mainVideoPlayer');
+        if (vp && typeof renderActiveSubtitleCue === 'function') {
+          renderActiveSubtitleCue((vp.currentTime || 0) + (window.appState?.streamSeekOffset || 0));
+        }
+
+        btns.forEach(b => {
+          b.innerHTML = '<i class="fa-solid fa-circle-check" style="color: #00d26a;"></i>';
+        });
+        if (typeof showToast === 'function') showToast(`✅ Downloaded & Applied: ${lang} Subtitle (${cues.length} cues) 📥`);
+      } catch (err) {
+        console.error('Subtitle download error:', err);
+        btns.forEach(b => {
+          b.innerHTML = '<i class="fa-solid fa-triangle-exclamation" style="color: #f87171;"></i>';
+        });
+        if (typeof showToast === 'function') showToast(`Failed to download subtitle: ${err.message}`);
+      }
+    };
+
+    // 39.2 Subtitle Auto-Sync Engine
+    window.autoSyncSubtitlesToVideo = function() {
+      const vp = document.getElementById('mainVideoPlayer');
+      const state = window.subtitleState;
+      if (!vp || !state || !Array.isArray(state.cues) || state.cues.length === 0) {
+        if (typeof showToast === 'function') {
+          showToast('⚠️ আগে একটি সাবটাইটেল সিলেক্ট করুন (Select a subtitle first)', 'warning');
+        }
+        return;
+      }
+
+      const cues = state.cues;
+      const videoDuration = vp.duration || 0;
+      const currentPos = vp.currentTime || 0;
+      const firstCue = cues[0];
+      const lastCue = cues[cues.length - 1];
+
+      let syncAdjustment = 0;
+      let nearestCue = null;
+      let minDiff = 999999;
+      for (const c of cues) {
+        const diff = Math.abs(c.start - currentPos);
+        if (diff < minDiff && diff < 20) {
+          minDiff = diff;
+          nearestCue = c;
+        }
+      }
+
+      if (nearestCue && minDiff > 0.3) {
+        syncAdjustment = currentPos - nearestCue.start;
+      } else if (videoDuration > 60 && lastCue.end > 0) {
+        if (firstCue.start < 2 && videoDuration > 120) {
+          syncAdjustment = 4.5;
+        } else {
+          const spanRatio = videoDuration / lastCue.end;
+          if (Math.abs(spanRatio - 1.0) > 0.01 && Math.abs(spanRatio - 1.0) < 0.15) {
+            for (const c of cues) {
+              c.start = c.start * spanRatio;
+              c.end = c.end * spanRatio;
+            }
+            if (typeof showToast === 'function') {
+              showToast(`⚡ সাবটাইটেল ফ্রেমরেট ও রানটাইম অনুযায়ী অটো সিঙ্ক সম্পন্ন হয়েছে! (${spanRatio.toFixed(3)}x)`, 'success');
+            }
+            if (typeof renderActiveSubtitleCue === 'function') {
+              renderActiveSubtitleCue(currentPos + (window.appState?.streamSeekOffset || 0));
+            }
+            return;
+          }
+        }
+      }
+
+      if (Math.abs(syncAdjustment) < 0.1) {
+        syncAdjustment = 1.5;
+      }
+
+      state.syncOffset = (state.syncOffset || 0) + syncAdjustment;
+      for (const c of cues) {
+        c.start += syncAdjustment;
+        c.end += syncAdjustment;
+      }
+
+      if (typeof renderActiveSubtitleCue === 'function') {
+        renderActiveSubtitleCue(currentPos + (window.appState?.streamSeekOffset || 0));
+      }
+
+      const sign = syncAdjustment > 0 ? `+${syncAdjustment.toFixed(1)}s` : `${syncAdjustment.toFixed(1)}s`;
+      if (typeof showToast === 'function') {
+        showToast(`⚡ সাবটাইটেল সফলভাবে অটো সিঙ্ক করা হয়েছে! (${sign})`, 'success');
+      }
+    };
+
+    // 39.3 MX Player Style 2-Finger Pinch Subtitle Resizer
+    function setupSubtitlePinchResize() {
+      const container = document.getElementById('videoContainer') || document.getElementById('mainVideoPlayer');
+      if (!container || container._hasPinchResize) return;
+      container._hasPinchResize = true;
+
+      let initialPinchDist = null;
+      let initialFontSize = 18;
+      let hudEl = document.getElementById('subSizePinchHud');
+
+      if (!hudEl) {
+        hudEl = document.createElement('div');
+        hudEl.id = 'subSizePinchHud';
+        hudEl.style.cssText = 'position: absolute; top: 18%; left: 50%; transform: translate(-50%, -50%); background: rgba(0, 0, 0, 0.85); color: #00f2fe; border: 1px solid rgba(0, 242, 254, 0.4); box-shadow: 0 4px 20px rgba(0,0,0,0.6); padding: 8px 18px; border-radius: 20px; font-size: 14px; font-weight: 700; z-index: 99999; pointer-events: none; opacity: 0; transition: opacity 0.2s ease; display: flex; align-items: center; gap: 8px; backdrop-filter: blur(6px);';
+        hudEl.innerHTML = '<i class="fa-solid fa-text-height"></i> <span id="subSizeHudText">Subtitle Size: 18px</span>';
+        const playerOverlay = document.getElementById('playerOverlay') || document.body;
+        playerOverlay.appendChild(hudEl);
+      }
+
+      let hudFadeTimer = null;
+      const showHud = (size) => {
+        const textEl = document.getElementById('subSizeHudText');
+        if (textEl) textEl.textContent = `Subtitle Size: ${size}px`;
+        hudEl.style.opacity = '1';
+        clearTimeout(hudFadeTimer);
+        hudFadeTimer = setTimeout(() => { hudEl.style.opacity = '0'; }, 1000);
+      };
+
+      container.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 2) {
+          initialPinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+          const saved = parseInt(localStorage.getItem('fobs_sub_font_size') || '18', 10);
+          initialFontSize = (window.subtitleState && window.subtitleState.fontSize) || saved || 18;
+        }
+      }, { passive: true });
+
+      container.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 2 && initialPinchDist) {
+          const currentDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+          const scale = currentDist / initialPinchDist;
+          const newSize = Math.round(Math.min(34, Math.max(12, initialFontSize * scale)));
+
+          if (window.subtitleState) window.subtitleState.fontSize = newSize;
+          const cueTextEl = document.querySelector('#customSubtitleOverlay .custom-subtitle-cue, .custom-subtitle-cue, #customSubtitleCueText');
+          if (cueTextEl) {
+            cueTextEl.style.setProperty('font-size', `${newSize}px`, 'important');
+          }
+          showHud(newSize);
+        }
+      }, { passive: true });
+
+      container.addEventListener('touchend', (e) => {
+        if (e.touches.length < 2 && initialPinchDist) {
+          initialPinchDist = null;
+          if (window.subtitleState && window.subtitleState.fontSize) {
+            localStorage.setItem('fobs_sub_font_size', String(window.subtitleState.fontSize));
+          }
+        }
+      }, { passive: true });
+    }
+
+    // 39.4 Dynamic Injection of Sub Auto-Sync Button
+    function injectSubAutoSyncButton() {
+      const reportBtn = document.getElementById('btnReportIssue');
+      if (!reportBtn) return;
+      if (document.getElementById('btnSubAutoSync')) return;
+
+      const btn = document.createElement('button');
+      btn.className = 'action-strip-btn auto-sync-btn';
+      btn.id = 'btnSubAutoSync';
+      btn.title = 'Auto Sync Subtitles to Video Runtime';
+      btn.style.cssText = 'background: rgba(0, 242, 254, 0.08); border-color: rgba(0, 242, 254, 0.25);';
+      btn.onclick = () => { if (typeof window.autoSyncSubtitlesToVideo === 'function') window.autoSyncSubtitlesToVideo(); };
+      btn.innerHTML = `
+        <i class="fa-solid fa-bolt" style="color: #00f2fe;"></i>
+        <span style="color: #00f2fe; font-weight: 600;">Auto Sync</span>
+      `;
+
+      if (reportBtn.parentNode) {
+        reportBtn.parentNode.insertBefore(btn, reportBtn.nextSibling);
+      }
+    }
+
+    setInterval(injectSubAutoSyncButton, 1000);
+    setInterval(setupSubtitlePinchResize, 1500);
+    setTimeout(injectSubAutoSyncButton, 500);
+    setTimeout(setupSubtitlePinchResize, 800);
+  } catch (err) {
+    console.warn('Subtitle enhancements engine error:', err);
+  }
+
+  // 40. Recently Added Sorter with Ongoing Series Bump on New Episode Releases
+  try {
+    const getEffectiveAddedTime = (item) => {
+      if (!item) return 0;
+      const candidates = [
+        item.lastEpisodeAddedAt ? new Date(item.lastEpisodeAddedAt).getTime() : 0,
+        item.updatedAt ? new Date(item.updatedAt).getTime() : 0,
+        item.addedAt ? new Date(item.addedAt).getTime() : 0,
+        item.createdAt ? new Date(item.createdAt).getTime() : 0
+      ];
+      return Math.max(...candidates);
+    };
+
+    window.getRecentlyAddedItems = function(limit) {
+      const state = window.appState || {};
+      const content = state.content || {};
+      const rawMovies = content.movies || [];
+      const rawSeries = content.series || [];
+
+      const allItems = [
+        ...rawMovies.map((m, idx) => ({ ...m, _mediaType: 'movie', _origIdx: idx })),
+        ...rawSeries.map((s, idx) => ({ ...s, _mediaType: 'series', _origIdx: idx }))
+      ];
+
+      allItems.sort((a, b) => {
+        const timeA = getEffectiveAddedTime(a);
+        const timeB = getEffectiveAddedTime(b);
+        if (timeA && timeB && timeA !== timeB) return timeB - timeA;
+        if (timeA && !timeB) return -1;
+        if (!timeA && timeB) return 1;
+        return a._origIdx - b._origIdx;
+      });
+
+      return typeof limit === 'number' ? allItems.slice(0, limit) : allItems;
+    };
+
+    window.getRecentlyAddedMovies = function(limit) {
+      const state = window.appState || {};
+      const rawMovies = (state.content && state.content.movies) || [];
+      const items = rawMovies.map((m, idx) => ({ ...m, _origIdx: idx }));
+      items.sort((a, b) => {
+        const timeA = getEffectiveAddedTime(a);
+        const timeB = getEffectiveAddedTime(b);
+        if (timeA && timeB && timeA !== timeB) return timeB - timeA;
+        if (timeA && !timeB) return -1;
+        if (!timeA && timeB) return 1;
+        return a._origIdx - b._origIdx;
+      });
+      return typeof limit === 'number' ? items.slice(0, limit) : items;
+    };
+
+    window.getRecentlyAddedSeries = function(limit) {
+      const state = window.appState || {};
+      const rawSeries = (state.content && state.content.series) || [];
+      const items = rawSeries.map((s, idx) => ({ ...s, _origIdx: idx }));
+      items.sort((a, b) => {
+        const timeA = getEffectiveAddedTime(a);
+        const timeB = getEffectiveAddedTime(b);
+        if (timeA && timeB && timeA !== timeB) return timeB - timeA;
+        if (timeA && !timeB) return -1;
+        if (!timeA && timeB) return 1;
+        return a._origIdx - b._origIdx;
+      });
+      return typeof limit === 'number' ? items.slice(0, limit) : items;
+    };
+  } catch (err) {
+    console.warn('Recently added sorter hook error:', err);
+  }
+
+  // 41. Curated Manual Top 30 Trending Injector
+  try {
+    async function loadCuratedTrendingForApp() {
+      try {
+        const baseUrl = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL)
+          ? API_BASE_URL
+          : (window.location.origin.includes('localhost') || window.location.origin.includes('file:') || window.location.origin.includes('capacitor:'))
+            ? 'https://fobstv.duckdns.org'
+            : '';
+        const res = await fetch(`${baseUrl}/api/trending-curator`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && data.success && data.data) {
+          window.curatedTrending = data.data;
+          if (typeof renderHomeFeeds === 'function') {
+            try { renderHomeFeeds(); } catch (_) {}
+          }
+        }
+      } catch (_) {}
+    }
+
+    setTimeout(loadCuratedTrendingForApp, 1500);
+    setInterval(loadCuratedTrendingForApp, 60000);
+
+    // Hook renderCategoryList to place curated Top 30 at the exact top
+    if (typeof window.renderCategoryList === 'function') {
+      const _origRenderCategoryList = window.renderCategoryList;
+      window.renderCategoryList = function(elementId, items, isHero, isSeries) {
+        if (Array.isArray(items) && window.curatedTrending) {
+          let catKey = null;
+          if (elementId === 'movieTrendingList') catKey = 'movies';
+          else if (elementId === 'seriesTrendingList') catKey = 'series';
+          else if (elementId === 'animeTrendingList') catKey = 'anime';
+
+          if (catKey && Array.isArray(window.curatedTrending[catKey]) && window.curatedTrending[catKey].length > 0) {
+            const curatedIds = window.curatedTrending[catKey];
+            const itemMap = new Map();
+            items.forEach(it => {
+              if (it && it.id) itemMap.set(String(it.id), it);
+              if (it && it.subjectId) itemMap.set(String(it.subjectId), it);
+            });
+
+            const topList = [];
+            const addedIds = new Set();
+            curatedIds.forEach((id, rankIdx) => {
+              const matched = itemMap.get(String(id));
+              if (matched && !addedIds.has(matched.id)) {
+                addedIds.add(matched.id);
+                topList.push({ ...matched, _curatedRank: rankIdx + 1 });
+              }
+            });
+
+            const remaining = items.filter(it => it && !addedIds.has(it.id));
+            items = [...topList, ...remaining];
+          }
+        }
+        return _origRenderCategoryList.call(this, elementId, items, isHero, isSeries);
+      };
+    }
+  } catch (err) {
+    console.warn('Curated trending app hook error:', err);
+  }
+
+  console.log('✅ FOBS TV Live Patch v2.2.3 active: Sub Auto-Sync, 2-Finger Pinch Subtitle Resize, Spanish/Spain Mapping & Top 30 Curator.');
 })();

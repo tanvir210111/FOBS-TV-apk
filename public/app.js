@@ -4334,27 +4334,57 @@ function getMediaDisplayCountry(media) {
     return 'India';
   }
 
-  // 8. Hollywood / Western
-  if (ind === 'hollywood' || /hollywood|marvel|dc|disney|netflix|western/i.test(cat) || /spider-man|avengers|batman|superman/i.test(t)) {
+  // 8. Spanish / Spain
+  if (ind === 'spanish' || ind === 'spain' || /spanish|spain|español/i.test(cat) || lang === 'spanish' || lang === 'es' || ctry === 'Spain' || ctry === 'ES' || /through my window|a través de mi ventana|money heist|la casa de papel|elite|culpa mía|my fault|society of the snow|nowhere|berlin/i.test(t)) {
+    return 'Spain';
+  }
+
+  // 9. German / Germany
+  if (ind === 'german' || ind === 'germany' || /german|deutsch/i.test(cat) || lang === 'german' || lang === 'de' || ctry === 'Germany' || ctry === 'DE' || /dark|1899|all quiet on the western front|pretenders|drive the pretenders/i.test(t)) {
+    return 'Germany';
+  }
+
+  // 10. French / France
+  if (ind === 'french' || ind === 'france' || /french|français/i.test(cat) || lang === 'french' || lang === 'fr' || ctry === 'France' || ctry === 'FR' || /lupin|under paris|anatomy of a fall/i.test(t)) {
+    return 'France';
+  }
+
+  // 11. Italian / Italy
+  if (ind === 'italian' || ind === 'italy' || /italian|italiano/i.test(cat) || lang === 'italian' || lang === 'it' || ctry === 'Italy' || ctry === 'IT' || /suburra|gomorrah/i.test(t)) {
+    return 'Italy';
+  }
+
+  // 12. Russian / Russia
+  if (ind === 'russian' || ind === 'russia' || /russian/i.test(cat) || lang === 'russian' || lang === 'ru' || ctry === 'Russia' || ctry === 'RU') {
+    return 'Russia';
+  }
+
+  // 13. Indonesian / Indonesia
+  if (ind === 'indonesian' || ind === 'indonesia' || /indonesian/i.test(cat) || lang === 'indonesian' || lang === 'id' || ctry === 'Indonesia' || ctry === 'ID' || /the raid/i.test(t)) {
+    return 'Indonesia';
+  }
+
+  // 14. Hollywood / Western
+  if (ind === 'hollywood' || /hollywood|marvel|dc|disney|western/i.test(cat) || /spider-man|avengers|batman|superman/i.test(t)) {
     return 'United States';
   }
 
-  // 9. Thai
+  // 15. Thai
   if (ind === 'thai' || /thai|lakorn/i.test(cat) || lang === 'thai') {
     return 'Thailand';
   }
 
-  // 10. Hong Kong
+  // 16. Hong Kong
   if (ind === 'hong kong' || /hong kong/i.test(cat)) {
     return 'Hong Kong';
   }
 
-  // 11. Genuine Native Bengali (Bangladeshi / West Bengal) - NEVER for foreign dubbed titles!
+  // 17. Genuine Native Bengali (Bangladeshi / West Bengal) - NEVER for foreign dubbed titles!
   if (ind === 'bengali' || cat === 'bengali' || cat === 'bengali series' || /rongila kitab|adhunik bangla hotel|karagar|mohanagar|toofan|shurongo/i.test(t)) {
     return ctry === 'India' ? 'India' : 'Bangladesh';
   }
 
-  // 12. Valid existing country tag
+  // 18. Valid existing country tag
   if (ctry && ctry !== 'NO_COUNTRY' && ctry !== 'undefined' && ctry !== 'null') {
     if (ctry === 'Bangladesh' && !/rongila|adhunik|karagar|mohanagar|toofan|shurongo|bengali/i.test(t + ' ' + cat)) {
       return 'South Korea';

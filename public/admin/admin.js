@@ -210,6 +210,7 @@ function switchAdminTab(tabName) {
     requests: { title: 'User Requests & Pre-Bookings', sub: 'Viewer submitted requests for movies and series' },
     'latest-mb': { title: 'Latest MovieBox Add', sub: 'Real-time monitor of latest titles, new ongoing episodes & new dubbing on MovieBox' },
     importer: { title: 'MovieBox 1-Click Importer', sub: 'Import trending titles with auto-renewing streams' },
+    curator: { title: 'Top 30 Trending & Ranking Curator', sub: 'Manually sort and rank Top 30 Movies, Series, Anime & Home Screen in FOBS TV' },
     appcontrol: { title: 'v3.2.0 App Control & Remote Config', sub: 'Configure target version, mandatory updates, and server maintenance' }
   };
 
@@ -252,6 +253,9 @@ function switchAdminTab(tabName) {
       break;
     case 'importer':
       loadMovieBoxRecent('all');
+      break;
+    case 'curator':
+      loadTrendingCurator();
       break;
     case 'appcontrol':
       loadAppSettings();
@@ -4495,4 +4499,287 @@ function openExistingItemInStudio(id, type) {
   } else {
     switchAdminTab('movies');
   }
+}
+
+// ============================================================
+// TOP 30 TRENDING CURATOR & MANUAL RANKING MANAGER
+// ============================================================
+
+state.curatedRankings = { movies: [], series: [], anime: [], home: [] };
+state.activeCuratorCategory = 'movies';
+
+async function loadTrendingCurator() {
+  const tbody = document.getElementById('curator-tbody');
+  if (tbody) tbody.innerHTML = '<tr><td colspan="6" class="text-center" style="padding: 30px;"><i class="fa-solid fa-spinner fa-spin" style="color: #f97316;"></i> Loading Top 30 Rankings...</td></tr>';
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/trending-curator`);
+    const data = await res.json();
+    if (data.success && data.data) {
+      state.curatedRankings = {
+        movies: Array.isArray(data.data.movies) ? data.data.movies : [],
+        series: Array.isArray(data.data.series) ? data.data.series : [],
+        anime: Array.isArray(data.data.anime) ? data.data.anime : [],
+        home: Array.isArray(data.data.home) ? data.data.home : []
+      };
+    }
+  } catch (err) {
+    console.warn('Failed to load curated rankings, using local state:', err);
+  }
+
+  // Ensure full catalog is loaded so we can look up titles by ID
+  if (!state.movies || state.movies.length === 0) await loadMovies();
+  if (!state.series || state.series.length === 0) await loadSeries();
+
+  updateCuratorCounts();
+  renderCuratorList();
+}
+
+function updateCuratorCounts() {
+  ['movies', 'series', 'anime', 'home'].forEach(cat => {
+    const el = document.getElementById(`curator-count-${cat}`);
+    if (el) el.textContent = (state.curatedRankings[cat] || []).length;
+  });
+}
+
+function switchCuratorCategory(cat) {
+  state.activeCuratorCategory = cat;
+  document.querySelectorAll('.curator-tab').forEach(btn => {
+    btn.classList.toggle('active', btn.getAttribute('data-curator-cat') === cat);
+  });
+  renderCuratorList();
+}
+
+function findCuratorItem(id) {
+  const sId = String(id).trim();
+  const all = [...(state.movies || []), ...(state.series || [])];
+  return all.find(it => String(it.id) === sId || String(it.subjectId) === sId);
+}
+
+function renderCuratorList() {
+  const tbody = document.getElementById('curator-tbody');
+  if (!tbody) return;
+
+  const cat = state.activeCuratorCategory || 'movies';
+  const list = state.curatedRankings[cat] || [];
+  updateCuratorCounts();
+
+  if (list.length === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="6" class="text-center" style="padding: 40px; color: #94a3b8;">
+          <i class="fa-solid fa-fire" style="font-size: 28px; color: #f97316; margin-bottom: 8px;"></i>
+          <p>No curated items yet for <strong>${cat.toUpperCase()}</strong>.</p>
+          <p style="font-size: 12px; color: #64748b;">Use the search bar above to add items, or click "Auto-Fill from Views".</p>
+        </td>
+      </tr>
+    `;
+    return;
+  }
+
+  tbody.innerHTML = list.slice(0, 30).map((id, index) => {
+    const item = findCuratorItem(id);
+    const rank = index + 1;
+    const title = item ? item.title : `Item ${id}`;
+    const year = item ? (item.year || '2026') : '2026';
+    const rating = item ? (item.rating || '8.5') : '8.5';
+    const poster = item ? item.poster : 'assets/fobs_logo.png';
+    const type = item ? (item.type || (item.episodes ? 'series' : 'movie')) : 'media';
+    const category = item ? (item.category || item.industry || 'Catalog') : 'Catalog';
+    const audio = item ? (item.isHindi ? 'Hindi' : (item.dubLanguage || 'Original')) : 'Audio';
+
+    const rankBadgeColor = rank === 1 ? 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)'
+                         : rank === 2 ? 'linear-gradient(135deg, #94a3b8 0%, #64748b 100%)'
+                         : rank === 3 ? 'linear-gradient(135deg, #b45309 0%, #78350f 100%)'
+                         : 'rgba(255, 255, 255, 0.08)';
+
+    return `
+      <tr style="border-bottom: 1px solid rgba(255,255,255,0.04);">
+        <td style="text-align: center;">
+          <span style="display: inline-block; width: 34px; height: 34px; line-height: 34px; border-radius: 8px; font-weight: 800; font-size: 14px; background: ${rankBadgeColor}; color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.4);">
+            #${rank}
+          </span>
+        </td>
+        <td>
+          <img src="${getOptimizedImageUrl(poster)}" style="width: 44px; height: 60px; object-fit: cover; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1);" onerror="this.src='assets/fobs_logo.png'">
+        </td>
+        <td>
+          <div style="font-weight: 700; color: #f1f5f9; font-size: 13.5px;">${escapeHtml(title)}</div>
+          <div style="font-size: 11px; color: #94a3b8; display: flex; gap: 8px; align-items: center; margin-top: 2px;">
+            <span><i class="fa-solid fa-star" style="color: #fbbf24;"></i> ${rating}</span>
+            <span>&bull;</span>
+            <span>${year}</span>
+            <span>&bull;</span>
+            <span class="badge-tag" style="background: rgba(255,255,255,0.05); color: #cbd5e1; font-size: 10px; padding: 1px 6px;">${type.toUpperCase()}</span>
+            <span>&bull;</span>
+            <span style="color: #38bdf8;">${audio}</span>
+          </div>
+        </td>
+        <td>
+          <div style="font-size: 12px; color: #e2e8f0;">${escapeHtml(category)}</div>
+          <div style="font-size: 10.5px; color: #64748b;">ID: ${escapeHtml(id)}</div>
+        </td>
+        <td style="text-align: center;">
+          <div style="display: flex; gap: 6px; justify-content: center;">
+            <button type="button" class="btn-action-icon" onclick="moveCuratorItem(${index}, -1)" title="Move Up (#${rank-1})" ${index === 0 ? 'disabled style="opacity: 0.3;"' : ''}>
+              <i class="fa-solid fa-arrow-up"></i>
+            </button>
+            <button type="button" class="btn-action-icon" onclick="moveCuratorItem(${index}, 1)" title="Move Down (#${rank+1})" ${index === list.length - 1 ? 'disabled style="opacity: 0.3;"' : ''}>
+              <i class="fa-solid fa-arrow-down"></i>
+            </button>
+          </div>
+        </td>
+        <td style="text-align: right;">
+          <button type="button" class="btn-action-icon delete" onclick="removeCuratorItem(${index})" title="Remove from Top 30">
+            <i class="fa-solid fa-trash-can"></i>
+          </button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function moveCuratorItem(index, dir) {
+  const cat = state.activeCuratorCategory || 'movies';
+  const list = state.curatedRankings[cat] || [];
+  const targetIdx = index + dir;
+  if (targetIdx < 0 || targetIdx >= list.length) return;
+
+  const temp = list[index];
+  list[index] = list[targetIdx];
+  list[targetIdx] = temp;
+  renderCuratorList();
+}
+
+function removeCuratorItem(index) {
+  const cat = state.activeCuratorCategory || 'movies';
+  const list = state.curatedRankings[cat] || [];
+  if (index >= 0 && index < list.length) {
+    list.splice(index, 1);
+    renderCuratorList();
+    showToast('Item removed from rankings. Remember to click Save!', 'info');
+  }
+}
+
+function searchCuratorCandidates(query) {
+  const dropdown = document.getElementById('curator-search-dropdown');
+  if (!dropdown) return;
+
+  const q = (query || '').toLowerCase().trim();
+  if (q.length < 2) {
+    dropdown.style.display = 'none';
+    dropdown.innerHTML = '';
+    return;
+  }
+
+  const all = [...(state.movies || []), ...(state.series || [])];
+  const cat = state.activeCuratorCategory || 'movies';
+  const currentList = new Set(state.curatedRankings[cat] || []);
+
+  const matches = all.filter(item => {
+    const t = (item.title || '').toLowerCase();
+    const ind = (item.industry || '').toLowerCase();
+    const c = (item.category || '').toLowerCase();
+    if (cat === 'movies' && item.type === 'series') return false;
+    if (cat === 'series' && item.type !== 'series') return false;
+    if (cat === 'anime' && !c.includes('anime') && !ind.includes('anime')) return false;
+    return t.includes(q) || ind.includes(q);
+  }).slice(0, 10);
+
+  if (matches.length === 0) {
+    dropdown.innerHTML = '<div style="padding: 10px; color: #64748b; font-size: 12px; text-align: center;">No catalog items matching "' + escapeHtml(q) + '"</div>';
+    dropdown.style.display = 'block';
+    return;
+  }
+
+  dropdown.innerHTML = matches.map(m => {
+    const alreadyIn = currentList.has(m.id);
+    return `
+      <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,0.05); gap: 10px;">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <img src="${getOptimizedImageUrl(m.poster)}" style="width: 32px; height: 44px; object-fit: cover; border-radius: 4px;" onerror="this.src='assets/fobs_logo.png'">
+          <div>
+            <div style="font-size: 13px; font-weight: 700; color: #f8fafc;">${escapeHtml(m.title)}</div>
+            <div style="font-size: 10.5px; color: #94a3b8;">${m.year || '2026'} &bull; ${escapeHtml(m.category || m.industry || 'Media')}</div>
+          </div>
+        </div>
+        ${alreadyIn
+          ? '<span style="font-size: 11px; color: #34d399;"><i class="fa-solid fa-check"></i> Already In Top 30</span>'
+          : `<button type="button" class="btn-primary glow" style="font-size: 11px; padding: 4px 10px;" onclick="addCuratorItem('${m.id}')"><i class="fa-solid fa-plus"></i> Add (#${currentList.size + 1})</button>`
+        }
+      </div>
+    `;
+  }).join('');
+  dropdown.style.display = 'block';
+}
+
+function addCuratorItem(id) {
+  const cat = state.activeCuratorCategory || 'movies';
+  if (!state.curatedRankings[cat]) state.curatedRankings[cat] = [];
+  const list = state.curatedRankings[cat];
+
+  if (list.length >= 30) {
+    showToast('Top 30 is already full! Remove an item first.', 'warning');
+    return;
+  }
+
+  if (list.includes(id)) {
+    showToast('This item is already in the Top 30 list.', 'info');
+    return;
+  }
+
+  list.push(id);
+  const dropdown = document.getElementById('curator-search-dropdown');
+  const input = document.getElementById('curator-search-input');
+  if (dropdown) dropdown.style.display = 'none';
+  if (input) input.value = '';
+
+  renderCuratorList();
+  showToast(`Item added as #${list.length}! Click "Save Top 30 Rankings" to apply.`, 'success');
+}
+
+async function saveCuratorRankings() {
+  const btn = document.getElementById('btn-save-curator');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
+  }
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/trending-curator`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rankings: state.curatedRankings })
+    });
+    const data = await res.json();
+    if (data.success) {
+      showToast('🎉 Top 30 Trending Rankings successfully saved & live!', 'success');
+    } else {
+      showToast(data.error || 'Failed to save rankings', 'error');
+    }
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Save Top 30 Rankings';
+    }
+  }
+}
+
+function autoPopulateCuratorFromViews() {
+  const cat = state.activeCuratorCategory || 'movies';
+  if (!confirm(`Auto-fill Top 30 ${cat.toUpperCase()} based on highest views from your catalog? This will replace your current manual list.`)) return;
+
+  const all = [...(state.movies || []), ...(state.series || [])];
+  let pool = [];
+  if (cat === 'movies') pool = (state.movies || []).slice();
+  else if (cat === 'series') pool = (state.series || []).slice();
+  else if (cat === 'anime') pool = all.filter(x => (x.category || '').toLowerCase().includes('anime') || (x.industry || '').toLowerCase() === 'anime');
+  else pool = all.slice();
+
+  pool.sort((a, b) => (b.views || 0) - (a.views || 0));
+  state.curatedRankings[cat] = pool.slice(0, 30).map(x => x.id);
+  renderCuratorList();
+  showToast(`Top 30 ${cat.toUpperCase()} filled with highest viewed titles. Click "Save Top 30 Rankings" to apply.`, 'success');
 }
