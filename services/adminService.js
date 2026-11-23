@@ -652,7 +652,40 @@ class AdminService {
       return 'Bollywood';
     }
 
-    // 8. Western / Hollywood Cinema (Default)
+    // 8. Thai Cinema & Lakorn
+    const isThai = lLower === 'th' || oCountry === 'TH' || cName.includes('thailand') || cName.includes('thai') || secLower.includes('thai');
+    const isThaiKeyword = /thai|thailand|lakorn|bangkok|bad genius|girl from nowhere|hormones|pee mak|2gether/i.test(tLower);
+    if (isThai || isThaiKeyword) {
+      return 'Thai';
+    }
+
+    // 9. Hong Kong Cinema & TVB
+    const isHongKong = oCountry === 'HK' || cName.includes('hong kong') || cName.includes('hongkong') || lLower === 'yue' || secLower.includes('hong kong');
+    const isHongKongKeyword = /hong kong|hongkong|cantonese|tvb|stephen chow|jackie chan|wong kar|ip man|infernal affairs/i.test(tLower);
+    if (isHongKong || isHongKongKeyword) {
+      return 'Hong Kong';
+    }
+
+    // 10. Dynamic Country / Industry Auto-Detection (e.g. Qatar, Spain, France, Indonesia, etc.)
+    const DYNAMIC_COUNTRY_MAP = {
+      QA: 'Qatar', TH: 'Thai', HK: 'Hong Kong', TW: 'Taiwan', SG: 'Singapore', MY: 'Malaysia',
+      ID: 'Indonesian', PH: 'Filipino', VN: 'Vietnamese', ES: 'Spanish', FR: 'French', DE: 'German',
+      IT: 'Italian', RU: 'Russian', BR: 'Brazilian', MX: 'Mexican', EG: 'Egyptian', SA: 'Saudi',
+      AE: 'Emirati', PK: 'Pakistani', NP: 'Nepali', NG: 'Nigerian', ZA: 'South African',
+      SE: 'Swedish', NO: 'Norwegian', DK: 'Danish', IR: 'Iranian'
+    };
+    if (oCountry && DYNAMIC_COUNTRY_MAP[oCountry]) {
+      return DYNAMIC_COUNTRY_MAP[oCountry];
+    }
+    // If countryName has a specific country that is not Anglo/Hollywood
+    if (cName && !/united states|united kingdom|canada|australia|new zealand/i.test(cName)) {
+      const cleanCountry = (countryName || '').split(/[,/]/)[0].trim();
+      if (cleanCountry && cleanCountry.length > 2) {
+        return cleanCountry.charAt(0).toUpperCase() + cleanCountry.slice(1);
+      }
+    }
+
+    // 11. Western / Hollywood Cinema (Default)
     return 'Hollywood';
   }
 
@@ -666,22 +699,30 @@ class AdminService {
       if (ind === 'Korean') return isHindi ? 'Korean (Dubbed) Series' : (isBangla ? 'Korean Series Bangla Dubbed' : 'Korean Series');
       if (ind === 'Japanese') return isHindi ? 'Japanese (Dubbed) Series' : (isBangla ? 'Japanese Series Bangla Dubbed' : 'Japanese Series');
       if (ind === 'Chinese') return isHindi ? 'Chinese (Dubbed) Series' : 'Chinese Drama';
+      if (ind === 'Thai') return isHindi ? 'Thai (Dubbed) Series' : 'Thai Series';
+      if (ind === 'Hong Kong') return isHindi ? 'Hong Kong (Dubbed) Series' : 'Hong Kong Series';
       if (ind === 'Turkish') return isHindi ? 'Turkish Drama' : 'Turkish Series';
       if (ind === 'Anime') return isHindi ? 'Anime Series (Hindi Dub)' : 'Anime';
       if (ind === 'Bollywood') return 'Bollywood Series';
       if (ind === 'South Indian') return 'South Indian Series';
       if (ind === 'Bengali') return isBangla ? 'Bengali Series' : 'Bengali (Dubbed) Series';
-      return isHindi ? 'Hollywood (Dubbed) Series' : 'Hollywood Series';
+      if (ind === 'Hollywood') return isHindi ? 'Hollywood (Dubbed) Series' : 'Hollywood Series';
+      // Auto dynamic category creation (e.g. Qatar -> Qatar Series)
+      return isHindi ? `${ind} (Dubbed) Series` : (isBangla ? `${ind} Series Bangla Dubbed` : `${ind} Series`);
     } else {
       if (ind === 'Korean') return isHindi ? 'Korean (Dubbed) Movies' : 'Korean Movie';
       if (ind === 'Japanese') return isHindi ? 'Japanese (Dubbed) Movies' : 'Japanese Movies';
       if (ind === 'Chinese') return isHindi ? 'Chinese (Dubbed) Movies' : 'Chinese Movies';
+      if (ind === 'Thai') return isHindi ? 'Thai (Dubbed) Movies' : 'Thai Movies';
+      if (ind === 'Hong Kong') return isHindi ? 'Hong Kong (Dubbed) Movies' : 'Hong Kong Movies';
       if (ind === 'Turkish') return isHindi ? 'Turkish Movies (Hindi)' : 'Turkish Movies';
       if (ind === 'Anime') return isHindi ? 'Anime Movies (Hindi Dub)' : 'Anime Movies';
       if (ind === 'Bollywood') return 'Bollywood Movies';
       if (ind === 'South Indian') return 'South (Dubbed) Movies';
       if (ind === 'Bengali') return 'Bengali';
-      return isHindi ? 'Hollywood (Dubbed) Movies' : 'Hollywood Movies';
+      if (ind === 'Hollywood') return isHindi ? 'Hollywood (Dubbed) Movies' : 'Hollywood Movies';
+      // Auto dynamic category creation (e.g. Qatar -> Qatar Movies)
+      return isHindi ? `${ind} (Dubbed) Movies` : (isBangla ? `${ind} Movies Bangla Dubbed` : `${ind} Movies`);
     }
   }
 
@@ -942,6 +983,10 @@ class AdminService {
       filtered = allItems.filter(i => i.industry === 'Turkish' || /turkish|turkey|dizi/i.test((i.section || '') + ' ' + (i.category || '') + ' ' + (i.title || '')));
     } else if (filter === 'japanese' || filter === 'jdrama') {
       filtered = allItems.filter(i => (i.industry === 'Japanese' || /japanese|jdrama|j-drama/i.test((i.section || '') + ' ' + (i.category || '') + ' ' + (i.title || ''))) && !/anime|manga/i.test((i.category || '') + ' ' + (i.title || '')));
+    } else if (filter === 'thai') {
+      filtered = allItems.filter(i => i.industry === 'Thai' || /thai|thailand|lakorn/i.test((i.section || '') + ' ' + (i.category || '') + ' ' + (i.title || '')));
+    } else if (filter === 'hongkong') {
+      filtered = allItems.filter(i => i.industry === 'Hong Kong' || /hong kong|hongkong|cantonese/i.test((i.section || '') + ' ' + (i.category || '') + ' ' + (i.title || '')));
     } else if (filter === 'hindi' || filter === 'bollywood') {
       filtered = allItems.filter(i => i.industry === 'Bollywood' || i.isHindi || /hindi|bollywood/i.test((i.section || '') + ' ' + (i.category || '') + ' ' + (i.title || '')));
     } else if (filter === 'hollywood') {
@@ -1404,6 +1449,10 @@ class AdminService {
       filtered = allItems.filter(i => (i.section || '').toLowerCase().includes('turkish') || (i.section || '').toLowerCase().includes('turkey') || (i.title || '').toLowerCase().includes('turkish'));
     } else if (filter === 'japanese' || filter === 'jdrama') {
       filtered = allItems.filter(i => ((i.section || '').toLowerCase().includes('japanese') || (i.title || '').toLowerCase().includes('japanese') || i.industry === 'Japanese') && !((i.section || '').toLowerCase().includes('anime') || (i.title || '').toLowerCase().includes('anime') || i.industry === 'Anime'));
+    } else if (filter === 'thai') {
+      filtered = allItems.filter(i => (i.section || '').toLowerCase().includes('thai') || (i.title || '').toLowerCase().includes('thai') || i.industry === 'Thai');
+    } else if (filter === 'hongkong') {
+      filtered = allItems.filter(i => (i.section || '').toLowerCase().includes('hong kong') || (i.section || '').toLowerCase().includes('hongkong') || (i.title || '').toLowerCase().includes('hong kong') || i.industry === 'Hong Kong');
     } else if (filter === 'hindi') {
       filtered = allItems.filter(i => (i.section || '').toLowerCase().includes('hindi') || (i.title || '').toLowerCase().includes('hindi'));
     } else if (filter === 'bollywood') {

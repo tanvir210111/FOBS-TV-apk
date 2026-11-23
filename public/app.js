@@ -2818,9 +2818,118 @@ function renderAllMovies() {
   const animeMovies = movies.filter(isAnimeMedia);
   renderCategoryList('movieAnimeList', sortByReleaseDateDesc(animeMovies.length > 0 ? animeMovies : (movies.filter(m => m.country === 'Japan'))));
 
+  // Dynamic Auto-Created Categories (e.g. Qatar, Thai, Hong Kong, etc.)
+  renderDynamicMovieSections(movies);
+
   // K. Others (Dubbed)
   const othersMovies = movies.filter(isOthers);
   renderCategoryList('movieOthersList', sortByReleaseDateDesc(othersMovies));
+}
+
+function renderDynamicMovieSections(movies) {
+  let container = document.getElementById('dynamicMovieSections');
+  if (!container) {
+    const othersEl = document.getElementById('movieOthersList')?.closest('.content-section');
+    if (othersEl) {
+      container = document.createElement('div');
+      container.id = 'dynamicMovieSections';
+      othersEl.parentNode.insertBefore(container, othersEl);
+    }
+  }
+  if (!container) return;
+
+  const standardRegex = /bollywood|south|hollywood|korean|chinese|japanese|anime|turkish|trending|recent/i;
+  const customGroups = new Map();
+
+  (movies || []).forEach(m => {
+    const cat = (m.category || '').trim();
+    const ind = (m.industry || '').trim();
+    let groupKey = '';
+    if (cat && !standardRegex.test(cat) && !cat.toLowerCase().includes('others')) {
+      groupKey = cat;
+    } else if (ind && !standardRegex.test(ind) && !ind.toLowerCase().includes('other')) {
+      groupKey = `${ind} Movies`;
+    }
+    if (groupKey) {
+      if (!customGroups.has(groupKey)) customGroups.set(groupKey, []);
+      customGroups.get(groupKey).push(m);
+    }
+  });
+
+  if (customGroups.size === 0) {
+    container.innerHTML = '';
+    return;
+  }
+
+  let html = '';
+  customGroups.forEach((items, groupName) => {
+    const safeId = 'dyn_movie_' + groupName.replace(/[^a-zA-Z0-9]/g, '_');
+    html += `
+      <div class="content-section">
+        <div class="section-header">
+          <h2 class="section-title"><i class="fa-solid fa-film" style="color: #00d2d3; margin-right: 6px;"></i> ${groupName}</h2>
+          <span class="section-more" onclick="openSectionDetail('${groupName}', '${groupName}')">All <i class="fa-solid fa-chevron-right"></i></span>
+        </div>
+        <div class="horizontal-scroll" id="${safeId}">
+          ${items.map((item, idx) => renderMovieCardItem(item, idx < 5 ? idx + 1 : null)).join('')}
+        </div>
+      </div>
+    `;
+  });
+  container.innerHTML = html;
+}
+
+function renderDynamicSeriesSections(series) {
+  let container = document.getElementById('dynamicSeriesSections');
+  if (!container) {
+    const othersEl = document.getElementById('seriesOthersList')?.closest('.content-section');
+    if (othersEl) {
+      container = document.createElement('div');
+      container.id = 'dynamicSeriesSections';
+      othersEl.parentNode.insertBefore(container, othersEl);
+    }
+  }
+  if (!container) return;
+
+  const standardRegex = /bollywood|south|hollywood|korean|chinese|japanese|anime|turkish|trending|recent/i;
+  const customGroups = new Map();
+
+  (series || []).forEach(s => {
+    const cat = (s.category || '').trim();
+    const ind = (s.industry || '').trim();
+    let groupKey = '';
+    if (cat && !standardRegex.test(cat) && !cat.toLowerCase().includes('others')) {
+      groupKey = cat;
+    } else if (ind && !standardRegex.test(ind) && !ind.toLowerCase().includes('other')) {
+      groupKey = `${ind} Series`;
+    }
+    if (groupKey) {
+      if (!customGroups.has(groupKey)) customGroups.set(groupKey, []);
+      customGroups.get(groupKey).push(s);
+    }
+  });
+
+  if (customGroups.size === 0) {
+    container.innerHTML = '';
+    return;
+  }
+
+  let html = '';
+  customGroups.forEach((items, groupName) => {
+    const safeId = 'dyn_series_' + groupName.replace(/[^a-zA-Z0-9]/g, '_');
+    html += `
+      <div class="content-section">
+        <div class="section-header">
+          <h2 class="section-title"><i class="fa-solid fa-tv" style="color: #ff9f43; margin-right: 6px;"></i> ${groupName}</h2>
+          <span class="section-more" onclick="openSectionDetail('${groupName}', '${groupName}')">All <i class="fa-solid fa-chevron-right"></i></span>
+        </div>
+        <div class="horizontal-scroll" id="${safeId}">
+          ${items.map((item, idx) => renderSeriesCardItem(item, idx < 5 ? idx + 1 : null)).join('')}
+        </div>
+      </div>
+    `;
+  });
+  container.innerHTML = html;
 }
 
 function renderCategoryList(containerId, items, isRanked = false, isSeries = false) {
@@ -3012,8 +3121,23 @@ function openSectionDetail(sectionKey, title) {
       items = series.filter(isTurkishMedia);
       break;
 
-    default:
-      items = [...movies, ...series];
+    default: {
+      const qLower = (sectionKey || title || '').toLowerCase().trim();
+      const matched = [...movies, ...series].filter(item => {
+        const cat = (item.category || '').toLowerCase();
+        const ind = (item.industry || '').toLowerCase();
+        const ctry = (item.country || '').toLowerCase();
+        return cat.includes(qLower) || ind.includes(qLower) || ctry.includes(qLower) || qLower.includes(cat) || qLower.includes(ind);
+      });
+      if (matched.length > 0) {
+        items = matched;
+        if (items.every(it => it.type === 'series' || it.episodes)) {
+          isOnlySeries = true;
+        }
+      } else {
+        items = [...movies, ...series];
+      }
+    }
   }
 
   // Strictly sort newest releases first by TMDB release date (EXCEPT for recently added / latest sections which preserve upload order)
@@ -3146,6 +3270,9 @@ function renderAllSeries() {
   // J. Anime Series
   const animeSeries = series.filter(isAnimeMedia);
   renderCategoryList('seriesAnimeList', sortByReleaseDateDesc(animeSeries.length > 0 ? animeSeries : (series.filter(s => s.country === 'Japan'))), false, true);
+
+  // Dynamic Auto-Created Categories (e.g. Qatar, Thai, Hong Kong, etc.)
+  renderDynamicSeriesSections(series);
 
   // K. Others Series
   const othersSeries = series.filter(isOthers);

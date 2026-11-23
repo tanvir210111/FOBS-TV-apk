@@ -1,7 +1,7 @@
 // FOBS TV Live OTA Patch Bundle v1.9.7 (Synchronized Background Refresh with Instant Fresh Content Reveal)
 (function () {
   console.log('⚡ FOBS TV Live Patch v1.9.7 (Synchronized Startup Refresh & Zero-Delay Reveal) executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '1.9.7';
+  window.FOBS_LIVE_PATCH_VERSION = '1.9.8';
 
   const REMARRIED_EP5 = {
     id: 'mb-s-579116273137862480_s1_e5',
@@ -7026,5 +7026,170 @@ window.renderDownloadsList = renderDownloadsList;;
     console.warn('v1.9.7 sync startup hook warning:', err);
   }
 
-  console.log('✅ FOBS TV Live Patch v1.9.7 active: Synchronized Startup Refresh & Zero-Delay Content Reveal.');
+  // 36. Dynamic Category Auto-Creation OTA (e.g. Qatar, Thai, Hong Kong, etc.)
+  try {
+    window.renderDynamicMovieSections = function(movies) {
+      let container = document.getElementById('dynamicMovieSections');
+      if (!container) {
+        const othersEl = document.getElementById('movieOthersList')?.closest('.content-section');
+        if (othersEl) {
+          container = document.createElement('div');
+          container.id = 'dynamicMovieSections';
+          othersEl.parentNode.insertBefore(container, othersEl);
+        }
+      }
+      if (!container) return;
+
+      const standardRegex = /bollywood|south|hollywood|korean|chinese|japanese|anime|turkish|trending|recent/i;
+      const customGroups = new Map();
+
+      (movies || []).forEach(m => {
+        const cat = (m.category || '').trim();
+        const ind = (m.industry || '').trim();
+        let groupKey = '';
+        if (cat && !standardRegex.test(cat) && !cat.toLowerCase().includes('others')) {
+          groupKey = cat;
+        } else if (ind && !standardRegex.test(ind) && !ind.toLowerCase().includes('other')) {
+          groupKey = `${ind} Movies`;
+        }
+        if (groupKey) {
+          if (!customGroups.has(groupKey)) customGroups.set(groupKey, []);
+          customGroups.get(groupKey).push(m);
+        }
+      });
+
+      if (customGroups.size === 0) {
+        container.innerHTML = '';
+        return;
+      }
+
+      let html = '';
+      customGroups.forEach((items, groupName) => {
+        const safeId = 'dyn_movie_' + groupName.replace(/[^a-zA-Z0-9]/g, '_');
+        html += `
+          <div class="content-section">
+            <div class="section-header">
+              <h2 class="section-title"><i class="fa-solid fa-film" style="color: #00d2d3; margin-right: 6px;"></i> ${groupName}</h2>
+              <span class="section-more" onclick="openSectionDetail('${groupName}', '${groupName}')">All <i class="fa-solid fa-chevron-right"></i></span>
+            </div>
+            <div class="horizontal-scroll" id="${safeId}">
+              ${items.map((item, idx) => typeof renderMovieCardItem === 'function' ? renderMovieCardItem(item, idx < 5 ? idx + 1 : null) : '').join('')}
+            </div>
+          </div>
+        `;
+      });
+      container.innerHTML = html;
+    };
+
+    window.renderDynamicSeriesSections = function(series) {
+      let container = document.getElementById('dynamicSeriesSections');
+      if (!container) {
+        const othersEl = document.getElementById('seriesOthersList')?.closest('.content-section');
+        if (othersEl) {
+          container = document.createElement('div');
+          container.id = 'dynamicSeriesSections';
+          othersEl.parentNode.insertBefore(container, othersEl);
+        }
+      }
+      if (!container) return;
+
+      const standardRegex = /bollywood|south|hollywood|korean|chinese|japanese|anime|turkish|trending|recent/i;
+      const customGroups = new Map();
+
+      (series || []).forEach(s => {
+        const cat = (s.category || '').trim();
+        const ind = (s.industry || '').trim();
+        let groupKey = '';
+        if (cat && !standardRegex.test(cat) && !cat.toLowerCase().includes('others')) {
+          groupKey = cat;
+        } else if (ind && !standardRegex.test(ind) && !ind.toLowerCase().includes('other')) {
+          groupKey = `${ind} Series`;
+        }
+        if (groupKey) {
+          if (!customGroups.has(groupKey)) customGroups.set(groupKey, []);
+          customGroups.get(groupKey).push(s);
+        }
+      });
+
+      if (customGroups.size === 0) {
+        container.innerHTML = '';
+        return;
+      }
+
+      let html = '';
+      customGroups.forEach((items, groupName) => {
+        const safeId = 'dyn_series_' + groupName.replace(/[^a-zA-Z0-9]/g, '_');
+        html += `
+          <div class="content-section">
+            <div class="section-header">
+              <h2 class="section-title"><i class="fa-solid fa-tv" style="color: #ff9f43; margin-right: 6px;"></i> ${groupName}</h2>
+              <span class="section-more" onclick="openSectionDetail('${groupName}', '${groupName}')">All <i class="fa-solid fa-chevron-right"></i></span>
+            </div>
+            <div class="horizontal-scroll" id="${safeId}">
+              ${items.map((item, idx) => typeof renderSeriesCardItem === 'function' ? renderSeriesCardItem(item, idx < 5 ? idx + 1 : null) : '').join('')}
+            </div>
+          </div>
+        `;
+      });
+      container.innerHTML = html;
+    };
+
+    if (typeof window.renderAllMovies === 'function' && !window.renderAllMovies._dynHooked) {
+      const origMovies = window.renderAllMovies;
+      window.renderAllMovies = function() {
+        origMovies.apply(this, arguments);
+        try {
+          if (window.appState && window.appState.content && window.appState.content.movies) {
+            window.renderDynamicMovieSections(window.appState.content.movies);
+          }
+        } catch(_) {}
+      };
+      window.renderAllMovies._dynHooked = true;
+    }
+
+    if (typeof window.renderAllSeries === 'function' && !window.renderAllSeries._dynHooked) {
+      const origSeries = window.renderAllSeries;
+      window.renderAllSeries = function() {
+        origSeries.apply(this, arguments);
+        try {
+          if (window.appState && window.appState.content && window.appState.content.series) {
+            window.renderDynamicSeriesSections(window.appState.content.series);
+          }
+        } catch(_) {}
+      };
+      window.renderAllSeries._dynHooked = true;
+    }
+
+    if (typeof window.openSectionDetail === 'function' && !window.openSectionDetail._dynHooked) {
+      const origSectionDetail = window.openSectionDetail;
+      window.openSectionDetail = function(sectionKey, title) {
+        origSectionDetail.apply(this, arguments);
+        try {
+          const gridEl = document.getElementById('sectionDetailGrid');
+          const titleEl = document.getElementById('sectionDetailTitle');
+          const countEl = document.getElementById('sectionDetailCount');
+          const movies = window.appState?.content?.movies || [];
+          const series = window.appState?.content?.series || [];
+          const allMedia = [...movies, ...series];
+          const qLower = (sectionKey || title || '').toLowerCase().trim();
+          const matched = allMedia.filter(item => {
+            const cat = (item.category || '').toLowerCase();
+            const ind = (item.industry || '').toLowerCase();
+            const ctry = (item.country || '').toLowerCase();
+            return cat.includes(qLower) || ind.includes(qLower) || ctry.includes(qLower) || qLower.includes(cat) || qLower.includes(ind);
+          });
+          if (matched.length > 0 && (!gridEl?.children?.length || gridEl.innerText.includes('Coming Soon') || gridEl.innerText.includes('No content found') || matched.length !== allMedia.length)) {
+            if (titleEl) titleEl.innerText = title || sectionKey;
+            if (countEl) countEl.innerText = `${matched.length} ${matched.length === 1 ? 'Title' : 'Titles'}`;
+            gridEl.innerHTML = matched.map(item => (item.type === 'series' || item.episodes) ? (typeof renderSeriesCardItem === 'function' ? renderSeriesCardItem(item) : '') : (typeof renderMovieCardItem === 'function' ? renderMovieCardItem(item) : '')).join('');
+          }
+        } catch(_) {}
+      };
+      window.openSectionDetail._dynHooked = true;
+    }
+  } catch (e) {
+    console.warn('v1.9.8 dynamic category hook:', e);
+  }
+
+  console.log('✅ FOBS TV Live Patch v1.9.8 active: Dynamic Categories, Thai & Hong Kong Auto-Detection.');
 })();

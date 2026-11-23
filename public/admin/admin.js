@@ -416,6 +416,7 @@ async function loadMovies() {
     const res = await authFetch(`${API_BASE}/api/admin/content`);
     const data = await res.json();
     state.movies = data.movies || (data.data && data.data.movies) || [];
+    updateCategoryDatalists();
     renderMoviesTable(state.movies);
   } catch (err) {
     tbody.innerHTML = '<tr><td colspan="7" class="text-center error-text">Failed to load movies.</td></tr>';
@@ -478,20 +479,100 @@ function filterMoviesTable() {
   renderMoviesTable(filtered);
 }
 
+function ensureIndustryOption(selectId, industryName) {
+  if (!industryName || industryName === '__custom__') return;
+  const select = document.getElementById(selectId);
+  if (!select) return;
+  const exists = Array.from(select.options).some(opt => opt.value.toLowerCase() === industryName.toLowerCase());
+  if (!exists) {
+    const opt = document.createElement('option');
+    opt.value = industryName;
+    opt.textContent = industryName;
+    const customOpt = select.querySelector('option[value="__custom__"]') || select.querySelector('option[value="Other"]');
+    if (customOpt) {
+      select.insertBefore(opt, customOpt);
+    } else {
+      select.appendChild(opt);
+    }
+  }
+}
+window.ensureIndustryOption = ensureIndustryOption;
+
+function updateCategoryDatalists() {
+  const catSet = new Set([
+    'Hollywood Movies', 'Hollywood (Dubbed) Movies', 'Bollywood Movies', 'South (Dubbed) Movies',
+    'Korean Movie', 'Korean (Dubbed) Movies', 'Japanese Movies', 'Japanese (Dubbed) Movies',
+    'Chinese Movies', 'Chinese (Dubbed) Movies', 'Thai Movies', 'Thai (Dubbed) Movies',
+    'Hong Kong Movies', 'Hong Kong (Dubbed) Movies', 'Anime Movies', 'Anime Movies (Hindi Dub)',
+    'Turkish Movies', 'Turkish Movies (Hindi)', 'Bengali',
+    'Korean Series', 'Korean (Dubbed) Series', 'Japanese Series', 'Japanese (Dubbed) Series',
+    'Chinese Drama', 'Chinese (Dubbed) Series', 'Thai Series', 'Thai (Dubbed) Series',
+    'Hong Kong Series', 'Hong Kong (Dubbed) Series', 'Turkish Series', 'Turkish Drama',
+    'Anime', 'Anime Series (Hindi Dub)', 'Hollywood Series', 'Hollywood (Dubbed) Series',
+    'Bollywood Series', 'South Indian Series', 'Bengali Series', 'Bengali (Dubbed) Series'
+  ]);
+
+  (state.movies || []).forEach(m => {
+    if (m.category && m.category.trim()) catSet.add(m.category.trim());
+    if (m.industry && m.industry.trim() && m.industry !== 'Other') {
+      catSet.add(`${m.industry.trim()} Movies`);
+      catSet.add(`${m.industry.trim()} (Dubbed) Movies`);
+      ensureIndustryOption('movie-industry', m.industry.trim());
+      ensureIndustryOption('imp-industry', m.industry.trim());
+    }
+  });
+
+  (state.series || []).forEach(s => {
+    if (s.category && s.category.trim()) catSet.add(s.category.trim());
+    if (s.industry && s.industry.trim() && s.industry !== 'Other') {
+      catSet.add(`${s.industry.trim()} Series`);
+      catSet.add(`${s.industry.trim()} (Dubbed) Series`);
+      ensureIndustryOption('series-industry', s.industry.trim());
+      ensureIndustryOption('imp-industry', s.industry.trim());
+    }
+  });
+
+  const optsHtml = Array.from(catSet).sort().map(c => `<option value="${c}">`).join('');
+  const mList = document.getElementById('movie-category-list');
+  if (mList) mList.innerHTML = optsHtml;
+  const sList = document.getElementById('series-category-list');
+  if (sList) sList.innerHTML = optsHtml;
+  const impList = document.getElementById('imp-category-list');
+  if (impList) impList.innerHTML = optsHtml;
+}
+window.updateCategoryDatalists = updateCategoryDatalists;
+
 function syncMovieCategoryFromIndustry() {
-  const ind = document.getElementById('movie-industry')?.value || 'Hollywood';
+  const select = document.getElementById('movie-industry');
+  let ind = select?.value || 'Hollywood';
+  if (ind === '__custom__') {
+    const custom = prompt('Enter Custom Country or Industry (e.g. Qatar, Spain, France, Indonesia):');
+    if (custom && custom.trim()) {
+      ind = custom.trim();
+      ensureIndustryOption('movie-industry', ind);
+      if (select) select.value = ind;
+    } else {
+      ind = 'Hollywood';
+      if (select) select.value = 'Hollywood';
+    }
+  }
   const dub = (document.getElementById('movie-dub')?.value || '').toLowerCase();
   const isHindi = dub.includes('hindi');
   let cat = 'Hollywood Movies';
   if (ind === 'Korean') cat = isHindi ? 'Korean (Dubbed) Movies' : 'Korean Movie';
   else if (ind === 'Japanese') cat = isHindi ? 'Japanese (Dubbed) Movies' : 'Japanese Movies';
   else if (ind === 'Chinese') cat = isHindi ? 'Chinese (Dubbed) Movies' : 'Chinese Movies';
+  else if (ind === 'Thai') cat = isHindi ? 'Thai (Dubbed) Movies' : 'Thai Movies';
+  else if (ind === 'Hong Kong') cat = isHindi ? 'Hong Kong (Dubbed) Movies' : 'Hong Kong Movies';
   else if (ind === 'Turkish') cat = isHindi ? 'Turkish Movies (Hindi)' : 'Turkish Movies';
   else if (ind === 'Anime') cat = isHindi ? 'Anime Movies (Hindi Dub)' : 'Anime Movies';
   else if (ind === 'Bollywood') cat = 'Bollywood Movies';
   else if (ind === 'South Indian') cat = 'South (Dubbed) Movies';
   else if (ind === 'Bengali') cat = 'Bengali';
-  else cat = isHindi ? 'Hollywood (Dubbed) Movies' : 'Hollywood Movies';
+  else if (ind === 'Hollywood') cat = isHindi ? 'Hollywood (Dubbed) Movies' : 'Hollywood Movies';
+  else if (ind && ind !== 'Other') {
+    cat = isHindi ? `${ind} (Dubbed) Movies` : `${ind} Movies`;
+  }
   const catEl = document.getElementById('movie-category');
   if (catEl) catEl.value = cat;
 }
@@ -519,6 +600,7 @@ function openEditMovieModal(id) {
   document.getElementById('movie-quality').value = movie.quality || '1080p Full HD';
   document.getElementById('movie-dub').value = movie.dubLanguage || movie.audio || 'Hindi Dubbed';
   document.getElementById('movie-genre').value = movie.genre || '';
+  if (movie.industry) ensureIndustryOption('movie-industry', movie.industry);
   if (document.getElementById('movie-industry')) document.getElementById('movie-industry').value = movie.industry || 'Hollywood';
   if (document.getElementById('movie-category')) document.getElementById('movie-category').value = movie.category || 'Hollywood Movies';
   document.getElementById('movie-overview').value = movie.overview || movie.description || '';
@@ -554,7 +636,10 @@ async function triggerAutoDetectMovie() {
     document.getElementById('movie-backdrop').value = d.backdrop || d.poster || '';
     document.getElementById('movie-genre').value = d.genre || 'Action, Thriller';
     document.getElementById('movie-dub').value = d.isHindi ? 'Hindi Dubbed' : (d.dubLanguage || 'Original Audio');
-    if (d.industry && document.getElementById('movie-industry')) document.getElementById('movie-industry').value = d.industry;
+    if (d.industry && document.getElementById('movie-industry')) {
+      ensureIndustryOption('movie-industry', d.industry);
+      document.getElementById('movie-industry').value = d.industry;
+    }
     if (d.category && document.getElementById('movie-category')) document.getElementById('movie-category').value = d.category;
     document.getElementById('movie-overview').value = d.overview || '';
     if (d.streamUrl) document.getElementById('movie-stream-url').value = d.streamUrl;
@@ -654,6 +739,7 @@ async function loadSeries() {
     const res = await authFetch(`${API_BASE}/api/admin/content`);
     const data = await res.json();
     state.series = data.series || (data.data && data.data.series) || [];
+    updateCategoryDatalists();
     renderSeriesTable(state.series);
   } catch (err) {
     tbody.innerHTML = '<tr><td colspan="7" class="text-center error-text">Failed to load series.</td></tr>';
@@ -728,19 +814,36 @@ function filterSeriesTable() {
 }
 
 function syncSeriesCategoryFromIndustry() {
-  const ind = document.getElementById('series-industry')?.value || 'Korean';
+  const select = document.getElementById('series-industry');
+  let ind = select?.value || 'Korean';
+  if (ind === '__custom__') {
+    const custom = prompt('Enter Custom Country or Industry (e.g. Qatar, Spain, France, Indonesia):');
+    if (custom && custom.trim()) {
+      ind = custom.trim();
+      ensureIndustryOption('series-industry', ind);
+      if (select) select.value = ind;
+    } else {
+      ind = 'Korean';
+      if (select) select.value = 'Korean';
+    }
+  }
   const dub = (document.getElementById('series-dub')?.value || '').toLowerCase();
   const isHindi = dub.includes('hindi');
   let cat = 'Korean Series';
   if (ind === 'Korean') cat = isHindi ? 'Korean (Dubbed) Series' : 'Korean Series';
   else if (ind === 'Japanese') cat = isHindi ? 'Japanese (Dubbed) Series' : 'Japanese Series';
   else if (ind === 'Chinese') cat = isHindi ? 'Chinese (Dubbed) Series' : 'Chinese Drama';
+  else if (ind === 'Thai') cat = isHindi ? 'Thai (Dubbed) Series' : 'Thai Series';
+  else if (ind === 'Hong Kong') cat = isHindi ? 'Hong Kong (Dubbed) Series' : 'Hong Kong Series';
   else if (ind === 'Turkish') cat = isHindi ? 'Turkish Drama' : 'Turkish Series';
   else if (ind === 'Anime') cat = isHindi ? 'Anime Series (Hindi Dub)' : 'Anime';
   else if (ind === 'Bollywood') cat = 'Bollywood Series';
   else if (ind === 'South Indian') cat = 'South Indian Series';
   else if (ind === 'Bengali') cat = isHindi ? 'Bengali (Dubbed) Series' : 'Bengali Series';
-  else cat = isHindi ? 'Hollywood (Dubbed) Series' : 'Hollywood Series';
+  else if (ind === 'Hollywood') cat = isHindi ? 'Hollywood (Dubbed) Series' : 'Hollywood Series';
+  else if (ind && ind !== 'Other') {
+    cat = isHindi ? `${ind} (Dubbed) Series` : `${ind} Series`;
+  }
   const catEl = document.getElementById('series-category');
   if (catEl) catEl.value = cat;
 }
@@ -767,6 +870,7 @@ function openEditSeriesModal(id) {
   document.getElementById('series-backdrop').value = series.cover || series.backdrop || '';
   document.getElementById('series-dub').value = series.dubLanguage || series.audio || '';
   document.getElementById('series-genre').value = series.genre || '';
+  if (series.industry) ensureIndustryOption('series-industry', series.industry);
   if (document.getElementById('series-industry')) document.getElementById('series-industry').value = series.industry || 'Korean';
   if (document.getElementById('series-category')) document.getElementById('series-category').value = series.category || 'Korean Series';
   document.getElementById('series-overview').value = series.overview || series.description || '';
@@ -799,7 +903,10 @@ async function triggerAutoDetectSeries() {
     document.getElementById('series-backdrop').value = d.backdrop || d.poster || '';
     document.getElementById('series-genre').value = d.genre || 'Drama, Mystery';
     document.getElementById('series-dub').value = d.isHindi ? 'Hindi Dubbed' : (d.dubLanguage || 'Korean / Original');
-    if (d.industry && document.getElementById('series-industry')) document.getElementById('series-industry').value = d.industry;
+    if (d.industry && document.getElementById('series-industry')) {
+      ensureIndustryOption('series-industry', d.industry);
+      document.getElementById('series-industry').value = d.industry;
+    }
     if (d.category && document.getElementById('series-category')) document.getElementById('series-category').value = d.category;
     document.getElementById('series-overview').value = d.overview || '';
 
@@ -2589,8 +2696,16 @@ function applyImporterFilters() {
       } else if (category === 'chinese') {
         const isCdrama = item.industry === 'Chinese' || /chinese|cdrama|c-drama|wuxia|heaven official|blessing|donghua/i.test(catLower);
         if (!isCdrama) return false;
+      } else if (category === 'thai') {
+        const isThai = item.industry === 'Thai' || /thai|thailand|lakorn/i.test(catLower);
+        if (!isThai) return false;
+      } else if (category === 'hongkong' || category === 'hong-kong') {
+        const isHk = item.industry === 'Hong Kong' || /hong kong|hongkong|cantonese/i.test(catLower);
+        if (!isHk) return false;
       } else if (category === 'series') {
         if (!isSeries && !catLower.includes('series') && !catLower.includes('drama') && !catLower.includes('show') && !catLower.includes('tv')) return false;
+      } else if (category && category !== 'all') {
+        if (!catLower.includes(category) && (item.industry || '').toLowerCase() !== category) return false;
       }
     }
 
@@ -2953,7 +3068,19 @@ function openImportModalByIndex(idx) {
 }
 
 function syncImportCategoryFromIndustry() {
-  const ind = document.getElementById('imp-industry')?.value || 'Hollywood';
+  const select = document.getElementById('imp-industry');
+  let ind = select?.value || 'Hollywood';
+  if (ind === '__custom__') {
+    const custom = prompt('Enter Custom Country or Industry (e.g. Qatar, Spain, France, Indonesia):');
+    if (custom && custom.trim()) {
+      ind = custom.trim();
+      ensureIndustryOption('imp-industry', ind);
+      if (select) select.value = ind;
+    } else {
+      ind = 'Hollywood';
+      if (select) select.value = 'Hollywood';
+    }
+  }
   const isSeries = document.getElementById('imp-type')?.value === 'series';
   const isHindi = !!document.getElementById('imp-ishindi')?.checked;
   let cat = 'Hollywood Movies';
@@ -2961,22 +3088,28 @@ function syncImportCategoryFromIndustry() {
     if (ind === 'Korean') cat = isHindi ? 'Korean (Dubbed) Series' : 'Korean Series';
     else if (ind === 'Japanese') cat = isHindi ? 'Japanese (Dubbed) Series' : 'Japanese Series';
     else if (ind === 'Chinese') cat = isHindi ? 'Chinese (Dubbed) Series' : 'Chinese Drama';
+    else if (ind === 'Thai') cat = isHindi ? 'Thai (Dubbed) Series' : 'Thai Series';
+    else if (ind === 'Hong Kong') cat = isHindi ? 'Hong Kong (Dubbed) Series' : 'Hong Kong Series';
     else if (ind === 'Turkish') cat = isHindi ? 'Turkish Drama' : 'Turkish Series';
     else if (ind === 'Anime') cat = isHindi ? 'Anime Series (Hindi Dub)' : 'Anime';
     else if (ind === 'Bollywood') cat = 'Bollywood Series';
     else if (ind === 'South Indian') cat = 'South Indian Series';
     else if (ind === 'Bengali') cat = isHindi ? 'Bengali (Dubbed) Series' : 'Bengali Series';
-    else cat = isHindi ? 'Hollywood (Dubbed) Series' : 'Hollywood Series';
+    else if (ind === 'Hollywood') cat = isHindi ? 'Hollywood (Dubbed) Series' : 'Hollywood Series';
+    else if (ind && ind !== 'Other') cat = isHindi ? `${ind} (Dubbed) Series` : `${ind} Series`;
   } else {
     if (ind === 'Korean') cat = isHindi ? 'Korean (Dubbed) Movies' : 'Korean Movie';
     else if (ind === 'Japanese') cat = isHindi ? 'Japanese (Dubbed) Movies' : 'Japanese Movies';
     else if (ind === 'Chinese') cat = isHindi ? 'Chinese (Dubbed) Movies' : 'Chinese Movies';
+    else if (ind === 'Thai') cat = isHindi ? 'Thai (Dubbed) Movies' : 'Thai Movies';
+    else if (ind === 'Hong Kong') cat = isHindi ? 'Hong Kong (Dubbed) Movies' : 'Hong Kong Movies';
     else if (ind === 'Turkish') cat = isHindi ? 'Turkish Movies (Hindi)' : 'Turkish Movies';
     else if (ind === 'Anime') cat = isHindi ? 'Anime Movies (Hindi Dub)' : 'Anime Movies';
     else if (ind === 'Bollywood') cat = 'Bollywood Movies';
     else if (ind === 'South Indian') cat = 'South (Dubbed) Movies';
     else if (ind === 'Bengali') cat = 'Bengali';
-    else cat = isHindi ? 'Hollywood (Dubbed) Movies' : 'Hollywood Movies';
+    else if (ind === 'Hollywood') cat = isHindi ? 'Hollywood (Dubbed) Movies' : 'Hollywood Movies';
+    else if (ind && ind !== 'Other') cat = isHindi ? `${ind} (Dubbed) Movies` : `${ind} Movies`;
   }
   const catEl = document.getElementById('imp-category');
   if (catEl) catEl.value = cat;
@@ -2998,6 +3131,7 @@ async function openImportModal(item) {
 
   let detectedInd = item.industry || 'Hollywood';
   if (detectedInd === 'Tollywood') detectedInd = 'South Indian';
+  if (detectedInd) ensureIndustryOption('imp-industry', detectedInd);
 
   // Suggest accurate catalog category matching app schema
   let suggestedCat = '';
@@ -3005,21 +3139,29 @@ async function openImportModal(item) {
     if (detectedInd === 'Korean') suggestedCat = isHindi ? 'Korean (Dubbed) Series' : 'Korean Series';
     else if (detectedInd === 'Japanese') suggestedCat = isHindi ? 'Japanese (Dubbed) Series' : 'Japanese Series';
     else if (detectedInd === 'Chinese') suggestedCat = isHindi ? 'Chinese (Dubbed) Series' : 'Chinese Drama';
+    else if (detectedInd === 'Thai') suggestedCat = isHindi ? 'Thai (Dubbed) Series' : 'Thai Series';
+    else if (detectedInd === 'Hong Kong') suggestedCat = isHindi ? 'Hong Kong (Dubbed) Series' : 'Hong Kong Series';
     else if (detectedInd === 'Turkish') suggestedCat = isHindi ? 'Turkish Drama' : 'Turkish Series';
     else if (detectedInd === 'Anime') suggestedCat = isHindi ? 'Anime Series (Hindi Dub)' : 'Anime';
     else if (detectedInd === 'Bollywood') suggestedCat = 'Bollywood Series';
     else if (detectedInd === 'South Indian') suggestedCat = 'South Indian Series';
     else if (detectedInd === 'Bengali') suggestedCat = isBangla ? 'Bengali Series' : 'Bengali (Dubbed) Series';
+    else if (detectedInd === 'Hollywood') suggestedCat = isHindi ? 'Hollywood (Dubbed) Series' : 'Hollywood Series';
+    else if (detectedInd && detectedInd !== 'Other') suggestedCat = isHindi ? `${detectedInd} (Dubbed) Series` : `${detectedInd} Series`;
     else suggestedCat = isHindi ? 'Hollywood (Dubbed) Series' : 'Hollywood Series';
   } else {
     if (detectedInd === 'Korean') suggestedCat = isHindi ? 'Korean (Dubbed) Movies' : 'Korean Movie';
     else if (detectedInd === 'Japanese') suggestedCat = isHindi ? 'Japanese (Dubbed) Movies' : 'Japanese Movies';
     else if (detectedInd === 'Chinese') suggestedCat = isHindi ? 'Chinese (Dubbed) Movies' : 'Chinese Movies';
+    else if (detectedInd === 'Thai') suggestedCat = isHindi ? 'Thai (Dubbed) Movies' : 'Thai Movies';
+    else if (detectedInd === 'Hong Kong') suggestedCat = isHindi ? 'Hong Kong (Dubbed) Movies' : 'Hong Kong Movies';
     else if (detectedInd === 'Turkish') suggestedCat = isHindi ? 'Turkish Movies (Hindi)' : 'Turkish Movies';
     else if (detectedInd === 'Anime') suggestedCat = isHindi ? 'Anime Movies (Hindi Dub)' : 'Anime Movies';
     else if (detectedInd === 'Bollywood') suggestedCat = 'Bollywood Movies';
     else if (detectedInd === 'South Indian') suggestedCat = 'South (Dubbed) Movies';
     else if (detectedInd === 'Bengali') suggestedCat = 'Bengali';
+    else if (detectedInd === 'Hollywood') suggestedCat = isHindi ? 'Hollywood (Dubbed) Movies' : 'Hollywood Movies';
+    else if (detectedInd && detectedInd !== 'Other') suggestedCat = isHindi ? `${detectedInd} (Dubbed) Movies` : `${detectedInd} Movies`;
     else suggestedCat = isHindi ? 'Hollywood (Dubbed) Movies' : 'Hollywood Movies';
   }
 
@@ -4041,6 +4183,12 @@ function applyLatestFilters(resetLimit = true) {
       }
       if (indFilter === 'chinese') {
         return itemInd.includes('chinese') || itemCountry.includes('china') || itemCountry.includes('taiwan');
+      }
+      if (indFilter === 'thai') {
+        return itemInd.includes('thai') || itemCountry.includes('thailand') || itemCountry.includes('thai');
+      }
+      if (indFilter === 'hongkong' || indFilter === 'hong-kong') {
+        return itemInd.includes('hong kong') || itemInd.includes('hongkong') || itemCountry.includes('hong kong');
       }
       if (indFilter === 'anime') {
         return itemInd.includes('anime') || itemCountry.includes('japan');
