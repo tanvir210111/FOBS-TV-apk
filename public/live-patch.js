@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.2.5 (Dynamic Top 30 Trending, Me Notices & Report Replies)
+// FOBS TV Live OTA Patch Bundle v2.2.6 (Home & Section Trending 100% Dynamic Curator)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.2.5 (Dynamic Top 30 Trending, Me Notices & Report Replies) executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.2.5';
+  console.log('⚡ FOBS TV Live Patch v2.2.6 (Home & Section Trending 100% Dynamic Curator) executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.2.6';
 
   const REMARRIED_EP5 = {
     id: 'mb-s-579116273137862480_s1_e5',
@@ -8245,8 +8245,99 @@ window.renderDownloadsList = renderDownloadsList;;
     console.warn('Recently added sorter hook error:', err);
   }
 
-  // 41. Curated Manual Top 30 Trending Injector
+  // 41. Curated Manual Top 30 Trending Injector (Home, Movies, Series, Anime)
   try {
+    function getCuratedItems(category, limit) {
+      const state = window.appState || {};
+      const c = state.content || {};
+      const allMedia = [...(c.movies || []), ...(c.series || [])];
+      const mediaMap = new Map();
+      allMedia.forEach(m => {
+        if (!m) return;
+        if (m.id) mediaMap.set(String(m.id), m);
+        if (m.subjectId) mediaMap.set(String(m.subjectId), m);
+        const clean = String(m.id).replace(/^mb-[ms]-/, '');
+        if (clean) mediaMap.set(clean, m);
+      });
+
+      const curated = window.curatedTrending || c.curatedTrending || {};
+      const ids = Array.isArray(curated[category]) ? curated[category] : [];
+
+      const list = [];
+      const seen = new Set();
+      for (const id of ids) {
+        const sId = String(id).trim();
+        if (sId.includes('1789038705722774000')) continue;
+        const clean = sId.replace(/^mb-[ms]-/, '');
+        const found = mediaMap.get(sId) || mediaMap.get(clean);
+        if (found && !seen.has(found.id)) {
+          seen.add(found.id);
+          list.push(found);
+        }
+      }
+
+      const targetLimit = (typeof limit === 'number') ? limit : 30;
+      if (list.length < targetLimit) {
+        let pool = allMedia;
+        if (category === 'movies') pool = (c.movies || []).slice();
+        else if (category === 'series') pool = (c.series || []).slice();
+        else if (category === 'anime') {
+          pool = allMedia.filter(x => (x.category || '').toLowerCase().includes('anime') || (x.industry || '').toLowerCase() === 'anime' || (x.country || '').toLowerCase() === 'japan');
+        }
+
+        const remaining = pool.filter(it => it && !seen.has(it.id));
+        const sorted = (typeof sortByReleaseDateDesc === 'function')
+          ? sortByReleaseDateDesc(remaining)
+          : remaining;
+
+        for (const item of sorted) {
+          if (list.length >= targetLimit) break;
+          if (!seen.has(item.id)) {
+            seen.add(item.id);
+            list.push(item);
+          }
+        }
+      }
+
+      return typeof limit === 'number' ? list.slice(0, limit) : list;
+    }
+    window.getCuratedItems = getCuratedItems;
+
+    function renderCuratedHomeTrending() {
+      const trendingContainer = document.getElementById('trendingList');
+      if (!trendingContainer) return;
+      const combinedTrending = getCuratedItems('home', 30);
+      if (!combinedTrending || combinedTrending.length === 0) return;
+
+      trendingContainer.innerHTML = combinedTrending.map((item, idx) => {
+        const isSeries = !!item.episodes || item.type === 'series' || item._mediaType === 'series';
+        const optPoster = (typeof getOptimizedPoster === 'function') ? getOptimizedPoster(item.poster) : (item.poster || '');
+        const badgeLeft = (typeof getCardBadgeLeft === 'function') ? getCardBadgeLeft(item) : '';
+        const badgeRight = (typeof getCardBadgeRightHtml === 'function') ? getCardBadgeRightHtml(item, isSeries ? 'Series' : 'Movie') : '';
+        const rating = item.imdbRating || item.rating || '8.1';
+        const meta = isSeries
+          ? (item.isOngoing ? (item.episodes ? item.episodes.length + ' Eps (Ongoing)' : 'Ongoing') : (item.seasonsCount ? item.seasonsCount + ' Seasons' : 'Series'))
+          : (item.year || '2023');
+
+        return `
+          <div class="media-card" onclick='openPlayerById("${isSeries ? 'series' : 'movie'}", "${item.id}")'>
+            <div class="card-poster-wrap">
+              <img src="${optPoster}" alt="${item.title || ''}" class="card-poster-img" ${idx < 6 ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">
+              <span class="card-badge-left">${badgeLeft}</span>
+              ${badgeRight}
+              ${idx < 3 ? `<div class="card-rank-number">${idx + 1}</div>` : ''}
+              <div class="card-play-hover">
+                <div class="card-play-circle"><i class="fa-solid fa-play"></i></div>
+              </div>
+            </div>
+            <div class="card-title">${item.title || ''}</div>
+            <div class="card-meta">⭐ ${rating} • ${meta}</div>
+          </div>
+        `;
+      }).join('');
+    }
+    window.renderCuratedHomeTrending = renderCuratedHomeTrending;
+
     async function loadCuratedTrendingForApp() {
       try {
         const baseUrl = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL)
@@ -8259,6 +8350,10 @@ window.renderDownloadsList = renderDownloadsList;;
         const data = await res.json();
         if (data && data.success && data.data) {
           window.curatedTrending = data.data;
+          if (window.appState && window.appState.content) {
+            window.appState.content.curatedTrending = data.data;
+          }
+          renderCuratedHomeTrending();
           if (typeof renderHomeFeeds === 'function') {
             try { renderHomeFeeds(); } catch (_) {}
           }
@@ -8266,8 +8361,18 @@ window.renderDownloadsList = renderDownloadsList;;
       } catch (_) {}
     }
 
-    setTimeout(loadCuratedTrendingForApp, 1500);
-    setInterval(loadCuratedTrendingForApp, 60000);
+    setTimeout(loadCuratedTrendingForApp, 600);
+    setInterval(loadCuratedTrendingForApp, 45000);
+
+    // Hook renderHomeFeeds to ALWAYS force curated Home trending immediately after
+    if (typeof window.renderHomeFeeds === 'function') {
+      const _origRenderHomeFeeds = window.renderHomeFeeds;
+      window.renderHomeFeeds = function() {
+        const res = _origRenderHomeFeeds.apply(this, arguments);
+        try { renderCuratedHomeTrending(); } catch (_) {}
+        return res;
+      };
+    }
 
     // Hook renderCategoryList to place curated Top 30 at the exact top
     if (typeof window.renderCategoryList === 'function') {
@@ -8275,8 +8380,10 @@ window.renderDownloadsList = renderDownloadsList;;
       window.renderCategoryList = function(elementId, items, isHero, isSeries) {
         if (Array.isArray(items) && window.curatedTrending) {
           let catKey = null;
-          if (elementId === 'trendingList') catKey = 'home';
-          else if (elementId === 'movieTrendingList') catKey = 'movies';
+          if (elementId === 'trendingList') {
+            renderCuratedHomeTrending();
+            return;
+          } else if (elementId === 'movieTrendingList') catKey = 'movies';
           else if (elementId === 'seriesTrendingList') catKey = 'series';
           else if (elementId === 'animeTrendingList') catKey = 'anime';
 
@@ -8306,34 +8413,50 @@ window.renderDownloadsList = renderDownloadsList;;
       };
     }
 
-    if (typeof window.renderTrendingList === 'function') {
-      const _origRenderTrendingList = window.renderTrendingList;
-      window.renderTrendingList = function(items) {
-        if (Array.isArray(items) && window.curatedTrending && Array.isArray(window.curatedTrending.home) && window.curatedTrending.home.length > 0) {
-          const curatedIds = window.curatedTrending.home;
-          const itemMap = new Map();
-          items.forEach(it => {
-            if (it && it.id) itemMap.set(String(it.id), it);
-            if (it && it.subjectId) itemMap.set(String(it.subjectId), it);
-          });
-          const topList = [];
-          const addedIds = new Set();
-          curatedIds.forEach((id, rankIdx) => {
-            const matched = itemMap.get(String(id));
-            if (matched && !addedIds.has(matched.id)) {
-              addedIds.add(matched.id);
-              topList.push({ ...matched, _curatedRank: rankIdx + 1 });
+    // Hook openSectionDetail for Home Trending
+    if (typeof window.openSectionDetail === 'function' && !window.openSectionDetail._trendingCuratorHooked) {
+      const _origOpenSectionDetail = window.openSectionDetail;
+      window.openSectionDetail = function(sectionKey, title) {
+        if (sectionKey === 'trending' || sectionKey === 'movie-trending' || sectionKey === 'series-trending' || sectionKey === 'anime-trending') {
+          _origOpenSectionDetail.apply(this, arguments);
+          try {
+            const catMap = {
+              'trending': 'home',
+              'movie-trending': 'movies',
+              'series-trending': 'series',
+              'anime-trending': 'anime'
+            };
+            const cat = catMap[sectionKey] || 'home';
+            const items = getCuratedItems(cat, 30);
+            const gridEl = document.getElementById('sectionDetailGrid');
+            const titleEl = document.getElementById('sectionDetailTitle');
+            const countEl = document.getElementById('sectionDetailCount');
+            if (titleEl) titleEl.innerText = title || 'Top 30 Trending';
+            if (countEl) countEl.innerText = `${items.length} Titles`;
+            if (gridEl && items.length > 0) {
+              gridEl.innerHTML = items.map((item, idx) => {
+                const isSeries = !!item.episodes || item.type === 'series' || item._mediaType === 'series';
+                return (isSeries && typeof renderSeriesCardItem === 'function')
+                  ? renderSeriesCardItem(item)
+                  : ((typeof renderMovieCardItem === 'function') ? renderMovieCardItem(item) : '');
+              }).join('');
             }
-          });
-          const remaining = items.filter(it => it && !addedIds.has(it.id));
-          items = [...topList, ...remaining];
+          } catch (_) {}
+          return;
         }
-        return _origRenderTrendingList.call(this, items);
+        return _origOpenSectionDetail.apply(this, arguments);
       };
+      window.openSectionDetail._trendingCuratorHooked = true;
     }
+
+    // Cold boot calls
+    setTimeout(renderCuratedHomeTrending, 200);
+    setTimeout(renderCuratedHomeTrending, 800);
+    setTimeout(renderCuratedHomeTrending, 2500);
+
   } catch (err) {
     console.warn('Curated trending app hook error:', err);
   }
 
-  console.log('✅ FOBS TV Live Patch v2.2.5 active: Sub Auto-Sync, Dynamic Top 30 Curator, 1-Click Import Rank, Me Notices & Report Replies.');
+  console.log('✅ FOBS TV Live Patch v2.2.6 active: Home & Section Trending 100% Dynamic Curator, Sub Auto-Sync, Me Notices.');
 })();
