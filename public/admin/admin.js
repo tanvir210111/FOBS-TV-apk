@@ -2455,13 +2455,21 @@ async function deleteReport(reportId) {
 }
 
 function openReportReplyModal(reportId) {
-  const report = allReports.find(r => (r.id === reportId || r._id === reportId));
-  if (!report) return;
+  const report = (state.reports || []).find(r => (String(r.id) === String(reportId) || String(r._id) === String(reportId)));
+  if (!report) {
+    showToast('Report details not found.', 'error');
+    return;
+  }
 
-  document.getElementById('report-reply-id').value = report.id || report._id;
-  document.getElementById('report-reply-meta').textContent = `To: ${report.userName || 'Viewer'} (${report.userEmail || 'In-App User'}) • Media: ${report.mediaTitle || 'Video'}`;
-  document.getElementById('report-reply-quote').textContent = `Report: "${report.reason || ''} ${report.details ? '- ' + report.details : ''}"`;
-  document.getElementById('report-reply-text').value = report.adminReply || 'সমস্যাটি সমাধান করা হয়েছে। দয়া করে আবার প্লে করে দেখুন। ধন্যবাদ!';
+  const idEl = document.getElementById('report-reply-id');
+  const metaEl = document.getElementById('report-reply-meta');
+  const quoteEl = document.getElementById('report-reply-quote');
+  const textEl = document.getElementById('report-reply-text');
+
+  if (idEl) idEl.value = report.id || report._id;
+  if (metaEl) metaEl.textContent = `To: ${report.userName || 'Viewer'} (${report.userEmail || 'In-App User'}) • Media: ${report.mediaTitle || 'Video'}`;
+  if (quoteEl) quoteEl.textContent = `Report: "${report.reason || ''} ${report.details ? '- ' + report.details : ''}"`;
+  if (textEl) textEl.value = report.adminReply || 'সমস্যাটি সমাধান করা হয়েছে। দয়া করে আবার প্লে করে দেখুন। ধন্যবাদ!';
   openModal('report-reply-modal');
 }
 
