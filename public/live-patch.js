@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.0.0 (Accurate Country Badges & Complete Content Normalization)
+// FOBS TV Live OTA Patch Bundle v2.1.0 (Default 480p, Continuous 30s Chunk Buffering & Dynamic Qualities)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.0.0 (Accurate Country Badges & Complete Content Normalization) executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.0.0';
+  console.log('⚡ FOBS TV Live Patch v2.1.0 (Default 480p, Continuous 30s Chunk Buffering & Dynamic Qualities) executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.1.0';
 
   const REMARRIED_EP5 = {
     id: 'mb-s-579116273137862480_s1_e5',
@@ -416,7 +416,7 @@
   }
   attachVideoWatcher();
 
-  function showConnectingLoader() {
+  function showConnectingLoader(customText = null) {
     if (isOfflinePlayback()) {
       hideConnectingLoader(true);
       return;
@@ -430,14 +430,14 @@
       loader.classList.add('active');
       const txt = loader.querySelector('.loader-text');
       if (txt) {
-        txt.innerHTML = '<i class="fa-solid fa-spinner fa-spin" style="color: #00f2fe; margin-right: 8px;"></i> Connecting to stream server...';
+        txt.innerHTML = customText || '<i class="fa-solid fa-spinner fa-spin" style="color: #00d26a; margin-right: 8px;"></i> Connecting to stream server... (480p Fast Start)';
       }
     }
-    // Safety auto-dismiss fallback: Max 1.2s so player is never stalled even on slow network
+    // Safety auto-dismiss fallback: Generous 30s timeout so loader is NEVER killed prematurely on slow mobile network
     if (window._connectingSafetyTimer) clearTimeout(window._connectingSafetyTimer);
     window._connectingSafetyTimer = setTimeout(() => {
       hideConnectingLoader(true);
-    }, 1200);
+    }, 30000);
   }
   window.showConnectingLoader = showConnectingLoader;
 
@@ -707,14 +707,23 @@
         fastUrl = getAbsoluteApiUrl(fastUrl);
       }
       const state = getAppState() || window.appState || {};
+      // Strict Default to 480p for instant playback & optimal buffer headroom on mobile net
       const activeQ = state.userExplicitQuality
-        ? (parseInt(state.selectedQuality || state.currentQuality, 10) || 720)
+        ? (parseInt(state.selectedQuality || state.currentQuality, 10) || 480)
         : 480;
+
+      if (!state.userExplicitQuality) {
+        state.selectedQuality = '480p';
+        state.currentQuality = '480p';
+        if (typeof updateQualityDisplay === 'function') updateQualityDisplay('480p');
+      }
 
       if (fastUrl.includes('/api/moviebox/stream')) {
         const qMatch = fastUrl.match(/[?&]q=(\d+)/);
         if (!qMatch) {
           fastUrl += (fastUrl.includes('?') ? '&' : '?') + `q=${activeQ}`;
+        } else if (!state.userExplicitQuality) {
+          fastUrl = fastUrl.replace(/([?&])q=\d+/g, `$1q=480`);
         } else if (state.userExplicitQuality) {
           fastUrl = fastUrl.replace(/([?&])q=\d+/g, `$1q=${activeQ}`);
         }
@@ -731,6 +740,29 @@
           fastUrl = getAbsoluteApiUrl(`/api/stream?url=${encodeURIComponent(fastUrl)}`);
         }
       }
+    }
+
+    // Proactive background quality discovery & continuous 30-sec ahead buffer starter
+    if (typeof fastUrl === 'string' && fastUrl.includes('/api/moviebox/stream')) {
+      const initJsonUrl = (fastUrl.includes('?') ? (fastUrl + '&') : (fastUrl + '?')) + 'json=1';
+      fetch(initJsonUrl, { cache: 'no-store' })
+        .then(r => r.json())
+        .then(data => {
+          if (data) {
+            const state = getAppState() || window.appState || {};
+            if (Array.isArray(data.qualities) && data.qualities.length > 0) {
+              state.availableQualities = data.qualities;
+              if (window.appState) window.appState.availableQualities = data.qualities;
+              if (typeof renderDynamicQualityButtons === 'function') {
+                renderDynamicQualityButtons(data.qualities, state.selectedQuality || '480p');
+              }
+            }
+            if (window.fobsBufferEngine && vp) {
+              window.fobsBufferEngine.start(vp, data.streamUrl || fastUrl, data.size || 0);
+            }
+          }
+        })
+        .catch(() => {});
     }
 
     // Fail-Safe Watchdog & Token Auto-Renew: If direct /api/moviebox/stream hangs or throws error, fetch fresh token and play
@@ -1196,51 +1228,220 @@
   };
 
   // -------------------------------------------------------------
-  // Dynamic Quality Sheet: ONLY show available resolutions! (jei resolution nai sei resolution video te show koraiyo na)
+  // Dynamic Quality Engine: ONLY show available resolutions! (jei resolution nai seta show korbe na)
   // -------------------------------------------------------------
-  const origOpenQualitySheet = window.openQualitySheet;
-  window.openQualitySheet = function () {
-    const state = getAppState();
-    const curQ = parseInt(state?.currentQuality || '480', 10);
-    const avail = state?.availableQualities || window.appState?.availableQualities || [];
-    const availResSet = new Set(avail.map(q => parseInt(q.resolution, 10)).filter(n => !isNaN(n) && n > 0));
+  function renderDynamicQualityButtons(qualities, currentQ) {
+    const curQNum = parseInt(currentQ || '480', 10) || 480;
+    const availList = Array.isArray(qualities) && qualities.length > 0
+      ? qualities
+      : [{ resolution: 480 }];
 
-    const container = document.getElementById('qualityOptionsList');
-    if (container) {
-      const buttons = container.querySelectorAll('.sheet-option-btn');
-      buttons.forEach(btn => {
-        const qVal = parseInt(btn.getAttribute('data-q') || '', 10);
-        if (availResSet.size > 0 && qVal > 0) {
-          const isAvail = availResSet.has(qVal) || (qVal === 480 && availResSet.has(360));
-          btn.style.display = isAvail ? 'flex' : 'none';
-        } else {
-          btn.style.display = 'flex';
-        }
-        btn.classList.toggle('selected', qVal === curQ);
-      });
-    }
+    // Sort descending (1080 -> 720 -> 480 -> 360)
+    const sorted = [...availList].sort((a, b) => b.resolution - a.resolution);
 
+    // 1. Landscape Drawer (#lsQualityOptionsList)
     const lsContainer = document.getElementById('lsQualityOptionsList');
     if (lsContainer) {
-      const lsButtons = lsContainer.querySelectorAll('.ls-speed-option');
-      lsButtons.forEach(btn => {
-        const qAttr = btn.getAttribute('data-quality') || '';
-        const qVal = parseInt(qAttr, 10);
-        if (availResSet.size > 0 && qVal > 0) {
-          const isAvail = availResSet.has(qVal) || (qVal === 480 && availResSet.has(360));
-          btn.style.display = isAvail ? 'flex' : 'none';
-        } else {
-          btn.style.display = 'flex';
+      let lsHtml = '';
+      sorted.forEach(q => {
+        const res = parseInt(q.resolution, 10);
+        if (isNaN(res) || res <= 0) return;
+        const label = res >= 1080 ? `${res}P FHD` : res >= 720 ? `${res}P HD` : `${res}P SD`;
+        const isActive = res === curQNum;
+        lsHtml += `
+          <button class="ls-speed-option ${isActive ? 'active' : ''}" data-quality="${res}" onclick="setLandscapeQuality('${res}p')">
+            <span>${label}</span>
+            ${isActive ? '<i class="fa-solid fa-check" style="color: #00d26a; font-size: 13px; margin-left: 8px;"></i>' : ''}
+          </button>
+        `;
+      });
+      // Auto option
+      const isAutoActive = !window.appState?.userExplicitQuality;
+      lsHtml += `
+        <button class="ls-speed-option ${isAutoActive ? 'active' : ''}" data-quality="auto" onclick="setLandscapeQuality('auto')">
+          <span>Auto (${curQNum}p)</span>
+          ${isAutoActive ? '<i class="fa-solid fa-check" style="color: #00d26a; font-size: 13px; margin-left: 8px;"></i>' : ''}
+        </button>
+      `;
+      lsContainer.innerHTML = lsHtml;
+    }
+
+    // 2. Portrait Bottom Sheet (#qualityOptionsList)
+    const portContainer = document.getElementById('qualityOptionsList');
+    if (portContainer) {
+      let portHtml = '';
+      sorted.forEach(q => {
+        const res = parseInt(q.resolution, 10);
+        if (isNaN(res) || res <= 0) return;
+        const isSelected = res === curQNum;
+        const tag = res >= 1080 ? '(Full HD Crystal Clear)' : res >= 720 ? '(HD Smooth)' : '(Fast Start - Recommended) ⚡';
+        portHtml += `
+          <button class="sheet-option-btn ${isSelected ? 'selected' : ''}" data-q="${res}p" onclick="selectVideoQuality('${res}p')">
+            <span style="font-weight: 700;">${res}p ${res >= 1080 ? 'FHD' : res >= 720 ? 'HD' : 'SD'}</span>
+            <span style="font-size: 11px; color: ${res === 480 ? '#00d26a' : '#94a3b8'}; margin-left: 8px;">${tag}</span>
+            ${isSelected ? '<i class="fa-solid fa-check" style="color: #00d26a; margin-left: auto;"></i>' : ''}
+          </button>
+        `;
+      });
+      portContainer.innerHTML = portHtml;
+    }
+  }
+  window.renderDynamicQualityButtons = renderDynamicQualityButtons;
+
+  // =============================================================
+  // FOBS CONTINUOUS 30-SEC CHUNK BUFFER ENGINE (YouTube/Netflix style)
+  // Keeps at least 30 seconds buffered ahead in memory continuously until video ends
+  // =============================================================
+  class ContinuousBufferEngine {
+    constructor() {
+      this.video = null;
+      this.streamUrl = null;
+      this.timer = null;
+      this.isPrefetching = false;
+      this.totalBytes = 0;
+      this.duration = 0;
+      this.chunkSizeBytes = 2 * 1024 * 1024; // 2MB chunk (~20-40 sec of 480p)
+    }
+
+    start(video, streamUrl, totalBytes = 0) {
+      this.stop();
+      this.video = video;
+      this.streamUrl = streamUrl;
+      this.totalBytes = totalBytes || 0;
+      this.isPrefetching = false;
+
+      if (!video) return;
+
+      // Keep preload auto
+      video.preload = 'auto';
+
+      // Set up mid-playback buffering indicators
+      this.setupBufferingListeners(video);
+
+      // Start continuous background buffer loop
+      this.timer = setInterval(() => this.tick(), 1500);
+      console.log('⚡ [FobsBufferEngine] Continuous 30s ahead chunk buffer engine started.');
+    }
+
+    stop() {
+      if (this.timer) {
+        clearInterval(this.timer);
+        this.timer = null;
+      }
+      this.isPrefetching = false;
+    }
+
+    setupBufferingListeners(v) {
+      if (v._bufferEngineHooked) return;
+      v._bufferEngineHooked = true;
+
+      const showBufferingHud = () => {
+        if (v.paused || v.ended) return;
+        const loader = document.getElementById('videoLoader');
+        if (loader) {
+          loader.classList.add('active');
+          const txt = loader.querySelector('.loader-text');
+          if (txt) {
+            txt.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin" style="color: #00d26a; margin-right: 8px;"></i> Buffering... (filling 30s buffer)';
+          }
         }
-        btn.classList.toggle('active', qVal === curQ || (qAttr === 'auto' && curQ === 480));
+      };
+
+      const hideBufferingHud = () => {
+        const loader = document.getElementById('videoLoader');
+        if (loader && v.currentTime > 0.05) {
+          loader.classList.remove('active');
+        }
+      };
+
+      v.addEventListener('waiting', showBufferingHud);
+      v.addEventListener('stalled', showBufferingHud);
+      v.addEventListener('playing', hideBufferingHud);
+      v.addEventListener('canplay', hideBufferingHud);
+      v.addEventListener('timeupdate', () => {
+        if (v.currentTime > 0.05) hideBufferingHud();
       });
     }
 
-    if (typeof origOpenQualitySheet === 'function') {
-      origOpenQualitySheet();
-    } else {
-      const overlay = document.getElementById('qualitySheetOverlay');
-      if (overlay) overlay.classList.add('open');
+    getAheadBufferedSeconds() {
+      const v = this.video;
+      if (!v || !v.buffered || v.buffered.length === 0) return 0;
+      const ct = v.currentTime || 0;
+      for (let i = 0; i < v.buffered.length; i++) {
+        const start = v.buffered.start(i);
+        const end = v.buffered.end(i);
+        if (start <= ct + 0.5 && end >= ct) {
+          return end - ct;
+        }
+      }
+      return 0;
+    }
+
+    async tick() {
+      const v = this.video;
+      if (!v || v.ended || !this.streamUrl) return;
+
+      const dur = v.duration;
+      if (!dur || isNaN(dur) || dur <= 0) return;
+      this.duration = dur;
+
+      const ct = v.currentTime || 0;
+      const ahead = this.getAheadBufferedSeconds();
+
+      // If already buffered until the end of video (within 2s), we don't need more
+      if (ct + ahead >= dur - 2) return;
+
+      // Keep at least 30s ahead continuously!
+      if (ahead < 30 && !this.isPrefetching) {
+        this.isPrefetching = true;
+        try {
+          if (!this.totalBytes || this.totalBytes <= 0) {
+            try {
+              const headResp = await fetch(this.streamUrl, { method: 'HEAD' });
+              const cl = headResp.headers.get('content-length');
+              if (cl) this.totalBytes = parseInt(cl, 10);
+            } catch (_) {}
+          }
+
+          if (this.totalBytes > 0 && this.duration > 0) {
+            const byteRate = this.totalBytes / this.duration;
+            const currentBufferedSec = ct + ahead;
+            const startByte = Math.max(0, Math.floor(currentBufferedSec * byteRate));
+            const endByte = Math.min(this.totalBytes - 1, startByte + this.chunkSizeBytes - 1);
+
+            if (endByte > startByte) {
+              await fetch(this.streamUrl, {
+                headers: {
+                  'Range': `bytes=${startByte}-${endByte}`
+                },
+                cache: 'default'
+              });
+            }
+          }
+        } catch (_) {
+          // Will re-attempt on next 1.5s tick
+        } finally {
+          this.isPrefetching = false;
+        }
+      }
+    }
+  }
+
+  const fobsBufferEngine = new ContinuousBufferEngine();
+  window.fobsBufferEngine = fobsBufferEngine;
+
+  const origOpenQualitySheet = window.openQualitySheet;
+  window.openQualitySheet = function () {
+    const state = getAppState() || window.appState || {};
+    const curQ = state.currentQuality || '480p';
+    const avail = state.availableQualities || window.appState?.availableQualities || [];
+    renderDynamicQualityButtons(avail, curQ);
+
+    const overlay = document.getElementById('qualitySheetOverlay');
+    if (overlay) {
+      overlay.style.removeProperty('display');
+      overlay.style.display = 'flex';
+      overlay.classList.add('open');
     }
   };
 

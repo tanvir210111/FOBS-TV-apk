@@ -6157,20 +6157,15 @@ function updateQualityDisplay(quality) {
 }
 
 function updateQualityPillsForMedia(media) {
+  if (typeof renderDynamicQualityButtons === 'function' && Array.isArray(appState.availableQualities) && appState.availableQualities.length > 0) {
+    renderDynamicQualityButtons(appState.availableQualities, appState.currentQuality || '480p');
+    return;
+  }
   const qualityList = document.getElementById('lsQualityOptionsList');
   if (qualityList) {
     qualityList.innerHTML = `
-      <button class="ls-speed-option" data-quality="1080p" onclick="setLandscapeQuality('1080p')">
-        <span>1080P FHD</span>
-      </button>
-      <button class="ls-speed-option" data-quality="720p" onclick="setLandscapeQuality('720p')">
-        <span>720P HD</span>
-      </button>
-      <button class="ls-speed-option" data-quality="480p" onclick="setLandscapeQuality('480p')">
+      <button class="ls-speed-option active" data-quality="480p" onclick="setLandscapeQuality('480p')">
         <span>480P SD</span>
-      </button>
-      <button class="ls-speed-option" data-quality="360p" onclick="setLandscapeQuality('360p')">
-        <span>360P</span>
       </button>
       <button class="ls-speed-option" data-quality="auto" onclick="setLandscapeQuality('Auto')">
         <span>Auto</span>
