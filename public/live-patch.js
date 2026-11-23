@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch Bundle v1.9.7 (Synchronized Background Refresh with Instant Fresh Content Reveal)
+// FOBS TV Live OTA Patch Bundle v1.9.8 (Dynamic Categories, Thai & Hong Kong Auto-Detection)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v1.9.7 (Synchronized Startup Refresh & Zero-Delay Reveal) executing...');
+  console.log('⚡ FOBS TV Live Patch v1.9.8 (Dynamic Categories, Thai & Hong Kong Auto-Detection) executing...');
   window.FOBS_LIVE_PATCH_VERSION = '1.9.8';
 
   const REMARRIED_EP5 = {
