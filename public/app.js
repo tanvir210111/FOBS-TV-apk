@@ -2361,13 +2361,9 @@ function renderHomeFeeds() {
   const series = sortByReleaseDateDesc(appState.content.series || []);
   const liveTv = appState.content.liveTv || [];
 
-  // Trending Movies & Series with Rank Numbers (1, 2, 3) (Strictly Latest Release Date First)
+  // Trending Movies & Series with Rank Numbers (1, 2, 3) (Curated Top 30 Rankings)
   const trendingContainer = document.getElementById('trendingList');
-  const allReleaseSorted = sortByReleaseDateDesc([
-    ...(movies.map(m => ({ ...m, _mediaType: 'movie' }))),
-    ...(series.map(s => ({ ...s, _mediaType: 'series' })))
-  ]);
-  const combinedTrending = allReleaseSorted.slice(0, 15);
+  const combinedTrending = getCuratedItems('home', 30);
   trendingContainer.innerHTML = combinedTrending.map((item, idx) => {
     const isSeries = !!item.episodes || item.type === 'series';
     return `
@@ -2586,7 +2582,49 @@ function renderMovieCardItem(item, rank = null) {
   `;
 }
 
-// Recently Added Sorter (Newest additions strictly first, taking both movies and series)
+// Curated Top 30 Rankings Helper (Synchronized with Admin Panel Top 30 Rankings)
+function getCuratedItems(category, limit) {
+  const c = appState.content;
+  if (!c) return [];
+  const allMedia = [...(c.movies || []), ...(c.series || [])];
+  const mediaMap = new Map();
+  allMedia.forEach(m => {
+    if (m.id) mediaMap.set(String(m.id), m);
+    if (m.subjectId) mediaMap.set(String(m.subjectId), m);
+    const clean = String(m.id).replace(/^mb-[ms]-/, '');
+    if (clean) mediaMap.set(clean, m);
+  });
+
+  const ids = (c.curatedTrending && Array.isArray(c.curatedTrending[category]))
+    ? c.curatedTrending[category]
+    : [];
+
+  const list = [];
+  const seen = new Set();
+  for (const id of ids) {
+    const sId = String(id).trim();
+    if (sId.includes('1789038705722774000')) continue; // Skip broken duplicate
+    const clean = sId.replace(/^mb-[ms]-/, '');
+    const found = mediaMap.get(sId) || mediaMap.get(clean);
+    if (found && !seen.has(found.id)) {
+      seen.add(found.id);
+      list.push(found);
+    }
+  }
+
+  let result = list;
+  if (result.length === 0) {
+    if (category === 'movies') result = sortByReleaseDateDesc(c.movies || []);
+    else if (category === 'series') result = sortByReleaseDateDesc(c.series || []);
+    else if (category === 'anime') result = sortByReleaseDateDesc(allMedia.filter(isAnimeMedia));
+    else result = sortByReleaseDateDesc(allMedia);
+  }
+
+  return typeof limit === 'number' ? result.slice(0, limit) : result;
+}
+window.getCuratedItems = getCuratedItems;
+
+// Recently Added Sorter (Prioritize lastEpisodeAddedAt, updatedAt, then addedAt / createdAt)
 function getRecentlyAddedItems(limit) {
   const rawMovies = appState.content.movies || [];
   const rawSeries = appState.content.series || [];
@@ -2597,14 +2635,13 @@ function getRecentlyAddedItems(limit) {
   ];
 
   allItems.sort((a, b) => {
-    const timeA = a.addedAt ? new Date(a.addedAt).getTime() : (a.createdAt ? new Date(a.createdAt).getTime() : 0);
-    const timeB = b.addedAt ? new Date(b.addedAt).getTime() : (b.createdAt ? new Date(b.createdAt).getTime() : 0);
-    if (timeA && timeB && timeA !== timeB) {
-      return timeB - timeA;
-    }
+    const tA = a.lastEpisodeAddedAt || a.updatedAt || a.addedAt || a.createdAt;
+    const tB = b.lastEpisodeAddedAt || b.updatedAt || b.addedAt || b.createdAt;
+    const timeA = tA ? new Date(tA).getTime() : 0;
+    const timeB = tB ? new Date(tB).getTime() : 0;
+    if (timeA && timeB && timeA !== timeB) return timeB - timeA;
     if (timeA && !timeB) return -1;
     if (!timeA && timeB) return 1;
-    // Fallback to array position (0 = most recently added)
     return a._origIdx - b._origIdx;
   });
 
@@ -2616,8 +2653,10 @@ function getRecentlyAddedMovies(limit) {
   const rawMovies = appState.content.movies || [];
   const items = rawMovies.map((m, idx) => ({ ...m, _origIdx: idx }));
   items.sort((a, b) => {
-    const timeA = a.addedAt ? new Date(a.addedAt).getTime() : (a.createdAt ? new Date(a.createdAt).getTime() : 0);
-    const timeB = b.addedAt ? new Date(b.addedAt).getTime() : (b.createdAt ? new Date(b.createdAt).getTime() : 0);
+    const tA = a.lastEpisodeAddedAt || a.updatedAt || a.addedAt || a.createdAt;
+    const tB = b.lastEpisodeAddedAt || b.updatedAt || b.addedAt || b.createdAt;
+    const timeA = tA ? new Date(tA).getTime() : 0;
+    const timeB = tB ? new Date(tB).getTime() : 0;
     if (timeA && timeB && timeA !== timeB) return timeB - timeA;
     if (timeA && !timeB) return -1;
     if (!timeA && timeB) return 1;
@@ -2631,8 +2670,10 @@ function getRecentlyAddedSeries(limit) {
   const rawSeries = appState.content.series || [];
   const items = rawSeries.map((s, idx) => ({ ...s, _origIdx: idx }));
   items.sort((a, b) => {
-    const timeA = a.addedAt ? new Date(a.addedAt).getTime() : (a.createdAt ? new Date(a.createdAt).getTime() : 0);
-    const timeB = b.addedAt ? new Date(b.addedAt).getTime() : (b.createdAt ? new Date(b.createdAt).getTime() : 0);
+    const tA = a.lastEpisodeAddedAt || a.updatedAt || a.addedAt || a.createdAt;
+    const tB = b.lastEpisodeAddedAt || b.updatedAt || b.addedAt || b.createdAt;
+    const timeA = tA ? new Date(tA).getTime() : 0;
+    const timeB = tB ? new Date(tB).getTime() : 0;
     if (timeA && timeB && timeA !== timeB) return timeB - timeA;
     if (timeA && !timeB) return -1;
     if (!timeA && timeB) return 1;
@@ -2801,8 +2842,8 @@ function renderAllMovies() {
   const isJapanese = isJapaneseMedia;
   const isOthers = isOthersMovieMedia;
 
-  // A. Trending Movies (Strictly sorted by latest release date / year)
-  renderCategoryList('movieTrendingList', sortByReleaseDateDesc(movies), true);
+  // A. Trending Movies (Curated Top 30 Rankings)
+  renderCategoryList('movieTrendingList', getCuratedItems('movies', 30), true);
 
   // B. Recently Added (Strictly sorted by upload / addition date, newest first)
   renderCategoryList('movieRecentList', getRecentlyAddedMovies());
@@ -3014,10 +3055,7 @@ function openSectionDetail(sectionKey, title) {
 
   switch (sectionKey) {
     case 'trending':
-      items = sortByReleaseDateDesc([
-        ...(movies.map(m => ({ ...m, _mediaType: 'movie' }))),
-        ...(series.map(s => ({ ...s, _mediaType: 'series' })))
-      ]);
+      items = getCuratedItems('home', 30);
       break;
 
     case 'latest':
@@ -3030,7 +3068,7 @@ function openSectionDetail(sectionKey, title) {
 
     // Movie Sections
     case 'movie-trending':
-      items = sortByReleaseDateDesc(movies);
+      items = getCuratedItems('movies', 30);
       break;
 
     case 'movie-recent':
@@ -3079,7 +3117,7 @@ function openSectionDetail(sectionKey, title) {
     // Series Sections
     case 'series-trending':
       isOnlySeries = true;
-      items = sortByReleaseDateDesc(series);
+      items = getCuratedItems('series', 30);
       break;
 
     case 'series-recent':
@@ -3254,8 +3292,8 @@ function renderAllSeries() {
   const isJapanese = isJapaneseMedia;
   const isOthers = isOthersSeriesMedia;
 
-  // A. Trending Series (Strictly sorted by latest release date / year)
-  renderCategoryList('seriesTrendingList', sortByReleaseDateDesc(series), true, true);
+  // A. Trending Series (Curated Top 30 Rankings)
+  renderCategoryList('seriesTrendingList', getCuratedItems('series', 30), true, true);
 
   // B. Recently Added (Strictly sorted by upload / addition date, newest first)
   renderCategoryList('seriesRecentList', getRecentlyAddedSeries(), false, true);
@@ -3411,10 +3449,8 @@ function renderAllAnime() {
   // 1. Anime Hero Banner
   renderAnimeHeroBanner();
 
-  // 2. Trending Anime (Movies + Series)
-  const allAnime = sortByReleaseDateDesc([...movies, ...series].filter(isAnimeMedia));
-  const effectiveAnime = allAnime.length > 0 ? allAnime : movies.filter(m => m.country === 'Japan');
-  renderCategoryList('animeTrendingList', effectiveAnime.slice(0, 24), true);
+  // 2. Trending Anime (Curated Top 30 Anime)
+  renderCategoryList('animeTrendingList', getCuratedItems('anime', 30), true);
 
   // 3. Anime Series
   const animeSeries = sortByReleaseDateDesc(series.filter(isAnimeMedia));
@@ -14806,29 +14842,122 @@ function closeMessagesModal() {
 }
 window.closeMessagesModal = closeMessagesModal;
 
-function renderMessagesList() {
+async function renderMessagesList() {
   const container = document.getElementById('messagesListContainer');
   if (!container) return;
+
   container.innerHTML = `
-    <div style="display: flex; flex-direction: column; gap: 12px; padding: 12px 0;">
-      <div style="background: rgba(255,255,255,0.04); border: 1px solid rgba(0,242,254,0.3); border-radius: 14px; padding: 16px;">
-        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
-          <span style="font-size: 11px; font-weight: 800; color: #00f2fe; background: rgba(0,242,254,0.15); padding: 3px 8px; border-radius: 6px;">SYSTEM UPDATE</span>
-          <span style="font-size: 11px; color: #64748b;">Today</span>
-        </div>
-        <h4 style="font-size: 15px; font-weight: 700; color: #fff; margin: 0 0 6px 0;">FOBS TV v3.2.0 Live OTA Update</h4>
-        <p style="font-size: 13px; color: #94a3b8; margin: 0; line-height: 1.5;">Welcome to the new responsive desktop & TV theater UI with zero-buffer streaming and high quality subtitles!</p>
-      </div>
-      <div style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 16px;">
-        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
-          <span style="font-size: 11px; font-weight: 800; color: #00d26a; background: rgba(0,210,106,0.15); padding: 3px 8px; border-radius: 6px;">NEW CONTENT</span>
-          <span style="font-size: 11px; color: #64748b;">Yesterday</span>
-        </div>
-        <h4 style="font-size: 15px; font-weight: 700; color: #fff; margin: 0 0 6px 0;">Hindi Dubbed Series & Movies Added</h4>
-        <p style="font-size: 13px; color: #94a3b8; margin: 0; line-height: 1.5;">Latest Korean dramas, anime, and blockbuster movies are now streaming with Bangla subtitles and Hindi dubbing.</p>
-      </div>
+    <div style="padding: 40px 20px; text-align: center; color: #94a3b8;">
+      <i class="fa-solid fa-spinner fa-spin" style="font-size: 26px; color: #00f2fe; margin-bottom: 12px;"></i>
+      <p style="font-size: 14px; margin: 0;">মেসেজ ও নোটিশ লোড হচ্ছে...</p>
     </div>
   `;
+
+  try {
+    const user = currentUser || JSON.parse(localStorage.getItem('fobs_user') || '{}');
+    const deviceId = localStorage.getItem('fobs_device_id') || '';
+    const submittedReports = JSON.parse(localStorage.getItem('fobs_submitted_reports') || '[]');
+
+    const params = new URLSearchParams();
+    if (user.email) params.append('userEmail', user.email);
+    if (user.name) params.append('userName', user.name);
+    if (user.id || user.googleId) params.append('userId', user.id || user.googleId);
+    if (deviceId) params.append('deviceId', deviceId);
+    if (submittedReports.length > 0) params.append('reportIds', JSON.stringify(submittedReports));
+
+    const baseUrl = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL) ? API_BASE_URL : '';
+
+    const [notifRes, replyRes] = await Promise.allSettled([
+      fetch(`${baseUrl}/api/notifications`).then(r => r.json()),
+      fetch(`${baseUrl}/api/reports/my-replies?${params.toString()}`).then(r => r.json())
+    ]);
+
+    const notifications = (notifRes.status === 'fulfilled' && notifRes.value?.notifications) ? notifRes.value.notifications : [];
+    const replies = (replyRes.status === 'fulfilled' && replyRes.value?.replies) ? replyRes.value.replies : [];
+    const activeNotices = notifications.filter(n => n.active !== false);
+
+    if (activeNotices.length === 0 && replies.length === 0) {
+      container.innerHTML = `
+        <div style="padding: 60px 20px; text-align: center; color: #64748b;">
+          <div style="width: 60px; height: 60px; border-radius: 50%; background: rgba(255,255,255,0.04); display: flex; align-items: center; justify-content: center; margin: 0 auto 16px; font-size: 26px; color: #00f2fe;">
+            <i class="fa-solid fa-bell-slash"></i>
+          </div>
+          <h4 style="font-size: 16px; font-weight: 700; color: #f1f5f9; margin: 0 0 6px 0;">কোনো নতুন মেসেজ নেই</h4>
+          <p style="font-size: 13px; color: #94a3b8; margin: 0; line-height: 1.5;">এডমিনের নোটিশ এবং আপনার ভিডিও রিপোর্টের রিপ্লাই এখানে প্রদর্শিত হবে।</p>
+        </div>
+      `;
+      return;
+    }
+
+    let html = '<div style="display: flex; flex-direction: column; gap: 14px; padding: 12px 0;">';
+
+    // 1. Video Report Replies from Admin
+    if (replies.length > 0) {
+      replies.forEach(rep => {
+        const dateStr = rep.adminReplyAt ? new Date(rep.adminReplyAt).toLocaleDateString('bn-BD', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'সম্প্রতি';
+        html += `
+          <div style="background: linear-gradient(135deg, rgba(0, 242, 254, 0.08) 0%, rgba(16, 185, 129, 0.05) 100%); border: 1px solid rgba(0, 242, 254, 0.35); border-radius: 16px; padding: 16px; position: relative;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+              <span style="font-size: 11px; font-weight: 800; color: #00f2fe; background: rgba(0,242,254,0.15); padding: 3px 8px; border-radius: 6px; display: inline-flex; align-items: center; gap: 5px;">
+                <i class="fa-solid fa-circle-check" style="color: #10b981;"></i> রিপোর্ট সমাধান / REPORT REPLY
+              </span>
+              <span style="font-size: 11px; color: #94a3b8;">${dateStr}</span>
+            </div>
+            <h4 style="font-size: 14.5px; font-weight: 700; color: #fff; margin: 0 0 4px 0;">${escapeHtml(rep.mediaTitle || 'Video Issue')}</h4>
+            <div style="font-size: 12px; color: #fb7185; margin-bottom: 10px;">
+              <i class="fa-solid fa-triangle-exclamation" style="font-size: 11px;"></i> আপনার রিপোর্ট: "${escapeHtml(rep.reason || 'Playback Issue')}"
+            </div>
+            <div style="background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 10px 14px; color: #f1f5f9; font-size: 13.5px; line-height: 1.5; font-weight: 500;">
+              💬 ${escapeHtml(rep.adminReply)}
+            </div>
+            <div style="margin-top: 10px; font-size: 11px; color: #64748b; text-align: right;">
+              এডমিন: <strong style="color: #00f2fe;">${escapeHtml(rep.replyAdminName || 'FOBS TV Admin')}</strong>
+            </div>
+          </div>
+        `;
+      });
+    }
+
+    // 2. Active Admin Announcements & Notices
+    if (activeNotices.length > 0) {
+      activeNotices.forEach(n => {
+        const dateStr = n.createdAt ? new Date(n.createdAt).toLocaleDateString('bn-BD', { month: 'short', day: 'numeric' }) : 'Today';
+        const tag = n.tag || 'Notice';
+        const tagColor = tag.toLowerCase().includes('update') ? '#00f2fe' : (tag.toLowerCase().includes('important') ? '#ef4444' : '#10b981');
+        html += `
+          <div style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; padding: 16px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+              <span style="font-size: 11px; font-weight: 800; color: ${tagColor}; background: rgba(255,255,255,0.06); padding: 3px 8px; border-radius: 6px;">
+                <i class="fa-solid fa-bullhorn" style="margin-right: 4px;"></i>${escapeHtml(tag.toUpperCase())}
+              </span>
+              <span style="font-size: 11px; color: #64748b;">${dateStr}</span>
+            </div>
+            <h4 style="font-size: 15px; font-weight: 700; color: #fff; margin: 0 0 6px 0;">${escapeHtml(n.title)}</h4>
+            ${n.image ? `<img src="${escapeHtml(n.image)}" style="width: 100%; max-height: 180px; object-fit: cover; border-radius: 10px; margin-bottom: 10px; border: 1px solid rgba(255,255,255,0.1);">` : ''}
+            <p style="font-size: 13px; color: #cbd5e1; margin: 0; line-height: 1.5; white-space: pre-line;">${escapeHtml(n.message)}</p>
+            ${n.link ? `
+              <div style="margin-top: 12px;">
+                <a href="${escapeHtml(n.link)}" target="_blank" class="btn-primary glow" style="display: inline-block; padding: 8px 16px; font-size: 12px; border-radius: 8px; text-decoration: none; font-weight: 700;">
+                  ${escapeHtml(n.linkText || 'Open Link')} <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 10px; margin-left: 4px;"></i>
+                </a>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      });
+    }
+
+    html += '</div>';
+    container.innerHTML = html;
+
+  } catch (err) {
+    container.innerHTML = `
+      <div style="padding: 40px 20px; text-align: center; color: #ef4444;">
+        <i class="fa-solid fa-circle-exclamation" style="font-size: 24px; margin-bottom: 8px;"></i>
+        <p style="font-size: 13px; margin: 0;">মেসেজ লোড করতে সমস্যা হয়েছে: ${escapeHtml(err.message)}</p>
+      </div>
+    `;
+  }
 }
 window.renderMessagesList = renderMessagesList;
 

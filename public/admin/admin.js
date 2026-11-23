@@ -3882,6 +3882,8 @@ async function handleImportSubmit(e) {
     cover: document.getElementById('imp-cover').value.trim(),
     isHindi: document.getElementById('imp-ishindi').checked,
     isFeatured: document.getElementById('imp-featured').checked,
+    addToTrending: document.getElementById('imp-trending')?.checked || false,
+    trendingRank: parseInt(document.getElementById('imp-trending-rank')?.value, 10) || 1,
     seasonMode: document.getElementById('imp-season-mode')?.value || 'all',
     episodesCount: parseInt(document.getElementById('imp-episodes')?.value, 10) || 16
   };
@@ -4624,17 +4626,20 @@ function renderCuratorList() {
           <div style="font-size: 10.5px; color: #64748b;">ID: ${escapeHtml(id)}</div>
         </td>
         <td style="text-align: center;">
-          <div style="display: flex; gap: 6px; justify-content: center;">
+          <div style="display: flex; gap: 6px; justify-content: center; align-items: center;">
             <button type="button" class="btn-action-icon" onclick="moveCuratorItem(${index}, -1)" title="Move Up (#${rank-1})" ${index === 0 ? 'disabled style="opacity: 0.3;"' : ''}>
               <i class="fa-solid fa-arrow-up"></i>
             </button>
             <button type="button" class="btn-action-icon" onclick="moveCuratorItem(${index}, 1)" title="Move Down (#${rank+1})" ${index === list.length - 1 ? 'disabled style="opacity: 0.3;"' : ''}>
               <i class="fa-solid fa-arrow-down"></i>
             </button>
+            <button type="button" class="btn-action-icon delete" onclick="removeCuratorItem(${index})" title="Remove from Top 30" style="color: #ef4444; border-color: rgba(239, 68, 68, 0.4); margin-left: 4px;">
+              <i class="fa-solid fa-trash-can"></i>
+            </button>
           </div>
         </td>
         <td style="text-align: right;">
-          <button type="button" class="btn-action-icon delete" onclick="removeCuratorItem(${index})" title="Remove from Top 30">
+          <button type="button" class="btn-action-icon delete" onclick="removeCuratorItem(${index})" title="Remove from Top 30" style="color: #ef4444; border-color: rgba(239, 68, 68, 0.4);">
             <i class="fa-solid fa-trash-can"></i>
           </button>
         </td>
@@ -4748,6 +4753,13 @@ async function saveCuratorRankings() {
     btn.disabled = true;
     btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
   }
+
+  // Purge any stale/broken placeholder IDs before saving
+  ['movies', 'series', 'anime', 'home'].forEach(cat => {
+    if (Array.isArray(state.curatedRankings[cat])) {
+      state.curatedRankings[cat] = state.curatedRankings[cat].filter(id => !String(id).includes('1789038705722774000'));
+    }
+  });
 
   try {
     const res = await authFetch(`${API_BASE}/api/admin/trending-curator`, {

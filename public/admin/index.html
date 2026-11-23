@@ -1865,6 +1865,36 @@
           </label>
         </div>
 
+        <div class="form-row" style="margin-top: 10px; align-items: center; gap: 12px;">
+          <label class="toggle-control" style="background: rgba(255,255,255,0.04); padding: 12px 16px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); flex: 1.2;">
+            <input type="checkbox" id="imp-trending" onchange="const box = document.getElementById('imp-trending-rank-box'); if (box) box.style.display = this.checked ? 'block' : 'none';">
+            <span class="toggle-slider"></span>
+            <div>
+              <strong style="color: #fff; font-size: 13.5px; display: block;">🔥 Add to Top 30 Trending</strong>
+              <small style="color: #94a3b8; font-size: 12px;">Auto-pin & rank in Trending section</small>
+            </div>
+          </label>
+          <div id="imp-trending-rank-box" style="display: none; flex: 0.8; background: rgba(255,255,255,0.04); padding: 8px 14px; border-radius: 10px; border: 1px solid rgba(245,158,11,0.3);">
+            <label style="font-size: 11px; font-weight: 700; color: #fbbf24; display: block; margin-bottom: 4px;">Select Trending Rank:</label>
+            <select id="imp-trending-rank" class="custom-input-sm" style="width: 100%; font-weight: 800; color: #fbbf24; background: rgba(0,0,0,0.4); border: 1px solid rgba(245,158,11,0.4);">
+              <option value="1">Rank #1 (Highest Priority)</option>
+              <option value="2">Rank #2</option>
+              <option value="3">Rank #3</option>
+              <option value="4">Rank #4</option>
+              <option value="5">Rank #5</option>
+              <option value="6">Rank #6</option>
+              <option value="7">Rank #7</option>
+              <option value="8">Rank #8</option>
+              <option value="9">Rank #9</option>
+              <option value="10">Rank #10</option>
+              <option value="15">Rank #15</option>
+              <option value="20">Rank #20</option>
+              <option value="25">Rank #25</option>
+              <option value="30">Rank #30</option>
+            </select>
+          </div>
+        </div>
+
         <div class="modal-footer" style="margin-top: 24px;">
           <button type="button" class="btn-secondary" onclick="closeModal('import-modal')">Cancel</button>
           <button type="submit" id="btn-import-submit" class="btn-primary glow">

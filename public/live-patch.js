@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.2.4 (Sub Auto-Sync Report Option & Series Episode Sync Fix)
+// FOBS TV Live OTA Patch Bundle v2.2.5 (Dynamic Top 30 Trending, Me Notices & Report Replies)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.2.4 (Sub Auto-Sync Report Option & Series Episode Sync Fix) executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.2.4';
+  console.log('⚡ FOBS TV Live Patch v2.2.5 (Dynamic Top 30 Trending, Me Notices & Report Replies) executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.2.5';
 
   const REMARRIED_EP5 = {
     id: 'mb-s-579116273137862480_s1_e5',
@@ -6232,29 +6232,137 @@ function closeMessagesModal() {
 }
 window.closeMessagesModal = closeMessagesModal;
 
-function renderMessagesList() {
+async function renderMessagesList() {
   const container = document.getElementById('messagesListContainer');
   if (!container) return;
+
   container.innerHTML = `
-    <div style="display: flex; flex-direction: column; gap: 12px; padding: 12px 0;">
-      <div style="background: rgba(255,255,255,0.04); border: 1px solid rgba(0,242,254,0.3); border-radius: 14px; padding: 16px;">
-        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
-          <span style="font-size: 11px; font-weight: 800; color: #00f2fe; background: rgba(0,242,254,0.15); padding: 3px 8px; border-radius: 6px;">SYSTEM UPDATE</span>
-          <span style="font-size: 11px; color: #64748b;">Today</span>
-        </div>
-        <h4 style="font-size: 15px; font-weight: 700; color: #fff; margin: 0 0 6px 0;">FOBS TV v3.2.0 Live OTA Update</h4>
-        <p style="font-size: 13px; color: #94a3b8; margin: 0; line-height: 1.5;">Welcome to the new responsive desktop & TV theater UI with zero-buffer streaming and high quality subtitles!</p>
-      </div>
-      <div style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 16px;">
-        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
-          <span style="font-size: 11px; font-weight: 800; color: #00d26a; background: rgba(0,210,106,0.15); padding: 3px 8px; border-radius: 6px;">NEW CONTENT</span>
-          <span style="font-size: 11px; color: #64748b;">Yesterday</span>
-        </div>
-        <h4 style="font-size: 15px; font-weight: 700; color: #fff; margin: 0 0 6px 0;">Hindi Dubbed Series & Movies Added</h4>
-        <p style="font-size: 13px; color: #94a3b8; margin: 0; line-height: 1.5;">Latest Korean dramas, anime, and blockbuster movies are now streaming with Bangla subtitles and Hindi dubbing.</p>
-      </div>
+    <div style="padding: 40px 20px; text-align: center; color: #94a3b8;">
+      <i class="fa-solid fa-spinner fa-spin" style="font-size: 26px; color: #00f2fe; margin-bottom: 12px;"></i>
+      <p style="font-size: 14px; margin: 0;">মেসেজ ও নোটিশ লোড হচ্ছে...</p>
     </div>
   `;
+
+  try {
+    const user = (typeof currentUser !== 'undefined' && currentUser) ? currentUser : JSON.parse(localStorage.getItem('fobs_user') || '{}');
+    const deviceId = localStorage.getItem('fobs_device_id') || '';
+    const submittedReports = JSON.parse(localStorage.getItem('fobs_submitted_reports') || '[]');
+
+    const params = new URLSearchParams();
+    if (user.email) params.append('userEmail', user.email);
+    if (user.name) params.append('userName', user.name);
+    if (user.id || user.googleId) params.append('userId', user.id || user.googleId);
+    if (deviceId) params.append('deviceId', deviceId);
+    if (submittedReports.length > 0) params.append('reportIds', JSON.stringify(submittedReports));
+
+    const baseUrl = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL)
+      ? API_BASE_URL
+      : (window.location.origin.includes('localhost') || window.location.origin.includes('file:') || window.location.origin.includes('capacitor:'))
+        ? 'https://fobstv.duckdns.org'
+        : '';
+
+    const [notifRes, replyRes] = await Promise.allSettled([
+      fetch(`${baseUrl}/api/notifications`).then(r => r.json()),
+      fetch(`${baseUrl}/api/reports/my-replies?${params.toString()}`).then(r => r.json())
+    ]);
+
+    const notifications = (notifRes.status === 'fulfilled' && notifRes.value?.notifications) ? notifRes.value.notifications : [];
+    const replies = (replyRes.status === 'fulfilled' && replyRes.value?.replies) ? replyRes.value.replies : [];
+    const activeNotices = notifications.filter(n => n.active !== false);
+
+    if (activeNotices.length === 0 && replies.length === 0) {
+      container.innerHTML = `
+        <div style="padding: 60px 20px; text-align: center; color: #64748b;">
+          <div style="width: 60px; height: 60px; border-radius: 50%; background: rgba(255,255,255,0.04); display: flex; align-items: center; justify-content: center; margin: 0 auto 16px; font-size: 26px; color: #00f2fe;">
+            <i class="fa-solid fa-bell-slash"></i>
+          </div>
+          <h4 style="font-size: 16px; font-weight: 700; color: #f1f5f9; margin: 0 0 6px 0;">কোনো নতুন মেসেজ নেই</h4>
+          <p style="font-size: 13px; color: #94a3b8; margin: 0; line-height: 1.5;">এডমিনের নোটিশ এবং আপনার ভিডিও রিপোর্টের রিপ্লাই এখানে প্রদর্শিত হবে।</p>
+        </div>
+      `;
+      return;
+    }
+
+    let html = '<div style="display: flex; flex-direction: column; gap: 14px; padding: 12px 0;">';
+
+    // 1. Video Report Replies from Admin
+    if (replies.length > 0) {
+      replies.forEach(rep => {
+        const dateStr = rep.adminReplyAt ? new Date(rep.adminReplyAt).toLocaleDateString('bn-BD', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'সম্প্রতি';
+        const escTitle = (typeof escapeHtml === 'function') ? escapeHtml(rep.mediaTitle || 'Video Issue') : (rep.mediaTitle || 'Video Issue');
+        const escReason = (typeof escapeHtml === 'function') ? escapeHtml(rep.reason || 'Playback Issue') : (rep.reason || 'Playback Issue');
+        const escReply = (typeof escapeHtml === 'function') ? escapeHtml(rep.adminReply || '') : (rep.adminReply || '');
+        const escAdmin = (typeof escapeHtml === 'function') ? escapeHtml(rep.replyAdminName || 'FOBS TV Admin') : (rep.replyAdminName || 'FOBS TV Admin');
+
+        html += `
+          <div style="background: linear-gradient(135deg, rgba(0, 242, 254, 0.08) 0%, rgba(16, 185, 129, 0.05) 100%); border: 1px solid rgba(0, 242, 254, 0.35); border-radius: 16px; padding: 16px; position: relative;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+              <span style="font-size: 11px; font-weight: 800; color: #00f2fe; background: rgba(0,242,254,0.15); padding: 3px 8px; border-radius: 6px; display: inline-flex; align-items: center; gap: 5px;">
+                <i class="fa-solid fa-circle-check" style="color: #10b981;"></i> রিপোর্ট সমাধান / REPORT REPLY
+              </span>
+              <span style="font-size: 11px; color: #94a3b8;">${dateStr}</span>
+            </div>
+            <h4 style="font-size: 14.5px; font-weight: 700; color: #fff; margin: 0 0 4px 0;">${escTitle}</h4>
+            <div style="font-size: 12px; color: #fb7185; margin-bottom: 10px;">
+              <i class="fa-solid fa-triangle-exclamation" style="font-size: 11px;"></i> আপনার রিপোর্ট: "${escReason}"
+            </div>
+            <div style="background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 10px 14px; color: #f1f5f9; font-size: 13.5px; line-height: 1.5; font-weight: 500;">
+              💬 ${escReply}
+            </div>
+            <div style="margin-top: 10px; font-size: 11px; color: #64748b; text-align: right;">
+              এডমিন: <strong style="color: #00f2fe;">${escAdmin}</strong>
+            </div>
+          </div>
+        `;
+      });
+    }
+
+    // 2. Active Admin Announcements & Notices
+    if (activeNotices.length > 0) {
+      activeNotices.forEach(n => {
+        const dateStr = n.createdAt ? new Date(n.createdAt).toLocaleDateString('bn-BD', { month: 'short', day: 'numeric' }) : 'Today';
+        const tag = n.tag || 'Notice';
+        const tagColor = tag.toLowerCase().includes('update') ? '#00f2fe' : (tag.toLowerCase().includes('important') ? '#ef4444' : '#10b981');
+        const escTitle = (typeof escapeHtml === 'function') ? escapeHtml(n.title || '') : (n.title || '');
+        const escMsg = (typeof escapeHtml === 'function') ? escapeHtml(n.message || '') : (n.message || '');
+        const escImg = (typeof escapeHtml === 'function') ? escapeHtml(n.image || '') : (n.image || '');
+        const escLink = (typeof escapeHtml === 'function') ? escapeHtml(n.link || '') : (n.link || '');
+        const escLinkText = (typeof escapeHtml === 'function') ? escapeHtml(n.linkText || 'Open Link') : (n.linkText || 'Open Link');
+
+        html += `
+          <div style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; padding: 16px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+              <span style="font-size: 11px; font-weight: 800; color: ${tagColor}; background: rgba(255,255,255,0.06); padding: 3px 8px; border-radius: 6px;">
+                <i class="fa-solid fa-bullhorn" style="margin-right: 4px;"></i>${tag.toUpperCase()}
+              </span>
+              <span style="font-size: 11px; color: #64748b;">${dateStr}</span>
+            </div>
+            <h4 style="font-size: 15px; font-weight: 700; color: #fff; margin: 0 0 6px 0;">${escTitle}</h4>
+            ${escImg ? `<img src="${escImg}" style="width: 100%; max-height: 180px; object-fit: cover; border-radius: 10px; margin-bottom: 10px; border: 1px solid rgba(255,255,255,0.1);">` : ''}
+            <p style="font-size: 13px; color: #cbd5e1; margin: 0; line-height: 1.5; white-space: pre-line;">${escMsg}</p>
+            ${escLink ? `
+              <div style="margin-top: 12px;">
+                <a href="${escLink}" target="_blank" class="btn-primary glow" style="display: inline-block; padding: 8px 16px; font-size: 12px; border-radius: 8px; text-decoration: none; font-weight: 700;">
+                  ${escLinkText} <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 10px; margin-left: 4px;"></i>
+                </a>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      });
+    }
+
+    html += '</div>';
+    container.innerHTML = html;
+
+  } catch (err) {
+    container.innerHTML = `
+      <div style="padding: 40px 20px; text-align: center; color: #ef4444;">
+        <i class="fa-solid fa-circle-exclamation" style="font-size: 24px; margin-bottom: 8px;"></i>
+        <p style="font-size: 13px; margin: 0;">মেসেজ লোড করতে সমস্যা হয়েছে: ${(typeof escapeHtml === 'function') ? escapeHtml(err.message) : err.message}</p>
+      </div>
+    `;
+  }
 }
 window.renderMessagesList = renderMessagesList;
 
@@ -8167,7 +8275,8 @@ window.renderDownloadsList = renderDownloadsList;;
       window.renderCategoryList = function(elementId, items, isHero, isSeries) {
         if (Array.isArray(items) && window.curatedTrending) {
           let catKey = null;
-          if (elementId === 'movieTrendingList') catKey = 'movies';
+          if (elementId === 'trendingList') catKey = 'home';
+          else if (elementId === 'movieTrendingList') catKey = 'movies';
           else if (elementId === 'seriesTrendingList') catKey = 'series';
           else if (elementId === 'animeTrendingList') catKey = 'anime';
 
@@ -8196,9 +8305,35 @@ window.renderDownloadsList = renderDownloadsList;;
         return _origRenderCategoryList.call(this, elementId, items, isHero, isSeries);
       };
     }
+
+    if (typeof window.renderTrendingList === 'function') {
+      const _origRenderTrendingList = window.renderTrendingList;
+      window.renderTrendingList = function(items) {
+        if (Array.isArray(items) && window.curatedTrending && Array.isArray(window.curatedTrending.home) && window.curatedTrending.home.length > 0) {
+          const curatedIds = window.curatedTrending.home;
+          const itemMap = new Map();
+          items.forEach(it => {
+            if (it && it.id) itemMap.set(String(it.id), it);
+            if (it && it.subjectId) itemMap.set(String(it.subjectId), it);
+          });
+          const topList = [];
+          const addedIds = new Set();
+          curatedIds.forEach((id, rankIdx) => {
+            const matched = itemMap.get(String(id));
+            if (matched && !addedIds.has(matched.id)) {
+              addedIds.add(matched.id);
+              topList.push({ ...matched, _curatedRank: rankIdx + 1 });
+            }
+          });
+          const remaining = items.filter(it => it && !addedIds.has(it.id));
+          items = [...topList, ...remaining];
+        }
+        return _origRenderTrendingList.call(this, items);
+      };
+    }
   } catch (err) {
     console.warn('Curated trending app hook error:', err);
   }
 
-  console.log('✅ FOBS TV Live Patch v2.2.3 active: Sub Auto-Sync, 2-Finger Pinch Subtitle Resize, Spanish/Spain Mapping & Top 30 Curator.');
+  console.log('✅ FOBS TV Live Patch v2.2.5 active: Sub Auto-Sync, Dynamic Top 30 Curator, 1-Click Import Rank, Me Notices & Report Replies.');
 })();

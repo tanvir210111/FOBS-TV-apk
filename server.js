@@ -1237,6 +1237,10 @@ app.get('/api/content', async (req, res) => {
       });
     }
 
+    try {
+      data.curatedTrending = adminService.getCuratedTrending();
+    } catch (_) {}
+
     const jsonString = JSON.stringify(data);
     const hash = crypto.createHash('md5').update(jsonString).digest('hex');
     _contentApiCache = {
@@ -3544,6 +3548,30 @@ app.get('/api/reports/unread-replies', async (req, res) => {
   }
 });
 
+app.get('/api/reports/my-replies', async (req, res) => {
+  try {
+    const { userId, deviceId, reportIds, userEmail, userName } = req.query;
+    let parsedReportIds = [];
+    if (reportIds) {
+      try {
+        parsedReportIds = JSON.parse(reportIds);
+      } catch (_) {
+        parsedReportIds = String(reportIds).split(',').map(s => s.trim()).filter(Boolean);
+      }
+    }
+    const replies = await dbService.getAllUserReportReplies({
+      userId: userId || req.headers['x-user-id'],
+      deviceId: deviceId || req.headers['x-device-id'],
+      userEmail: userEmail || req.headers['x-user-email'],
+      userName: userName || req.headers['x-user-name'],
+      reportIds: parsedReportIds
+    });
+    res.json({ success: true, replies });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 app.post('/api/reports/:id/ack-reply', async (req, res) => {
   try {
     const result = await dbService.markReportReplyRead(req.params.id);
@@ -3576,6 +3604,7 @@ app.post('/api/admin/trending-curator', adminService.authenticate, (req, res) =>
   try {
     const { rankings } = req.body;
     const result = adminService.saveCuratedTrending(rankings);
+    _contentApiCache = { payload: null, etag: null, timestamp: 0 };
     res.json(result);
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

@@ -2474,6 +2474,16 @@ class AdminService {
       } catch(e) {}
       writeContent(content);
 
+      if (payload.addToTrending) {
+        try {
+          const rank = Math.max(1, Math.min(30, parseInt(payload.trendingRank, 10) || 1));
+          this.insertIntoCuratedTrending(newMovie.id, 'movies', rank);
+          if ((newMovie.category || '').toLowerCase().includes('anime') || (newMovie.industry || '').toLowerCase() === 'anime') {
+            this.insertIntoCuratedTrending(newMovie.id, 'anime', rank);
+          }
+        } catch (_) {}
+      }
+
       return { success: true, item: newMovie };
     } else {
       // Import Series (Full Multi-Season Support)
@@ -2685,6 +2695,16 @@ class AdminService {
         writeCustomCatalog(custom);
       } catch(e) {}
       writeContent(content);
+
+      if (payload.addToTrending) {
+        try {
+          const rank = Math.max(1, Math.min(30, parseInt(payload.trendingRank, 10) || 1));
+          this.insertIntoCuratedTrending(newSeries.id, 'series', rank);
+          if ((newSeries.category || '').toLowerCase().includes('anime') || (newSeries.industry || '').toLowerCase() === 'anime') {
+            this.insertIntoCuratedTrending(newSeries.id, 'anime', rank);
+          }
+        } catch (_) {}
+      }
 
       return { success: true, item: newSeries };
     }
@@ -4291,6 +4311,25 @@ class AdminService {
 
     fs.writeFileSync(curatorFile, JSON.stringify(sanitized, null, 2), 'utf8');
     return { success: true, rankings: sanitized, message: '🎉 Top 30 Trending rankings successfully saved!' };
+  }
+
+  insertIntoCuratedTrending(id, category = 'movies', rank = 1) {
+    const curator = this.getCuratedTrending();
+    if (!curator[category]) curator[category] = [];
+    const list = curator[category].filter(x => String(x) !== String(id));
+    const targetIdx = Math.max(0, Math.min(list.length, rank - 1));
+    list.splice(targetIdx, 0, String(id));
+    curator[category] = list.slice(0, 30);
+
+    // If inserted into movies or series, also put into home if rank <= 10
+    if (category === 'movies' || category === 'series') {
+      const homeList = (curator.home || []).filter(x => String(x) !== String(id));
+      const homeIdx = Math.max(0, Math.min(homeList.length, rank - 1));
+      homeList.splice(homeIdx, 0, String(id));
+      curator.home = homeList.slice(0, 30);
+    }
+
+    return this.saveCuratedTrending(curator);
   }
 
   /**
