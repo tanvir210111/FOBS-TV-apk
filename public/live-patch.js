@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.1.0 (Default 480p, Continuous 30s Chunk Buffering & Dynamic Qualities)
+// FOBS TV Live OTA Patch Bundle v2.2.0 (Drive The Pretenders Fix, Mismatch Report Option & Admin Reply Popup)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.1.0 (Default 480p, Continuous 30s Chunk Buffering & Dynamic Qualities) executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.1.0';
+  console.log('⚡ FOBS TV Live Patch v2.2.0 (Drive The Pretenders Fix, Mismatch Report Option & Admin Reply Popup) executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.2.0';
 
   const REMARRIED_EP5 = {
     id: 'mb-s-579116273137862480_s1_e5',
@@ -3513,6 +3513,14 @@
 
     let user = {};
     try { user = window.currentUser || JSON.parse(localStorage.getItem('fobs_user') || '{}'); } catch (_) { }
+    let deviceId = '';
+    try {
+      deviceId = localStorage.getItem('fobs_device_id') || '';
+      if (!deviceId) {
+        deviceId = 'dev_' + Math.random().toString(36).substring(2, 10) + Date.now().toString(36);
+        localStorage.setItem('fobs_device_id', deviceId);
+      }
+    } catch (_) {}
 
     const payload = {
       mediaId: currentMedia?.id || 'unknown',
@@ -3524,7 +3532,9 @@
       audioTrack: audio,
       streamUrl: window.appState?.currentStreamUrl || '',
       userEmail: user.email || '',
-      userName: user.name || 'Guest'
+      userName: user.name || 'Guest',
+      userId: user.id || user.googleId || '',
+      deviceId
     };
 
     const btn = document.getElementById('btnSubmitReport');
@@ -3541,6 +3551,17 @@
         body: JSON.stringify(payload)
       });
       if (res.ok) {
+        try {
+          const resData = await res.json();
+          if (resData.report && (resData.report.id || resData.report._id)) {
+            const repId = String(resData.report.id || resData.report._id);
+            const submitted = JSON.parse(localStorage.getItem('fobs_submitted_reports') || '[]');
+            if (!submitted.includes(repId)) {
+              submitted.push(repId);
+              localStorage.setItem('fobs_submitted_reports', JSON.stringify(submitted));
+            }
+          }
+        } catch (_) {}
         if (typeof showToast === 'function') showToast('✅ আপনার রিপোর্ট জমা নেওয়া হয়েছে। দ্রুত সমাধান করা হবে।');
         if (typeof closeReportModal === 'function') closeReportModal();
       } else {
@@ -7517,5 +7538,149 @@ window.renderDownloadsList = renderDownloadsList;;
     console.warn('Country display fix warning:', err);
   }
 
-  console.log('✅ FOBS TV Live Patch v2.0.0 active: Accurate Country Badges & Complete Content Normalization.');
+  // 38. Dynamic Mismatch Video Report Option Injection
+  try {
+    function injectMismatchReportOption() {
+      const grid = document.querySelector('#reportModal .report-options-grid');
+      if (!grid) return;
+      const existing = grid.querySelector('input[value*="Mismatch Video"]');
+      if (existing) return;
+
+      const item = document.createElement('label');
+      item.className = 'report-option-item';
+      item.style.cssText = 'display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.04); padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); cursor: pointer;';
+      item.innerHTML = `
+        <input type="radio" name="reportReason" value="Mismatch Video / Wrong Video / ভুল ভিডিও" style="accent-color: #ff4757;">
+        <span style="font-size: 13.5px; color: #f1f5f9;">🔀 ভুল ভিডিও / Mismatch Video (ভিন্ন মুভি চলছে)</span>
+      `;
+
+      const otherOption = grid.querySelector('input[value="Other"]')?.closest('label');
+      if (otherOption) {
+        grid.insertBefore(item, otherOption);
+      } else {
+        grid.appendChild(item);
+      }
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', injectMismatchReportOption);
+    } else {
+      injectMismatchReportOption();
+    }
+    setTimeout(injectMismatchReportOption, 1500);
+    setTimeout(injectMismatchReportOption, 4000);
+  } catch (e) {
+    console.warn('Mismatch report option inject error:', e);
+  }
+
+  // 39. In-App Video Report Reply Popup Engine
+  try {
+    let isReplyModalOpen = false;
+
+    window.ackReportReply = async function (reportId) {
+      const modal = document.getElementById('fobsReportReplyModal');
+      if (modal) {
+        modal.style.opacity = '0';
+        modal.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => modal.remove(), 260);
+      }
+      isReplyModalOpen = false;
+
+      // Mark locally as read
+      try {
+        const seen = JSON.parse(localStorage.getItem('fobs_seen_replies') || '[]');
+        if (!seen.includes(reportId)) {
+          seen.push(reportId);
+          localStorage.setItem('fobs_seen_replies', JSON.stringify(seen));
+        }
+      } catch (_) {}
+
+      // Acknowledge on server
+      try {
+        const baseUrl = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL) ? API_BASE_URL : 'https://fobstv.duckdns.org';
+        await fetch(`${baseUrl}/api/reports/${encodeURIComponent(reportId)}/ack-reply`, {
+          method: 'POST'
+        });
+      } catch (_) {}
+    };
+
+    function showReportReplyPopup(reply) {
+      if (!reply || isReplyModalOpen) return;
+      if (document.getElementById('fobsReportReplyModal')) return;
+
+      const seen = JSON.parse(localStorage.getItem('fobs_seen_replies') || '[]');
+      const rId = String(reply.id || reply._id || '');
+      if (seen.includes(rId)) return;
+
+      isReplyModalOpen = true;
+
+      const mediaTitle = reply.mediaTitle || 'আপনার রিপোর্টকৃত ভিডিও';
+      const adminReply = reply.adminReply || 'আপনার রিপোর্টটি সমাধান করা হয়েছে।';
+      const timeStr = reply.repliedAt ? new Date(reply.repliedAt).toLocaleDateString('bn-BD', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'কিছুক্ষণ আগে';
+
+      const overlay = document.createElement('div');
+      overlay.id = 'fobsReportReplyModal';
+      overlay.style.cssText = 'position: fixed; inset: 0; background: rgba(0,0,0,0.85); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); z-index: 99999999; display: flex; align-items: center; justify-content: center; padding: 20px; box-sizing: border-box;';
+      overlay.innerHTML = `
+        <div style="background: linear-gradient(145deg, #1e293b, #0f172a); border: 1px solid rgba(59, 130, 246, 0.45); border-radius: 20px; max-width: 420px; width: 100%; padding: 24px 22px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8), 0 0 25px rgba(59, 130, 246, 0.25); text-align: center; box-sizing: border-box;">
+          <div style="width: 58px; height: 58px; border-radius: 50%; background: rgba(59, 130, 246, 0.18); display: flex; align-items: center; justify-content: center; margin: 0 auto 16px; border: 1px solid rgba(59, 130, 246, 0.5); box-shadow: 0 0 15px rgba(59, 130, 246, 0.3);">
+            <i class="fa-solid fa-headset" style="font-size: 26px; color: #60a5fa;"></i>
+          </div>
+          <h3 style="margin: 0 0 8px; font-size: 18px; font-weight: 700; color: #f8fafc; letter-spacing: -0.3px;">রিপোর্টের উত্তর এসেছে!</h3>
+          <p style="margin: 0 0 16px; font-size: 13px; color: #94a3b8; line-height: 1.4;">
+            <strong style="color: #cbd5e1;">${escapeXml(mediaTitle)}</strong>
+          </p>
+          <div style="background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(255,255,255,0.09); border-radius: 14px; padding: 14px 16px; text-align: left; margin-bottom: 20px; box-shadow: inset 0 2px 4px rgba(0,0,0,0.4);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+              <span style="font-size: 11px; font-weight: 800; color: #60a5fa; text-transform: uppercase; letter-spacing: 0.5px;">FOBS TV Support</span>
+              <span style="font-size: 10.5px; color: #64748b;">${timeStr}</span>
+            </div>
+            <div style="font-size: 13.5px; color: #f1f5f9; line-height: 1.55; white-space: pre-wrap;">${escapeXml(adminReply)}</div>
+          </div>
+          <button onclick="ackReportReply('${rId}')" style="width: 100%; padding: 13px; background: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%); border: none; border-radius: 12px; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; box-shadow: 0 4px 14px rgba(37, 99, 235, 0.4); display: flex; align-items: center; justify-content: center; gap: 8px;">
+            <i class="fa-solid fa-check"></i> বুঝলাম (OK)
+          </button>
+        </div>
+      `;
+
+      document.body.appendChild(overlay);
+    }
+
+    function escapeXml(str) {
+      if (!str) return '';
+      return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    async function checkReportReplies() {
+      try {
+        if (isReplyModalOpen) return;
+        const submitted = JSON.parse(localStorage.getItem('fobs_submitted_reports') || '[]');
+        const user = window.currentUser || JSON.parse(localStorage.getItem('fobs_user') || '{}');
+        const deviceId = localStorage.getItem('fobs_device_id') || '';
+
+        if (submitted.length === 0 && !user.id && !user.googleId && !deviceId) return;
+
+        const baseUrl = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL) ? API_BASE_URL : 'https://fobstv.duckdns.org';
+        const params = new URLSearchParams();
+        if (submitted.length > 0) params.set('reportIds', JSON.stringify(submitted));
+        if (user.id || user.googleId) params.set('userId', user.id || user.googleId);
+        if (deviceId) params.set('deviceId', deviceId);
+
+        const res = await fetch(`${baseUrl}/api/reports/unread-replies?${params.toString()}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.success && Array.isArray(data.replies) && data.replies.length > 0) {
+          showReportReplyPopup(data.replies[0]);
+        }
+      } catch (_) {}
+    }
+
+    window.checkReportReplies = checkReportReplies;
+    setTimeout(checkReportReplies, 3500);
+    setInterval(checkReportReplies, 45000);
+  } catch (err) {
+    console.warn('Report reply popup engine error:', err);
+  }
+
+  console.log('✅ FOBS TV Live Patch v2.2.0 active: Drive The Pretenders Fix, Mismatch Report Option & Admin Reply Popup.');
 })();

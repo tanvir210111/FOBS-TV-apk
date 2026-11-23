@@ -403,6 +403,7 @@ function saveContentData(data) {
 function getMovieBoxDetailPath(id) {
   if (!id) return '';
   const sId = String(id).trim();
+  if (sId.includes('457510200132752976') || sId.includes('6082553684301335688')) return 'drive-the-pretenders-qtYKtDToNx';
   if (sId.includes('1398752416195038344') || sId.includes('621608156268691750')) return 'final-table-a1G9iGEikF1';
   if (sId.includes('3292762350108954536')) return 'final-table-hindi-OjBf6HXSeV3';
   if (sId.includes('579116273137862480')) return 'the-remarried-empress-aVOAhKemMG';
@@ -1322,6 +1323,10 @@ app.get('/api/moviebox/stream', async (req, res) => {
     if (String(id).includes('579116273137862480')) {
       id = '579116273137862480';
       resolvedPath = 'the-remarried-empress-aVOAhKemMG';
+    }
+    if (String(id).includes('457510200132752976') || String(id).includes('6082553684301335688')) {
+      id = '457510200132752976';
+      resolvedPath = 'drive-the-pretenders-qtYKtDToNx';
     }
     if (String(id).includes('621608156268691750') || String(id).includes('1398752416195038344')) {
       id = '1398752416195038344';
@@ -3471,6 +3476,8 @@ app.post('/api/reports', async (req, res) => {
       streamUrl: req.body.streamUrl,
       userEmail: req.body.userEmail,
       userName: req.body.userName,
+      userId: req.body.userId,
+      deviceId: req.body.deviceId,
       ip: req.ip || req.connection?.remoteAddress
     };
 
@@ -3494,6 +3501,50 @@ app.get('/api/admin/reports', adminService.authenticate, async (req, res) => {
 app.post('/api/admin/reports/:id/resolve', adminService.authenticate, async (req, res) => {
   try {
     const result = await dbService.resolveReport(req.params.id);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/reports/:id/reply', adminService.authenticate, async (req, res) => {
+  try {
+    const { replyMessage, adminName } = req.body;
+    if (!replyMessage || !replyMessage.trim()) {
+      return res.status(400).json({ success: false, error: 'Reply message is required' });
+    }
+    const result = await dbService.replyReport(req.params.id, replyMessage.trim(), adminName || 'FOBS TV Admin');
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/reports/unread-replies', async (req, res) => {
+  try {
+    const { userId, deviceId, reportIds } = req.query;
+    let parsedReportIds = [];
+    if (reportIds) {
+      try {
+        parsedReportIds = JSON.parse(reportIds);
+      } catch (_) {
+        parsedReportIds = String(reportIds).split(',').map(s => s.trim()).filter(Boolean);
+      }
+    }
+    const unread = await dbService.getUnreadReportReplies({
+      userId: userId || req.headers['x-user-id'],
+      deviceId: deviceId || req.headers['x-device-id'],
+      reportIds: parsedReportIds
+    });
+    res.json({ success: true, replies: unread });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/reports/:id/ack-reply', async (req, res) => {
+  try {
+    const result = await dbService.markReportReplyRead(req.params.id);
     res.json(result);
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

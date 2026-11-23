@@ -2328,6 +2328,7 @@ function filterReportsTable() {
 
 function getReasonBadgeClass(reason) {
   const r = (reason || '').toLowerCase();
+  if (r.includes('mismatch') || r.includes('wrong') || r.includes('ভুল')) return 'audio-sync';
   if (r.includes('play') || r.includes('black') || r.includes('error')) return 'not-playing';
   if (r.includes('audio') || r.includes('sound') || r.includes('sync')) return 'audio-sync';
   if (r.includes('sub') || r.includes('bangla')) return 'sub-missing';
@@ -2350,6 +2351,7 @@ function renderReportsTable(reportsList) {
     const reasonClass = getReasonBadgeClass(r.reason);
     const seasonEp = (r.season > 0 || r.episode > 0) ? `S${r.season || 1} : E${r.episode || 1}` : 'Single Movie';
     const cleanIp = (r.ip || '').replace('::ffff:', '');
+    const hasReply = !!(r.adminReply && r.adminReply.trim());
 
     return `
       <tr>
@@ -2371,6 +2373,15 @@ function renderReportsTable(reportsList) {
         </td>
         <td>
           ${r.details ? `<div class="report-user-quote">${escapeHtml(r.details)}</div>` : '<span style="color: #64748b; font-size: 12px; font-style: italic;">No extra details provided</span>'}
+          ${hasReply ? `
+            <div style="margin-top: 6px; padding: 6px 10px; background: rgba(59, 130, 246, 0.15); border: 1px solid rgba(59, 130, 246, 0.35); border-radius: 6px; font-size: 11.5px; color: #93c5fd; display: flex; align-items: flex-start; gap: 6px;">
+              <i class="fa-solid fa-reply" style="margin-top: 2px;"></i>
+              <div>
+                <strong>Admin Reply:</strong> ${escapeHtml(r.adminReply)}
+                ${r.replyRead ? '<span style="color: #34d399; margin-left: 6px; font-size: 10.5px;"><i class="fa-solid fa-check-double"></i> Seen by user</span>' : '<span style="color: #fbbf24; margin-left: 6px; font-size: 10.5px;"><i class="fa-solid fa-paper-plane"></i> Sent to app</span>'}
+              </div>
+            </div>
+          ` : ''}
         </td>
         <td>
           <div style="font-size: 12.5px; font-weight: 600; color: #e2e8f0;">${escapeHtml(r.userName || 'Viewer')}</div>
@@ -2387,6 +2398,9 @@ function renderReportsTable(reportsList) {
         </td>
         <td style="text-align: right;">
           <div style="display: flex; gap: 6px; justify-content: flex-end;">
+            <button class="btn-action-icon reply" onclick="openReportReplyModal('${r.id || r._id}')" title="Reply to User (In-App Popup)" style="color: #60a5fa; border-color: rgba(96, 165, 250, 0.3);">
+              <i class="fa-solid fa-reply"></i>
+            </button>
             ${isPending ? `
               <button class="btn-action-icon resolve" onclick="resolveReport('${r.id || r._id}')" title="Mark Resolved">
                 <i class="fa-solid fa-check"></i>
@@ -2437,6 +2451,56 @@ async function deleteReport(reportId) {
     }
   } catch (err) {
     showToast(err.message, 'error');
+  }
+}
+
+function openReportReplyModal(reportId) {
+  const report = allReports.find(r => (r.id === reportId || r._id === reportId));
+  if (!report) return;
+
+  document.getElementById('report-reply-id').value = report.id || report._id;
+  document.getElementById('report-reply-meta').textContent = `To: ${report.userName || 'Viewer'} (${report.userEmail || 'In-App User'}) • Media: ${report.mediaTitle || 'Video'}`;
+  document.getElementById('report-reply-quote').textContent = `Report: "${report.reason || ''} ${report.details ? '- ' + report.details : ''}"`;
+  document.getElementById('report-reply-text').value = report.adminReply || 'সমস্যাটি সমাধান করা হয়েছে। দয়া করে আবার প্লে করে দেখুন। ধন্যবাদ!';
+  openModal('report-reply-modal');
+}
+
+async function handleReportReplySubmit(event) {
+  event.preventDefault();
+  const reportId = document.getElementById('report-reply-id').value;
+  const replyMessage = document.getElementById('report-reply-text').value.trim();
+  const btn = document.getElementById('btn-submit-report-reply');
+
+  if (!replyMessage) {
+    showToast('Please enter a reply message.', 'error');
+    return;
+  }
+
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Sending to app...';
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/reports/${reportId}/reply`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        replyMessage,
+        adminName: (typeof currentUser !== 'undefined' && currentUser?.name) ? currentUser.name : 'FOBS TV Admin'
+      })
+    });
+    const data = await res.json();
+    if (data.success) {
+      showToast('✅ Reply sent! The user will see a popup next time their app checks for updates.', 'success');
+      closeModal('report-reply-modal');
+      loadReports();
+    } else {
+      showToast(data.error || 'Failed to send reply', 'error');
+    }
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Send Reply to App';
   }
 }
 

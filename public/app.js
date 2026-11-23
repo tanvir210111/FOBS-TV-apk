@@ -110,6 +110,14 @@ async function submitVideoReport() {
   const audio = appState.currentAudioTrack || 'Default';
 
   const user = currentUser || JSON.parse(localStorage.getItem('fobs_user') || '{}');
+  let deviceId = '';
+  try {
+    deviceId = localStorage.getItem('fobs_device_id') || '';
+    if (!deviceId) {
+      deviceId = 'dev_' + Math.random().toString(36).substring(2, 10) + Date.now().toString(36);
+      localStorage.setItem('fobs_device_id', deviceId);
+    }
+  } catch (_) {}
 
   const payload = {
     mediaId: currentMedia?.id || 'unknown',
@@ -121,7 +129,9 @@ async function submitVideoReport() {
     audioTrack: audio,
     streamUrl: appState.currentStreamUrl || '',
     userEmail: user.email || '',
-    userName: user.name || 'Guest'
+    userName: user.name || 'Guest',
+    userId: user.id || user.googleId || '',
+    deviceId
   };
 
   const btn = document.getElementById('btnSubmitReport');
@@ -138,6 +148,17 @@ async function submitVideoReport() {
       body: JSON.stringify(payload)
     });
     if (res.ok) {
+      try {
+        const resData = await res.json();
+        if (resData.report && (resData.report.id || resData.report._id)) {
+          const repId = String(resData.report.id || resData.report._id);
+          const submitted = JSON.parse(localStorage.getItem('fobs_submitted_reports') || '[]');
+          if (!submitted.includes(repId)) {
+            submitted.push(repId);
+            localStorage.setItem('fobs_submitted_reports', JSON.stringify(submitted));
+          }
+        }
+      } catch (_) {}
       showToast('✅ আপনার রিপোর্ট জমা নেওয়া হয়েছে। দ্রুত সমাধান করা হবে।');
       closeReportModal();
     } else {

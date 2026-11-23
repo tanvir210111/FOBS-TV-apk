@@ -6168,27 +6168,27 @@
       "country": "United States"
     },
     {
-      "id": "mb-m-6082553684301335688",
-      "subjectId": "6082553684301335688",
-      "detailPath": "drive-the-pretenders-english-kKO55BW9kf7",
-      "title": "Drive - The Pretenders [English]",
+      "id": "mb-m-457510200132752976",
+      "subjectId": "457510200132752976",
+      "detailPath": "drive-the-pretenders-qtYKtDToNx",
+      "title": "Drive - The Pretenders",
       "year": "2026",
       "rating": "6.3",
       "imdbRating": "6.3",
-      "poster": "https://image.tmdb.org/t/p/w500/s9syckECnUYhKePQ1A0DC0mFVZ9.jpg",
-      "backdrop": "https://image.tmdb.org/t/p/w1280/hbz4aeVsjnKb2HRoFbbr46Egh8y.jpg",
-      "cover": "https://image.tmdb.org/t/p/w1280/hbz4aeVsjnKb2HRoFbbr46Egh8y.jpg",
+      "poster": "https://pbcdnw.aoneroom.com/image/2026/10/27/6aa66876c524133b736dc42677c15f0b.jpg",
+      "backdrop": "https://pbcdnw.aoneroom.com/image/2026/10/27/6aa66876c524133b736dc42677c15f0b.jpg",
+      "cover": "https://pbcdnw.aoneroom.com/image/2026/10/27/6aa66876c524133b736dc42677c15f0b.jpg",
       "genre": "Action, Thriller",
       "duration": "2h 00m",
       "category": "Hollywood Movies",
       "industry": "Hollywood",
-      "language": "English",
-      "dubLanguage": "Original",
+      "language": "German",
+      "dubLanguage": "Original Audio",
       "audioTracks": [
         "Original Audio"
       ],
       "selectedAudio": "Original Audio",
-      "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/fd0d62da07d04adf1d268d53fbcee922.mp4?sign=e565dbbca3dcf80a93934a7b3aeb0399&t=1795028719",
+      "streamUrl": "/api/moviebox/stream?id=457510200132752976&path=drive-the-pretenders-qtYKtDToNx&se=0&ep=0",
       "addedAt": "2026-11-05T05:56:02.779Z",
       "createdAt": "2026-11-05T05:56:02.779Z",
       "releaseDate": "2026-01-01",
@@ -6199,26 +6199,19 @@
       "servers": [
         {
           "name": "Server 1 (Direct Fast CDN)",
-          "url": "https://bcdnxw.hakunaymatata.com/bt/fd0d62da07d04adf1d268d53fbcee922.mp4?sign=e565dbbca3dcf80a93934a7b3aeb0399&t=1795028719",
+          "url": "/api/moviebox/stream?id=457510200132752976&path=drive-the-pretenders-qtYKtDToNx&se=0&ep=0",
           "quality": "1080p",
-          "audio": "Original",
-          "isDirect": true
-        },
-        {
-          "name": "Server 2 (HD - Auto-Renewing 1080p)",
-          "url": "/api/moviebox/stream?id=6082553684301335688&path=drive-the-pretenders-english-kKO55BW9kf7&se=0&ep=0",
-          "quality": "1080p",
-          "audio": "Original",
+          "audio": "Original (German)",
           "isDirect": true
         }
       ],
       "captions": [],
       "subtitles": [],
-      "description": "Drive - The Pretenders [English] - Available in high definition on FOBS TV.",
-      "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/fd0d62da07d04adf1d268d53fbcee922.mp4?sign=e565dbbca3dcf80a93934a7b3aeb0399&t=1795028719",
+      "description": "A young race car mechanic pretends to be engaged to the most scandalous racing star in the scene - officially for his reputation, but secretly for her own chance behind the wheel. Soon the lie threatens to destroy everything.",
+      "directStreamUrl": "/api/moviebox/stream?id=457510200132752976&path=drive-the-pretenders-qtYKtDToNx&se=0&ep=0",
       "type": "movie",
       "isCustom": true,
-      "country": "United States"
+      "country": "Germany"
     },
     {
       "id": "mb-m-2129228360344655072",
