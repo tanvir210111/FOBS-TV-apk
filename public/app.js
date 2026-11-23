@@ -4271,11 +4271,34 @@ function openPlayer(media, episodeIndex = null, resumeSeekTime = null) {
   const ratingText = media.imdbRating || media.rating || '8.1';
   const ongoingBadge = (media.isOngoing || media.badgeRight === 'ONGOING' || media.status === 'Ongoing') ? `<span class="player-ongoing-badge" style="background: linear-gradient(135deg, #ff5722 0%, #ff9800 100%); color: #fff; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 4px; letter-spacing: 0.5px; margin-left: 4px;">ONGOING</span>` : '';
 
+function getMediaDisplayCountry(media) {
+  if (!media) return 'Global';
+  const ctry = (media.country || '').trim();
+  if (ctry && ctry !== 'NO_COUNTRY' && ctry !== 'undefined' && ctry !== 'null') {
+    return ctry;
+  }
+  const cat = (media.category || '').toLowerCase();
+  const ind = (media.industry || '').toLowerCase();
+  if (ind === 'hollywood' || cat.includes('hollywood') || /marvel|dc|disney|netflix|english/i.test(cat)) return 'United States';
+  if (ind === 'bollywood' || cat.includes('bollywood')) return 'India';
+  if (ind === 'south indian' || ind === 'tollywood' || cat.includes('south')) return 'India';
+  if (ind === 'bengali' || cat.includes('bengali') || cat.includes('bangla')) return 'Bangladesh';
+  if (ind === 'korean' || cat.includes('korean') || cat.includes('kdrama') || cat.includes('k-drama')) return 'South Korea';
+  if (ind === 'japanese' || cat.includes('japanese') || ind === 'anime' || cat.includes('anime')) return 'Japan';
+  if (ind === 'chinese' || cat.includes('chinese') || cat.includes('c-drama')) return 'China';
+  if (ind === 'turkish' || cat.includes('turkish') || cat.includes('dizi')) return 'Turkey';
+  if (ind === 'thai' || cat.includes('thai')) return 'Thailand';
+  if (ind === 'hong kong' || cat.includes('hong kong')) return 'Hong Kong';
+  if (media.industry && media.industry !== 'Other' && media.industry !== 'Others') return media.industry;
+  return 'Global';
+}
+window.getMediaDisplayCountry = getMediaDisplayCountry;
+
   document.getElementById('playerMediaMeta').innerHTML = `
     <i class="fa-solid fa-tv"></i>
     <span class="star-rating"><i class="fa-solid fa-star"></i> ${ratingText}</span>
     <span>${media.year || '2026'}</span>
-    <span>${media.country || 'Korea'}</span>
+    <span id="playerCountryBadge">${getMediaDisplayCountry(media)}</span>
     <span>${media.genre ? media.genre.split(',')[0].trim() : 'Drama'}</span>
     <span id="playerSeasonTag">${seasonText}</span>
     ${ongoingBadge}

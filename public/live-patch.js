@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v1.9.8 (Dynamic Categories, Thai & Hong Kong Auto-Detection)
+// FOBS TV Live OTA Patch Bundle v1.9.9 (Correct Country Display & Normalized Categories)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v1.9.8 (Dynamic Categories, Thai & Hong Kong Auto-Detection) executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '1.9.8';
+  console.log('⚡ FOBS TV Live Patch v1.9.9 (Correct Country Display & Normalized Categories) executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '1.9.9';
 
   const REMARRIED_EP5 = {
     id: 'mb-s-579116273137862480_s1_e5',
@@ -7191,5 +7191,57 @@ window.renderDownloadsList = renderDownloadsList;;
     console.warn('v1.9.8 dynamic category hook:', e);
   }
 
-  console.log('✅ FOBS TV Live Patch v1.9.8 active: Dynamic Categories, Thai & Hong Kong Auto-Detection.');
+  // 37. Fix Video Player Country Display (Never hardcode 'Korea')
+  try {
+    function getMediaDisplayCountry(media) {
+      if (!media) return 'Global';
+      const ctry = (media.country || '').trim();
+      if (ctry && ctry !== 'NO_COUNTRY' && ctry !== 'undefined' && ctry !== 'null') {
+        return ctry;
+      }
+      const cat = (media.category || '').toLowerCase();
+      const ind = (media.industry || '').toLowerCase();
+      if (ind === 'hollywood' || cat.includes('hollywood') || /marvel|dc|disney|netflix|english/i.test(cat)) return 'United States';
+      if (ind === 'bollywood' || cat.includes('bollywood')) return 'India';
+      if (ind === 'south indian' || ind === 'tollywood' || cat.includes('south')) return 'India';
+      if (ind === 'bengali' || cat.includes('bengali') || cat.includes('bangla')) return 'Bangladesh';
+      if (ind === 'korean' || cat.includes('korean') || cat.includes('kdrama') || cat.includes('k-drama')) return 'South Korea';
+      if (ind === 'japanese' || cat.includes('japanese') || ind === 'anime' || cat.includes('anime')) return 'Japan';
+      if (ind === 'chinese' || cat.includes('chinese') || cat.includes('c-drama')) return 'China';
+      if (ind === 'turkish' || cat.includes('turkish') || cat.includes('dizi')) return 'Turkey';
+      if (ind === 'thai' || cat.includes('thai')) return 'Thailand';
+      if (ind === 'hong kong' || cat.includes('hong kong')) return 'Hong Kong';
+      if (media.industry && media.industry !== 'Other' && media.industry !== 'Others') return media.industry;
+      return 'Global';
+    }
+    window.getMediaDisplayCountry = getMediaDisplayCountry;
+
+    // Observer on playerMediaMeta to dynamically fix country badge
+    const metaObserver = new MutationObserver(() => {
+      try {
+        const meta = document.getElementById('playerMediaMeta');
+        const media = window.appState ? window.appState.currentMedia : null;
+        if (meta && media) {
+          const spans = meta.querySelectorAll('span');
+          spans.forEach(span => {
+            if (span.textContent.trim() === 'Korea') {
+              const realCountry = getMediaDisplayCountry(media);
+              if (realCountry !== 'Korea' && realCountry !== 'South Korea') {
+                span.textContent = realCountry;
+              }
+            }
+          });
+        }
+      } catch (_) {}
+    });
+
+    const metaTarget = document.getElementById('playerMediaMeta');
+    if (metaTarget) {
+      metaObserver.observe(metaTarget, { childList: true, subtree: true, characterData: true });
+    }
+  } catch (err) {
+    console.warn('Country display fix warning:', err);
+  }
+
+  console.log('✅ FOBS TV Live Patch v1.9.9 active: Correct Country Display & Clean Normalized Categories.');
 })();
