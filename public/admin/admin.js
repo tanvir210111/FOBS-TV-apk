@@ -1143,7 +1143,9 @@ async function reDetectEpisodesFromStudio() {
 
   showToast(`Re-detecting latest episodes for "${s.title}" from MovieBox...`, 'info', 3000);
   try {
-    const res = await authFetch(`${API_BASE}/api/admin/auto-detect?q=${encodeURIComponent(q)}&type=series`);
+    const sId = s.subjectId || (s.id && s.id.startsWith('mb-s-') ? s.id.replace('mb-s-', '') : '');
+    const dPath = s.detailPath || s.movieBoxDetailPath || '';
+    const res = await authFetch(`${API_BASE}/api/admin/auto-detect?q=${encodeURIComponent(q)}&subjectId=${encodeURIComponent(sId)}&detailPath=${encodeURIComponent(dPath)}&type=series`);
     const data = await res.json();
     if (!data.success || !data.data) throw new Error(data.error || 'Failed to fetch latest episodes');
     const d = data.data;
@@ -3077,6 +3079,7 @@ function renderImporterGrid(items) {
         <div class="importer-card-info">
           <div class="importer-card-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</div>
           <div class="importer-card-sub">${dateSub}${indSub}</div>
+          ${item.type === 'series' ? `<div style="font-size: 10.5px; color: #38bdf8; font-weight: 600; margin: 2px 0 4px 0;"><i class="fa-solid fa-layer-group"></i> Multi-Season Series (All Seasons Available)</div>` : ''}
           ${actionHtml}
         </div>
       </div>

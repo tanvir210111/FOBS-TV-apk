@@ -149,7 +149,31 @@ function readContent() {
       for (const cs of custom.series) {
         const idx = mainData.series.findIndex(s => s.id === cs.id || (cs.title && s.title && s.title.trim().toLowerCase() === cs.title.trim().toLowerCase()));
         if (idx >= 0) {
-          mainData.series[idx] = { ...mainData.series[idx], ...cs };
+          const mainS = mainData.series[idx];
+          // Smart deep merge: NEVER overwrite or downgrade episodes/seasons with stale custom catalog copies!
+          const mainEpCount = mainS.episodesCount || (mainS.seasons ? mainS.seasons.reduce((acc, sea) => acc + (sea.episodes ? sea.episodes.length : 0), 0) : (mainS.episodes ? mainS.episodes.length : 0));
+          const csEpCount = cs.episodesCount || (cs.seasons ? cs.seasons.reduce((acc, sea) => acc + (sea.episodes ? sea.episodes.length : 0), 0) : (cs.episodes ? cs.episodes.length : 0));
+          const mainSeasonCount = mainS.seasonsCount || (mainS.seasons ? mainS.seasons.length : 1);
+          const csSeasonCount = cs.seasonsCount || (cs.seasons ? cs.seasons.length : 1);
+
+          let finalSeasons = mainS.seasons;
+          let finalEpisodes = mainS.episodes;
+          if (csSeasonCount > mainSeasonCount || csEpCount > mainEpCount) {
+            finalSeasons = cs.seasons || mainS.seasons;
+            finalEpisodes = cs.episodes || mainS.episodes;
+          } else if (mainSeasonCount > csSeasonCount || mainEpCount >= csEpCount) {
+            finalSeasons = mainS.seasons || cs.seasons;
+            finalEpisodes = mainS.episodes || cs.episodes;
+          }
+
+          mainData.series[idx] = {
+            ...mainS,
+            ...cs,
+            seasons: finalSeasons,
+            episodes: finalEpisodes,
+            seasonsCount: Math.max(mainSeasonCount, csSeasonCount),
+            episodesCount: Math.max(mainEpCount, csEpCount)
+          };
         } else {
           mainData.series.unshift(cs);
         }
@@ -1550,6 +1574,13 @@ class AdminService {
     const isHindiQuery = /\bhindi\b/i.test(cleanQ);
     const isBanglaQuery = /\bbangla\b|\bbengali\b/i.test(cleanQ);
     const isGenericHindi = cleanQ.toLowerCase() === 'hindi' || cleanQ.toLowerCase() === 'hindi movies' || cleanQ.toLowerCase() === 'hindi series' || cleanQ.toLowerCase() === 'hindi dubbed';
+    const hasSeasonInQuery = /\b(s\d+|season\s*\d+|part\s*\d+)\b/i.test(cleanQ);
+    const cleanBaseWithoutSeason = cleanQ
+      .replace(/\[.*?\]|\(.*?\)/g, '')
+      .replace(/\b(s\d+|season\s*\d+|part\s*\d+|s\d+-s\d+)\b/gi, '')
+      .replace(/['’]s\b/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim();
 
     // 1. Run primary query first (Direct MovieBox results for user query are always preserved)
     const primaryItems = await movieboxService.search(cleanQ);
@@ -1558,8 +1589,16 @@ class AdminService {
     if (Array.isArray(primaryItems)) {
       for (const it of primaryItems) {
         const sid = String(it.subjectId || it.id || '');
-        if (sid && !seenMap.has(sid)) {
+        if (!sid) continue;
+        if (!seenMap.has(sid)) {
           seenMap.set(sid, it);
+        } else if (hasSeasonInQuery) {
+          const existing = seenMap.get(sid);
+          const tLower = (it.title || '').toLowerCase();
+          const qSeasonMatch = cleanQ.toLowerCase().match(/\b(s\d+|season\s*\d+)\b/);
+          if (qSeasonMatch && tLower.includes(qSeasonMatch[1])) {
+            seenMap.set(sid, { ...existing, ...it });
+          }
         }
       }
     }
@@ -1572,8 +1611,18 @@ class AdminService {
       secondaryQueries.push(`${cleanQ} hindi`);
     }
 
+    if (hasSeasonInQuery && cleanBaseWithoutSeason) {
+      if (isHindiQuery && !secondaryQueries.includes(cleanBaseWithoutSeason)) {
+        secondaryQueries.push(cleanBaseWithoutSeason);
+      }
+      const hindiBase = `${cleanBaseWithoutSeason.replace(/\bhindi\b/gi, '').trim()} hindi`;
+      if (!secondaryQueries.includes(hindiBase) && hindiBase !== cleanQ.toLowerCase()) {
+        secondaryQueries.push(hindiBase);
+      }
+    }
+
     for (const aq of aliasQueries) {
-      if (secondaryQueries.length < 3 && !secondaryQueries.includes(aq) && aq !== cleanQ) {
+      if (secondaryQueries.length < 4 && !secondaryQueries.includes(aq) && aq !== cleanQ) {
         secondaryQueries.push(aq);
       }
     }
@@ -1598,7 +1647,18 @@ class AdminService {
         if (res.status === 'fulfilled' && Array.isArray(res.value)) {
           for (const it of res.value) {
             const sid = String(it.subjectId || it.id || '');
-            if (!sid || seenMap.has(sid)) continue;
+            if (!sid) continue;
+            if (seenMap.has(sid)) {
+              if (hasSeasonInQuery) {
+                const existing = seenMap.get(sid);
+                const tLower = (it.title || '').toLowerCase();
+                const qSeasonMatch = cleanQ.toLowerCase().match(/\b(s\d+|season\s*\d+)\b/);
+                if (qSeasonMatch && tLower.includes(qSeasonMatch[1])) {
+                  seenMap.set(sid, { ...existing, ...it });
+                }
+              }
+              continue;
+            }
 
             const titleLower = (it.title || '').toLowerCase();
             const itBase = titleLower
@@ -1928,8 +1988,13 @@ class AdminService {
     } else {
       // Search MovieBox for best stream match
       try {
-        const mbResults = await movieboxService.search(cleanQ);
-        const list = Array.isArray(mbResults) ? mbResults : (mbResults?.items || []);
+        let mbResults = await movieboxService.search(cleanQ);
+        let list = Array.isArray(mbResults) ? mbResults : (mbResults?.items || []);
+        if ((!list || list.length === 0) && /\b(s\d+|season\s*\d+)\b/i.test(cleanQ)) {
+          const strippedQ = cleanQ.replace(/\b(s\d+|season\s*\d+)\b/gi, '').replace(/\s+/g, ' ').trim();
+          const fallbackMb = await movieboxService.search(strippedQ);
+          list = Array.isArray(fallbackMb) ? fallbackMb : (fallbackMb?.items || []);
+        }
         if (list && list.length > 0) {
           const isHindiReq = /hindi/i.test(cleanQ);
           const isBanglaReq = /bangla|bengali/i.test(cleanQ);
@@ -3517,7 +3582,8 @@ class AdminService {
       throw new Error('This series was manually added without a MovieBox subjectId');
     }
 
-    const autoDetail = await movieboxService.getDetail(sId);
+    try { movieboxService.invalidateCache(sId); } catch (_) {}
+    const autoDetail = await movieboxService.getDetail(sId, target.detailPath || '', { forceRefresh: true });
     if (!autoDetail) {
       throw new Error('Could not fetch latest details from MovieBox');
     }
@@ -3559,6 +3625,21 @@ class AdminService {
         writeContent(latestContent);
       }
 
+      // Also update custom_catalog if this series exists in custom_catalog
+      try {
+        const customFile = path.join(__dirname, '..', 'data', 'custom_catalog.local.json');
+        if (fs.existsSync(customFile)) {
+          const customData = JSON.parse(fs.readFileSync(customFile, 'utf8'));
+          if (Array.isArray(customData.series)) {
+            const cIdx = customData.series.findIndex(s => s.id === updated.id || (s.title && s.title.trim().toLowerCase() === updated.title.trim().toLowerCase()));
+            if (cIdx >= 0) {
+              customData.series[cIdx] = { ...customData.series[cIdx], ...updated, views: existingViews };
+              fs.writeFileSync(customFile, JSON.stringify(customData, null, 2), 'utf8');
+            }
+          }
+        }
+      } catch (_) {}
+
       return {
         success: true,
         series: updated,
@@ -3589,7 +3670,8 @@ class AdminService {
       if (!sId) continue;
 
       try {
-        const d = await movieboxService.getDetail(sId);
+        try { movieboxService.invalidateCache(sId); } catch (_) {}
+        const d = await movieboxService.getDetail(sId, s.detailPath || '', { forceRefresh: true });
         if (!d) continue;
 
         let dTotal = d.totalEpisodes || 0;

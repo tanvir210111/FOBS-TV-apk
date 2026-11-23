@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.2.1 (Fast Video Startup, 480p Default, Fixed Play/Pause Sync, Report Reply Popup)
+// FOBS TV Live OTA Patch Bundle v2.2.2 (Multi-Season Import, S2 Hindi Detection, Strict South Korea Display & Report Reply Fix)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.2.1 (Fast Video Startup, 480p Default, Fixed Play/Pause Sync, Report Reply Popup) executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.2.1';
+  console.log('⚡ FOBS TV Live Patch v2.2.2 (Multi-Season Import, S2 Hindi Detection, Strict South Korea Display & Report Reply Fix) executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.2.2';
 
   const REMARRIED_EP5 = {
     id: 'mb-s-579116273137862480_s1_e5',
@@ -7511,7 +7511,7 @@ window.renderDownloadsList = renderDownloadsList;;
     function enforceCorrectCountryBadge() {
       try {
         const meta = document.getElementById('playerMediaMeta');
-        const media = window.appState ? window.appState.currentMedia : null;
+        const media = (window.appState && window.appState.currentMedia) || window.currentMedia;
         if (!meta || !media) return;
         const realCountry = getMediaDisplayCountry(media);
         const badge = document.getElementById('playerCountryBadge');
@@ -7521,7 +7521,14 @@ window.renderDownloadsList = renderDownloadsList;;
           }
           return;
         }
-        const spans = meta.querySelectorAll('span');
+        const spans = Array.from(meta.querySelectorAll('span'));
+        if (spans.length >= 3) {
+          // Span 0: star rating, Span 1: year, Span 2: country, Span 3: genre, Span 4: episodes/duration
+          const ctrySpan = spans[2];
+          if (ctrySpan && ctrySpan.textContent.trim() !== realCountry && !ctrySpan.querySelector('.fa-star')) {
+            ctrySpan.textContent = realCountry;
+          }
+        }
         spans.forEach(span => {
           const txt = span.textContent.trim();
           if (txt === 'Korea' || (txt === 'Bangladesh' && realCountry !== 'Bangladesh') || (txt === 'India' && realCountry !== 'India')) {
@@ -7536,12 +7543,31 @@ window.renderDownloadsList = renderDownloadsList;;
       enforceCorrectCountryBadge();
     });
 
-    const metaTarget = document.getElementById('playerMediaMeta');
-    if (metaTarget) {
-      metaObserver.observe(metaTarget, { childList: true, subtree: true, characterData: true });
+    const initMetaObserver = () => {
+      const metaTarget = document.getElementById('playerMediaMeta');
+      if (metaTarget && !metaTarget._hasCountryObserver) {
+        metaTarget._hasCountryObserver = true;
+        metaObserver.observe(metaTarget, { childList: true, subtree: true, characterData: true });
+        enforceCorrectCountryBadge();
+      }
+    };
+
+    initMetaObserver();
+    setInterval(initMetaObserver, 1000);
+
+    // Also wrap openPlayer and playMedia to enforce correct country badge when playback begins
+    if (typeof window.openPlayer === 'function') {
+      const _origOpenPlayer = window.openPlayer;
+      window.openPlayer = function () {
+        const res = _origOpenPlayer.apply(this, arguments);
+        setTimeout(enforceCorrectCountryBadge, 30);
+        setTimeout(enforceCorrectCountryBadge, 150);
+        setTimeout(enforceCorrectCountryBadge, 400);
+        setTimeout(enforceCorrectCountryBadge, 1000);
+        return res;
+      };
     }
 
-    // Also wrap playMedia to enforce correct country badge when playback begins
     if (typeof window.playMedia === 'function') {
       const _origPlay = window.playMedia;
       window.playMedia = function () {

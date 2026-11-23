@@ -665,7 +665,7 @@ class MovieBoxService {
         let totalEpisodes = 1;
         let normalizedSeasons = seasons;
         if (isSeries) {
-          if (seasons.length > 0) {
+          if (Array.isArray(seasons) && seasons.length > 0) {
             totalEpisodes = seasons.reduce((sum, s) => {
               let m = parseInt(s.maxEp, 10) || 0;
               if (s.allEp) {
@@ -677,16 +677,29 @@ class MovieBoxService {
                   if (r.epNum && r.epNum > m) m = r.epNum;
                 }
               }
-              s.maxEp = m || 1;
-              return sum + (m || 1);
+              s.maxEp = Math.max(m, 1);
+              return sum + s.maxEp;
             }, 0) || seasons[0]?.maxEp || sub.episodeCount || sub.maxEp || 1;
           } else {
-            totalEpisodes = sub.episodeCount || sub.maxEp || 1;
+            let maxFromRes = parseInt(d.resource?.maxEp, 10) || 0;
+            if (d.resource?.allEp) {
+              const count = d.resource.allEp.split(',').filter(Boolean).length;
+              if (count > maxFromRes) maxFromRes = count;
+            }
+            if (Array.isArray(d.resource?.episodes) && d.resource.episodes.length > maxFromRes) {
+              maxFromRes = d.resource.episodes.length;
+            }
+            if (Array.isArray(d.resource?.resolutions)) {
+              for (const r of d.resource.resolutions) {
+                if (r.epNum && r.epNum > maxFromRes) maxFromRes = r.epNum;
+              }
+            }
+            totalEpisodes = maxFromRes || parseInt(sub.episodeCount, 10) || parseInt(sub.maxEp, 10) || 1;
             normalizedSeasons = [{
               se: 1,
               maxEp: totalEpisodes,
-              allEp: '',
-              resolutions: []
+              allEp: d.resource?.allEp || '',
+              resolutions: d.resource?.resolutions || []
             }];
           }
         }
@@ -770,10 +783,10 @@ class MovieBoxService {
           this.detailPathMap.set(cleanId, detailObj.detailPath);
         }
 
-        // Cache for 24 hours
+        // Cache for 15 minutes (ensures new episodes are detected quickly)
         this.detailCache.set(cacheKey, {
           data: detailObj,
-          expireAt: Date.now() + 24 * 60 * 60 * 1000
+          expireAt: Date.now() + 15 * 60 * 1000
         });
 
         return detailObj;
