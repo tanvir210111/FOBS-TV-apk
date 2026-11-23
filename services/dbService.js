@@ -1390,6 +1390,7 @@ async function addMediaCommentReply(mediaId, commentId, replyText, author = 'FOB
 // VIDEO ISSUE REPORTS (MongoDB + Local Disk JSON)
 // ----------------------------------------------------
 const ReportSchema = new mongoose.Schema({
+  id: { type: String, default: '', index: true },
   mediaId: { type: String, required: true, index: true },
   mediaTitle: { type: String, default: '' },
   reason: { type: String, required: true },
@@ -1492,15 +1493,22 @@ async function getAllReports() {
   if (isMongoConnected && Report) {
     try {
       const docs = await Report.find().sort({ createdAt: -1 }).lean();
-      if (docs && docs.length > 0) return docs;
+      if (docs && docs.length > 0) {
+        return docs.map(d => ({
+          ...d,
+          _id: d._id ? d._id.toString() : (d.id || ''),
+          id: d.id || (d._id ? d._id.toString() : '')
+        }));
+      }
     } catch (e) {}
   }
   return getLocalReports();
 }
 
 async function resolveReport(reportId) {
+  const sReportId = String(reportId || '').trim();
   const reports = getLocalReports();
-  const target = reports.find(r => r.id === reportId || r._id === reportId);
+  const target = reports.find(r => String(r.id || '') === sReportId || String(r._id || '') === sReportId);
   if (target) {
     target.status = 'resolved';
     target.resolvedAt = new Date().toISOString();
@@ -1509,10 +1517,13 @@ async function resolveReport(reportId) {
 
   if (isMongoConnected && Report) {
     try {
-      await Report.updateOne(
-        { $or: [{ id: reportId }, { _id: mongoose.Types.ObjectId.isValid(reportId) ? reportId : null }] },
-        { status: 'resolved', resolvedAt: new Date() }
-      );
+      const query = {
+        $or: [
+          { id: sReportId },
+          ...(mongoose.Types.ObjectId.isValid(sReportId) ? [{ _id: new mongoose.Types.ObjectId(sReportId) }] : [])
+        ]
+      };
+      await Report.updateOne(query, { status: 'resolved', resolvedAt: new Date() });
     } catch (e) {}
   }
 
@@ -1520,13 +1531,20 @@ async function resolveReport(reportId) {
 }
 
 async function deleteReport(reportId) {
+  const sReportId = String(reportId || '').trim();
   let reports = getLocalReports();
-  reports = reports.filter(r => r.id !== reportId && r._id !== reportId);
+  reports = reports.filter(r => String(r.id || '') !== sReportId && String(r._id || '') !== sReportId);
   saveLocalReports(reports);
 
   if (isMongoConnected && Report) {
     try {
-      await Report.deleteOne({ $or: [{ id: reportId }, { _id: mongoose.Types.ObjectId.isValid(reportId) ? reportId : null }] });
+      const query = {
+        $or: [
+          { id: sReportId },
+          ...(mongoose.Types.ObjectId.isValid(sReportId) ? [{ _id: new mongoose.Types.ObjectId(sReportId) }] : [])
+        ]
+      };
+      await Report.deleteOne(query);
     } catch (e) {}
   }
 
@@ -1534,32 +1552,79 @@ async function deleteReport(reportId) {
 }
 
 async function replyReport(reportId, replyMessage, adminName = 'FOBS Admin') {
-  const reports = getLocalReports();
-  const target = reports.find(r => r.id === reportId || r._id === reportId);
-  if (!target) return { success: false, error: 'Report not found' };
+  const sReportId = String(reportId || '').trim();
+  let found = false;
+  let target = null;
+  const nowIso = new Date().toISOString();
+  const nowDate = new Date();
 
-  target.adminReply = replyMessage;
-  target.repliedAt = new Date().toISOString();
-  target.repliedBy = adminName;
-  target.replyRead = false;
-  target.status = 'resolved';
-  target.resolvedAt = new Date().toISOString();
-  saveLocalReports(reports);
-
+  // 1. If MongoDB is connected, find and update document
   if (isMongoConnected && Report) {
     try {
-      await Report.updateOne(
-        { $or: [{ id: reportId }, { _id: mongoose.Types.ObjectId.isValid(reportId) ? reportId : null }] },
+      const query = {
+        $or: [
+          { id: sReportId },
+          ...(mongoose.Types.ObjectId.isValid(sReportId) ? [{ _id: new mongoose.Types.ObjectId(sReportId) }] : [])
+        ]
+      };
+      const mongoDoc = await Report.findOneAndUpdate(
+        query,
         {
-          adminReply: replyMessage,
-          repliedAt: new Date(),
-          repliedBy: adminName,
-          replyRead: false,
-          status: 'resolved',
-          resolvedAt: new Date()
-        }
-      );
-    } catch (_) {}
+          $set: {
+            adminReply: replyMessage,
+            repliedAt: nowDate,
+            repliedBy: adminName,
+            replyRead: false,
+            status: 'resolved',
+            resolvedAt: nowDate
+          }
+        },
+        { new: true }
+      ).lean();
+
+      if (mongoDoc) {
+        found = true;
+        target = {
+          ...mongoDoc,
+          _id: mongoDoc._id ? mongoDoc._id.toString() : (mongoDoc.id || ''),
+          id: mongoDoc.id || (mongoDoc._id ? mongoDoc._id.toString() : '')
+        };
+      }
+    } catch (err) {
+      console.warn('MongoDB replyReport error:', err.message);
+    }
+  }
+
+  // 2. Also find and update in Local Disk JSON
+  const reports = getLocalReports();
+  let localTarget = reports.find(r => {
+    const rid = String(r.id || '');
+    const roid = String(r._id || '');
+    return rid === sReportId || roid === sReportId;
+  });
+
+  // If not found by direct ID, match by target's mediaId/userEmail if found in Mongo
+  if (!localTarget && target) {
+    localTarget = reports.find(r => r.mediaId === target.mediaId && (r.userEmail === target.userEmail || r.userName === target.userName));
+  }
+
+  if (localTarget) {
+    localTarget.adminReply = replyMessage;
+    localTarget.repliedAt = nowIso;
+    localTarget.repliedBy = adminName;
+    localTarget.replyRead = false;
+    localTarget.status = 'resolved';
+    localTarget.resolvedAt = nowIso;
+    saveLocalReports(reports);
+    found = true;
+    if (!target) target = localTarget;
+  } else if (target) {
+    reports.unshift(target);
+    saveLocalReports(reports);
+  }
+
+  if (!found) {
+    return { success: false, error: 'Report not found' };
   }
 
   return { success: true, report: target };
@@ -1573,8 +1638,9 @@ async function getUnreadReportReplies({ userId, deviceId, reportIds }) {
 
   const matched = reports.filter(r => {
     if (!r.adminReply || r.replyRead === true) return false;
-    const rId = String(r.id || r._id || '');
-    if (idList.length > 0 && idList.includes(rId)) return true;
+    const rId = String(r.id || '');
+    const roId = String(r._id || '');
+    if (idList.length > 0 && (idList.includes(rId) || idList.includes(roId))) return true;
     if (uId && r.userId && String(r.userId) === uId) return true;
     if (dId && r.deviceId && String(r.deviceId) === dId) return true;
     return false;
@@ -1584,8 +1650,9 @@ async function getUnreadReportReplies({ userId, deviceId, reportIds }) {
 }
 
 async function markReportReplyRead(reportId) {
+  const sReportId = String(reportId || '').trim();
   const reports = getLocalReports();
-  const target = reports.find(r => r.id === reportId || r._id === reportId);
+  const target = reports.find(r => String(r.id || '') === sReportId || String(r._id || '') === sReportId);
   if (target) {
     target.replyRead = true;
     target.replyReadAt = new Date().toISOString();
@@ -1594,10 +1661,13 @@ async function markReportReplyRead(reportId) {
 
   if (isMongoConnected && Report) {
     try {
-      await Report.updateOne(
-        { $or: [{ id: reportId }, { _id: mongoose.Types.ObjectId.isValid(reportId) ? reportId : null }] },
-        { replyRead: true, replyReadAt: new Date() }
-      );
+      const query = {
+        $or: [
+          { id: sReportId },
+          ...(mongoose.Types.ObjectId.isValid(sReportId) ? [{ _id: new mongoose.Types.ObjectId(sReportId) }] : [])
+        ]
+      };
+      await Report.updateOne(query, { replyRead: true, replyReadAt: new Date() });
     } catch (_) {}
   }
   return { success: true };
