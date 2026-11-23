@@ -598,12 +598,15 @@ class AdminService {
     const lLower = (lang || '').toLowerCase().trim();
     const oCountry = (originCountry || '').toUpperCase().trim();
 
-    // 1. Anime / Japanese Animation
-    // Strictly Japanese anime or Japanese origin (never Western animations like Pixar/Disney)
-    const isJapanese = lLower === 'ja' || oCountry === 'JP' || cName.includes('japan') || secLower.includes('anime');
+    // 1. Anime / Japanese Animation vs Japanese Live-Action
+    const isJapaneseOrigin = lLower === 'ja' || oCountry === 'JP' || cName.includes('japan');
     const isAnimeKeyword = /anime|manga|goblin slayer|jujutsu|solo leveling|demon slayer|naruto|one piece|bleach|attack on titan|dragon ball|slime|death note|haikyu|kuroko|chainsaw|demon's crest|demons' crest|grand blue|bass x machina|godzilla|kujo|viral hit|golden boy anime|street fighter|demon city|kaiju|wind breaker|dandadan|spy x family|blue lock|tokyo ghoul|your name|suzume|weathering with you|spirited away/i.test(tLower);
-    if (isJapanese || isAnimeKeyword || (gLower.includes('animation') && (cName.includes('japan') || isAnimeKeyword))) {
+    const isExplicitAnime = isAnimeKeyword || secLower.includes('anime') || (gLower.includes('animation') && (isJapaneseOrigin || isAnimeKeyword));
+    if (isExplicitAnime) {
       return 'Anime';
+    }
+    if (isJapaneseOrigin || secLower.includes('japanese') || /japanese|j-drama|jdrama/i.test(tLower)) {
+      return 'Japanese';
     }
 
     // 2. Turkish Series & Cinema (Dizi)
@@ -661,6 +664,7 @@ class AdminService {
     const ind = industry || 'Hollywood';
     if (isSeries) {
       if (ind === 'Korean') return isHindi ? 'Korean (Dubbed) Series' : (isBangla ? 'Korean Series Bangla Dubbed' : 'Korean Series');
+      if (ind === 'Japanese') return isHindi ? 'Japanese (Dubbed) Series' : (isBangla ? 'Japanese Series Bangla Dubbed' : 'Japanese Series');
       if (ind === 'Chinese') return isHindi ? 'Chinese (Dubbed) Series' : 'Chinese Drama';
       if (ind === 'Turkish') return isHindi ? 'Turkish Drama' : 'Turkish Series';
       if (ind === 'Anime') return isHindi ? 'Anime Series (Hindi Dub)' : 'Anime';
@@ -670,6 +674,7 @@ class AdminService {
       return isHindi ? 'Hollywood (Dubbed) Series' : 'Hollywood Series';
     } else {
       if (ind === 'Korean') return isHindi ? 'Korean (Dubbed) Movies' : 'Korean Movie';
+      if (ind === 'Japanese') return isHindi ? 'Japanese (Dubbed) Movies' : 'Japanese Movies';
       if (ind === 'Chinese') return isHindi ? 'Chinese (Dubbed) Movies' : 'Chinese Movies';
       if (ind === 'Turkish') return isHindi ? 'Turkish Movies (Hindi)' : 'Turkish Movies';
       if (ind === 'Anime') return isHindi ? 'Anime Movies (Hindi Dub)' : 'Anime Movies';
@@ -766,6 +771,12 @@ class AdminService {
           section: 'Turkish Series (Hindi)'
         });
         if (items.length > 0) extraSections.push({ title: 'Turkish Series (Hindi)', items });
+      } else if (filter === 'japanese' || filter === 'jdrama') {
+        const items = await this.fetchSpecializedFeedItems('japanese', ['japanese drama', 'japanese movie', 'japanese series'], {
+          industry: 'Japanese',
+          section: 'Japanese Drama & Movies'
+        });
+        if (items.length > 0) extraSections.push({ title: 'Japanese Drama & Movies', items });
       } else if (filter === 'bollywood' || filter === 'hindi') {
         const items = await this.fetchSpecializedFeedItems('bollywood', ['bollywood', 'hindi dubbed', 'hindi movies'], {
           industry: 'Bollywood',
@@ -929,6 +940,8 @@ class AdminService {
       filtered = allItems.filter(i => i.industry === 'Chinese' || /chinese|cdrama|c-drama/i.test((i.section || '') + ' ' + (i.category || '') + ' ' + (i.title || '')));
     } else if (filter === 'turkish') {
       filtered = allItems.filter(i => i.industry === 'Turkish' || /turkish|turkey|dizi/i.test((i.section || '') + ' ' + (i.category || '') + ' ' + (i.title || '')));
+    } else if (filter === 'japanese' || filter === 'jdrama') {
+      filtered = allItems.filter(i => (i.industry === 'Japanese' || /japanese|jdrama|j-drama/i.test((i.section || '') + ' ' + (i.category || '') + ' ' + (i.title || ''))) && !/anime|manga/i.test((i.category || '') + ' ' + (i.title || '')));
     } else if (filter === 'hindi' || filter === 'bollywood') {
       filtered = allItems.filter(i => i.industry === 'Bollywood' || i.isHindi || /hindi|bollywood/i.test((i.section || '') + ' ' + (i.category || '') + ' ' + (i.title || '')));
     } else if (filter === 'hollywood') {
@@ -1389,6 +1402,8 @@ class AdminService {
       filtered = allItems.filter(i => (i.section || '').toLowerCase().includes('chinese') || (i.section || '').toLowerCase().includes('c-drama') || (i.section || '').toLowerCase().includes('cdrama') || (i.title || '').toLowerCase().includes('chinese'));
     } else if (filter === 'turkish') {
       filtered = allItems.filter(i => (i.section || '').toLowerCase().includes('turkish') || (i.section || '').toLowerCase().includes('turkey') || (i.title || '').toLowerCase().includes('turkish'));
+    } else if (filter === 'japanese' || filter === 'jdrama') {
+      filtered = allItems.filter(i => ((i.section || '').toLowerCase().includes('japanese') || (i.title || '').toLowerCase().includes('japanese') || i.industry === 'Japanese') && !((i.section || '').toLowerCase().includes('anime') || (i.title || '').toLowerCase().includes('anime') || i.industry === 'Anime'));
     } else if (filter === 'hindi') {
       filtered = allItems.filter(i => (i.section || '').toLowerCase().includes('hindi') || (i.title || '').toLowerCase().includes('hindi'));
     } else if (filter === 'bollywood') {

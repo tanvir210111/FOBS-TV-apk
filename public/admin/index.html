@@ -328,6 +328,7 @@
               <option value="hollywood">Hollywood</option>
               <option value="bollywood">Bollywood</option>
               <option value="korean">Korean</option>
+              <option value="japanese">Japanese</option>
               <option value="south-indian">South Indian</option>
               <option value="anime">Anime</option>
             </select>
@@ -369,6 +370,18 @@
             <input type="text" id="series-search-input" placeholder="Search series by title..." oninput="filterSeriesTable()">
           </div>
           <div class="toolbar-actions">
+            <select id="series-industry-filter" class="custom-select" onchange="filterSeriesTable()">
+              <option value="all">All Industries</option>
+              <option value="korean">Korean</option>
+              <option value="japanese">Japanese</option>
+              <option value="chinese">Chinese</option>
+              <option value="turkish">Turkish</option>
+              <option value="anime">Anime</option>
+              <option value="hollywood">Hollywood</option>
+              <option value="bollywood">Bollywood</option>
+              <option value="south-indian">South Indian</option>
+              <option value="bengali">Bengali</option>
+            </select>
             <button class="btn-primary glow" onclick="openAddSeriesModal()">
               <i class="fa-solid fa-plus"></i>
               <span>Add New Series</span>
@@ -774,6 +787,7 @@
               <select id="latest-filter-industry" class="custom-select" onchange="applyLatestFilters()">
                 <option value="all">🌍 All Countries &amp; Zones</option>
                 <option value="korean">🇰🇷 Korea / K-Drama</option>
+                <option value="japanese">🇯🇵 Japan / Japanese (Live Action)</option>
                 <option value="turkish">🇹🇷 Turkey / Turkish Dizi</option>
                 <option value="chinese">🇨🇳 China / C-Drama</option>
                 <option value="anime">🇯🇵 Japan / Anime</option>
@@ -906,8 +920,9 @@
                 <option value="bollywood">Bollywood</option>
                 <option value="tollywood">South Indian / Tollywood</option>
                 <option value="korean">Korean Drama (K-Drama)</option>
+                <option value="japanese">Japanese Drama &amp; Movies</option>
                 <option value="turkish">Turkish Series (Dizi)</option>
-                <option value="anime">Anime & Japanese</option>
+                <option value="anime">Anime &amp; Japanese</option>
                 <option value="chinese">Chinese Drama (C-Drama)</option>
                 <option value="series">Web Series / TV Shows</option>
               </select>
@@ -1165,6 +1180,7 @@
               <option value="Bollywood">Bollywood</option>
               <option value="South Indian">South Indian</option>
               <option value="Korean">Korean</option>
+              <option value="Japanese">Japanese</option>
               <option value="Chinese">Chinese</option>
               <option value="Anime">Anime</option>
               <option value="Turkish">Turkish</option>
@@ -1174,7 +1190,24 @@
           </div>
           <div class="form-group flex-2">
             <label><i class="fa-solid fa-folder"></i> Category</label>
-            <input type="text" id="movie-category" placeholder="e.g. South (Dubbed) Movies, Hollywood Movies">
+            <input type="text" id="movie-category" list="movie-category-list" placeholder="e.g. South (Dubbed) Movies, Hollywood Movies">
+            <datalist id="movie-category-list">
+              <option value="Hollywood Movies">
+              <option value="Hollywood (Dubbed) Movies">
+              <option value="Bollywood Movies">
+              <option value="South (Dubbed) Movies">
+              <option value="Korean Movie">
+              <option value="Korean (Dubbed) Movies">
+              <option value="Japanese Movies">
+              <option value="Japanese (Dubbed) Movies">
+              <option value="Chinese Movies">
+              <option value="Chinese (Dubbed) Movies">
+              <option value="Anime Movies">
+              <option value="Anime Movies (Hindi Dub)">
+              <option value="Turkish Movies">
+              <option value="Turkish Movies (Hindi)">
+              <option value="Bengali">
+            </datalist>
           </div>
         </div>
 
@@ -1282,6 +1315,7 @@
             <label><i class="fa-solid fa-globe"></i> Industry</label>
             <select id="series-industry" class="custom-select" onchange="syncSeriesCategoryFromIndustry()">
               <option value="Korean">Korean</option>
+              <option value="Japanese">Japanese</option>
               <option value="Hollywood">Hollywood</option>
               <option value="Bollywood">Bollywood</option>
               <option value="South Indian">South Indian</option>
@@ -1294,7 +1328,25 @@
           </div>
           <div class="form-group flex-2">
             <label><i class="fa-solid fa-folder"></i> Category</label>
-            <input type="text" id="series-category" placeholder="e.g. Korean (Dubbed) Series, Turkish Drama">
+            <input type="text" id="series-category" list="series-category-list" placeholder="e.g. Korean (Dubbed) Series, Turkish Drama">
+            <datalist id="series-category-list">
+              <option value="Korean Series">
+              <option value="Korean (Dubbed) Series">
+              <option value="Japanese Series">
+              <option value="Japanese (Dubbed) Series">
+              <option value="Chinese Drama">
+              <option value="Chinese (Dubbed) Series">
+              <option value="Turkish Series">
+              <option value="Turkish Drama">
+              <option value="Anime">
+              <option value="Anime Series (Hindi Dub)">
+              <option value="Hollywood Series">
+              <option value="Hollywood (Dubbed) Series">
+              <option value="Bollywood Series">
+              <option value="South Indian Series">
+              <option value="Bengali Series">
+              <option value="Bengali (Dubbed) Series">
+            </datalist>
           </div>
         </div>
 
@@ -1607,6 +1659,7 @@
             <label><i class="fa-solid fa-globe"></i> Industry</label>
             <select id="imp-industry" class="custom-select" onchange="if(window.syncImportCategoryFromIndustry) syncImportCategoryFromIndustry();">
               <option value="Korean">Korean</option>
+              <option value="Japanese">Japanese</option>
               <option value="Hollywood">Hollywood</option>
               <option value="Bollywood">Bollywood</option>
               <option value="South Indian">South Indian</option>
@@ -1619,7 +1672,40 @@
           </div>
           <div class="form-group">
             <label><i class="fa-solid fa-folder"></i> Category</label>
-            <input type="text" id="imp-category" placeholder="e.g. Korean Series, Hollywood Movies">
+            <input type="text" id="imp-category" list="imp-category-list" placeholder="e.g. Korean Series, Hollywood Movies">
+            <datalist id="imp-category-list">
+              <option value="Hollywood Movies">
+              <option value="Hollywood (Dubbed) Movies">
+              <option value="Bollywood Movies">
+              <option value="South (Dubbed) Movies">
+              <option value="Korean Movie">
+              <option value="Korean (Dubbed) Movies">
+              <option value="Japanese Movies">
+              <option value="Japanese (Dubbed) Movies">
+              <option value="Chinese Movies">
+              <option value="Chinese (Dubbed) Movies">
+              <option value="Anime Movies">
+              <option value="Anime Movies (Hindi Dub)">
+              <option value="Turkish Movies">
+              <option value="Turkish Movies (Hindi)">
+              <option value="Bengali">
+              <option value="Korean Series">
+              <option value="Korean (Dubbed) Series">
+              <option value="Japanese Series">
+              <option value="Japanese (Dubbed) Series">
+              <option value="Chinese Drama">
+              <option value="Chinese (Dubbed) Series">
+              <option value="Turkish Series">
+              <option value="Turkish Drama">
+              <option value="Anime">
+              <option value="Anime Series (Hindi Dub)">
+              <option value="Hollywood Series">
+              <option value="Hollywood (Dubbed) Series">
+              <option value="Bollywood Series">
+              <option value="South Indian Series">
+              <option value="Bengali Series">
+              <option value="Bengali (Dubbed) Series">
+            </datalist>
           </div>
         </div>
 
