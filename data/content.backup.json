@@ -353,6 +353,202 @@
   },
   "movies": [
     {
+      "id": "mb-m-6839204557164627720",
+      "subjectId": "6839204557164627720",
+      "detailPath": "dhurandhar-wij2Vw1Dd98",
+      "title": "Dhurandhar: The Revenge [Hindi]",
+      "nativeTitle": "Dhurandhar 2",
+      "year": "2026",
+      "rating": "8.2",
+      "imdbRating": "8.2",
+      "poster": "https://pbcdnw.aoneroom.com/image/2026/04/02/cf7e22b8fc1232b12c319310e85ceb9a.jpg",
+      "backdrop": "https://pbcdnw.aoneroom.com/image/2026/04/02/e7dfdf5664207b469fab05dc79e706ff.jpg",
+      "cover": "https://pbcdnw.aoneroom.com/image/2026/04/02/cf7e22b8fc1232b12c319310e85ceb9a.jpg",
+      "genre": "Action, Crime, Thriller",
+      "duration": "3h 52m",
+      "category": "Bollywood Movies",
+      "industry": "Bollywood",
+      "language": "Hindi",
+      "dubLanguage": "Hindi (Original) + Bangla Subtitle",
+      "hasBanglaSub": true,
+      "audioTracks": [
+        "Hindi (Original)"
+      ],
+      "selectedAudio": "Hindi (Original)",
+      "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/61f01abb146e15c0f4d372721b38b693.mp4?sign=c4d99a3f0a6734b59f7fa7702e87f2e2&t=1795507833",
+      "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/61f01abb146e15c0f4d372721b38b693.mp4?sign=c4d99a3f0a6734b59f7fa7702e87f2e2&t=1795507833",
+      "addedAt": "2026-11-24T08:26:25.590Z",
+      "createdAt": "2026-11-24T08:26:25.604Z",
+      "releaseDate": "2026-03-19",
+      "badgeLeft": "Trending #2",
+      "badgeRight": "Bangla Sub",
+      "views": 4890,
+      "servers": [
+        {
+          "name": "Server 1 (Direct Fast CDN 1080p)",
+          "url": "https://bcdnxw.hakunaymatata.com/resource/e9f7f50cd17ea9b81a8904e639b12a00.mp4?sign=0997bd6eed0c3eeffdf8530970e573f0&t=1795506141",
+          "quality": "1080p",
+          "audio": "Hindi (Original) + 9 Subtitles",
+          "isDirect": true
+        },
+        {
+          "name": "Server 2 (HD Auto-Renewing 1080p)",
+          "url": "/api/moviebox/stream?id=6839204557164627720&path=dhurandhar-wij2Vw1Dd98&se=0&ep=0",
+          "quality": "1080p",
+          "audio": "Hindi (Original)",
+          "isDirect": true
+        }
+      ],
+      "captions": [
+        {
+          "id": "mb_sub_ar_0",
+          "label": "اَلْعَرَبِيَّةُ",
+          "language": "اَلْعَرَبِيَّةُ",
+          "srclang": "ar",
+          "src": "https://cacdn.hakunaymatata.com/msubt/68121fa9f2f46940bd117f9bc54d0308.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9tc3VidC8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=i9YtrT4l~5D7EUoRTjxGlhc9oK-0NHWvwpk7tmdlpMM8p-cn27VN~7Lfz9k6u9ZOcKa8iGip4HsWPh~vNxw3Fq9RGZM3EP-PDhj2p6OQlW3BUuPCASTKV3ZRaBHXAgQAzubmWz3dYf1VygtM5wrEym3dms~zlLrl88vcEt~XooUwXY06i43XBsGXa7mLSpNI-kQVCGi8YmwrE~Gef1E-5GZ-DkNsSlzaclWbnKBe9eVFUzGqAqH5PKLvSrxB37Ur0PGLGDsnCtfV7QPkg7GDluOrH5080rrZs1IISq3vvo3GxHXpNdcn3jysF64A1MzMBKWNvXOkgdGGrlwA3Z1Hbg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "url": "https://cacdn.hakunaymatata.com/msubt/68121fa9f2f46940bd117f9bc54d0308.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9tc3VidC8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=i9YtrT4l~5D7EUoRTjxGlhc9oK-0NHWvwpk7tmdlpMM8p-cn27VN~7Lfz9k6u9ZOcKa8iGip4HsWPh~vNxw3Fq9RGZM3EP-PDhj2p6OQlW3BUuPCASTKV3ZRaBHXAgQAzubmWz3dYf1VygtM5wrEym3dms~zlLrl88vcEt~XooUwXY06i43XBsGXa7mLSpNI-kQVCGi8YmwrE~Gef1E-5GZ-DkNsSlzaclWbnKBe9eVFUzGqAqH5PKLvSrxB37Ur0PGLGDsnCtfV7QPkg7GDluOrH5080rrZs1IISq3vvo3GxHXpNdcn3jysF64A1MzMBKWNvXOkgdGGrlwA3Z1Hbg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "format": "srt"
+        },
+        {
+          "id": "mb_sub_bn_1",
+          "label": "বাংলা",
+          "language": "বাংলা",
+          "srclang": "bn",
+          "src": "https://cacdn.hakunaymatata.com/msubt/39f313cc395524d6852ae86b53ce0b12.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9tc3VidC8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=i9YtrT4l~5D7EUoRTjxGlhc9oK-0NHWvwpk7tmdlpMM8p-cn27VN~7Lfz9k6u9ZOcKa8iGip4HsWPh~vNxw3Fq9RGZM3EP-PDhj2p6OQlW3BUuPCASTKV3ZRaBHXAgQAzubmWz3dYf1VygtM5wrEym3dms~zlLrl88vcEt~XooUwXY06i43XBsGXa7mLSpNI-kQVCGi8YmwrE~Gef1E-5GZ-DkNsSlzaclWbnKBe9eVFUzGqAqH5PKLvSrxB37Ur0PGLGDsnCtfV7QPkg7GDluOrH5080rrZs1IISq3vvo3GxHXpNdcn3jysF64A1MzMBKWNvXOkgdGGrlwA3Z1Hbg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "url": "https://cacdn.hakunaymatata.com/msubt/39f313cc395524d6852ae86b53ce0b12.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9tc3VidC8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=i9YtrT4l~5D7EUoRTjxGlhc9oK-0NHWvwpk7tmdlpMM8p-cn27VN~7Lfz9k6u9ZOcKa8iGip4HsWPh~vNxw3Fq9RGZM3EP-PDhj2p6OQlW3BUuPCASTKV3ZRaBHXAgQAzubmWz3dYf1VygtM5wrEym3dms~zlLrl88vcEt~XooUwXY06i43XBsGXa7mLSpNI-kQVCGi8YmwrE~Gef1E-5GZ-DkNsSlzaclWbnKBe9eVFUzGqAqH5PKLvSrxB37Ur0PGLGDsnCtfV7QPkg7GDluOrH5080rrZs1IISq3vvo3GxHXpNdcn3jysF64A1MzMBKWNvXOkgdGGrlwA3Z1Hbg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "format": "srt"
+        },
+        {
+          "id": "mb_sub_en_2",
+          "label": "English",
+          "language": "English",
+          "srclang": "en",
+          "src": "https://cacdn.hakunaymatata.com/subtitle/464a0d2e9b682b02986208005ac7e63f.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9zdWJ0aXRsZS8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=4cCkersLfqyPzVtHR--2zfM97ID0km1xym2RDnH9zGl7UHEwYCoRoigiLyTQg99bjzdYEXww3bgQh8l9VSfxsNbsG9CCRezNLGQa5DSNy8IZc9L2bwXFPpucw2o5uIqHLxCzAdHQHuT10kqmQrsMf8YES1Gg9DNOewpBCuXbCnsOzaiiosjWZ3a2CYQNq9PexWumalE8uL38YzwcMYkwm3b5753XGUapdD~YY9FRdFuyHkG10G9qGkWT7L-CPnaEFADfLaleXuIbqZOYWSOGQlWSXVE42N-Ecj-CacgKrWozM2Eq2aGyisv2-1AiPJiFdFIpN7unmSfPUEaPoBxdOg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "url": "https://cacdn.hakunaymatata.com/subtitle/464a0d2e9b682b02986208005ac7e63f.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9zdWJ0aXRsZS8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=4cCkersLfqyPzVtHR--2zfM97ID0km1xym2RDnH9zGl7UHEwYCoRoigiLyTQg99bjzdYEXww3bgQh8l9VSfxsNbsG9CCRezNLGQa5DSNy8IZc9L2bwXFPpucw2o5uIqHLxCzAdHQHuT10kqmQrsMf8YES1Gg9DNOewpBCuXbCnsOzaiiosjWZ3a2CYQNq9PexWumalE8uL38YzwcMYkwm3b5753XGUapdD~YY9FRdFuyHkG10G9qGkWT7L-CPnaEFADfLaleXuIbqZOYWSOGQlWSXVE42N-Ecj-CacgKrWozM2Eq2aGyisv2-1AiPJiFdFIpN7unmSfPUEaPoBxdOg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "format": "srt"
+        },
+        {
+          "id": "mb_sub_fil_3",
+          "label": "Filipino",
+          "language": "Filipino",
+          "srclang": "fil",
+          "src": "https://cacdn.hakunaymatata.com/msubt/f02b3e5bb84e0e8ff142facf5671837a.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9tc3VidC8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=i9YtrT4l~5D7EUoRTjxGlhc9oK-0NHWvwpk7tmdlpMM8p-cn27VN~7Lfz9k6u9ZOcKa8iGip4HsWPh~vNxw3Fq9RGZM3EP-PDhj2p6OQlW3BUuPCASTKV3ZRaBHXAgQAzubmWz3dYf1VygtM5wrEym3dms~zlLrl88vcEt~XooUwXY06i43XBsGXa7mLSpNI-kQVCGi8YmwrE~Gef1E-5GZ-DkNsSlzaclWbnKBe9eVFUzGqAqH5PKLvSrxB37Ur0PGLGDsnCtfV7QPkg7GDluOrH5080rrZs1IISq3vvo3GxHXpNdcn3jysF64A1MzMBKWNvXOkgdGGrlwA3Z1Hbg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "url": "https://cacdn.hakunaymatata.com/msubt/f02b3e5bb84e0e8ff142facf5671837a.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9tc3VidC8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=i9YtrT4l~5D7EUoRTjxGlhc9oK-0NHWvwpk7tmdlpMM8p-cn27VN~7Lfz9k6u9ZOcKa8iGip4HsWPh~vNxw3Fq9RGZM3EP-PDhj2p6OQlW3BUuPCASTKV3ZRaBHXAgQAzubmWz3dYf1VygtM5wrEym3dms~zlLrl88vcEt~XooUwXY06i43XBsGXa7mLSpNI-kQVCGi8YmwrE~Gef1E-5GZ-DkNsSlzaclWbnKBe9eVFUzGqAqH5PKLvSrxB37Ur0PGLGDsnCtfV7QPkg7GDluOrH5080rrZs1IISq3vvo3GxHXpNdcn3jysF64A1MzMBKWNvXOkgdGGrlwA3Z1Hbg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "format": "srt"
+        },
+        {
+          "id": "mb_sub_fr_4",
+          "label": "Français",
+          "language": "Français",
+          "srclang": "fr",
+          "src": "https://cacdn.hakunaymatata.com/msubt/73c479d29fec40828804b80b7eebacc2.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9tc3VidC8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=i9YtrT4l~5D7EUoRTjxGlhc9oK-0NHWvwpk7tmdlpMM8p-cn27VN~7Lfz9k6u9ZOcKa8iGip4HsWPh~vNxw3Fq9RGZM3EP-PDhj2p6OQlW3BUuPCASTKV3ZRaBHXAgQAzubmWz3dYf1VygtM5wrEym3dms~zlLrl88vcEt~XooUwXY06i43XBsGXa7mLSpNI-kQVCGi8YmwrE~Gef1E-5GZ-DkNsSlzaclWbnKBe9eVFUzGqAqH5PKLvSrxB37Ur0PGLGDsnCtfV7QPkg7GDluOrH5080rrZs1IISq3vvo3GxHXpNdcn3jysF64A1MzMBKWNvXOkgdGGrlwA3Z1Hbg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "url": "https://cacdn.hakunaymatata.com/msubt/73c479d29fec40828804b80b7eebacc2.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9tc3VidC8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=i9YtrT4l~5D7EUoRTjxGlhc9oK-0NHWvwpk7tmdlpMM8p-cn27VN~7Lfz9k6u9ZOcKa8iGip4HsWPh~vNxw3Fq9RGZM3EP-PDhj2p6OQlW3BUuPCASTKV3ZRaBHXAgQAzubmWz3dYf1VygtM5wrEym3dms~zlLrl88vcEt~XooUwXY06i43XBsGXa7mLSpNI-kQVCGi8YmwrE~Gef1E-5GZ-DkNsSlzaclWbnKBe9eVFUzGqAqH5PKLvSrxB37Ur0PGLGDsnCtfV7QPkg7GDluOrH5080rrZs1IISq3vvo3GxHXpNdcn3jysF64A1MzMBKWNvXOkgdGGrlwA3Z1Hbg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "format": "srt"
+        },
+        {
+          "id": "mb_sub_hi_5",
+          "label": "हिन्दी",
+          "language": "हिन्दी",
+          "srclang": "hi",
+          "src": "https://cacdn.hakunaymatata.com/msubt/824b9bbd7327ef13669d63db66f5164b.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9tc3VidC8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=i9YtrT4l~5D7EUoRTjxGlhc9oK-0NHWvwpk7tmdlpMM8p-cn27VN~7Lfz9k6u9ZOcKa8iGip4HsWPh~vNxw3Fq9RGZM3EP-PDhj2p6OQlW3BUuPCASTKV3ZRaBHXAgQAzubmWz3dYf1VygtM5wrEym3dms~zlLrl88vcEt~XooUwXY06i43XBsGXa7mLSpNI-kQVCGi8YmwrE~Gef1E-5GZ-DkNsSlzaclWbnKBe9eVFUzGqAqH5PKLvSrxB37Ur0PGLGDsnCtfV7QPkg7GDluOrH5080rrZs1IISq3vvo3GxHXpNdcn3jysF64A1MzMBKWNvXOkgdGGrlwA3Z1Hbg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "url": "https://cacdn.hakunaymatata.com/msubt/824b9bbd7327ef13669d63db66f5164b.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9tc3VidC8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=i9YtrT4l~5D7EUoRTjxGlhc9oK-0NHWvwpk7tmdlpMM8p-cn27VN~7Lfz9k6u9ZOcKa8iGip4HsWPh~vNxw3Fq9RGZM3EP-PDhj2p6OQlW3BUuPCASTKV3ZRaBHXAgQAzubmWz3dYf1VygtM5wrEym3dms~zlLrl88vcEt~XooUwXY06i43XBsGXa7mLSpNI-kQVCGi8YmwrE~Gef1E-5GZ-DkNsSlzaclWbnKBe9eVFUzGqAqH5PKLvSrxB37Ur0PGLGDsnCtfV7QPkg7GDluOrH5080rrZs1IISq3vvo3GxHXpNdcn3jysF64A1MzMBKWNvXOkgdGGrlwA3Z1Hbg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "format": "srt"
+        },
+        {
+          "id": "mb_sub_in_id_6",
+          "label": "Indonesian",
+          "language": "Indonesian",
+          "srclang": "in_id",
+          "src": "https://cacdn.hakunaymatata.com/msubt/4eab313d3779ae14f2512e8973d8edfc.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9tc3VidC8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=i9YtrT4l~5D7EUoRTjxGlhc9oK-0NHWvwpk7tmdlpMM8p-cn27VN~7Lfz9k6u9ZOcKa8iGip4HsWPh~vNxw3Fq9RGZM3EP-PDhj2p6OQlW3BUuPCASTKV3ZRaBHXAgQAzubmWz3dYf1VygtM5wrEym3dms~zlLrl88vcEt~XooUwXY06i43XBsGXa7mLSpNI-kQVCGi8YmwrE~Gef1E-5GZ-DkNsSlzaclWbnKBe9eVFUzGqAqH5PKLvSrxB37Ur0PGLGDsnCtfV7QPkg7GDluOrH5080rrZs1IISq3vvo3GxHXpNdcn3jysF64A1MzMBKWNvXOkgdGGrlwA3Z1Hbg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "url": "https://cacdn.hakunaymatata.com/msubt/4eab313d3779ae14f2512e8973d8edfc.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9tc3VidC8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=i9YtrT4l~5D7EUoRTjxGlhc9oK-0NHWvwpk7tmdlpMM8p-cn27VN~7Lfz9k6u9ZOcKa8iGip4HsWPh~vNxw3Fq9RGZM3EP-PDhj2p6OQlW3BUuPCASTKV3ZRaBHXAgQAzubmWz3dYf1VygtM5wrEym3dms~zlLrl88vcEt~XooUwXY06i43XBsGXa7mLSpNI-kQVCGi8YmwrE~Gef1E-5GZ-DkNsSlzaclWbnKBe9eVFUzGqAqH5PKLvSrxB37Ur0PGLGDsnCtfV7QPkg7GDluOrH5080rrZs1IISq3vvo3GxHXpNdcn3jysF64A1MzMBKWNvXOkgdGGrlwA3Z1Hbg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "format": "srt"
+        },
+        {
+          "id": "mb_sub_ms_7",
+          "label": "Malay",
+          "language": "Malay",
+          "srclang": "ms",
+          "src": "https://cacdn.hakunaymatata.com/msubt/9fee49a07ed7cab2b6ca7bdc10cbf3b5.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9tc3VidC8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=i9YtrT4l~5D7EUoRTjxGlhc9oK-0NHWvwpk7tmdlpMM8p-cn27VN~7Lfz9k6u9ZOcKa8iGip4HsWPh~vNxw3Fq9RGZM3EP-PDhj2p6OQlW3BUuPCASTKV3ZRaBHXAgQAzubmWz3dYf1VygtM5wrEym3dms~zlLrl88vcEt~XooUwXY06i43XBsGXa7mLSpNI-kQVCGi8YmwrE~Gef1E-5GZ-DkNsSlzaclWbnKBe9eVFUzGqAqH5PKLvSrxB37Ur0PGLGDsnCtfV7QPkg7GDluOrH5080rrZs1IISq3vvo3GxHXpNdcn3jysF64A1MzMBKWNvXOkgdGGrlwA3Z1Hbg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "url": "https://cacdn.hakunaymatata.com/msubt/9fee49a07ed7cab2b6ca7bdc10cbf3b5.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9tc3VidC8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=i9YtrT4l~5D7EUoRTjxGlhc9oK-0NHWvwpk7tmdlpMM8p-cn27VN~7Lfz9k6u9ZOcKa8iGip4HsWPh~vNxw3Fq9RGZM3EP-PDhj2p6OQlW3BUuPCASTKV3ZRaBHXAgQAzubmWz3dYf1VygtM5wrEym3dms~zlLrl88vcEt~XooUwXY06i43XBsGXa7mLSpNI-kQVCGi8YmwrE~Gef1E-5GZ-DkNsSlzaclWbnKBe9eVFUzGqAqH5PKLvSrxB37Ur0PGLGDsnCtfV7QPkg7GDluOrH5080rrZs1IISq3vvo3GxHXpNdcn3jysF64A1MzMBKWNvXOkgdGGrlwA3Z1Hbg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "format": "srt"
+        },
+        {
+          "id": "mb_sub_ur_8",
+          "label": "اُردُو",
+          "language": "اُردُو",
+          "srclang": "ur",
+          "src": "https://cacdn.hakunaymatata.com/msubt/3e8337c699a7104ab24575f9de0186d4.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9tc3VidC8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=i9YtrT4l~5D7EUoRTjxGlhc9oK-0NHWvwpk7tmdlpMM8p-cn27VN~7Lfz9k6u9ZOcKa8iGip4HsWPh~vNxw3Fq9RGZM3EP-PDhj2p6OQlW3BUuPCASTKV3ZRaBHXAgQAzubmWz3dYf1VygtM5wrEym3dms~zlLrl88vcEt~XooUwXY06i43XBsGXa7mLSpNI-kQVCGi8YmwrE~Gef1E-5GZ-DkNsSlzaclWbnKBe9eVFUzGqAqH5PKLvSrxB37Ur0PGLGDsnCtfV7QPkg7GDluOrH5080rrZs1IISq3vvo3GxHXpNdcn3jysF64A1MzMBKWNvXOkgdGGrlwA3Z1Hbg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "url": "https://cacdn.hakunaymatata.com/msubt/3e8337c699a7104ab24575f9de0186d4.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9tc3VidC8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=i9YtrT4l~5D7EUoRTjxGlhc9oK-0NHWvwpk7tmdlpMM8p-cn27VN~7Lfz9k6u9ZOcKa8iGip4HsWPh~vNxw3Fq9RGZM3EP-PDhj2p6OQlW3BUuPCASTKV3ZRaBHXAgQAzubmWz3dYf1VygtM5wrEym3dms~zlLrl88vcEt~XooUwXY06i43XBsGXa7mLSpNI-kQVCGi8YmwrE~Gef1E-5GZ-DkNsSlzaclWbnKBe9eVFUzGqAqH5PKLvSrxB37Ur0PGLGDsnCtfV7QPkg7GDluOrH5080rrZs1IISq3vvo3GxHXpNdcn3jysF64A1MzMBKWNvXOkgdGGrlwA3Z1Hbg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "format": "srt"
+        }
+      ],
+      "description": "Jaskirat Singh Rangi descends deeper into his alias as Hamza Ali Mazari, rising through Karachi's criminal hierarchy to claim the feared title 'Sher-e-Baloch' while balancing loyalty, betrayal, and survival in a ruthless underworld. Starring Ranveer Singh, Akshaye Khanna, and Sanjay Dutt.",
+      "isCustom": true,
+      "type": "movie",
+      "country": "India"
+    },
+    {
+      "id": "mb-m-7723849637673029968",
+      "subjectId": "7723849637673029968",
+      "detailPath": "dhurandhar-hindi-iRsvvgqjzc9",
+      "title": "Dhurandhar: Part 1 [Hindi]",
+      "year": "2025",
+      "rating": "8.5",
+      "imdbRating": "8.5",
+      "poster": "https://pbcdnw.aoneroom.com/image/2026/01/26/5336b7f76dfe72b0796f848b1a5e9023.jpg",
+      "backdrop": "https://pbcdnw.aoneroom.com/image/2026/01/26/5336b7f76dfe72b0796f848b1a5e9023.jpg",
+      "cover": "https://pbcdnw.aoneroom.com/image/2026/01/26/5336b7f76dfe72b0796f848b1a5e9023.jpg",
+      "genre": "Action, Crime, Thriller",
+      "duration": "2h 25m",
+      "category": "Bollywood (Hindi Dubbed)",
+      "industry": "Bollywood",
+      "language": "Hindi",
+      "dubLanguage": "Hindi",
+      "audioTracks": [
+        "Hindi (Original)"
+      ],
+      "selectedAudio": "Hindi (Original)",
+      "streamUrl": "https://bcdnxw.hakunaymatata.com/resource/fb18eec0de14f748b24bd41f374c5652.mp4?sign=6053bf67d1b3d0e853f1df4b4a4134c0&t=1795503970",
+      "directStreamUrl": "https://bcdnxw.hakunaymatata.com/resource/fb18eec0de14f748b24bd41f374c5652.mp4?sign=6053bf67d1b3d0e853f1df4b4a4134c0&t=1795503970",
+      "addedAt": "2026-11-24T07:34:02.544Z",
+      "createdAt": "2026-11-24T07:34:02.559Z",
+      "releaseDate": "2025-12-05",
+      "badgeLeft": "Trending",
+      "badgeRight": "Hindi",
+      "views": 3420,
+      "servers": [
+        {
+          "name": "Server 1 (Direct Fast CDN 1080p)",
+          "url": "https://bcdnxw.hakunaymatata.com/resource/fb18eec0de14f748b24bd41f374c5652.mp4?sign=6053bf67d1b3d0e853f1df4b4a4134c0&t=1795503970",
+          "quality": "1080p",
+          "audio": "Hindi",
+          "isDirect": true
+        },
+        {
+          "name": "Server 2 (HD Auto-Renewing 1080p)",
+          "url": "/api/moviebox/stream?id=7723849637673029968&path=dhurandhar-hindi-iRsvvgqjzc9&se=0&ep=0",
+          "quality": "1080p",
+          "audio": "Hindi",
+          "isDirect": true
+        }
+      ],
+      "captions": [
+        {
+          "id": "mb_sub_English_0",
+          "label": "English",
+          "language": "English",
+          "srclang": "English",
+          "src": "https://cacdn.hakunaymatata.com/subtitle/87412c13d51c043ca5a5b160b08d2b8f.srt",
+          "url": "https://cacdn.hakunaymatata.com/subtitle/87412c13d51c043ca5a5b160b08d2b8f.srt",
+          "format": "srt"
+        }
+      ],
+      "description": "Dhurandhar (Part 1) - High-octane Indian intelligence action thriller directed by Aditya Dhar starring Ranveer Singh, Sanjay Dutt, Akshaye Khanna, and R. Madhavan.",
+      "isCustom": true,
+      "type": "movie",
+      "country": "India"
+    },
+    {
       "id": "mb-m-5637545096196276352",
       "subjectId": "5637545096196276352",
       "detailPath": "guarding-stars-hindi-Yq68OQ01sI6",
@@ -1133,9 +1329,9 @@
       "cover": "https://image.tmdb.org/t/p/original/2PCcEJ1lUJgir598yMGXkluJa6y.jpg",
       "genre": "Action, Thriller",
       "duration": "2h 00m",
-      "category": "Bollywood Movies",
-      "industry": "Bollywood",
-      "language": "Hindi",
+      "category": "Hollywood (Dubbed) Movies",
+      "industry": "Hollywood",
+      "language": "English",
       "dubLanguage": "Hindi",
       "audioTracks": [
         "Hindi dub",
@@ -1172,7 +1368,7 @@
       "isCustom": true,
       "type": "movie",
       "directStreamUrl": "https://bcdnxw.hakunaymatata.com/mkvcnimas/9cb1a701b4775facbdd1d6f341349485.mp4?sign=35d13a27f79f55a3c19278896443ca51&t=1795030025",
-      "country": "India"
+      "country": "United States"
     },
     {
       "id": "mb-m-4257790586293476696",
@@ -1315,9 +1511,9 @@
       "cover": "https://image.tmdb.org/t/p/original/95ckrV6wQgbffurAVmETQ5YKASL.jpg",
       "genre": "Action, Thriller",
       "duration": "2h 00m",
-      "category": "Bollywood Movies",
-      "industry": "Bollywood",
-      "language": "Hindi",
+      "category": "Hollywood (Dubbed) Movies",
+      "industry": "Hollywood",
+      "language": "English",
       "dubLanguage": "Hindi",
       "audioTracks": [
         "Hindi dub",
@@ -1374,7 +1570,7 @@
       "isCustom": true,
       "directStreamUrl": "https://bcdnxw.hakunaymatata.com/vegamovies/d8784572c7f3b60831de3f3e7cda232c.mp4?sign=42b47c52c1cf94ef259d4a0d876ce428&t=1795028225",
       "type": "movie",
-      "country": "India"
+      "country": "United States"
     },
     {
       "id": "mb-m-2527155315624280032",
@@ -1972,8 +2168,8 @@
       "cover": "https://image.tmdb.org/t/p/original/YLyORLsYIjC0d1TFBSpJKk7piP.jpg",
       "genre": "Action, Thriller",
       "duration": "2h 00m",
-      "category": "Japanese (Dubbed) Movies",
-      "industry": "Japanese",
+      "category": "Anime Movies (Hindi Dub)",
+      "industry": "Anime",
       "language": "Japanese",
       "dubLanguage": "Hindi",
       "audioTracks": [
@@ -2673,9 +2869,9 @@
       "cover": "https://image.tmdb.org/t/p/original/AkcxwZUldIwD6JSUknmzEgeoN4.jpg",
       "genre": "Action, Thriller",
       "duration": "2h 00m",
-      "category": "Bollywood Movies",
-      "industry": "Bollywood",
-      "language": "Hindi",
+      "category": "Hollywood (Dubbed) Movies",
+      "industry": "Hollywood",
+      "language": "English",
       "dubLanguage": "Hindi",
       "audioTracks": [
         "Hindi dub",
@@ -2858,7 +3054,7 @@
       "isCustom": true,
       "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/2c0a15e259abd9803b3428b55cd7c3a5.mp4?sign=020c37676627768a1b4804ba17658a26&t=1795031829",
       "type": "movie",
-      "country": "India"
+      "country": "United States"
     },
     {
       "id": "mb-m-4465469910055113200",
@@ -3001,9 +3197,9 @@
       "cover": "https://image.tmdb.org/t/p/original/6HBbzW5D7StUBRi0yO6ZEq9rNB5.jpg",
       "genre": "Action, Thriller",
       "duration": "2h 00m",
-      "category": "Bollywood Movies",
-      "industry": "Bollywood",
-      "language": "Hindi",
+      "category": "Chinese (Dubbed) Movies",
+      "industry": "Chinese",
+      "language": "Chinese",
       "dubLanguage": "Hindi",
       "audioTracks": [
         "Hindi dub",
@@ -3060,7 +3256,7 @@
       "isCustom": true,
       "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/e92b7bac7169716053fb33aca62a3eea.mp4?sign=f9b1e435971ee7a863e7189577dfc26d&t=1795029128",
       "type": "movie",
-      "country": "India"
+      "country": "China"
     },
     {
       "id": "mb-m-1199248406452002760",
@@ -6168,27 +6364,27 @@
       "country": "United States"
     },
     {
-      "id": "mb-m-6082553684301335688",
-      "subjectId": "6082553684301335688",
-      "detailPath": "drive-the-pretenders-english-kKO55BW9kf7",
-      "title": "Drive - The Pretenders [English]",
+      "id": "mb-m-457510200132752976",
+      "subjectId": "457510200132752976",
+      "detailPath": "drive-the-pretenders-qtYKtDToNx",
+      "title": "Drive - The Pretenders",
       "year": "2026",
       "rating": "6.3",
       "imdbRating": "6.3",
-      "poster": "https://image.tmdb.org/t/p/w500/s9syckECnUYhKePQ1A0DC0mFVZ9.jpg",
-      "backdrop": "https://image.tmdb.org/t/p/w1280/hbz4aeVsjnKb2HRoFbbr46Egh8y.jpg",
-      "cover": "https://image.tmdb.org/t/p/w1280/hbz4aeVsjnKb2HRoFbbr46Egh8y.jpg",
+      "poster": "https://pbcdnw.aoneroom.com/image/2026/10/27/6aa66876c524133b736dc42677c15f0b.jpg",
+      "backdrop": "https://pbcdnw.aoneroom.com/image/2026/10/27/6aa66876c524133b736dc42677c15f0b.jpg",
+      "cover": "https://pbcdnw.aoneroom.com/image/2026/10/27/6aa66876c524133b736dc42677c15f0b.jpg",
       "genre": "Action, Thriller",
       "duration": "2h 00m",
       "category": "Hollywood Movies",
       "industry": "Hollywood",
-      "language": "English",
-      "dubLanguage": "Original",
+      "language": "German",
+      "dubLanguage": "Original Audio",
       "audioTracks": [
         "Original Audio"
       ],
       "selectedAudio": "Original Audio",
-      "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/fd0d62da07d04adf1d268d53fbcee922.mp4?sign=e565dbbca3dcf80a93934a7b3aeb0399&t=1795028719",
+      "streamUrl": "/api/moviebox/stream?id=457510200132752976&path=drive-the-pretenders-qtYKtDToNx&se=0&ep=0",
       "addedAt": "2026-11-05T05:56:02.779Z",
       "createdAt": "2026-11-05T05:56:02.779Z",
       "releaseDate": "2026-01-01",
@@ -6199,26 +6395,19 @@
       "servers": [
         {
           "name": "Server 1 (Direct Fast CDN)",
-          "url": "https://bcdnxw.hakunaymatata.com/bt/fd0d62da07d04adf1d268d53fbcee922.mp4?sign=e565dbbca3dcf80a93934a7b3aeb0399&t=1795028719",
+          "url": "/api/moviebox/stream?id=457510200132752976&path=drive-the-pretenders-qtYKtDToNx&se=0&ep=0",
           "quality": "1080p",
-          "audio": "Original",
-          "isDirect": true
-        },
-        {
-          "name": "Server 2 (HD - Auto-Renewing 1080p)",
-          "url": "/api/moviebox/stream?id=6082553684301335688&path=drive-the-pretenders-english-kKO55BW9kf7&se=0&ep=0",
-          "quality": "1080p",
-          "audio": "Original",
+          "audio": "Original (German)",
           "isDirect": true
         }
       ],
       "captions": [],
       "subtitles": [],
-      "description": "Drive - The Pretenders [English] - Available in high definition on FOBS TV.",
-      "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/fd0d62da07d04adf1d268d53fbcee922.mp4?sign=e565dbbca3dcf80a93934a7b3aeb0399&t=1795028719",
+      "description": "A young race car mechanic pretends to be engaged to the most scandalous racing star in the scene - officially for his reputation, but secretly for her own chance behind the wheel. Soon the lie threatens to destroy everything.",
+      "directStreamUrl": "/api/moviebox/stream?id=457510200132752976&path=drive-the-pretenders-qtYKtDToNx&se=0&ep=0",
       "type": "movie",
       "isCustom": true,
-      "country": "United States"
+      "country": "Germany"
     },
     {
       "id": "mb-m-2129228360344655072",
@@ -10522,7 +10711,7 @@
       "duration": "2h 00m",
       "category": "South (Dubbed) Movies",
       "industry": "South Indian",
-      "language": "English",
+      "language": "Bengali",
       "dubLanguage": "Original",
       "audioTracks": [
         "Original Audio"
@@ -10575,7 +10764,7 @@
       "duration": "2h 00m",
       "category": "South (Dubbed) Movies",
       "industry": "South Indian",
-      "language": "English",
+      "language": "Bengali",
       "dubLanguage": "Original",
       "audioTracks": [
         "Original Audio"
@@ -15740,7 +15929,7 @@
       "duration": "2h 00m",
       "category": "South (Dubbed) Movies",
       "industry": "South Indian",
-      "language": "English",
+      "language": "Bengali",
       "dubLanguage": "Original",
       "audioTracks": [
         "Original Audio"
@@ -15975,7 +16164,7 @@
       "duration": "2h 00m",
       "category": "South (Dubbed) Movies",
       "industry": "South Indian",
-      "language": "English",
+      "language": "Bengali",
       "dubLanguage": "Original",
       "audioTracks": [
         "Original Audio"
@@ -16048,7 +16237,7 @@
       "duration": "2h 00m",
       "category": "South (Dubbed) Movies",
       "industry": "South Indian",
-      "language": "English",
+      "language": "Bengali",
       "dubLanguage": "Original",
       "audioTracks": [
         "Original Audio"
@@ -16101,7 +16290,7 @@
       "duration": "2h 00m",
       "category": "South (Dubbed) Movies",
       "industry": "South Indian",
-      "language": "English",
+      "language": "Bengali",
       "dubLanguage": "Original",
       "audioTracks": [
         "Original Audio"
@@ -16154,7 +16343,7 @@
       "duration": "2h 00m",
       "category": "South (Dubbed) Movies",
       "industry": "South Indian",
-      "language": "English",
+      "language": "Bengali",
       "dubLanguage": "Original",
       "audioTracks": [
         "Original Audio"
@@ -16207,7 +16396,7 @@
       "duration": "2h 00m",
       "category": "South (Dubbed) Movies",
       "industry": "South Indian",
-      "language": "English",
+      "language": "Bengali",
       "dubLanguage": "Original",
       "audioTracks": [
         "Original Audio"
@@ -16260,7 +16449,7 @@
       "duration": "2h 00m",
       "category": "South (Dubbed) Movies",
       "industry": "South Indian",
-      "language": "English",
+      "language": "Bengali",
       "dubLanguage": "Original",
       "audioTracks": [
         "Original Audio"
@@ -16313,7 +16502,7 @@
       "duration": "2h 00m",
       "category": "South (Dubbed) Movies",
       "industry": "South Indian",
-      "language": "English",
+      "language": "Bengali",
       "dubLanguage": "Original",
       "audioTracks": [
         "Original Audio"
@@ -16366,7 +16555,7 @@
       "duration": "2h 00m",
       "category": "South (Dubbed) Movies",
       "industry": "South Indian",
-      "language": "English",
+      "language": "Bengali",
       "dubLanguage": "Original",
       "audioTracks": [
         "Original Audio"
@@ -16419,7 +16608,7 @@
       "duration": "2h 00m",
       "category": "South (Dubbed) Movies",
       "industry": "South Indian",
-      "language": "English",
+      "language": "Bengali",
       "dubLanguage": "Original",
       "audioTracks": [
         "Original Audio"
@@ -16492,7 +16681,7 @@
       "duration": "2h 00m",
       "category": "South (Dubbed) Movies",
       "industry": "South Indian",
-      "language": "English",
+      "language": "Bengali",
       "dubLanguage": "Original",
       "audioTracks": [
         "Original Audio"
@@ -17874,7 +18063,7 @@
       "cover": "https://pbcdnw.aoneroom.com/image/2025/08/25/e4eda2eb32f3cbd2c441fc43155e6e87.png",
       "genre": "Action, Thriller",
       "duration": "2h 00m",
-      "category": "Chinese Movies",
+      "category": "Chinese (Dubbed) Movies",
       "industry": "Chinese",
       "language": "Chinese",
       "dubLanguage": "Original",
@@ -17927,7 +18116,7 @@
       "cover": "https://pbcdnw.aoneroom.com/image/2025/08/15/7109e4d73a7dcf8bdc4cad885348a85f.jpeg",
       "genre": "Action, Thriller",
       "duration": "2h 00m",
-      "category": "Chinese Movies",
+      "category": "Chinese (Dubbed) Movies",
       "industry": "Chinese",
       "language": "Chinese",
       "dubLanguage": "Original",
@@ -17980,7 +18169,7 @@
       "cover": "https://image.tmdb.org/t/p/w1280/zjhhs3TbfZ22AxzJ651r37oUxbx.jpg",
       "genre": "Action, Thriller",
       "duration": "2h 00m",
-      "category": "Chinese Movies",
+      "category": "Chinese (Dubbed) Movies",
       "industry": "Chinese",
       "language": "Chinese",
       "dubLanguage": "Original",
@@ -18033,7 +18222,7 @@
       "cover": "https://image.tmdb.org/t/p/w1280/riwzAWniCSn8UGHS01pYEVK7PNX.jpg",
       "genre": "Action, Thriller",
       "duration": "2h 00m",
-      "category": "Chinese Movies",
+      "category": "Chinese (Dubbed) Movies",
       "industry": "Chinese",
       "language": "Chinese",
       "dubLanguage": "Original",
@@ -88472,9 +88661,9 @@
         }
       ],
       "episodesCount": 40,
-      "category": "Chinese (Dubbed) Series",
-      "industry": "Chinese",
-      "language": "Chinese",
+      "category": "Bollywood Series",
+      "industry": "Bollywood",
+      "language": "Hindi",
       "dubLanguage": "Hindi",
       "audioTracks": [
         "Hindi dub",
@@ -90429,7 +90618,7 @@
       "description": "The Lament of Autumn [Hindi] - 40 Episodes streaming in HD on FOBS TV.",
       "isCustom": true,
       "type": "series",
-      "country": "China"
+      "country": "India"
     },
     {
       "id": "mb-s-6907944995488416728",
@@ -134162,9 +134351,9 @@
       "isFullSeries": true,
       "isTrending": true,
       "status": "Ended",
-      "industry": "Japanese",
+      "industry": "Anime",
       "country": "Japan",
-      "category": "Japanese Series",
+      "category": "Anime Series",
       "genre": "Crime, Drama",
       "year": "2015",
       "duration": "11 Episodes",
@@ -300273,8 +300462,8 @@
       "cover": "https://pbcdnw.aoneroom.com/image/2026/10/12/a58c8c73a3d66ec6df60d2b521d842da.jpg",
       "duration": "16 Episodes",
       "episodesCount": 16,
-      "category": "Japanese (Dubbed) Series",
-      "industry": "Japanese",
+      "category": "Anime Series (Hindi Dub)",
+      "industry": "Anime",
       "country": "Japan",
       "language": "Japanese",
       "dubLanguage": "Hindi",
@@ -334596,7 +334785,7 @@
       "cover": "https://pbcdnw.aoneroom.com/image/2026/01/26/c2cf8f22416adf4c5dbd9e07c859aa00.jpg",
       "duration": "31 Episodes",
       "episodesCount": 31,
-      "category": "Chinese Series",
+      "category": "Chinese (Dubbed) Series",
       "industry": "Chinese",
       "country": "China",
       "language": "Chinese",
@@ -378394,7 +378583,7 @@
       "cover": "https://pbcdnw.aoneroom.com/image/2025/10/02/697449c59693dd7bc53114a3a3e640be.jpg",
       "duration": "27 Episodes",
       "episodesCount": 27,
-      "category": "Chinese Series",
+      "category": "Chinese (Dubbed) Series",
       "industry": "Chinese",
       "country": "China",
       "language": "Chinese",
@@ -566407,8 +566596,8 @@
       "detailPath": "mithai-bengali-OlawFoo3cq2",
       "title": "Mithai [Bengali]",
       "type": "series",
-      "category": "Bengali Series",
-      "industry": "Tollywood",
+      "category": "South Indian Series",
+      "industry": "South Indian",
       "country": "India",
       "language": "Bengali",
       "audio": "Bengali",
@@ -732339,7 +732528,8 @@
           ]
         }
       ],
-      "totalEpisodes": 5
+      "totalEpisodes": 5,
+      "country": "Global"
     },
     {
       "id": "mb-s-7384944248602723992",
@@ -798588,7 +798778,8 @@
           "streamUrl": "/api/moviebox/stream?id=2200978777247829384&path=nocturne-hindi-eRxKPDnvAC2&se=1&ep=01"
         }
       ],
-      "totalEpisodes": 1
+      "totalEpisodes": 1,
+      "country": "Global"
     },
     {
       "id": "mb-s-6630269010766617880",
@@ -798668,7 +798859,8 @@
           "streamUrl": "/api/moviebox/stream?id=6630269010766617880&path=lol-last-one-laughing-philippines-hindi-o67Ci4yHMT7&se=1&ep=01"
         }
       ],
-      "totalEpisodes": 1
+      "totalEpisodes": 1,
+      "country": "Global"
     },
     {
       "id": "mb-s-2790387378479848728",
@@ -798748,7 +798940,8 @@
           "streamUrl": "/api/moviebox/stream?id=2790387378479848728&path=dexter-resurrection-hindi-8yzj0Be08k3&se=1&ep=01"
         }
       ],
-      "totalEpisodes": 1
+      "totalEpisodes": 1,
+      "country": "Global"
     },
     {
       "id": "mb-s-568529383837815064",
@@ -798828,7 +799021,8 @@
           "streamUrl": "/api/moviebox/stream?id=568529383837815064&path=balaraw-blood-island-hindi-keqxECYRZF&se=1&ep=01"
         }
       ],
-      "totalEpisodes": 1
+      "totalEpisodes": 1,
+      "country": "Global"
     },
     {
       "id": "mb-s-2343074542031175984",
@@ -799181,7 +799375,8 @@
           ]
         }
       ],
-      "totalEpisodes": 6
+      "totalEpisodes": 6,
+      "country": "Global"
     },
     {
       "id": "mb-s-6876820355873653224",
@@ -800454,8 +800649,8 @@
       "cover": "https://image.tmdb.org/t/p/w1280/c1zX0L9X2UXeOemCg8FSDReMO6G.jpg",
       "duration": "6 Episodes",
       "episodesCount": 6,
-      "category": "Trending Series",
-      "industry": "Others",
+      "category": "Bollywood Series",
+      "industry": "Bollywood",
       "language": "Hindi",
       "dubLanguage": "Hindi",
       "audioTracks": [
@@ -800793,7 +800988,8 @@
           ]
         }
       ],
-      "totalEpisodes": 6
+      "totalEpisodes": 6,
+      "country": "India"
     },
     {
       "id": "mb-s-4114525489820228816",
@@ -820382,10 +820578,10 @@
       "cover": "https://image.tmdb.org/t/p/w1280/32g5MD6eHPAZ5NAgkNAURb4eupm.jpg",
       "duration": "12 Episodes",
       "episodesCount": 12,
-      "category": "Korean (Dubbed) Series",
-      "industry": "Korean",
-      "country": "South Korea",
-      "language": "Korean",
+      "category": "Chinese (Dubbed) Series",
+      "industry": "Chinese",
+      "country": "China",
+      "language": "Chinese",
       "dubLanguage": "Hindi",
       "audioTracks": [
         "Hindi dub",
@@ -830247,10 +830443,10 @@
       "cover": "https://image.tmdb.org/t/p/original/wuHqvkUVc5jVbeVnTw37Oe8ikC7.jpg",
       "duration": "129 Episodes",
       "episodesCount": 129,
-      "category": "Others (Dubbed) Series",
-      "industry": "Others",
+      "category": "Turkish Drama",
+      "industry": "Turkish",
       "country": "Turkey",
-      "language": "Hindi",
+      "language": "Turkish",
       "dubLanguage": "Hindi",
       "audioTracks": [
         "Hindi Dub"
@@ -922849,13 +923045,13 @@
       "detailPath": "golden-boy-GZ4ZlM5zgG4",
       "title": "Golden Boy (1995)",
       "originalTitle": "Golden Boy: Sasurai no Obenkyō Yarō",
-      "language": "Japanese",
+      "language": "Turkish",
       "tag": "1080p HD",
       "year": "1995",
       "releaseDate": "1995-10-27",
-      "country": "Japan",
-      "industry": "Anime",
-      "category": "Anime Series (Hindi Dub)",
+      "country": "Turkey",
+      "industry": "Turkish",
+      "category": "Turkish Drama",
       "genre": "Animation, Comedy, Adventure",
       "badgeRight": "Anime",
       "badgeLeft": "Anime",
@@ -940190,13 +940386,13 @@
     {
       "id": "turkish-s-306118",
       "title": "Arafta [Hindi]",
-      "language": "Hindi",
+      "language": "Turkish",
       "tag": "HD",
       "year": "2025",
       "releaseDate": "2025-11-21",
       "country": "Turkey",
-      "industry": "Others",
-      "category": "Others (Dubbed) Series",
+      "industry": "Turkish",
+      "category": "Turkish Drama",
       "genre": "Drama, Mystery",
       "badgeRight": "Turkish",
       "badgeLeft": "Hindi",

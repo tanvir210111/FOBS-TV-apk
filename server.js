@@ -1408,6 +1408,10 @@ app.get('/api/moviebox/stream', async (req, res) => {
       id = '7723849637673029968';
       resolvedPath = 'dhurandhar-hindi-iRsvvgqjzc9';
     }
+    if (String(id).includes('6839204557164627720')) {
+      id = '6839204557164627720';
+      resolvedPath = 'dhurandhar-wij2Vw1Dd98';
+    }
     const seNum = (se !== undefined && se !== null && se !== '') ? parseInt(se, 10) : 0;
     const epNum = (ep !== undefined && ep !== null && ep !== '') ? parseInt(ep, 10) : 0;
 

@@ -353,6 +353,141 @@
   },
   "movies": [
     {
+      "id": "mb-m-6839204557164627720",
+      "subjectId": "6839204557164627720",
+      "detailPath": "dhurandhar-wij2Vw1Dd98",
+      "title": "Dhurandhar: The Revenge [Hindi]",
+      "nativeTitle": "Dhurandhar 2",
+      "year": "2026",
+      "rating": "8.2",
+      "imdbRating": "8.2",
+      "poster": "https://pbcdnw.aoneroom.com/image/2026/04/02/cf7e22b8fc1232b12c319310e85ceb9a.jpg",
+      "backdrop": "https://pbcdnw.aoneroom.com/image/2026/04/02/e7dfdf5664207b469fab05dc79e706ff.jpg",
+      "cover": "https://pbcdnw.aoneroom.com/image/2026/04/02/cf7e22b8fc1232b12c319310e85ceb9a.jpg",
+      "genre": "Action, Crime, Thriller",
+      "duration": "3h 52m",
+      "category": "Bollywood Movies",
+      "industry": "Bollywood",
+      "language": "Hindi",
+      "dubLanguage": "Hindi (Original) + Bangla Subtitle",
+      "hasBanglaSub": true,
+      "audioTracks": [
+        "Hindi (Original)"
+      ],
+      "selectedAudio": "Hindi (Original)",
+      "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/61f01abb146e15c0f4d372721b38b693.mp4?sign=c4d99a3f0a6734b59f7fa7702e87f2e2&t=1795507833",
+      "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/61f01abb146e15c0f4d372721b38b693.mp4?sign=c4d99a3f0a6734b59f7fa7702e87f2e2&t=1795507833",
+      "addedAt": "2026-11-24T08:26:25.590Z",
+      "createdAt": "2026-11-24T08:26:25.604Z",
+      "releaseDate": "2026-03-19",
+      "badgeLeft": "Trending #2",
+      "badgeRight": "Bangla Sub",
+      "views": 4890,
+      "servers": [
+        {
+          "name": "Server 1 (Direct Fast CDN 1080p)",
+          "url": "https://bcdnxw.hakunaymatata.com/resource/e9f7f50cd17ea9b81a8904e639b12a00.mp4?sign=0997bd6eed0c3eeffdf8530970e573f0&t=1795506141",
+          "quality": "1080p",
+          "audio": "Hindi (Original) + 9 Subtitles",
+          "isDirect": true
+        },
+        {
+          "name": "Server 2 (HD Auto-Renewing 1080p)",
+          "url": "/api/moviebox/stream?id=6839204557164627720&path=dhurandhar-wij2Vw1Dd98&se=0&ep=0",
+          "quality": "1080p",
+          "audio": "Hindi (Original)",
+          "isDirect": true
+        }
+      ],
+      "captions": [
+        {
+          "id": "mb_sub_ar_0",
+          "label": "اَلْعَرَبِيَّةُ",
+          "language": "اَلْعَرَبِيَّةُ",
+          "srclang": "ar",
+          "src": "https://cacdn.hakunaymatata.com/msubt/68121fa9f2f46940bd117f9bc54d0308.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9tc3VidC8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=i9YtrT4l~5D7EUoRTjxGlhc9oK-0NHWvwpk7tmdlpMM8p-cn27VN~7Lfz9k6u9ZOcKa8iGip4HsWPh~vNxw3Fq9RGZM3EP-PDhj2p6OQlW3BUuPCASTKV3ZRaBHXAgQAzubmWz3dYf1VygtM5wrEym3dms~zlLrl88vcEt~XooUwXY06i43XBsGXa7mLSpNI-kQVCGi8YmwrE~Gef1E-5GZ-DkNsSlzaclWbnKBe9eVFUzGqAqH5PKLvSrxB37Ur0PGLGDsnCtfV7QPkg7GDluOrH5080rrZs1IISq3vvo3GxHXpNdcn3jysF64A1MzMBKWNvXOkgdGGrlwA3Z1Hbg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "url": "https://cacdn.hakunaymatata.com/msubt/68121fa9f2f46940bd117f9bc54d0308.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9tc3VidC8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=i9YtrT4l~5D7EUoRTjxGlhc9oK-0NHWvwpk7tmdlpMM8p-cn27VN~7Lfz9k6u9ZOcKa8iGip4HsWPh~vNxw3Fq9RGZM3EP-PDhj2p6OQlW3BUuPCASTKV3ZRaBHXAgQAzubmWz3dYf1VygtM5wrEym3dms~zlLrl88vcEt~XooUwXY06i43XBsGXa7mLSpNI-kQVCGi8YmwrE~Gef1E-5GZ-DkNsSlzaclWbnKBe9eVFUzGqAqH5PKLvSrxB37Ur0PGLGDsnCtfV7QPkg7GDluOrH5080rrZs1IISq3vvo3GxHXpNdcn3jysF64A1MzMBKWNvXOkgdGGrlwA3Z1Hbg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "format": "srt"
+        },
+        {
+          "id": "mb_sub_bn_1",
+          "label": "বাংলা",
+          "language": "বাংলা",
+          "srclang": "bn",
+          "src": "https://cacdn.hakunaymatata.com/msubt/39f313cc395524d6852ae86b53ce0b12.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9tc3VidC8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=i9YtrT4l~5D7EUoRTjxGlhc9oK-0NHWvwpk7tmdlpMM8p-cn27VN~7Lfz9k6u9ZOcKa8iGip4HsWPh~vNxw3Fq9RGZM3EP-PDhj2p6OQlW3BUuPCASTKV3ZRaBHXAgQAzubmWz3dYf1VygtM5wrEym3dms~zlLrl88vcEt~XooUwXY06i43XBsGXa7mLSpNI-kQVCGi8YmwrE~Gef1E-5GZ-DkNsSlzaclWbnKBe9eVFUzGqAqH5PKLvSrxB37Ur0PGLGDsnCtfV7QPkg7GDluOrH5080rrZs1IISq3vvo3GxHXpNdcn3jysF64A1MzMBKWNvXOkgdGGrlwA3Z1Hbg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "url": "https://cacdn.hakunaymatata.com/msubt/39f313cc395524d6852ae86b53ce0b12.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9tc3VidC8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=i9YtrT4l~5D7EUoRTjxGlhc9oK-0NHWvwpk7tmdlpMM8p-cn27VN~7Lfz9k6u9ZOcKa8iGip4HsWPh~vNxw3Fq9RGZM3EP-PDhj2p6OQlW3BUuPCASTKV3ZRaBHXAgQAzubmWz3dYf1VygtM5wrEym3dms~zlLrl88vcEt~XooUwXY06i43XBsGXa7mLSpNI-kQVCGi8YmwrE~Gef1E-5GZ-DkNsSlzaclWbnKBe9eVFUzGqAqH5PKLvSrxB37Ur0PGLGDsnCtfV7QPkg7GDluOrH5080rrZs1IISq3vvo3GxHXpNdcn3jysF64A1MzMBKWNvXOkgdGGrlwA3Z1Hbg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "format": "srt"
+        },
+        {
+          "id": "mb_sub_en_2",
+          "label": "English",
+          "language": "English",
+          "srclang": "en",
+          "src": "https://cacdn.hakunaymatata.com/subtitle/464a0d2e9b682b02986208005ac7e63f.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9zdWJ0aXRsZS8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=4cCkersLfqyPzVtHR--2zfM97ID0km1xym2RDnH9zGl7UHEwYCoRoigiLyTQg99bjzdYEXww3bgQh8l9VSfxsNbsG9CCRezNLGQa5DSNy8IZc9L2bwXFPpucw2o5uIqHLxCzAdHQHuT10kqmQrsMf8YES1Gg9DNOewpBCuXbCnsOzaiiosjWZ3a2CYQNq9PexWumalE8uL38YzwcMYkwm3b5753XGUapdD~YY9FRdFuyHkG10G9qGkWT7L-CPnaEFADfLaleXuIbqZOYWSOGQlWSXVE42N-Ecj-CacgKrWozM2Eq2aGyisv2-1AiPJiFdFIpN7unmSfPUEaPoBxdOg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "url": "https://cacdn.hakunaymatata.com/subtitle/464a0d2e9b682b02986208005ac7e63f.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9zdWJ0aXRsZS8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=4cCkersLfqyPzVtHR--2zfM97ID0km1xym2RDnH9zGl7UHEwYCoRoigiLyTQg99bjzdYEXww3bgQh8l9VSfxsNbsG9CCRezNLGQa5DSNy8IZc9L2bwXFPpucw2o5uIqHLxCzAdHQHuT10kqmQrsMf8YES1Gg9DNOewpBCuXbCnsOzaiiosjWZ3a2CYQNq9PexWumalE8uL38YzwcMYkwm3b5753XGUapdD~YY9FRdFuyHkG10G9qGkWT7L-CPnaEFADfLaleXuIbqZOYWSOGQlWSXVE42N-Ecj-CacgKrWozM2Eq2aGyisv2-1AiPJiFdFIpN7unmSfPUEaPoBxdOg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "format": "srt"
+        },
+        {
+          "id": "mb_sub_fil_3",
+          "label": "Filipino",
+          "language": "Filipino",
+          "srclang": "fil",
+          "src": "https://cacdn.hakunaymatata.com/msubt/f02b3e5bb84e0e8ff142facf5671837a.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9tc3VidC8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=i9YtrT4l~5D7EUoRTjxGlhc9oK-0NHWvwpk7tmdlpMM8p-cn27VN~7Lfz9k6u9ZOcKa8iGip4HsWPh~vNxw3Fq9RGZM3EP-PDhj2p6OQlW3BUuPCASTKV3ZRaBHXAgQAzubmWz3dYf1VygtM5wrEym3dms~zlLrl88vcEt~XooUwXY06i43XBsGXa7mLSpNI-kQVCGi8YmwrE~Gef1E-5GZ-DkNsSlzaclWbnKBe9eVFUzGqAqH5PKLvSrxB37Ur0PGLGDsnCtfV7QPkg7GDluOrH5080rrZs1IISq3vvo3GxHXpNdcn3jysF64A1MzMBKWNvXOkgdGGrlwA3Z1Hbg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "url": "https://cacdn.hakunaymatata.com/msubt/f02b3e5bb84e0e8ff142facf5671837a.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9tc3VidC8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=i9YtrT4l~5D7EUoRTjxGlhc9oK-0NHWvwpk7tmdlpMM8p-cn27VN~7Lfz9k6u9ZOcKa8iGip4HsWPh~vNxw3Fq9RGZM3EP-PDhj2p6OQlW3BUuPCASTKV3ZRaBHXAgQAzubmWz3dYf1VygtM5wrEym3dms~zlLrl88vcEt~XooUwXY06i43XBsGXa7mLSpNI-kQVCGi8YmwrE~Gef1E-5GZ-DkNsSlzaclWbnKBe9eVFUzGqAqH5PKLvSrxB37Ur0PGLGDsnCtfV7QPkg7GDluOrH5080rrZs1IISq3vvo3GxHXpNdcn3jysF64A1MzMBKWNvXOkgdGGrlwA3Z1Hbg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "format": "srt"
+        },
+        {
+          "id": "mb_sub_fr_4",
+          "label": "Français",
+          "language": "Français",
+          "srclang": "fr",
+          "src": "https://cacdn.hakunaymatata.com/msubt/73c479d29fec40828804b80b7eebacc2.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9tc3VidC8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=i9YtrT4l~5D7EUoRTjxGlhc9oK-0NHWvwpk7tmdlpMM8p-cn27VN~7Lfz9k6u9ZOcKa8iGip4HsWPh~vNxw3Fq9RGZM3EP-PDhj2p6OQlW3BUuPCASTKV3ZRaBHXAgQAzubmWz3dYf1VygtM5wrEym3dms~zlLrl88vcEt~XooUwXY06i43XBsGXa7mLSpNI-kQVCGi8YmwrE~Gef1E-5GZ-DkNsSlzaclWbnKBe9eVFUzGqAqH5PKLvSrxB37Ur0PGLGDsnCtfV7QPkg7GDluOrH5080rrZs1IISq3vvo3GxHXpNdcn3jysF64A1MzMBKWNvXOkgdGGrlwA3Z1Hbg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "url": "https://cacdn.hakunaymatata.com/msubt/73c479d29fec40828804b80b7eebacc2.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9tc3VidC8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=i9YtrT4l~5D7EUoRTjxGlhc9oK-0NHWvwpk7tmdlpMM8p-cn27VN~7Lfz9k6u9ZOcKa8iGip4HsWPh~vNxw3Fq9RGZM3EP-PDhj2p6OQlW3BUuPCASTKV3ZRaBHXAgQAzubmWz3dYf1VygtM5wrEym3dms~zlLrl88vcEt~XooUwXY06i43XBsGXa7mLSpNI-kQVCGi8YmwrE~Gef1E-5GZ-DkNsSlzaclWbnKBe9eVFUzGqAqH5PKLvSrxB37Ur0PGLGDsnCtfV7QPkg7GDluOrH5080rrZs1IISq3vvo3GxHXpNdcn3jysF64A1MzMBKWNvXOkgdGGrlwA3Z1Hbg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "format": "srt"
+        },
+        {
+          "id": "mb_sub_hi_5",
+          "label": "हिन्दी",
+          "language": "हिन्दी",
+          "srclang": "hi",
+          "src": "https://cacdn.hakunaymatata.com/msubt/824b9bbd7327ef13669d63db66f5164b.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9tc3VidC8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=i9YtrT4l~5D7EUoRTjxGlhc9oK-0NHWvwpk7tmdlpMM8p-cn27VN~7Lfz9k6u9ZOcKa8iGip4HsWPh~vNxw3Fq9RGZM3EP-PDhj2p6OQlW3BUuPCASTKV3ZRaBHXAgQAzubmWz3dYf1VygtM5wrEym3dms~zlLrl88vcEt~XooUwXY06i43XBsGXa7mLSpNI-kQVCGi8YmwrE~Gef1E-5GZ-DkNsSlzaclWbnKBe9eVFUzGqAqH5PKLvSrxB37Ur0PGLGDsnCtfV7QPkg7GDluOrH5080rrZs1IISq3vvo3GxHXpNdcn3jysF64A1MzMBKWNvXOkgdGGrlwA3Z1Hbg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "url": "https://cacdn.hakunaymatata.com/msubt/824b9bbd7327ef13669d63db66f5164b.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9tc3VidC8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=i9YtrT4l~5D7EUoRTjxGlhc9oK-0NHWvwpk7tmdlpMM8p-cn27VN~7Lfz9k6u9ZOcKa8iGip4HsWPh~vNxw3Fq9RGZM3EP-PDhj2p6OQlW3BUuPCASTKV3ZRaBHXAgQAzubmWz3dYf1VygtM5wrEym3dms~zlLrl88vcEt~XooUwXY06i43XBsGXa7mLSpNI-kQVCGi8YmwrE~Gef1E-5GZ-DkNsSlzaclWbnKBe9eVFUzGqAqH5PKLvSrxB37Ur0PGLGDsnCtfV7QPkg7GDluOrH5080rrZs1IISq3vvo3GxHXpNdcn3jysF64A1MzMBKWNvXOkgdGGrlwA3Z1Hbg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "format": "srt"
+        },
+        {
+          "id": "mb_sub_in_id_6",
+          "label": "Indonesian",
+          "language": "Indonesian",
+          "srclang": "in_id",
+          "src": "https://cacdn.hakunaymatata.com/msubt/4eab313d3779ae14f2512e8973d8edfc.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9tc3VidC8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=i9YtrT4l~5D7EUoRTjxGlhc9oK-0NHWvwpk7tmdlpMM8p-cn27VN~7Lfz9k6u9ZOcKa8iGip4HsWPh~vNxw3Fq9RGZM3EP-PDhj2p6OQlW3BUuPCASTKV3ZRaBHXAgQAzubmWz3dYf1VygtM5wrEym3dms~zlLrl88vcEt~XooUwXY06i43XBsGXa7mLSpNI-kQVCGi8YmwrE~Gef1E-5GZ-DkNsSlzaclWbnKBe9eVFUzGqAqH5PKLvSrxB37Ur0PGLGDsnCtfV7QPkg7GDluOrH5080rrZs1IISq3vvo3GxHXpNdcn3jysF64A1MzMBKWNvXOkgdGGrlwA3Z1Hbg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "url": "https://cacdn.hakunaymatata.com/msubt/4eab313d3779ae14f2512e8973d8edfc.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9tc3VidC8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=i9YtrT4l~5D7EUoRTjxGlhc9oK-0NHWvwpk7tmdlpMM8p-cn27VN~7Lfz9k6u9ZOcKa8iGip4HsWPh~vNxw3Fq9RGZM3EP-PDhj2p6OQlW3BUuPCASTKV3ZRaBHXAgQAzubmWz3dYf1VygtM5wrEym3dms~zlLrl88vcEt~XooUwXY06i43XBsGXa7mLSpNI-kQVCGi8YmwrE~Gef1E-5GZ-DkNsSlzaclWbnKBe9eVFUzGqAqH5PKLvSrxB37Ur0PGLGDsnCtfV7QPkg7GDluOrH5080rrZs1IISq3vvo3GxHXpNdcn3jysF64A1MzMBKWNvXOkgdGGrlwA3Z1Hbg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "format": "srt"
+        },
+        {
+          "id": "mb_sub_ms_7",
+          "label": "Malay",
+          "language": "Malay",
+          "srclang": "ms",
+          "src": "https://cacdn.hakunaymatata.com/msubt/9fee49a07ed7cab2b6ca7bdc10cbf3b5.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9tc3VidC8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=i9YtrT4l~5D7EUoRTjxGlhc9oK-0NHWvwpk7tmdlpMM8p-cn27VN~7Lfz9k6u9ZOcKa8iGip4HsWPh~vNxw3Fq9RGZM3EP-PDhj2p6OQlW3BUuPCASTKV3ZRaBHXAgQAzubmWz3dYf1VygtM5wrEym3dms~zlLrl88vcEt~XooUwXY06i43XBsGXa7mLSpNI-kQVCGi8YmwrE~Gef1E-5GZ-DkNsSlzaclWbnKBe9eVFUzGqAqH5PKLvSrxB37Ur0PGLGDsnCtfV7QPkg7GDluOrH5080rrZs1IISq3vvo3GxHXpNdcn3jysF64A1MzMBKWNvXOkgdGGrlwA3Z1Hbg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "url": "https://cacdn.hakunaymatata.com/msubt/9fee49a07ed7cab2b6ca7bdc10cbf3b5.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9tc3VidC8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=i9YtrT4l~5D7EUoRTjxGlhc9oK-0NHWvwpk7tmdlpMM8p-cn27VN~7Lfz9k6u9ZOcKa8iGip4HsWPh~vNxw3Fq9RGZM3EP-PDhj2p6OQlW3BUuPCASTKV3ZRaBHXAgQAzubmWz3dYf1VygtM5wrEym3dms~zlLrl88vcEt~XooUwXY06i43XBsGXa7mLSpNI-kQVCGi8YmwrE~Gef1E-5GZ-DkNsSlzaclWbnKBe9eVFUzGqAqH5PKLvSrxB37Ur0PGLGDsnCtfV7QPkg7GDluOrH5080rrZs1IISq3vvo3GxHXpNdcn3jysF64A1MzMBKWNvXOkgdGGrlwA3Z1Hbg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "format": "srt"
+        },
+        {
+          "id": "mb_sub_ur_8",
+          "label": "اُردُو",
+          "language": "اُردُو",
+          "srclang": "ur",
+          "src": "https://cacdn.hakunaymatata.com/msubt/3e8337c699a7104ab24575f9de0186d4.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9tc3VidC8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=i9YtrT4l~5D7EUoRTjxGlhc9oK-0NHWvwpk7tmdlpMM8p-cn27VN~7Lfz9k6u9ZOcKa8iGip4HsWPh~vNxw3Fq9RGZM3EP-PDhj2p6OQlW3BUuPCASTKV3ZRaBHXAgQAzubmWz3dYf1VygtM5wrEym3dms~zlLrl88vcEt~XooUwXY06i43XBsGXa7mLSpNI-kQVCGi8YmwrE~Gef1E-5GZ-DkNsSlzaclWbnKBe9eVFUzGqAqH5PKLvSrxB37Ur0PGLGDsnCtfV7QPkg7GDluOrH5080rrZs1IISq3vvo3GxHXpNdcn3jysF64A1MzMBKWNvXOkgdGGrlwA3Z1Hbg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "url": "https://cacdn.hakunaymatata.com/msubt/3e8337c699a7104ab24575f9de0186d4.srt?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9jYWNkbi5oYWt1bmF5bWF0YXRhLmNvbS9tc3VidC8qIiwiQ29uZGl0aW9uIjp7IkRhdGVMZXNzVGhhbiI6eyJBV1M6RXBvY2hUaW1lIjoxNzk2MTEyMDM3fX19XX0_&Signature=i9YtrT4l~5D7EUoRTjxGlhc9oK-0NHWvwpk7tmdlpMM8p-cn27VN~7Lfz9k6u9ZOcKa8iGip4HsWPh~vNxw3Fq9RGZM3EP-PDhj2p6OQlW3BUuPCASTKV3ZRaBHXAgQAzubmWz3dYf1VygtM5wrEym3dms~zlLrl88vcEt~XooUwXY06i43XBsGXa7mLSpNI-kQVCGi8YmwrE~Gef1E-5GZ-DkNsSlzaclWbnKBe9eVFUzGqAqH5PKLvSrxB37Ur0PGLGDsnCtfV7QPkg7GDluOrH5080rrZs1IISq3vvo3GxHXpNdcn3jysF64A1MzMBKWNvXOkgdGGrlwA3Z1Hbg__&Key-Pair-Id=KMHN1LQ1HEUPL",
+          "format": "srt"
+        }
+      ],
+      "description": "Jaskirat Singh Rangi descends deeper into his alias as Hamza Ali Mazari, rising through Karachi's criminal hierarchy to claim the feared title 'Sher-e-Baloch' while balancing loyalty, betrayal, and survival in a ruthless underworld. Starring Ranveer Singh, Akshaye Khanna, and Sanjay Dutt.",
+      "isCustom": true,
+      "type": "movie",
+      "country": "India"
+    },
+    {
       "id": "mb-m-7723849637673029968",
       "subjectId": "7723849637673029968",
       "detailPath": "dhurandhar-hindi-iRsvvgqjzc9",
