@@ -10,6 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const { Transform } = require('stream');
 const crypto = require('crypto');
+const zlib = require('zlib');
 const { spawn } = require('child_process');
 const ffmpegPath = require('ffmpeg-static');
 
@@ -1142,13 +1143,19 @@ app.get('/api/content', async (req, res) => {
 
     res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
 
-    // Lightning-fast RAM cache check (60s TTL)
+    // Lightning-fast RAM cache check (60s TTL) with pre-gzipped streaming
     if (_contentApiCache.payload && _contentApiCache.etag && (Date.now() - _contentApiCache.timestamp < 60000)) {
       const clientEtag = req.headers['if-none-match'];
       if (clientEtag && clientEtag === _contentApiCache.etag) {
         return res.status(304).end();
       }
       res.setHeader('ETag', _contentApiCache.etag);
+      const acceptEncoding = req.headers['accept-encoding'] || '';
+      if (_contentApiCache.gzipBuffer && acceptEncoding.includes('gzip')) {
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        return res.send(_contentApiCache.gzipBuffer);
+      }
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       return res.send(_contentApiCache.payload);
     }
@@ -1288,13 +1295,19 @@ app.get('/api/content', async (req, res) => {
       }
     }
 
-    // Optimization: Deduplicate episodes in series.seasons (cuts 30MB of redundant JSON string)
+    // Optimization: Deduplicate episodes in series.seasons & strip redundant servers arrays (cuts 19MB to 6MB)
     if (Array.isArray(data.series)) {
       data.series.forEach(s => {
         if (s.seasons && Array.isArray(s.episodes) && s.episodes.length > 0) {
           s.seasons = s.seasons.map(sea => {
             const { episodes, ...rest } = sea;
             return { ...rest, episodesCount: (episodes ? episodes.length : s.episodes.length) };
+          });
+        }
+        if (Array.isArray(s.episodes)) {
+          s.episodes = s.episodes.map(ep => {
+            const { servers, directStreamUrl, ...rest } = ep;
+            return rest;
           });
         }
       });
@@ -1307,12 +1320,24 @@ app.get('/api/content', async (req, res) => {
 
     const jsonString = JSON.stringify(data);
     const hash = crypto.createHash('md5').update(jsonString).digest('hex');
+    let gzipBuffer = null;
+    try {
+      gzipBuffer = zlib.gzipSync(Buffer.from(jsonString, 'utf8'), { level: 6 });
+    } catch (_) {}
+
     _contentApiCache = {
       payload: jsonString,
+      gzipBuffer: gzipBuffer,
       etag: `"${hash}"`,
       timestamp: Date.now()
     };
     res.setHeader('ETag', _contentApiCache.etag);
+    const acceptEncoding = req.headers['accept-encoding'] || '';
+    if (gzipBuffer && acceptEncoding.includes('gzip')) {
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      return res.send(gzipBuffer);
+    }
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.send(jsonString);
   } catch (err) {

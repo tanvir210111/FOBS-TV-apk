@@ -903,7 +903,7 @@ async function loadSeedContent() {
 }
 
 // Robust Fetch with AbortController Timeout and Cold-Start Retries
-async function fetchApiWithRetry(endpoint, options = {}, { timeout = 25000, maxRetries = 2, delay = 2500 } = {}) {
+async function fetchApiWithRetry(endpoint, options = {}, { timeout = 40000, maxRetries = 2, delay = 2500 } = {}) {
   let attempt = 0;
   while (attempt <= maxRetries) {
     attempt++;
@@ -993,7 +993,7 @@ async function syncContentWithBackend({ force = false, isBackground = false, isI
 
   try {
     const data = await fetchApiWithRetry(`/api/content?_t=${Date.now()}`, {}, {
-      timeout: 25000,
+      timeout: 45000,
       maxRetries: 2,
       delay: 3000
     });

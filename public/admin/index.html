@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -12,11 +13,14 @@
   <!-- Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap"
+    rel="stylesheet">
   <!-- FontAwesome 6 Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <link rel="stylesheet" href="/admin/style.css?v=3.4.0">
 </head>
+
 <body>
 
   <!-- MASTER LOGIN MODAL -->
@@ -35,7 +39,8 @@
         <div class="input-group">
           <label for="admin-password"><i class="fa-solid fa-key"></i> Master Password</label>
           <div class="input-password-wrap">
-            <input type="password" id="admin-password" placeholder="••••••••••••" required autocomplete="current-password">
+            <input type="password" id="admin-password" placeholder="••••••••••••" required
+              autocomplete="current-password">
             <button type="button" id="btn-toggle-pwd" class="btn-eye" title="Toggle Visibility">
               <i class="fa-regular fa-eye"></i>
             </button>
@@ -98,12 +103,15 @@
         <a href="#curator" class="nav-item" data-tab="curator">
           <i class="fa-solid fa-fire-flame-curved" style="color: #f97316;"></i>
           <span>Trending Curator</span>
-          <span class="badge-pill live" style="background: rgba(249, 115, 22, 0.2); color: #fb923c; border-color: rgba(249, 115, 22, 0.4); margin-left: auto;">Top 30</span>
+          <span class="badge-pill live"
+            style="background: rgba(249, 115, 22, 0.2); color: #fb923c; border-color: rgba(249, 115, 22, 0.4); margin-left: auto;">Top
+            30</span>
         </a>
         <a href="#ongoing" class="nav-item" data-tab="ongoing">
           <i class="fa-solid fa-clock-rotate-left" style="color: #00f2fe;"></i>
           <span>Ongoing Manager</span>
-          <span id="badge-ongoing-count" class="badge-pill live" style="background: rgba(0, 242, 254, 0.2); color: #00f2fe; border-color: rgba(0, 242, 254, 0.4); margin-left: auto;">0</span>
+          <span id="badge-ongoing-count" class="badge-pill live"
+            style="background: rgba(0, 242, 254, 0.2); color: #00f2fe; border-color: rgba(0, 242, 254, 0.4); margin-left: auto;">0</span>
         </a>
 
         <div class="nav-section-label">ENGAGEMENT & FEEDBACK</div>
@@ -184,11 +192,13 @@
             <span class="metric-chip"><i class="fa-solid fa-code-commit"></i> v3.2.0 Pro</span>
             <span class="metric-chip"><i class="fa-solid fa-memory"></i> <strong id="ram-usage">-- MB</strong></span>
           </div>
-          <button id="btn-quick-fix" class="btn-secondary" onclick="triggerRepairStreams()" title="1-Click Auto-Repair Playback Streams">
+          <button id="btn-quick-fix" class="btn-secondary" onclick="triggerRepairStreams()"
+            title="1-Click Auto-Repair Playback Streams">
             <i class="fa-solid fa-wrench"></i>
             <span>Fix Playback</span>
           </button>
-          <button id="btn-deploy-vps" class="btn-primary glow" onclick="triggerVpsDeploy()" title="Deploy latest changes to VPS server">
+          <button id="btn-deploy-vps" class="btn-primary glow" onclick="triggerVpsDeploy()"
+            title="Deploy latest changes to VPS server">
             <i class="fa-solid fa-rocket"></i>
             <span>Deploy VPS</span>
           </button>
@@ -220,7 +230,8 @@
             <div class="metric-info">
               <span class="metric-label">v3.2.0 Active Audience</span>
               <h3 id="stat-users" class="metric-number">0</h3>
-              <span class="metric-hint"><i class="fa-solid fa-circle-check" style="color: #10b981;"></i> Verified v3.2.0 only</span>
+              <span class="metric-hint"><i class="fa-solid fa-circle-check" style="color: #10b981;"></i> Verified v3.2.0
+                only</span>
             </div>
           </div>
           <div class="metric-card glass">
@@ -231,8 +242,10 @@
               <span class="metric-hint"><i class="fa-solid fa-chart-line"></i> Real-time tracking</span>
             </div>
           </div>
-          <div class="metric-card glass clickable" onclick="switchAdminTab('reports')" style="cursor: pointer; border: 1px solid rgba(239, 68, 68, 0.35);">
-            <div class="metric-icon red" style="background: rgba(239, 68, 68, 0.15); color: #ef4444;"><i class="fa-solid fa-triangle-exclamation"></i></div>
+          <div class="metric-card glass clickable" onclick="switchAdminTab('reports')"
+            style="cursor: pointer; border: 1px solid rgba(239, 68, 68, 0.35);">
+            <div class="metric-icon red" style="background: rgba(239, 68, 68, 0.15); color: #ef4444;"><i
+                class="fa-solid fa-triangle-exclamation"></i></div>
             <div class="metric-info">
               <span class="metric-label">Video Reports</span>
               <h3 id="stat-reports" class="metric-number" style="color: #f87171;">0</h3>
@@ -286,7 +299,8 @@
                 <i class="fa-solid fa-comments"></i>
                 <span>Recent User Comments & Reactions</span>
               </div>
-              <button class="btn-text-action" onclick="switchAdminTab('comments')">View All <i class="fa-solid fa-chevron-right"></i></button>
+              <button class="btn-text-action" onclick="switchAdminTab('comments')">View All <i
+                  class="fa-solid fa-chevron-right"></i></button>
             </div>
             <div class="card-body" id="overview-recent-comments">
               <div class="empty-state-mini">Loading latest user comments...</div>
@@ -301,7 +315,8 @@
               <i class="fa-solid fa-inbox"></i>
               <span>Pending User Movie/Series Requests</span>
             </div>
-            <button class="btn-text-action" onclick="switchAdminTab('requests')">Manage Requests <i class="fa-solid fa-chevron-right"></i></button>
+            <button class="btn-text-action" onclick="switchAdminTab('requests')">Manage Requests <i
+                class="fa-solid fa-chevron-right"></i></button>
           </div>
           <div class="card-body">
             <div class="table-responsive">
@@ -317,7 +332,9 @@
                   </tr>
                 </thead>
                 <tbody id="overview-requests-tbody">
-                  <tr><td colspan="6" class="text-center">Loading requests...</td></tr>
+                  <tr>
+                    <td colspan="6" class="text-center">Loading requests...</td>
+                  </tr>
                 </tbody>
               </table>
             </div>
@@ -330,7 +347,8 @@
         <div class="table-toolbar glass">
           <div class="toolbar-search">
             <i class="fa-solid fa-magnifying-glass"></i>
-            <input type="text" id="movies-search-input" placeholder="Search movies by title, year, genre..." oninput="filterMoviesTable()">
+            <input type="text" id="movies-search-input" placeholder="Search movies by title, year, genre..."
+              oninput="filterMoviesTable()">
           </div>
           <div class="toolbar-actions">
             <select id="movies-industry-filter" class="custom-select" onchange="filterMoviesTable()">
@@ -367,7 +385,9 @@
                 </tr>
               </thead>
               <tbody id="movies-tbody">
-                <tr><td colspan="7" class="text-center">Loading movies catalog...</td></tr>
+                <tr>
+                  <td colspan="7" class="text-center">Loading movies catalog...</td>
+                </tr>
               </tbody>
             </table>
           </div>
@@ -380,7 +400,8 @@
         <div class="table-toolbar glass">
           <div class="toolbar-search">
             <i class="fa-solid fa-magnifying-glass"></i>
-            <input type="text" id="series-search-input" placeholder="Search series by title..." oninput="filterSeriesTable()">
+            <input type="text" id="series-search-input" placeholder="Search series by title..."
+              oninput="filterSeriesTable()">
           </div>
           <div class="toolbar-actions">
             <select id="series-industry-filter" class="custom-select" onchange="filterSeriesTable()">
@@ -419,7 +440,9 @@
                 </tr>
               </thead>
               <tbody id="series-tbody">
-                <tr><td colspan="7" class="text-center">Loading series catalog...</td></tr>
+                <tr>
+                  <td colspan="7" class="text-center">Loading series catalog...</td>
+                </tr>
               </tbody>
             </table>
           </div>
@@ -432,7 +455,8 @@
         <div class="table-toolbar glass">
           <div class="toolbar-search">
             <i class="fa-solid fa-magnifying-glass"></i>
-            <input type="text" id="channel-search-input" placeholder="Search channels..." oninput="filterChannelsTable()">
+            <input type="text" id="channel-search-input" placeholder="Search channels..."
+              oninput="filterChannelsTable()">
           </div>
           <div class="toolbar-actions">
             <button class="btn-primary glow" onclick="openAddChannelModal()">
@@ -455,7 +479,9 @@
                 </tr>
               </thead>
               <tbody id="channels-tbody">
-                <tr><td colspan="5" class="text-center">Loading channels...</td></tr>
+                <tr>
+                  <td colspan="5" class="text-center">Loading channels...</td>
+                </tr>
               </tbody>
             </table>
           </div>
@@ -466,31 +492,40 @@
       <section id="tab-curator" class="tab-content">
         <div class="section-top-bar glass">
           <div class="section-desc">
-            <h3><i class="fa-solid fa-fire-flame-curved" style="color: #f97316;"></i> Top 30 Trending &amp; Manual Ranking Curator</h3>
-            <p>Manually organize, pin, and rank the exact Top 30 items for Movies, Series, Anime &amp; Home Screen in FOBS TV.</p>
+            <h3><i class="fa-solid fa-fire-flame-curved" style="color: #f97316;"></i> Top 30 Trending &amp; Manual
+              Ranking Curator</h3>
+            <p>Manually organize, pin, and rank the exact Top 30 items for Movies, Series, Anime &amp; Home Screen in
+              FOBS TV.</p>
           </div>
           <div class="section-actions" style="display: flex; gap: 10px; flex-wrap: wrap;">
-            <button type="button" class="btn-secondary" onclick="autoPopulateCuratorFromViews()" title="Auto-fill top 30 from highest viewer counts">
+            <button type="button" class="btn-secondary" onclick="autoPopulateCuratorFromViews()"
+              title="Auto-fill top 30 from highest viewer counts">
               <i class="fa-solid fa-wand-magic-sparkles"></i> Auto-Fill from Views
             </button>
-            <button type="button" class="btn-primary glow" id="btn-save-curator" onclick="saveCuratorRankings()" style="background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);">
+            <button type="button" class="btn-primary glow" id="btn-save-curator" onclick="saveCuratorRankings()"
+              style="background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);">
               <i class="fa-solid fa-floppy-disk"></i> Save Top 30 Rankings
             </button>
           </div>
         </div>
 
         <!-- Curator Sub-Navigation Tabs -->
-        <div style="display: flex; gap: 8px; margin: 18px 0 14px 0; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 12px; overflow-x: auto;">
-          <button type="button" class="btn-secondary curator-tab active" data-curator-cat="movies" onclick="switchCuratorCategory('movies')">
+        <div
+          style="display: flex; gap: 8px; margin: 18px 0 14px 0; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 12px; overflow-x: auto;">
+          <button type="button" class="btn-secondary curator-tab active" data-curator-cat="movies"
+            onclick="switchCuratorCategory('movies')">
             <i class="fa-solid fa-film"></i> Trending Movies (<span id="curator-count-movies">0</span>/30)
           </button>
-          <button type="button" class="btn-secondary curator-tab" data-curator-cat="series" onclick="switchCuratorCategory('series')">
+          <button type="button" class="btn-secondary curator-tab" data-curator-cat="series"
+            onclick="switchCuratorCategory('series')">
             <i class="fa-solid fa-tv"></i> Trending Series (<span id="curator-count-series">0</span>/30)
           </button>
-          <button type="button" class="btn-secondary curator-tab" data-curator-cat="anime" onclick="switchCuratorCategory('anime')">
+          <button type="button" class="btn-secondary curator-tab" data-curator-cat="anime"
+            onclick="switchCuratorCategory('anime')">
             <i class="fa-solid fa-dragon"></i> Trending Anime (<span id="curator-count-anime">0</span>/30)
           </button>
-          <button type="button" class="btn-secondary curator-tab" data-curator-cat="home" onclick="switchCuratorCategory('home')">
+          <button type="button" class="btn-secondary curator-tab" data-curator-cat="home"
+            onclick="switchCuratorCategory('home')">
             <i class="fa-solid fa-house-fire"></i> Home Trending (<span id="curator-count-home">0</span>/30)
           </button>
         </div>
@@ -500,11 +535,16 @@
           <div style="position: relative;">
             <div style="display: flex; gap: 10px; align-items: center;">
               <i class="fa-solid fa-magnifying-glass" style="color: #f97316;"></i>
-              <input type="text" id="curator-search-input" class="form-input" placeholder="Search any movie or TV series title to add to this Top 30 list..." style="flex: 1;" oninput="searchCuratorCandidates(this.value)">
-              <button type="button" class="btn-secondary" onclick="document.getElementById('curator-search-input').value=''; searchCuratorCandidates('');">Clear</button>
+              <input type="text" id="curator-search-input" class="form-input"
+                placeholder="Search any movie or TV series title to add to this Top 30 list..." style="flex: 1;"
+                oninput="searchCuratorCandidates(this.value)">
+              <button type="button" class="btn-secondary"
+                onclick="document.getElementById('curator-search-input').value=''; searchCuratorCandidates('');">Clear</button>
             </div>
             <!-- Live Search Candidate Results Dropdown -->
-            <div id="curator-search-dropdown" style="display: none; position: absolute; top: 100%; left: 0; right: 0; background: #0f172a; border: 1px solid rgba(249, 115, 22, 0.35); box-shadow: 0 10px 30px rgba(0,0,0,0.8); border-radius: 10px; margin-top: 6px; max-height: 280px; overflow-y: auto; z-index: 1000; padding: 6px;"></div>
+            <div id="curator-search-dropdown"
+              style="display: none; position: absolute; top: 100%; left: 0; right: 0; background: #0f172a; border: 1px solid rgba(249, 115, 22, 0.35); box-shadow: 0 10px 30px rgba(0,0,0,0.8); border-radius: 10px; margin-top: 6px; max-height: 280px; overflow-y: auto; z-index: 1000; padding: 6px;">
+            </div>
           </div>
         </div>
 
@@ -523,7 +563,10 @@
                 </tr>
               </thead>
               <tbody id="curator-tbody">
-                <tr><td colspan="6" class="text-center" style="padding: 30px; color: #64748b;">Loading Top 30 Rankings...</td></tr>
+                <tr>
+                  <td colspan="6" class="text-center" style="padding: 30px; color: #64748b;">Loading Top 30 Rankings...
+                  </td>
+                </tr>
               </tbody>
             </table>
           </div>
@@ -534,14 +577,18 @@
       <section id="tab-ongoing" class="tab-content">
         <div class="section-top-bar glass">
           <div class="section-desc">
-            <h3><i class="fa-solid fa-clock-rotate-left" style="color: #00f2fe;"></i> Ongoing Series &amp; Movies Manager</h3>
-            <p>Curate, rank, and organize the official Ongoing section displayed above Coming Soon on the FOBS TV homepage.</p>
+            <h3><i class="fa-solid fa-clock-rotate-left" style="color: #00f2fe;"></i> Ongoing Series &amp; Movies
+              Manager</h3>
+            <p>Curate, rank, and organize the official Ongoing section displayed above Coming Soon on the FOBS TV
+              homepage.</p>
           </div>
           <div class="section-actions" style="display: flex; gap: 10px; flex-wrap: wrap;">
-            <button type="button" class="btn-primary glow" id="btn-open-add-ongoing" onclick="openAddOngoingModal()" style="background: linear-gradient(135deg, #00f2fe 0%, #00a8ff 100%); color: #000; font-weight: 700; box-shadow: 0 4px 15px rgba(0, 242, 254, 0.4);">
+            <button type="button" class="btn-primary glow" id="btn-open-add-ongoing" onclick="openAddOngoingModal()"
+              style="background: linear-gradient(135deg, #00f2fe 0%, #00a8ff 100%); color: #000; font-weight: 700; box-shadow: 0 4px 15px rgba(0, 242, 254, 0.4);">
               <i class="fa-solid fa-plus"></i> Add Ongoing
             </button>
-            <button type="button" class="btn-primary glow" id="btn-save-ongoing" onclick="saveOngoingRankings()" style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: #fff; font-weight: 700; box-shadow: 0 4px 15px rgba(16, 185, 129, 0.35);">
+            <button type="button" class="btn-primary glow" id="btn-save-ongoing" onclick="saveOngoingRankings()"
+              style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: #fff; font-weight: 700; box-shadow: 0 4px 15px rgba(16, 185, 129, 0.35);">
               <i class="fa-solid fa-floppy-disk"></i> Save Ongoing Rankings
             </button>
           </div>
@@ -552,14 +599,20 @@
           <div style="position: relative;">
             <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
               <i class="fa-solid fa-magnifying-glass" style="color: #00f2fe;"></i>
-              <input type="text" id="ongoing-search-input" class="form-input" placeholder="Quick search any uploaded series or movie to add to Ongoing..." style="flex: 1; min-width: 250px;" oninput="searchOngoingCandidates(this.value)">
-              <button type="button" class="btn-secondary" onclick="document.getElementById('ongoing-search-input').value=''; searchOngoingCandidates('');">Clear</button>
-              <button type="button" class="btn-secondary" onclick="openAddOngoingModal()" style="border-color: rgba(0, 242, 254, 0.4); color: #00f2fe; background: rgba(0, 242, 254, 0.08);">
+              <input type="text" id="ongoing-search-input" class="form-input"
+                placeholder="Quick search any uploaded series or movie to add to Ongoing..."
+                style="flex: 1; min-width: 250px;" oninput="searchOngoingCandidates(this.value)">
+              <button type="button" class="btn-secondary"
+                onclick="document.getElementById('ongoing-search-input').value=''; searchOngoingCandidates('');">Clear</button>
+              <button type="button" class="btn-secondary" onclick="openAddOngoingModal()"
+                style="border-color: rgba(0, 242, 254, 0.4); color: #00f2fe; background: rgba(0, 242, 254, 0.08);">
                 <i class="fa-solid fa-list-check"></i> Browse All Uploaded Series
               </button>
             </div>
             <!-- Live Search Candidate Results Dropdown -->
-            <div id="ongoing-search-dropdown" style="display: none; position: absolute; top: 100%; left: 0; right: 0; background: #0f172a; border: 1px solid rgba(0, 242, 254, 0.35); box-shadow: 0 10px 30px rgba(0,0,0,0.8); border-radius: 10px; margin-top: 6px; max-height: 300px; overflow-y: auto; z-index: 1000; padding: 6px;"></div>
+            <div id="ongoing-search-dropdown"
+              style="display: none; position: absolute; top: 100%; left: 0; right: 0; background: #0f172a; border: 1px solid rgba(0, 242, 254, 0.35); box-shadow: 0 10px 30px rgba(0,0,0,0.8); border-radius: 10px; margin-top: 6px; max-height: 300px; overflow-y: auto; z-index: 1000; padding: 6px;">
+            </div>
           </div>
         </div>
 
@@ -578,7 +631,10 @@
                 </tr>
               </thead>
               <tbody id="ongoing-tbody">
-                <tr><td colspan="6" class="text-center" style="padding: 30px; color: #64748b;">Loading Ongoing Titles...</td></tr>
+                <tr>
+                  <td colspan="6" class="text-center" style="padding: 30px; color: #64748b;">Loading Ongoing Titles...
+                  </td>
+                </tr>
               </tbody>
             </table>
           </div>
@@ -586,50 +642,67 @@
       </section>
 
       <!-- ADD ONGOING MODAL -->
-      <div id="modal-add-ongoing" class="modal-backdrop" style="display: none;" onclick="if(event.target === this) closeAddOngoingModal()">
-        <div class="modal-card glass" style="max-width: 900px; width: 95%; max-height: 85vh; display: flex; flex-direction: column; background: #0b1120; border: 1px solid rgba(0, 242, 254, 0.35); box-shadow: 0 20px 60px rgba(0,0,0,0.85); border-radius: 14px;">
-          <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; padding: 18px 24px; border-bottom: 1px solid rgba(255,255,255,0.08);">
+      <div id="modal-add-ongoing" class="modal-backdrop" style="display: none;"
+        onclick="if(event.target === this) closeAddOngoingModal()">
+        <div class="modal-card glass"
+          style="max-width: 900px; width: 95%; max-height: 85vh; display: flex; flex-direction: column; background: #0b1120; border: 1px solid rgba(0, 242, 254, 0.35); box-shadow: 0 20px 60px rgba(0,0,0,0.85); border-radius: 14px;">
+          <div class="modal-header"
+            style="display: flex; justify-content: space-between; align-items: center; padding: 18px 24px; border-bottom: 1px solid rgba(255,255,255,0.08);">
             <div style="display: flex; align-items: center; gap: 12px;">
-              <div style="width: 40px; height: 40px; border-radius: 10px; background: rgba(0, 242, 254, 0.15); display: flex; align-items: center; justify-content: center; color: #00f2fe; font-size: 18px;">
+              <div
+                style="width: 40px; height: 40px; border-radius: 10px; background: rgba(0, 242, 254, 0.15); display: flex; align-items: center; justify-content: center; color: #00f2fe; font-size: 18px;">
                 <i class="fa-solid fa-clock-rotate-left"></i>
               </div>
               <div>
                 <h3 style="margin: 0; font-size: 18px; color: #fff; font-weight: 700;">Add Ongoing Series / Movie</h3>
-                <p style="margin: 2px 0 0 0; font-size: 12px; color: #94a3b8;">Select any uploaded title from the FOBS TV catalog to feature in Ongoing</p>
+                <p style="margin: 2px 0 0 0; font-size: 12px; color: #94a3b8;">Select any uploaded title from the FOBS
+                  TV catalog to feature in Ongoing</p>
               </div>
             </div>
-            <button type="button" class="btn-icon" onclick="closeAddOngoingModal()" style="color: #94a3b8; font-size: 20px; background: none; border: none; cursor: pointer;">
+            <button type="button" class="btn-icon" onclick="closeAddOngoingModal()"
+              style="color: #94a3b8; font-size: 20px; background: none; border: none; cursor: pointer;">
               <i class="fa-solid fa-xmark"></i>
             </button>
           </div>
 
           <!-- Filters & Search Bar in Modal -->
-          <div style="padding: 14px 24px; border-bottom: 1px solid rgba(255,255,255,0.06); display: flex; gap: 12px; flex-wrap: wrap; align-items: center; background: rgba(0,0,0,0.2);">
+          <div
+            style="padding: 14px 24px; border-bottom: 1px solid rgba(255,255,255,0.06); display: flex; gap: 12px; flex-wrap: wrap; align-items: center; background: rgba(0,0,0,0.2);">
             <div style="flex: 1; min-width: 240px; position: relative;">
-              <i class="fa-solid fa-magnifying-glass" style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #64748b; font-size: 13px;"></i>
-              <input type="text" id="modal-ongoing-search" class="form-input" placeholder="Search uploaded series or movies..." style="padding-left: 36px; width: 100%;" oninput="filterAddOngoingModal()">
+              <i class="fa-solid fa-magnifying-glass"
+                style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #64748b; font-size: 13px;"></i>
+              <input type="text" id="modal-ongoing-search" class="form-input"
+                placeholder="Search uploaded series or movies..." style="padding-left: 36px; width: 100%;"
+                oninput="filterAddOngoingModal()">
             </div>
             <div style="display: flex; gap: 8px;">
-              <button type="button" class="btn-tab active" id="modal-filter-series" onclick="setAddOngoingTypeFilter('series')" style="padding: 6px 14px; font-size: 12px; border-radius: 6px; cursor: pointer;">
+              <button type="button" class="btn-tab active" id="modal-filter-series"
+                onclick="setAddOngoingTypeFilter('series')"
+                style="padding: 6px 14px; font-size: 12px; border-radius: 6px; cursor: pointer;">
                 <i class="fa-solid fa-tv"></i> Series (<span id="modal-series-count">0</span>)
               </button>
-              <button type="button" class="btn-tab" id="modal-filter-movies" onclick="setAddOngoingTypeFilter('movies')" style="padding: 6px 14px; font-size: 12px; border-radius: 6px; cursor: pointer;">
+              <button type="button" class="btn-tab" id="modal-filter-movies" onclick="setAddOngoingTypeFilter('movies')"
+                style="padding: 6px 14px; font-size: 12px; border-radius: 6px; cursor: pointer;">
                 <i class="fa-solid fa-film"></i> Movies (<span id="modal-movies-count">0</span>)
               </button>
-              <button type="button" class="btn-tab" id="modal-filter-all" onclick="setAddOngoingTypeFilter('all')" style="padding: 6px 14px; font-size: 12px; border-radius: 6px; cursor: pointer;">
+              <button type="button" class="btn-tab" id="modal-filter-all" onclick="setAddOngoingTypeFilter('all')"
+                style="padding: 6px 14px; font-size: 12px; border-radius: 6px; cursor: pointer;">
                 All (<span id="modal-all-count">0</span>)
               </button>
             </div>
           </div>
 
           <!-- Scrollable Grid of Titles -->
-          <div id="modal-ongoing-list" style="flex: 1; overflow-y: auto; padding: 18px 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; max-height: 52vh;">
+          <div id="modal-ongoing-list"
+            style="flex: 1; overflow-y: auto; padding: 18px 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; max-height: 52vh;">
             <!-- Dynamic Cards Populated by admin.js -->
           </div>
 
-          <div class="modal-footer" style="padding: 14px 24px; border-top: 1px solid rgba(255,255,255,0.08); display: flex; justify-content: space-between; align-items: center; background: rgba(0,0,0,0.3);">
+          <div class="modal-footer"
+            style="padding: 14px 24px; border-top: 1px solid rgba(255,255,255,0.08); display: flex; justify-content: space-between; align-items: center; background: rgba(0,0,0,0.3);">
             <span style="font-size: 13px; color: #94a3b8;" id="modal-selected-summary">0 ongoing titles in list</span>
-            <button type="button" class="btn-primary" onclick="closeAddOngoingModal()" style="background: linear-gradient(135deg, #00f2fe 0%, #00a8ff 100%); color: #000; font-weight: 700; padding: 8px 22px; border-radius: 8px; cursor: pointer;">
+            <button type="button" class="btn-primary" onclick="closeAddOngoingModal()"
+              style="background: linear-gradient(135deg, #00f2fe 0%, #00a8ff 100%); color: #000; font-weight: 700; padding: 8px 22px; border-radius: 8px; cursor: pointer;">
               Done
             </button>
           </div>
@@ -640,8 +713,10 @@
       <section id="tab-reports" class="tab-content">
         <div class="section-top-bar glass">
           <div class="section-desc">
-            <h3><i class="fa-solid fa-triangle-exclamation" style="color: #ef4444;"></i> Video Issue Reports &amp; Stream Diagnostics</h3>
-            <p>Real-time reports submitted directly from the player by mobile viewers (playback issues, audio delay, subtitle mismatch, broken stream).</p>
+            <h3><i class="fa-solid fa-triangle-exclamation" style="color: #ef4444;"></i> Video Issue Reports &amp;
+              Stream Diagnostics</h3>
+            <p>Real-time reports submitted directly from the player by mobile viewers (playback issues, audio delay,
+              subtitle mismatch, broken stream).</p>
           </div>
           <div class="section-top-actions">
             <button class="btn-secondary" onclick="loadReports()">
@@ -660,15 +735,18 @@
               <span class="metric-hint">All-time submissions</span>
             </div>
           </div>
-          <div class="metric-card glass clickable" onclick="setReportsFilter('pending')" style="cursor: pointer; border: 1px solid rgba(239, 68, 68, 0.45);">
-            <div class="metric-icon red" style="background: rgba(239, 68, 68, 0.15); color: #ef4444;"><i class="fa-solid fa-circle-exclamation"></i></div>
+          <div class="metric-card glass clickable" onclick="setReportsFilter('pending')"
+            style="cursor: pointer; border: 1px solid rgba(239, 68, 68, 0.45);">
+            <div class="metric-icon red" style="background: rgba(239, 68, 68, 0.15); color: #ef4444;"><i
+                class="fa-solid fa-circle-exclamation"></i></div>
             <div class="metric-info">
               <span class="metric-label">Pending Action</span>
               <h3 id="stat-rep-pending" class="metric-number" style="color: #f87171;">0</h3>
               <span class="metric-hint">Needs attention</span>
             </div>
           </div>
-          <div class="metric-card glass clickable" onclick="setReportsFilter('resolved')" style="cursor: pointer; border: 1px solid rgba(16, 185, 129, 0.3);">
+          <div class="metric-card glass clickable" onclick="setReportsFilter('resolved')"
+            style="cursor: pointer; border: 1px solid rgba(16, 185, 129, 0.3);">
             <div class="metric-icon green"><i class="fa-solid fa-circle-check"></i></div>
             <div class="metric-info">
               <span class="metric-label">Resolved Issues</span>
@@ -679,19 +757,23 @@
         </div>
 
         <div class="card glass">
-          <div class="table-toolbar" style="padding: 16px 20px; border-bottom: 1px solid rgba(255,255,255,0.06); display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;">
+          <div class="table-toolbar"
+            style="padding: 16px 20px; border-bottom: 1px solid rgba(255,255,255,0.06); display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;">
             <div class="toolbar-search" style="flex: 1; min-width: 250px;">
               <i class="fa-solid fa-magnifying-glass"></i>
-              <input type="text" id="reports-search-input" placeholder="Search by media title, reason, user email, details..." oninput="filterReportsTable()">
+              <input type="text" id="reports-search-input"
+                placeholder="Search by media title, reason, user email, details..." oninput="filterReportsTable()">
             </div>
             <div class="users-filter-tabs" style="display: flex; gap: 8px; flex-wrap: wrap;">
               <button type="button" class="btn-filter-chip active" id="chip-rep-all" onclick="setReportsFilter('all')">
                 <i class="fa-solid fa-list"></i> All (<span id="chip-rep-count-all">0</span>)
               </button>
-              <button type="button" class="btn-filter-chip" id="chip-rep-pending" onclick="setReportsFilter('pending')" style="color: #f87171; border-color: rgba(239, 68, 68, 0.4); font-weight: 700;">
+              <button type="button" class="btn-filter-chip" id="chip-rep-pending" onclick="setReportsFilter('pending')"
+                style="color: #f87171; border-color: rgba(239, 68, 68, 0.4); font-weight: 700;">
                 <i class="fa-solid fa-triangle-exclamation"></i> Pending (<span id="chip-rep-count-pending">0</span>)
               </button>
-              <button type="button" class="btn-filter-chip" id="chip-rep-resolved" onclick="setReportsFilter('resolved')" style="color: #10b981; font-weight: 700;">
+              <button type="button" class="btn-filter-chip" id="chip-rep-resolved"
+                onclick="setReportsFilter('resolved')" style="color: #10b981; font-weight: 700;">
                 <i class="fa-solid fa-circle-check"></i> Resolved (<span id="chip-rep-count-resolved">0</span>)
               </button>
             </div>
@@ -711,7 +793,9 @@
                 </tr>
               </thead>
               <tbody id="reports-tbody">
-                <tr><td colspan="8" class="text-center">Loading video reports...</td></tr>
+                <tr>
+                  <td colspan="8" class="text-center">Loading video reports...</td>
+                </tr>
               </tbody>
             </table>
           </div>
@@ -723,7 +807,8 @@
         <div class="section-top-bar glass">
           <div class="section-desc">
             <h3><i class="fa-solid fa-bullhorn"></i> In-App Popups & Announcements Manager</h3>
-            <p>Create instant notices that appear as a rich popup on FOBS TV v3.2.0 app launch. Monitor real-time likes, dislikes, and viewer comments.</p>
+            <p>Create instant notices that appear as a rich popup on FOBS TV v3.2.0 app launch. Monitor real-time likes,
+              dislikes, and viewer comments.</p>
           </div>
           <button class="btn-primary glow" onclick="openAddNotificationModal()">
             <i class="fa-solid fa-plus"></i>
@@ -741,7 +826,8 @@
         <div class="table-toolbar glass">
           <div class="toolbar-search">
             <i class="fa-solid fa-magnifying-glass"></i>
-            <input type="text" id="comments-search-input" placeholder="Filter comments by user, text, or movie..." oninput="filterCommentsTable()">
+            <input type="text" id="comments-search-input" placeholder="Filter comments by user, text, or movie..."
+              oninput="filterCommentsTable()">
           </div>
           <div class="toolbar-actions">
             <button class="btn-secondary" onclick="loadAllComments()">
@@ -765,7 +851,9 @@
                 </tr>
               </thead>
               <tbody id="comments-tbody">
-                <tr><td colspan="6" class="text-center">Loading community comments...</td></tr>
+                <tr>
+                  <td colspan="6" class="text-center">Loading community comments...</td>
+                </tr>
               </tbody>
             </table>
           </div>
@@ -776,11 +864,14 @@
       <section id="tab-users" class="tab-content">
         <div class="section-top-bar glass">
           <div class="section-desc">
-            <h3><i class="fa-solid fa-users" style="color: #38bdf8;"></i> v3.2.0 Verified Audience &amp; Realtime Active Devices</h3>
-            <p>Strictly monitors active members and devices running <strong>FOBS TV v3.2.0</strong>. Pre-v3.2.0 records are automatically filtered out.</p>
+            <h3><i class="fa-solid fa-users" style="color: #38bdf8;"></i> v3.2.0 Verified Audience &amp; Realtime Active
+              Devices</h3>
+            <p>Strictly monitors active members and devices running <strong>FOBS TV v3.2.0</strong>. Pre-v3.2.0 records
+              are automatically filtered out.</p>
           </div>
           <div class="section-top-actions">
-            <button class="btn-danger" onclick="purgeOldVersions()" title="Remove all legacy pre-v3.2.0 user and device records">
+            <button class="btn-danger" onclick="purgeOldVersions()"
+              title="Remove all legacy pre-v3.2.0 user and device records">
               <i class="fa-solid fa-trash-can"></i>
               <span>Purge Pre-v3.2.0 Records</span>
             </button>
@@ -792,7 +883,8 @@
         </div>
 
         <div class="metrics-grid" style="margin-bottom: 24px;">
-          <div class="metric-card glass clickable" onclick="setUserAudienceFilter('all')" title="Click to view all audience" style="cursor: pointer;">
+          <div class="metric-card glass clickable" onclick="setUserAudienceFilter('all')"
+            title="Click to view all audience" style="cursor: pointer;">
             <div class="metric-icon cyan"><i class="fa-solid fa-users"></i></div>
             <div class="metric-info">
               <span class="metric-label">All Audience</span>
@@ -800,7 +892,8 @@
               <span class="metric-hint">Combined all platforms</span>
             </div>
           </div>
-          <div class="metric-card glass clickable" onclick="setUserAudienceFilter('app')" title="Click to view Mobile App users" style="cursor: pointer; border: 1px solid rgba(56, 189, 248, 0.4);">
+          <div class="metric-card glass clickable" onclick="setUserAudienceFilter('app')"
+            title="Click to view Mobile App users" style="cursor: pointer; border: 1px solid rgba(56, 189, 248, 0.4);">
             <div class="metric-icon blue"><i class="fa-brands fa-android"></i></div>
             <div class="metric-info">
               <span class="metric-label">App (Mobile)</span>
@@ -808,7 +901,8 @@
               <span class="metric-hint">Android phones &amp; tablets</span>
             </div>
           </div>
-          <div class="metric-card glass clickable" onclick="setUserAudienceFilter('tv')" title="Click to view Android TV users" style="cursor: pointer; border: 1px solid rgba(245, 158, 11, 0.4);">
+          <div class="metric-card glass clickable" onclick="setUserAudienceFilter('tv')"
+            title="Click to view Android TV users" style="cursor: pointer; border: 1px solid rgba(245, 158, 11, 0.4);">
             <div class="metric-icon amber"><i class="fa-solid fa-tv"></i></div>
             <div class="metric-info">
               <span class="metric-label">Android TV</span>
@@ -816,7 +910,9 @@
               <span class="metric-hint">Smart TV &amp; TV Boxes</span>
             </div>
           </div>
-          <div class="metric-card glass clickable" onclick="setUserAudienceFilter('exe')" title="Click to view Windows PC (EXE) users" style="cursor: pointer; border: 1px solid rgba(192, 132, 252, 0.4);">
+          <div class="metric-card glass clickable" onclick="setUserAudienceFilter('exe')"
+            title="Click to view Windows PC (EXE) users"
+            style="cursor: pointer; border: 1px solid rgba(192, 132, 252, 0.4);">
             <div class="metric-icon purple"><i class="fa-brands fa-windows"></i></div>
             <div class="metric-info">
               <span class="metric-label">Windows PC (EXE)</span>
@@ -824,7 +920,9 @@
               <span class="metric-hint">Desktop PC installations</span>
             </div>
           </div>
-          <div class="metric-card glass clickable" onclick="setUserAudienceFilter('registered')" title="Click to view Registered Members" style="cursor: pointer; border: 1px solid rgba(16, 185, 129, 0.4);">
+          <div class="metric-card glass clickable" onclick="setUserAudienceFilter('registered')"
+            title="Click to view Registered Members"
+            style="cursor: pointer; border: 1px solid rgba(16, 185, 129, 0.4);">
             <div class="metric-icon emerald"><i class="fa-solid fa-user-check"></i></div>
             <div class="metric-info">
               <span class="metric-label">Registered Members</span>
@@ -835,38 +933,51 @@
         </div>
 
         <div class="card glass">
-          <div class="table-toolbar" style="padding: 16px 20px; border-bottom: 1px solid rgba(255,255,255,0.06); display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;">
+          <div class="table-toolbar"
+            style="padding: 16px 20px; border-bottom: 1px solid rgba(255,255,255,0.06); display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;">
             <div class="toolbar-search" style="flex: 1; min-width: 220px;">
               <i class="fa-solid fa-magnifying-glass"></i>
-              <input type="text" id="users-search-input" placeholder="Search by name, email, device model, IP, UUID..." oninput="filterUsersTable()">
+              <input type="text" id="users-search-input" placeholder="Search by name, email, device model, IP, UUID..."
+                oninput="filterUsersTable()">
             </div>
             <div style="display: flex; align-items: center; gap: 8px;">
-              <label for="users-version-filter" style="font-size: 12.5px; color: #94a3b8; font-weight: 600; white-space: nowrap;">
+              <label for="users-version-filter"
+                style="font-size: 12.5px; color: #94a3b8; font-weight: 600; white-space: nowrap;">
                 <i class="fa-solid fa-code-branch" style="color: #38bdf8;"></i> Version:
               </label>
-              <select id="users-version-filter" class="custom-select" style="min-width: 145px; padding: 6px 12px; font-size: 13px; font-weight: 700; color: #38bdf8; background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(56, 189, 248, 0.4); border-radius: 8px;" onchange="setUserVersionFilter(this.value)">
+              <select id="users-version-filter" class="custom-select"
+                style="min-width: 145px; padding: 6px 12px; font-size: 13px; font-weight: 700; color: #38bdf8; background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(56, 189, 248, 0.4); border-radius: 8px;"
+                onchange="setUserVersionFilter(this.value)">
                 <option value="all" selected>🌐 All Versions (Show All)</option>
                 <option value="3.2.0">⚡ v3.2.0 Only</option>
                 <option value="older">🕒 Older Versions (&lt; 3.2.0)</option>
               </select>
             </div>
             <div class="users-filter-tabs" style="display: flex; gap: 8px; flex-wrap: wrap;">
-              <button type="button" class="btn-filter-chip active" id="chip-users-all" onclick="setUserAudienceFilter('all')">
+              <button type="button" class="btn-filter-chip active" id="chip-users-all"
+                onclick="setUserAudienceFilter('all')">
                 <i class="fa-solid fa-users"></i> All (<span id="chip-count-all">0</span>)
               </button>
-              <button type="button" class="btn-filter-chip" id="chip-users-app" onclick="setUserAudienceFilter('app')" style="color: #38bdf8; border-color: rgba(56, 189, 248, 0.4); font-weight: 700;">
+              <button type="button" class="btn-filter-chip" id="chip-users-app" onclick="setUserAudienceFilter('app')"
+                style="color: #38bdf8; border-color: rgba(56, 189, 248, 0.4); font-weight: 700;">
                 <i class="fa-brands fa-android"></i> App (<span id="chip-count-app">0</span>)
               </button>
-              <button type="button" class="btn-filter-chip" id="chip-users-tv" onclick="setUserAudienceFilter('tv')" style="color: #f59e0b; border-color: rgba(245, 158, 11, 0.4); font-weight: 700;">
+              <button type="button" class="btn-filter-chip" id="chip-users-tv" onclick="setUserAudienceFilter('tv')"
+                style="color: #f59e0b; border-color: rgba(245, 158, 11, 0.4); font-weight: 700;">
                 <i class="fa-solid fa-tv"></i> TV (<span id="chip-count-tv">0</span>)
               </button>
-              <button type="button" class="btn-filter-chip" id="chip-users-exe" onclick="setUserAudienceFilter('exe')" style="color: #c084fc; border-color: rgba(192, 132, 252, 0.4); font-weight: 700;">
+              <button type="button" class="btn-filter-chip" id="chip-users-exe" onclick="setUserAudienceFilter('exe')"
+                style="color: #c084fc; border-color: rgba(192, 132, 252, 0.4); font-weight: 700;">
                 <i class="fa-brands fa-windows"></i> EXE (<span id="chip-count-exe">0</span>)
               </button>
-              <button type="button" class="btn-filter-chip" id="chip-users-registered" onclick="setUserAudienceFilter('registered')" style="color: #34d399; border-color: rgba(16, 185, 129, 0.4); font-weight: 700;">
+              <button type="button" class="btn-filter-chip" id="chip-users-registered"
+                onclick="setUserAudienceFilter('registered')"
+                style="color: #34d399; border-color: rgba(16, 185, 129, 0.4); font-weight: 700;">
                 <i class="fa-solid fa-user-check"></i> Members (<span id="chip-count-registered">0</span>)
               </button>
-              <button type="button" class="btn-filter-chip" id="chip-users-online" onclick="setUserAudienceFilter('online')" style="color: #34d399; border-color: rgba(16, 185, 129, 0.4); font-weight: 700;">
+              <button type="button" class="btn-filter-chip" id="chip-users-online"
+                onclick="setUserAudienceFilter('online')"
+                style="color: #34d399; border-color: rgba(16, 185, 129, 0.4); font-weight: 700;">
                 <i class="fa-solid fa-signal"></i> Online (<span id="chip-count-online">0</span>)
               </button>
             </div>
@@ -887,7 +998,9 @@
                 </tr>
               </thead>
               <tbody id="users-tbody">
-                <tr><td colspan="9" class="text-center">Loading audience...</td></tr>
+                <tr>
+                  <td colspan="9" class="text-center">Loading audience...</td>
+                </tr>
               </tbody>
             </table>
           </div>
@@ -920,7 +1033,9 @@
                 </tr>
               </thead>
               <tbody id="requests-tbody">
-                <tr><td colspan="7" class="text-center">Loading requests...</td></tr>
+                <tr>
+                  <td colspan="7" class="text-center">Loading requests...</td>
+                </tr>
               </tbody>
             </table>
           </div>
@@ -1036,7 +1151,8 @@
             <!-- Quick Search inside Latest -->
             <div class="importer-filter-col">
               <label><i class="fa-solid fa-magnifying-glass"></i> Filter By Title</label>
-              <input type="text" id="latest-filter-search" class="custom-select" placeholder="Filter title..." oninput="applyLatestFilters()">
+              <input type="text" id="latest-filter-search" class="custom-select" placeholder="Filter title..."
+                oninput="applyLatestFilters()">
             </div>
           </div>
         </div>
@@ -1052,12 +1168,15 @@
         <div class="section-top-bar glass">
           <div class="section-desc">
             <h3><i class="fa-solid fa-wand-magic-sparkles"></i> MovieBox 1-Click Importer</h3>
-            <p>Search global titles, browse feeds, and filter by Audio (Original / Hindi / Bangla), Category, Month, Year & Status.</p>
+            <p>Search global titles, browse feeds, and filter by Audio (Original / Hindi / Bangla), Category, Month,
+              Year & Status.</p>
           </div>
         </div>
 
         <div class="importer-search-wrap glass">
-          <input type="text" id="importer-search-input" placeholder="Search global titles (e.g. Hope, Remarried Empress, Pushpa 2, Avengers, Solo Leveling)..." oninput="handleImporterSearchInput(this.value)" onkeypress="if(event.key==='Enter') searchMovieBox()">
+          <input type="text" id="importer-search-input"
+            placeholder="Search global titles (e.g. Hope, Remarried Empress, Pushpa 2, Avengers, Solo Leveling)..."
+            oninput="handleImporterSearchInput(this.value)" onkeypress="if(event.key==='Enter') searchMovieBox()">
           <button class="btn-primary glow" onclick="searchMovieBox()">
             <i class="fa-solid fa-magnifying-glass"></i> Search MovieBox
           </button>
@@ -1065,16 +1184,26 @@
 
         <!-- Preset Feed Tabs -->
         <div class="importer-tabs">
-          <button class="importer-tab-btn active" onclick="loadMovieBoxRecent('all', this)"><i class="fa-solid fa-globe"></i> All Feeds (200+)</button>
-          <button class="importer-tab-btn" onclick="loadMovieBoxRecent('trending', this)"><i class="fa-solid fa-fire"></i> Trending Now</button>
-          <button class="importer-tab-btn" onclick="loadMovieBoxRecent('cinema', this)"><i class="fa-solid fa-film"></i> Cinema Releases</button>
-          <button class="importer-tab-btn" onclick="loadMovieBoxRecent('hollywood', this)"><i class="fa-solid fa-clapperboard"></i> Hollywood</button>
-          <button class="importer-tab-btn" onclick="loadMovieBoxRecent('bollywood', this)"><i class="fa-solid fa-music"></i> Bollywood & Hindi</button>
-          <button class="importer-tab-btn" onclick="loadMovieBoxRecent('series', this)"><i class="fa-solid fa-tv"></i> Top Series</button>
-          <button class="importer-tab-btn" onclick="loadMovieBoxRecent('kdrama-hindi', this)"><i class="fa-solid fa-heart"></i> K-Drama (Hindi)</button>
-          <button class="importer-tab-btn" onclick="loadMovieBoxRecent('cdrama-hindi', this)"><i class="fa-solid fa-yin-yang"></i> C-Drama (Hindi)</button>
-          <button class="importer-tab-btn" onclick="loadMovieBoxRecent('turkish-hindi', this)"><i class="fa-solid fa-moon"></i> Turkish (Hindi)</button>
-          <button class="importer-tab-btn" onclick="loadMovieBoxRecent('anime', this)"><i class="fa-solid fa-dragon"></i> Anime</button>
+          <button class="importer-tab-btn active" onclick="loadMovieBoxRecent('all', this)"><i
+              class="fa-solid fa-globe"></i> All Feeds (200+)</button>
+          <button class="importer-tab-btn" onclick="loadMovieBoxRecent('trending', this)"><i
+              class="fa-solid fa-fire"></i> Trending Now</button>
+          <button class="importer-tab-btn" onclick="loadMovieBoxRecent('cinema', this)"><i class="fa-solid fa-film"></i>
+            Cinema Releases</button>
+          <button class="importer-tab-btn" onclick="loadMovieBoxRecent('hollywood', this)"><i
+              class="fa-solid fa-clapperboard"></i> Hollywood</button>
+          <button class="importer-tab-btn" onclick="loadMovieBoxRecent('bollywood', this)"><i
+              class="fa-solid fa-music"></i> Bollywood & Hindi</button>
+          <button class="importer-tab-btn" onclick="loadMovieBoxRecent('series', this)"><i class="fa-solid fa-tv"></i>
+            Top Series</button>
+          <button class="importer-tab-btn" onclick="loadMovieBoxRecent('kdrama-hindi', this)"><i
+              class="fa-solid fa-heart"></i> K-Drama (Hindi)</button>
+          <button class="importer-tab-btn" onclick="loadMovieBoxRecent('cdrama-hindi', this)"><i
+              class="fa-solid fa-yin-yang"></i> C-Drama (Hindi)</button>
+          <button class="importer-tab-btn" onclick="loadMovieBoxRecent('turkish-hindi', this)"><i
+              class="fa-solid fa-moon"></i> Turkish (Hindi)</button>
+          <button class="importer-tab-btn" onclick="loadMovieBoxRecent('anime', this)"><i
+              class="fa-solid fa-dragon"></i> Anime</button>
         </div>
 
         <!-- FULL CUSTOMIZABLE MULTI-CRITERIA FILTER BAR -->
@@ -1082,7 +1211,8 @@
           <div class="importer-filter-title">
             <div style="display:flex; align-items:center; gap:8px;">
               <i class="fa-solid fa-sliders" style="color:var(--primary);"></i>
-              <strong style="font-size:13.5px; text-transform:uppercase; letter-spacing:0.5px;">Customizable Content Filters</strong>
+              <strong style="font-size:13.5px; text-transform:uppercase; letter-spacing:0.5px;">Customizable Content
+                Filters</strong>
             </div>
             <div id="importer-filter-summary" class="importer-count-badge">
               Showing <span id="imp-count-shown">0</span> of <span id="imp-count-total">0</span> items
@@ -1195,10 +1325,12 @@
           <div class="importer-filter-bottom">
             <div class="importer-inpage-search">
               <i class="fa-solid fa-filter"></i>
-              <input type="text" id="imp-filter-keyword" placeholder="Quick filter displayed titles..." oninput="applyImporterFilters()">
+              <input type="text" id="imp-filter-keyword" placeholder="Quick filter displayed titles..."
+                oninput="applyImporterFilters()">
             </div>
             <div style="display:flex; gap:10px; align-items:center;">
-              <button type="button" class="btn-secondary" onclick="resetImporterFilters()" style="padding: 8px 14px; font-size: 12.5px;">
+              <button type="button" class="btn-secondary" onclick="resetImporterFilters()"
+                style="padding: 8px 14px; font-size: 12.5px;">
                 <i class="fa-solid fa-rotate-left"></i> Reset Filters
               </button>
             </div>
@@ -1239,7 +1371,8 @@
                 </div>
                 <div class="form-group">
                   <label>Release Notes (One per line)</label>
-                  <textarea id="cfg-release-notes" rows="4" placeholder="• v3.2.0 Pause, Resume &amp; Cancel Engine&#10;• Bulletproof Serial Download Queue&#10;• Bengali &amp; English dual offline subtitles&#10;• Zero-hang range seek engine"></textarea>
+                  <textarea id="cfg-release-notes" rows="4"
+                    placeholder="• v3.2.0 Pause, Resume &amp; Cancel Engine&#10;• Bulletproof Serial Download Queue&#10;• Bengali &amp; English dual offline subtitles&#10;• Zero-hang range seek engine"></textarea>
                 </div>
                 <div class="form-row">
                   <label class="toggle-control">
@@ -1270,7 +1403,8 @@
             </div>
             <div class="card-body">
               <p style="color: #94a3b8; margin-bottom: 20px; font-size: 14px;">
-                Execute administrative server maintenance commands. All content added via the admin panel is protected by the git-immune custom catalog engine.
+                Execute administrative server maintenance commands. All content added via the admin panel is protected
+                by the git-immune custom catalog engine.
               </p>
               <div class="server-actions-stack">
                 <div class="server-action-tile">
@@ -1278,21 +1412,24 @@
                     <h4>1-Click Deploy VPS</h4>
                     <p>Pulls latest Git changes, re-merges custom catalog, restarts PM2 cleanly.</p>
                   </div>
-                  <button class="btn-primary" onclick="triggerVpsDeploy()"><i class="fa-solid fa-rocket"></i> Deploy</button>
+                  <button class="btn-primary" onclick="triggerVpsDeploy()"><i class="fa-solid fa-rocket"></i>
+                    Deploy</button>
                 </div>
                 <div class="server-action-tile">
                   <div>
                     <h4>Auto-Renew Playback Streams</h4>
                     <p>Scans movies and series and generates fresh direct CDN stream tokens.</p>
                   </div>
-                  <button class="btn-secondary" onclick="triggerRepairStreams()"><i class="fa-solid fa-wrench"></i> Repair</button>
+                  <button class="btn-secondary" onclick="triggerRepairStreams()"><i class="fa-solid fa-wrench"></i>
+                    Repair</button>
                 </div>
                 <div class="server-action-tile">
                   <div>
                     <h4>Download Full Catalog Backup</h4>
                     <p>Exports complete JSON catalog with all custom movies, series, and channels.</p>
                   </div>
-                  <a href="/api/admin/backup/download" class="btn-secondary" target="_blank"><i class="fa-solid fa-download"></i> Backup</a>
+                  <a href="/api/admin/backup/download" class="btn-secondary" target="_blank"><i
+                      class="fa-solid fa-download"></i> Backup</a>
                 </div>
               </div>
             </div>
@@ -1318,10 +1455,15 @@
         <input type="hidden" id="movie-detail-path">
 
         <!-- 1-Click Auto-Detect Bar -->
-        <div style="background: rgba(0, 242, 254, 0.08); border: 1px solid rgba(0, 242, 254, 0.25); border-radius: 12px; padding: 12px 16px; margin-bottom: 18px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+        <div
+          style="background: rgba(0, 242, 254, 0.08); border: 1px solid rgba(0, 242, 254, 0.25); border-radius: 12px; padding: 12px 16px; margin-bottom: 18px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
           <i class="fa-solid fa-wand-magic-sparkles text-cyan" style="font-size: 18px;"></i>
-          <input type="text" id="m-autodetect-input" placeholder="Auto-detect from TMDb & MovieBox (title or subjectId)..." style="flex: 1; min-width: 220px; background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 14px; border-radius: 8px; font-size: 13px;" onkeypress="if(event.key==='Enter'){event.preventDefault();triggerAutoDetectMovie();}">
-          <button type="button" class="btn-primary" onclick="triggerAutoDetectMovie()" style="padding: 9px 18px; font-size: 13px;"><i class="fa-solid fa-bolt"></i> Auto-Detect</button>
+          <input type="text" id="m-autodetect-input"
+            placeholder="Auto-detect from TMDb & MovieBox (title or subjectId)..."
+            style="flex: 1; min-width: 220px; background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 14px; border-radius: 8px; font-size: 13px;"
+            onkeypress="if(event.key==='Enter'){event.preventDefault();triggerAutoDetectMovie();}">
+          <button type="button" class="btn-primary" onclick="triggerAutoDetectMovie()"
+            style="padding: 9px 18px; font-size: 13px;"><i class="fa-solid fa-bolt"></i> Auto-Detect</button>
         </div>
 
         <div class="form-row">
@@ -1342,11 +1484,13 @@
         <div class="form-row">
           <div class="form-group">
             <label>Poster Image URL *</label>
-            <input type="url" id="movie-poster" placeholder="https://..." required oninput="previewImage('movie-poster-preview', this.value)">
+            <input type="url" id="movie-poster" placeholder="https://..." required
+              oninput="previewImage('movie-poster-preview', this.value)">
           </div>
           <div class="form-group">
             <label>Backdrop / Cover URL</label>
-            <input type="url" id="movie-backdrop" placeholder="https://..." oninput="previewImage('movie-backdrop-preview', this.value)">
+            <input type="url" id="movie-backdrop" placeholder="https://..."
+              oninput="previewImage('movie-backdrop-preview', this.value)">
           </div>
         </div>
 
@@ -1386,7 +1530,8 @@
           </div>
           <div class="form-group flex-2">
             <label><i class="fa-solid fa-folder"></i> Category</label>
-            <input type="text" id="movie-category" list="movie-category-list" placeholder="e.g. South (Dubbed) Movies, Hollywood Movies">
+            <input type="text" id="movie-category" list="movie-category-list"
+              placeholder="e.g. South (Dubbed) Movies, Hollywood Movies">
             <datalist id="movie-category-list">
               <option value="Hollywood Movies">
               <option value="Hollywood (Dubbed) Movies">
@@ -1453,19 +1598,28 @@
         <input type="hidden" id="series-detail-path">
 
         <!-- 1-Click Auto-Detect Bar -->
-        <div style="background: rgba(0, 242, 254, 0.08); border: 1px solid rgba(0, 242, 254, 0.25); border-radius: 12px; padding: 12px 16px; margin-bottom: 18px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+        <div
+          style="background: rgba(0, 242, 254, 0.08); border: 1px solid rgba(0, 242, 254, 0.25); border-radius: 12px; padding: 12px 16px; margin-bottom: 18px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
           <i class="fa-solid fa-wand-magic-sparkles text-cyan" style="font-size: 18px;"></i>
-          <input type="text" id="s-autodetect-input" placeholder="Auto-detect series, seasons & episodes from MovieBox (title or subjectId)..." style="flex: 1; min-width: 220px; background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 14px; border-radius: 8px; font-size: 13px;" onkeypress="if(event.key==='Enter'){event.preventDefault();triggerAutoDetectSeries();}">
-          <button type="button" class="btn-primary" onclick="triggerAutoDetectSeries()" style="padding: 9px 18px; font-size: 13px;"><i class="fa-solid fa-bolt"></i> Auto-Detect</button>
+          <input type="text" id="s-autodetect-input"
+            placeholder="Auto-detect series, seasons & episodes from MovieBox (title or subjectId)..."
+            style="flex: 1; min-width: 220px; background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 9px 14px; border-radius: 8px; font-size: 13px;"
+            onkeypress="if(event.key==='Enter'){event.preventDefault();triggerAutoDetectSeries();}">
+          <button type="button" class="btn-primary" onclick="triggerAutoDetectSeries()"
+            style="padding: 9px 18px; font-size: 13px;"><i class="fa-solid fa-bolt"></i> Auto-Detect</button>
         </div>
 
         <!-- DETECTED SEASONS & EPISODES PREVIEW -->
-        <div id="series-episodes-preview-box" style="display: none; margin-bottom: 18px; background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(0, 242, 254, 0.25); border-radius: 12px; padding: 14px;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
-            <strong style="color: #00f2fe; font-size: 13.5px;"><i class="fa-solid fa-list-check"></i> Detected Seasons &amp; Episodes Preview (<span id="series-preview-total-eps">0</span>)</strong>
+        <div id="series-episodes-preview-box"
+          style="display: none; margin-bottom: 18px; background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(0, 242, 254, 0.25); border-radius: 12px; padding: 14px;">
+          <div
+            style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
+            <strong style="color: #00f2fe; font-size: 13.5px;"><i class="fa-solid fa-list-check"></i> Detected Seasons
+              &amp; Episodes Preview (<span id="series-preview-total-eps">0</span>)</strong>
             <span style="font-size: 12px; color: #94a3b8;">Review &amp; remove episodes if desired before saving</span>
           </div>
-          <div id="series-preview-seasons-tabs" style="display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap;"></div>
+          <div id="series-preview-seasons-tabs" style="display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap;">
+          </div>
           <div id="series-preview-episodes-table" style="max-height: 220px; overflow-y: auto;"></div>
         </div>
 
@@ -1527,7 +1681,8 @@
           </div>
           <div class="form-group flex-2">
             <label><i class="fa-solid fa-folder"></i> Category</label>
-            <input type="text" id="series-category" list="series-category-list" placeholder="e.g. Korean (Dubbed) Series, Turkish Drama">
+            <input type="text" id="series-category" list="series-category-list"
+              placeholder="e.g. Korean (Dubbed) Series, Turkish Drama">
             <datalist id="series-category-list">
               <option value="Korean Series">
               <option value="Korean (Dubbed) Series">
@@ -1570,13 +1725,16 @@
       <div class="modal-header">
         <div>
           <h3 id="episodes-modal-series-title"><i class="fa-solid fa-clapperboard"></i> Series Episode Studio</h3>
-          <p id="episodes-modal-subtitle" style="color: #94a3b8; font-size: 13px;">Manage seasons, episodes, and stream links</p>
+          <p id="episodes-modal-subtitle" style="color: #94a3b8; font-size: 13px;">Manage seasons, episodes, and stream
+            links</p>
         </div>
         <div style="display: flex; align-items: center; gap: 8px;">
-          <button type="button" class="btn-sm-secondary" onclick="reDetectEpisodesFromStudio()" style="padding: 7px 12px; font-size: 12px; border: 1px solid rgba(251, 191, 36, 0.4); color: #fbbf24;">
+          <button type="button" class="btn-sm-secondary" onclick="reDetectEpisodesFromStudio()"
+            style="padding: 7px 12px; font-size: 12px; border: 1px solid rgba(251, 191, 36, 0.4); color: #fbbf24;">
             <i class="fa-solid fa-wand-magic-sparkles"></i> Re-Detect from MovieBox
           </button>
-          <button class="modal-close-btn" onclick="closeModal('episodes-modal')"><i class="fa-solid fa-xmark"></i></button>
+          <button class="modal-close-btn" onclick="closeModal('episodes-modal')"><i
+              class="fa-solid fa-xmark"></i></button>
         </div>
       </div>
       <div class="episodes-studio-layout">
@@ -1585,8 +1743,10 @@
           <div class="seasons-panel-header">
             <h4>Seasons</h4>
             <div style="display: flex; gap: 4px;">
-              <button class="btn-sm-primary" onclick="addNewSeason()" title="Add Season"><i class="fa-solid fa-plus"></i></button>
-              <button class="btn-sm-secondary" onclick="deleteCurrentSeason()" title="Delete Selected Season" style="color: #ef4444;"><i class="fa-solid fa-trash-can"></i></button>
+              <button class="btn-sm-primary" onclick="addNewSeason()" title="Add Season"><i
+                  class="fa-solid fa-plus"></i></button>
+              <button class="btn-sm-secondary" onclick="deleteCurrentSeason()" title="Delete Selected Season"
+                style="color: #ef4444;"><i class="fa-solid fa-trash-can"></i></button>
             </div>
           </div>
           <div id="seasons-list" class="seasons-nav-list">
@@ -1597,7 +1757,8 @@
         <div class="episodes-panel">
           <div class="episodes-panel-header">
             <h4 id="current-season-title">Season 1 Episodes</h4>
-            <button class="btn-sm-primary" onclick="addNewEpisode()"><i class="fa-solid fa-plus"></i> Add Episode</button>
+            <button class="btn-sm-primary" onclick="addNewEpisode()"><i class="fa-solid fa-plus"></i> Add
+              Episode</button>
           </div>
           <div id="episodes-list" class="episodes-table-wrap">
             <!-- Populated via JS -->
@@ -1606,7 +1767,8 @@
       </div>
       <div class="modal-footer">
         <button type="button" class="btn-secondary" onclick="closeModal('episodes-modal')">Close</button>
-        <button type="button" class="btn-primary glow" onclick="saveEpisodesStudioChanges()"><i class="fa-solid fa-save"></i> Save All Episodes</button>
+        <button type="button" class="btn-primary glow" onclick="saveEpisodesStudioChanges()"><i
+            class="fa-solid fa-save"></i> Save All Episodes</button>
       </div>
     </div>
   </div>
@@ -1662,7 +1824,8 @@
     <div class="modal-card glass modal-lg">
       <div class="modal-header">
         <h3 id="notification-modal-title"><i class="fa-solid fa-bullhorn"></i> Create In-App Popup Notice</h3>
-        <button class="modal-close-btn" onclick="closeModal('notification-modal')"><i class="fa-solid fa-xmark"></i></button>
+        <button class="modal-close-btn" onclick="closeModal('notification-modal')"><i
+            class="fa-solid fa-xmark"></i></button>
       </div>
       <form id="notification-form" onsubmit="handleNotificationSubmit(event)">
         <input type="hidden" id="notif-id">
@@ -1679,7 +1842,8 @@
 
         <div class="form-group">
           <label>Message / Details *</label>
-          <textarea id="notif-message" rows="4" placeholder="Enter notice announcement text for all FOBS TV viewers..." required></textarea>
+          <textarea id="notif-message" rows="4" placeholder="Enter notice announcement text for all FOBS TV viewers..."
+            required></textarea>
         </div>
 
         <div class="form-group">
@@ -1704,7 +1868,8 @@
             <span class="toggle-slider"></span>
             <div>
               <strong class="toggle-label">Show as Active Launch Popup Modal in v3.2.0 App</strong>
-              <div style="font-size: 12px; color: #94a3b8;">When enabled, every v3.2.0 user will automatically see this popup upon opening FOBS TV.</div>
+              <div style="font-size: 12px; color: #94a3b8;">When enabled, every v3.2.0 user will automatically see this
+                popup upon opening FOBS TV.</div>
             </div>
           </label>
         </div>
@@ -1727,7 +1892,8 @@
           <h3 id="notice-comments-modal-title"><i class="fa-solid fa-comments"></i> Notice Engagement & Comments</h3>
           <p id="notice-comments-modal-sub" style="color: #94a3b8; font-size: 13px;">Viewers' reactions and messages</p>
         </div>
-        <button class="modal-close-btn" onclick="closeModal('notice-comments-modal')"><i class="fa-solid fa-xmark"></i></button>
+        <button class="modal-close-btn" onclick="closeModal('notice-comments-modal')"><i
+            class="fa-solid fa-xmark"></i></button>
       </div>
 
       <!-- Reactions summary bar -->
@@ -1755,11 +1921,14 @@
       </div>
 
       <!-- Navigation Tabs: Comments vs Reactions Breakdown -->
-      <div style="display: flex; gap: 10px; margin-bottom: 14px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 10px;">
-        <button type="button" id="btn-tab-notice-comments" class="btn-sm-primary" onclick="switchNoticeModalTab('comments')">
+      <div
+        style="display: flex; gap: 10px; margin-bottom: 14px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 10px;">
+        <button type="button" id="btn-tab-notice-comments" class="btn-sm-primary"
+          onclick="switchNoticeModalTab('comments')">
           <i class="fa-solid fa-comments"></i> User Comments (<span id="modal-comments-count-badge">0</span>)
         </button>
-        <button type="button" id="btn-tab-notice-reactions" class="btn-sm-secondary" onclick="switchNoticeModalTab('reactions')">
+        <button type="button" id="btn-tab-notice-reactions" class="btn-sm-secondary"
+          onclick="switchNoticeModalTab('reactions')">
           <i class="fa-solid fa-thumbs-up"></i> Who Reacted (Likes &amp; Dislikes)
         </button>
       </div>
@@ -1774,21 +1943,27 @@
       <div id="notice-tab-content-reactions" style="display: none; padding: 10px 0;">
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
           <!-- Likes column -->
-          <div style="background: rgba(16, 185, 129, 0.06); border: 1px solid rgba(16, 185, 129, 0.2); border-radius: 10px; padding: 14px;">
-            <h4 style="color: #10b981; margin: 0 0 10px; font-size: 14px; display: flex; align-items: center; gap: 6px;">
+          <div
+            style="background: rgba(16, 185, 129, 0.06); border: 1px solid rgba(16, 185, 129, 0.2); border-radius: 10px; padding: 14px;">
+            <h4
+              style="color: #10b981; margin: 0 0 10px; font-size: 14px; display: flex; align-items: center; gap: 6px;">
               <i class="fa-solid fa-thumbs-up"></i> Liked by (<span id="notice-reactions-like-count">0</span>)
             </h4>
-            <div id="notice-likes-list" style="max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;">
+            <div id="notice-likes-list"
+              style="max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;">
               <!-- Populated via JS -->
             </div>
           </div>
 
           <!-- Dislikes column -->
-          <div style="background: rgba(239, 68, 68, 0.06); border: 1px solid rgba(239, 68, 68, 0.2); border-radius: 10px; padding: 14px;">
-            <h4 style="color: #ef4444; margin: 0 0 10px; font-size: 14px; display: flex; align-items: center; gap: 6px;">
+          <div
+            style="background: rgba(239, 68, 68, 0.06); border: 1px solid rgba(239, 68, 68, 0.2); border-radius: 10px; padding: 14px;">
+            <h4
+              style="color: #ef4444; margin: 0 0 10px; font-size: 14px; display: flex; align-items: center; gap: 6px;">
               <i class="fa-solid fa-thumbs-down"></i> Disliked by (<span id="notice-reactions-dislike-count">0</span>)
             </h4>
-            <div id="notice-dislikes-list" style="max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;">
+            <div id="notice-dislikes-list"
+              style="max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;">
               <!-- Populated via JS -->
             </div>
           </div>
@@ -1808,8 +1983,10 @@
     <div class="modal-card glass modal-lg">
       <div class="modal-header">
         <div>
-          <h3 id="import-modal-title"><i class="fa-solid fa-wand-magic-sparkles text-amber" style="color: #fbbf24;"></i> MovieBox 1-Click Import &amp; Auto-Detect</h3>
-          <p style="color: #94a3b8; font-size: 13px;">Auto-fetch full seasons, episodes, language dubs, category &amp; banner</p>
+          <h3 id="import-modal-title"><i class="fa-solid fa-wand-magic-sparkles text-amber" style="color: #fbbf24;"></i>
+            MovieBox 1-Click Import &amp; Auto-Detect</h3>
+          <p style="color: #94a3b8; font-size: 13px;">Auto-fetch full seasons, episodes, language dubs, category &amp;
+            banner</p>
         </div>
         <button class="modal-close-btn" onclick="closeModal('import-modal')"><i class="fa-solid fa-xmark"></i></button>
       </div>
@@ -1819,14 +1996,17 @@
         <input type="hidden" id="imp-poster">
 
         <!-- SMART AUTO-DETECT STATUS BADGE -->
-        <div id="imp-status-box" style="background: rgba(0, 242, 254, 0.08); border: 1px solid rgba(0, 242, 254, 0.25); border-radius: 12px; padding: 14px 18px; margin-bottom: 20px; display: flex; align-items: center; gap: 14px;">
-          <div style="width: 36px; height: 36px; border-radius: 50%; background: rgba(0, 242, 254, 0.2); display: flex; align-items: center; justify-content: center; color: #00f2fe; font-size: 16px; flex-shrink: 0;">
+        <div id="imp-status-box"
+          style="background: rgba(0, 242, 254, 0.08); border: 1px solid rgba(0, 242, 254, 0.25); border-radius: 12px; padding: 14px 18px; margin-bottom: 20px; display: flex; align-items: center; gap: 14px;">
+          <div
+            style="width: 36px; height: 36px; border-radius: 50%; background: rgba(0, 242, 254, 0.2); display: flex; align-items: center; justify-content: center; color: #00f2fe; font-size: 16px; flex-shrink: 0;">
             <i class="fa-solid fa-robot"></i>
           </div>
           <div style="flex: 1;">
             <div style="font-weight: 700; font-size: 14px; color: #fff;">Smart Auto-Detect Engine</div>
             <p id="imp-autodetect-status" style="margin: 2px 0 0; color: #94a3b8; font-size: 12.5px;">
-              <i class="fa-solid fa-spinner fa-spin"></i> Auto-detecting uploaded seasons, episodes, language &amp; categories...
+              <i class="fa-solid fa-spinner fa-spin"></i> Auto-detecting uploaded seasons, episodes, language &amp;
+              categories...
             </p>
           </div>
         </div>
@@ -1849,14 +2029,16 @@
         <div class="form-row">
           <div class="form-group">
             <label><i class="fa-solid fa-film"></i> Type</label>
-            <select id="imp-type" class="custom-select" onchange="toggleImportType(this.value); if(window.syncImportCategoryFromIndustry) syncImportCategoryFromIndustry();">
+            <select id="imp-type" class="custom-select"
+              onchange="toggleImportType(this.value); if(window.syncImportCategoryFromIndustry) syncImportCategoryFromIndustry();">
               <option value="movie">Movie</option>
               <option value="series">Series / TV Show</option>
             </select>
           </div>
           <div class="form-group">
             <label><i class="fa-solid fa-globe"></i> Industry</label>
-            <select id="imp-industry" class="custom-select" onchange="if(window.syncImportCategoryFromIndustry) syncImportCategoryFromIndustry();">
+            <select id="imp-industry" class="custom-select"
+              onchange="if(window.syncImportCategoryFromIndustry) syncImportCategoryFromIndustry();">
               <option value="Korean">Korean</option>
               <option value="Japanese">Japanese</option>
               <option value="Chinese">Chinese</option>
@@ -1874,7 +2056,8 @@
           </div>
           <div class="form-group">
             <label><i class="fa-solid fa-folder"></i> Category</label>
-            <input type="text" id="imp-category" list="imp-category-list" placeholder="e.g. Korean Series, Hollywood Movies">
+            <input type="text" id="imp-category" list="imp-category-list"
+              placeholder="e.g. Korean Series, Hollywood Movies">
             <datalist id="imp-category-list">
               <option value="Hollywood Movies">
               <option value="Hollywood (Dubbed) Movies">
@@ -1926,29 +2109,41 @@
         </div>
 
         <!-- ONGOING DRAMA REAL-TIME TRACKER BANNER -->
-        <div id="imp-ongoing-tracker-box" style="display: none; margin-bottom: 14px; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 10px; padding: 10px 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+        <div id="imp-ongoing-tracker-box"
+          style="display: none; margin-bottom: 14px; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 10px; padding: 10px 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
           <div style="display: flex; align-items: center; gap: 10px;">
             <i class="fa-solid fa-clock-rotate-left" style="color: #fbbf24; font-size: 16px;"></i>
             <div>
-              <strong id="imp-ongoing-status-title" style="color: #fbbf24; font-size: 13px; display: block;">Ongoing Drama Tracking</strong>
-              <small id="imp-ongoing-status-desc" style="color: #cbd5e1; font-size: 11.5px;">Released on MovieBox: <span id="imp-ongoing-released-count">0</span> of <span id="imp-ongoing-planned-count">0</span> Episodes</small>
+              <strong id="imp-ongoing-status-title" style="color: #fbbf24; font-size: 13px; display: block;">Ongoing
+                Drama Tracking</strong>
+              <small id="imp-ongoing-status-desc" style="color: #cbd5e1; font-size: 11.5px;">Released on MovieBox: <span
+                  id="imp-ongoing-released-count">0</span> of <span id="imp-ongoing-planned-count">0</span>
+                Episodes</small>
             </div>
           </div>
-          <button type="button" id="btn-imp-load-planned" class="btn-sm-secondary" onclick="loadAllPlannedEpisodesToImport()" style="font-size: 11.5px; padding: 4px 10px; color: #fbbf24; border-color: rgba(245,158,11,0.4);">
+          <button type="button" id="btn-imp-load-planned" class="btn-sm-secondary"
+            onclick="loadAllPlannedEpisodesToImport()"
+            style="font-size: 11.5px; padding: 4px 10px; color: #fbbf24; border-color: rgba(245,158,11,0.4);">
             <i class="fa-solid fa-layer-group"></i> Load All Planned Slots
           </button>
         </div>
 
         <!-- DETAILED DETECTED EPISODES & SEASONS ACCORDION / PREVIEW -->
-        <div id="imp-episodes-preview-box" style="display: none; margin-bottom: 18px; background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(0, 242, 254, 0.25); border-radius: 12px; padding: 14px;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
-            <strong style="color: #00f2fe; font-size: 13.5px;"><i class="fa-solid fa-list-check"></i> Detected Seasons &amp; Episodes Preview (<span id="imp-preview-total-eps">0</span>)</strong>
+        <div id="imp-episodes-preview-box"
+          style="display: none; margin-bottom: 18px; background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(0, 242, 254, 0.25); border-radius: 12px; padding: 14px;">
+          <div
+            style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
+            <strong style="color: #00f2fe; font-size: 13.5px;"><i class="fa-solid fa-list-check"></i> Detected Seasons
+              &amp; Episodes Preview (<span id="imp-preview-total-eps">0</span>)</strong>
             <div style="display: flex; gap: 8px;">
-              <button type="button" class="btn-sm-secondary" onclick="addCustomEpisodeToImport()"><i class="fa-solid fa-plus"></i> Add Episode</button>
-              <button type="button" class="btn-sm-secondary" onclick="addCustomSeasonToImport()"><i class="fa-solid fa-folder-plus"></i> Add Season</button>
+              <button type="button" class="btn-sm-secondary" onclick="addCustomEpisodeToImport()"><i
+                  class="fa-solid fa-plus"></i> Add Episode</button>
+              <button type="button" class="btn-sm-secondary" onclick="addCustomSeasonToImport()"><i
+                  class="fa-solid fa-folder-plus"></i> Add Season</button>
             </div>
           </div>
-          <div id="imp-preview-seasons-tabs" style="display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap;"></div>
+          <div id="imp-preview-seasons-tabs" style="display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap;">
+          </div>
           <div id="imp-preview-episodes-table" style="max-height: 250px; overflow-y: auto;"></div>
         </div>
 
@@ -1958,15 +2153,18 @@
         </div>
 
         <div class="form-row" style="margin-top: 10px;">
-          <label class="toggle-control" style="background: rgba(255,255,255,0.04); padding: 12px 16px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); flex: 1;">
-            <input type="checkbox" id="imp-ishindi" onchange="if(window.syncImportCategoryFromIndustry) syncImportCategoryFromIndustry();">
+          <label class="toggle-control"
+            style="background: rgba(255,255,255,0.04); padding: 12px 16px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); flex: 1;">
+            <input type="checkbox" id="imp-ishindi"
+              onchange="if(window.syncImportCategoryFromIndustry) syncImportCategoryFromIndustry();">
             <span class="toggle-slider"></span>
             <div>
               <strong style="color: #fff; font-size: 13.5px; display: block;">Hindi Dubbed Audio</strong>
               <small style="color: #94a3b8; font-size: 12px;">Tag as Hindi audio stream</small>
             </div>
           </label>
-          <label class="toggle-control" style="background: rgba(255,255,255,0.04); padding: 12px 16px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); flex: 1;">
+          <label class="toggle-control"
+            style="background: rgba(255,255,255,0.04); padding: 12px 16px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); flex: 1;">
             <input type="checkbox" id="imp-featured">
             <span class="toggle-slider"></span>
             <div>
@@ -1977,17 +2175,22 @@
         </div>
 
         <div class="form-row" style="margin-top: 10px; align-items: center; gap: 12px;">
-          <label class="toggle-control" style="background: rgba(255,255,255,0.04); padding: 12px 16px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); flex: 1.2;">
-            <input type="checkbox" id="imp-trending" onchange="const box = document.getElementById('imp-trending-rank-box'); if (box) box.style.display = this.checked ? 'block' : 'none';">
+          <label class="toggle-control"
+            style="background: rgba(255,255,255,0.04); padding: 12px 16px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); flex: 1.2;">
+            <input type="checkbox" id="imp-trending"
+              onchange="const box = document.getElementById('imp-trending-rank-box'); if (box) box.style.display = this.checked ? 'block' : 'none';">
             <span class="toggle-slider"></span>
             <div>
               <strong style="color: #fff; font-size: 13.5px; display: block;">🔥 Add to Top 30 Trending</strong>
               <small style="color: #94a3b8; font-size: 12px;">Auto-pin & rank in Trending section</small>
             </div>
           </label>
-          <div id="imp-trending-rank-box" style="display: none; flex: 0.8; background: rgba(255,255,255,0.04); padding: 8px 14px; border-radius: 10px; border: 1px solid rgba(245,158,11,0.3);">
-            <label style="font-size: 11px; font-weight: 700; color: #fbbf24; display: block; margin-bottom: 4px;">Select Trending Rank:</label>
-            <select id="imp-trending-rank" class="custom-input-sm" style="width: 100%; font-weight: 800; color: #fbbf24; background: rgba(0,0,0,0.4); border: 1px solid rgba(245,158,11,0.4);">
+          <div id="imp-trending-rank-box"
+            style="display: none; flex: 0.8; background: rgba(255,255,255,0.04); padding: 8px 14px; border-radius: 10px; border: 1px solid rgba(245,158,11,0.3);">
+            <label style="font-size: 11px; font-weight: 700; color: #fbbf24; display: block; margin-bottom: 4px;">Select
+              Trending Rank:</label>
+            <select id="imp-trending-rank" class="custom-input-sm"
+              style="width: 100%; font-weight: 800; color: #fbbf24; background: rgba(0,0,0,0.4); border: 1px solid rgba(245,158,11,0.4);">
               <option value="1">Rank #1 (Highest Priority)</option>
               <option value="2">Rank #2</option>
               <option value="3">Rank #3</option>
@@ -2022,15 +2225,20 @@
   <div id="series-update-modal" class="modal-backdrop">
     <div class="modal-card glass" style="max-width: 680px;">
       <div class="modal-header">
-        <h3 id="series-update-modal-title"><i class="fa-solid fa-cloud-arrow-down text-cyan" style="color: #00f2fe;"></i> Check &amp; Sync New Episodes</h3>
-        <button class="modal-close-btn" onclick="closeModal('series-update-modal')"><i class="fa-solid fa-xmark"></i></button>
+        <h3 id="series-update-modal-title"><i class="fa-solid fa-cloud-arrow-down text-cyan"
+            style="color: #00f2fe;"></i> Check &amp; Sync New Episodes</h3>
+        <button class="modal-close-btn" onclick="closeModal('series-update-modal')"><i
+            class="fa-solid fa-xmark"></i></button>
       </div>
       <div class="modal-body">
-        <div id="series-update-header-info" style="display: flex; gap: 14px; margin-bottom: 16px; background: rgba(255,255,255,0.03); padding: 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.06); align-items: center;">
-          <img id="series-update-poster" src="assets/fobs_logo.png" style="width: 52px; height: 75px; object-fit: cover; border-radius: 6px;" alt="">
+        <div id="series-update-header-info"
+          style="display: flex; gap: 14px; margin-bottom: 16px; background: rgba(255,255,255,0.03); padding: 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.06); align-items: center;">
+          <img id="series-update-poster" src="assets/fobs_logo.png"
+            style="width: 52px; height: 75px; object-fit: cover; border-radius: 6px;" alt="">
           <div style="flex: 1;">
             <h4 id="series-update-title" style="margin: 0 0 4px 0; font-size: 15px; color: #fff;">Series Title</h4>
-            <div id="series-update-status-line" style="font-size: 12.5px; color: var(--text-dim);">Checking MovieBox for latest released episodes...</div>
+            <div id="series-update-status-line" style="font-size: 12.5px; color: var(--text-dim);">Checking MovieBox for
+              latest released episodes...</div>
           </div>
         </div>
 
@@ -2039,10 +2247,13 @@
         <!-- NEW EPISODES LIST & CUSTOMIZATION -->
         <div id="series-update-list-box" style="display:none;">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-            <strong style="color: #00f2fe; font-size: 13px;"><i class="fa-solid fa-list-check"></i> New Episodes to Sync (<span id="series-update-new-count">0</span>)</strong>
-            <button type="button" class="btn-sm-secondary" onclick="addCustomEpisodeToUpdate()"><i class="fa-solid fa-plus"></i> Add Episode</button>
+            <strong style="color: #00f2fe; font-size: 13px;"><i class="fa-solid fa-list-check"></i> New Episodes to Sync
+              (<span id="series-update-new-count">0</span>)</strong>
+            <button type="button" class="btn-sm-secondary" onclick="addCustomEpisodeToUpdate()"><i
+                class="fa-solid fa-plus"></i> Add Episode</button>
           </div>
-          <div id="series-update-table-wrap" style="max-height: 240px; overflow-y: auto; background: rgba(0,0,0,0.25); border-radius: 8px; border: 1px solid rgba(255,255,255,0.06);">
+          <div id="series-update-table-wrap"
+            style="max-height: 240px; overflow-y: auto; background: rgba(0,0,0,0.25); border-radius: 8px; border: 1px solid rgba(255,255,255,0.06);">
             <table class="data-table" style="font-size: 12px;">
               <thead>
                 <tr>
@@ -2057,11 +2268,14 @@
           </div>
         </div>
       </div>
-      <div class="modal-footer" style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
-        <button type="button" class="btn-secondary" onclick="openEpisodesStudioFromUpdate()"><i class="fa-solid fa-sliders"></i> Open Full Studio</button>
+      <div class="modal-footer"
+        style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+        <button type="button" class="btn-secondary" onclick="openEpisodesStudioFromUpdate()"><i
+            class="fa-solid fa-sliders"></i> Open Full Studio</button>
         <div style="display: flex; gap: 10px;">
           <button type="button" class="btn-secondary" onclick="closeModal('series-update-modal')">Close</button>
-          <button type="button" id="btn-sync-new-episodes" class="btn-primary glow" onclick="submitSyncNewEpisodes()"><i class="fa-solid fa-bolt"></i> 1-Click Sync New Episodes</button>
+          <button type="button" id="btn-sync-new-episodes" class="btn-primary glow" onclick="submitSyncNewEpisodes()"><i
+              class="fa-solid fa-bolt"></i> 1-Click Sync New Episodes</button>
         </div>
       </div>
     </div>
@@ -2074,18 +2288,23 @@
     <div class="modal-card glass" style="max-width: 520px;">
       <div class="modal-header">
         <h3><i class="fa-solid fa-reply text-cyan" style="color: #00f2fe;"></i> Reply to User Comment</h3>
-        <button class="modal-close-btn" onclick="closeModal('comment-reply-modal')"><i class="fa-solid fa-xmark"></i></button>
+        <button class="modal-close-btn" onclick="closeModal('comment-reply-modal')"><i
+            class="fa-solid fa-xmark"></i></button>
       </div>
       <form id="comment-reply-form" onsubmit="handleCommentReplySubmit(event)">
         <input type="hidden" id="reply-media-id">
         <input type="hidden" id="reply-comment-id">
-        <div style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); padding: 12px; border-radius: 8px; margin-bottom: 16px;">
-          <div style="font-size: 11.5px; color: #94a3b8; margin-bottom: 4px;" id="reply-modal-meta">Replying to viewer</div>
-          <div style="font-size: 13px; color: #e2e8f0; font-style: italic; line-height: 1.4;" id="reply-modal-quote">"User comment text..."</div>
+        <div
+          style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); padding: 12px; border-radius: 8px; margin-bottom: 16px;">
+          <div style="font-size: 11.5px; color: #94a3b8; margin-bottom: 4px;" id="reply-modal-meta">Replying to viewer
+          </div>
+          <div style="font-size: 13px; color: #e2e8f0; font-style: italic; line-height: 1.4;" id="reply-modal-quote">
+            "User comment text..."</div>
         </div>
         <div class="form-group">
           <label>Admin Reply Message *</label>
-          <textarea id="reply-text" rows="3" placeholder="Write official reply as FOBS TV Admin..." required style="width: 100%; box-sizing: border-box;"></textarea>
+          <textarea id="reply-text" rows="3" placeholder="Write official reply as FOBS TV Admin..." required
+            style="width: 100%; box-sizing: border-box;"></textarea>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn-secondary" onclick="closeModal('comment-reply-modal')">Cancel</button>
@@ -2102,21 +2321,28 @@
     <div class="modal-card glass" style="max-width: 520px;">
       <div class="modal-header">
         <h3><i class="fa-solid fa-reply text-cyan" style="color: #00f2fe;"></i> Reply to Video Report</h3>
-        <button class="modal-close-btn" onclick="closeModal('report-reply-modal')"><i class="fa-solid fa-xmark"></i></button>
+        <button class="modal-close-btn" onclick="closeModal('report-reply-modal')"><i
+            class="fa-solid fa-xmark"></i></button>
       </div>
       <form id="report-reply-form" onsubmit="handleReportReplySubmit(event)">
         <input type="hidden" id="report-reply-id">
-        <div style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); padding: 12px; border-radius: 8px; margin-bottom: 16px;">
-          <div style="font-size: 11.5px; color: #94a3b8; margin-bottom: 4px;" id="report-reply-meta">Replying to user report</div>
-          <div style="font-size: 13px; color: #e2e8f0; font-style: italic; line-height: 1.4;" id="report-reply-quote">"User report details..."</div>
+        <div
+          style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); padding: 12px; border-radius: 8px; margin-bottom: 16px;">
+          <div style="font-size: 11.5px; color: #94a3b8; margin-bottom: 4px;" id="report-reply-meta">Replying to user
+            report</div>
+          <div style="font-size: 13px; color: #e2e8f0; font-style: italic; line-height: 1.4;" id="report-reply-quote">
+            "User report details..."</div>
         </div>
         <div class="form-group">
           <label>Admin Reply Message * (This will pop up in user's app)</label>
-          <textarea id="report-reply-text" rows="3" placeholder="e.g. সমস্যাটি সমাধান করা হয়েছে। দয়া করে আবার প্লে করে দেখুন..." required style="width: 100%; box-sizing: border-box;"></textarea>
+          <textarea id="report-reply-text" rows="3"
+            placeholder="e.g. সমস্যাটি সমাধান করা হয়েছে। দয়া করে আবার প্লে করে দেখুন..." required
+            style="width: 100%; box-sizing: border-box;"></textarea>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn-secondary" onclick="closeModal('report-reply-modal')">Cancel</button>
-          <button type="submit" class="btn-primary glow" id="btn-submit-report-reply"><i class="fa-solid fa-paper-plane"></i> Send Reply to App</button>
+          <button type="submit" class="btn-primary glow" id="btn-submit-report-reply"><i
+              class="fa-solid fa-paper-plane"></i> Send Reply to App</button>
         </div>
       </form>
     </div>
@@ -2128,4 +2354,5 @@
   <!-- SCRIPTS -->
   <script src="/admin/admin.js?v=3.9.9"></script>
 </body>
+
 </html>

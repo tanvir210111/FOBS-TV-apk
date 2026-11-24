@@ -110,6 +110,14 @@ async function submitVideoReport() {
   const audio = appState.currentAudioTrack || 'Default';
 
   const user = currentUser || JSON.parse(localStorage.getItem('fobs_user') || '{}');
+  let deviceId = '';
+  try {
+    deviceId = localStorage.getItem('fobs_device_id') || '';
+    if (!deviceId) {
+      deviceId = 'dev_' + Math.random().toString(36).substring(2, 10) + Date.now().toString(36);
+      localStorage.setItem('fobs_device_id', deviceId);
+    }
+  } catch (_) {}
 
   const payload = {
     mediaId: currentMedia?.id || 'unknown',
@@ -121,7 +129,9 @@ async function submitVideoReport() {
     audioTrack: audio,
     streamUrl: appState.currentStreamUrl || '',
     userEmail: user.email || '',
-    userName: user.name || 'Guest'
+    userName: user.name || 'Guest',
+    userId: user.id || user.googleId || '',
+    deviceId
   };
 
   const btn = document.getElementById('btnSubmitReport');
@@ -138,6 +148,17 @@ async function submitVideoReport() {
       body: JSON.stringify(payload)
     });
     if (res.ok) {
+      try {
+        const resData = await res.json();
+        if (resData.report && (resData.report.id || resData.report._id)) {
+          const repId = String(resData.report.id || resData.report._id);
+          const submitted = JSON.parse(localStorage.getItem('fobs_submitted_reports') || '[]');
+          if (!submitted.includes(repId)) {
+            submitted.push(repId);
+            localStorage.setItem('fobs_submitted_reports', JSON.stringify(submitted));
+          }
+        }
+      } catch (_) {}
       showToast('✅ আপনার রিপোর্ট জমা নেওয়া হয়েছে। দ্রুত সমাধান করা হবে।');
       closeReportModal();
     } else {
@@ -882,7 +903,7 @@ async function loadSeedContent() {
 }
 
 // Robust Fetch with AbortController Timeout and Cold-Start Retries
-async function fetchApiWithRetry(endpoint, options = {}, { timeout = 25000, maxRetries = 2, delay = 2500 } = {}) {
+async function fetchApiWithRetry(endpoint, options = {}, { timeout = 40000, maxRetries = 2, delay = 2500 } = {}) {
   let attempt = 0;
   while (attempt <= maxRetries) {
     attempt++;
@@ -972,7 +993,7 @@ async function syncContentWithBackend({ force = false, isBackground = false, isI
 
   try {
     const data = await fetchApiWithRetry(`/api/content?_t=${Date.now()}`, {}, {
-      timeout: 25000,
+      timeout: 45000,
       maxRetries: 2,
       delay: 3000
     });
@@ -2268,14 +2289,47 @@ function getOptimizedPoster(url, size = 'w185') {
   return url;
 }
 
-// Card Badge Helpers: Dynamic right badge representing language/industry (e.g. Hindi, Korean, Chinese, Turkish, Anime)
+// Card Badge Helpers: Dynamic left badge (Ongoing), right badge (Language/Audio), bottom right (Uploaded episodes count)
 function getCardBadgeLeft(item) {
+  if (!item) return '';
+  const isOngoing = Boolean(
+    item.isOngoing ||
+    (item.badgeLeft && item.badgeLeft.toLowerCase().includes('ongoing')) ||
+    (item.status && item.status.toLowerCase() === 'ongoing') ||
+    (Array.isArray(appState.content?.ongoing) && appState.content.ongoing.some(o => o.id === item.id))
+  );
+
+  if (isOngoing) {
+    const text = item.badgeLeft || 'Ongoing';
+    return `<span class="card-badge-left ongoing-badge" style="background: linear-gradient(135deg, #00f2fe 0%, #0077ff 100%) !important; color: #000 !important; font-weight: 800 !important; box-shadow: 0 2px 8px rgba(0,242,254,0.5);">${escapeHtml(text)}</span>`;
+  }
+
+  if (item.badgeLeft) {
+    return `<span class="card-badge-left">${escapeHtml(item.badgeLeft)}</span>`;
+  }
+  return '';
+}
+
+function getCardBadgeBottomRightHtml(item) {
+  if (!item) return '';
+  if (item.badgeBottom) {
+    return `<span class="card-badge-bottom-right">${escapeHtml(item.badgeBottom)}</span>`;
+  }
+  const isOngoing = Boolean(
+    item.isOngoing ||
+    (item.badgeLeft && item.badgeLeft.toLowerCase().includes('ongoing')) ||
+    (Array.isArray(appState.content?.ongoing) && appState.content.ongoing.some(o => o.id === item.id))
+  );
+  if (isOngoing) {
+    const eps = item.episodes ? `${item.episodes.length} Episodes` : (item.duration || '');
+    if (eps) return `<span class="card-badge-bottom-right">${escapeHtml(eps)}</span>`;
+  }
   return '';
 }
 
 function getCardBadgeRightHtml(item, fallback = '') {
-  if (item && (item.badgeRight === 'ONGOING' || item.isOngoing || item.status === 'Ongoing')) {
-    return `<span class="card-badge-right badge-ongoing">ONGOING</span>`;
+  if (item && item.badgeRight && item.badgeRight.toUpperCase() !== 'ONGOING') {
+    return `<span class="card-badge-right">${escapeHtml(item.badgeRight)}</span>`;
   }
   if (item && (item.badgeRight === 'Hallprint' || item.tag === 'Hallprint')) {
     return `<span class="card-badge-right badge-hallprint">Hallprint</span>`;
@@ -2340,13 +2394,9 @@ function renderHomeFeeds() {
   const series = sortByReleaseDateDesc(appState.content.series || []);
   const liveTv = appState.content.liveTv || [];
 
-  // Trending Movies & Series with Rank Numbers (1, 2, 3) (Strictly Latest Release Date First)
+  // Trending Movies & Series with Rank Numbers (1, 2, 3) (Curated Top 30 Rankings)
   const trendingContainer = document.getElementById('trendingList');
-  const allReleaseSorted = sortByReleaseDateDesc([
-    ...(movies.map(m => ({ ...m, _mediaType: 'movie' }))),
-    ...(series.map(s => ({ ...s, _mediaType: 'series' })))
-  ]);
-  const combinedTrending = allReleaseSorted.slice(0, 15);
+  const combinedTrending = getCuratedItems('home', 30);
   trendingContainer.innerHTML = combinedTrending.map((item, idx) => {
     const isSeries = !!item.episodes || item.type === 'series';
     return `
@@ -2387,6 +2437,46 @@ function renderHomeFeeds() {
         </div>
       `;
     }).join('');
+  }
+
+  // 1.5 Ongoing Series & Movies (Curated and dynamically ranked)
+  const ongoingContainer = document.getElementById('ongoingList');
+  const ongoingSection = document.getElementById('ongoingSection') || (ongoingContainer ? ongoingContainer.closest('.content-section') : null);
+  if (ongoingContainer) {
+    const ongoingItems = appState.content.ongoing || [];
+    if (ongoingItems.length > 0) {
+      if (ongoingSection) ongoingSection.style.display = 'block';
+      ongoingContainer.innerHTML = ongoingItems.map(item => {
+        const type = item.type || (item.episodes ? 'series' : 'movie');
+        const defaultRight = item.isHindi ? 'Hindi' : (item.dubLanguage || (item.language ? item.language + ' Dub' : 'Original Audio'));
+        const epsCount = item.episodes ? `${item.episodes.length} Episodes` : (item.duration || '2026');
+        const bLeft = item.badgeLeft || 'Ongoing';
+        const bRight = item.badgeRight || defaultRight;
+        const bBottom = item.badgeBottom || epsCount;
+
+        return `
+          <div class="media-card" onclick='openPlayerById("${type}", "${item.id}")'>
+            <div class="card-poster-wrap">
+              <img src="${getOptimizedPoster(item.poster, 'w342')}" alt="${item.title}" class="card-poster-img" loading="lazy">
+              <!-- 1. Top Left Badge (Ongoing) -->
+              <span class="card-badge-left ongoing-badge" style="background: linear-gradient(135deg, #00f2fe 0%, #0077ff 100%) !important; color: #000 !important; font-weight: 800 !important; box-shadow: 0 2px 8px rgba(0,242,254,0.5);">${escapeHtml(bLeft)}</span>
+              <!-- 2. Top Right Badge (Audio / Language) -->
+              <span class="card-badge-right">${escapeHtml(bRight)}</span>
+              <!-- 3. Bottom Right Badge (Uploaded Episodes Count) -->
+              <span class="card-badge-bottom-right">${escapeHtml(bBottom)}</span>
+              <div class="card-play-overlay">
+                <div class="card-play-btn"><i class="fa-solid fa-play"></i></div>
+              </div>
+            </div>
+            <div class="card-title">${item.title}</div>
+            <div class="card-meta">⭐ ${item.imdbRating || item.rating || '8.5'} • ${escapeHtml(bBottom)}</div>
+          </div>
+        `;
+      }).join('');
+    } else {
+      if (ongoingSection) ongoingSection.style.display = 'none';
+      ongoingContainer.innerHTML = '';
+    }
   }
 
   // 2. Coming Soon (Shows only if upcoming items exist in data)
@@ -2552,8 +2642,9 @@ function renderMovieCardItem(item, rank = null) {
     <div class="media-card" onclick='openPlayerById("movie", "${item.id}")'>
       <div class="card-poster-wrap">
         <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
-        <span class="card-badge-left">${getCardBadgeLeft(item)}</span>
+        ${getCardBadgeLeft(item)}
         ${getCardBadgeRightHtml(item, 'Movie')}
+        ${getCardBadgeBottomRightHtml(item)}
         ${rank ? `<div class="card-rank-number">${rank}</div>` : ''}
         <div class="card-play-hover">
           <div class="card-play-circle"><i class="fa-solid fa-play"></i></div>
@@ -2565,7 +2656,68 @@ function renderMovieCardItem(item, rank = null) {
   `;
 }
 
-// Recently Added Sorter (Newest additions strictly first, taking both movies and series)
+// Curated Top 30 Rankings Helper (Synchronized with Admin Panel Top 30 Rankings)
+function getCuratedItems(category, limit) {
+  const c = appState.content;
+  if (!c) return [];
+  const allMedia = [...(c.movies || []), ...(c.series || [])];
+  const mediaMap = new Map();
+  allMedia.forEach(m => {
+    if (m.id) mediaMap.set(String(m.id), m);
+    if (m.subjectId) mediaMap.set(String(m.subjectId), m);
+    const clean = String(m.id).replace(/^mb-[ms]-/, '');
+    if (clean) mediaMap.set(clean, m);
+  });
+
+  let ids = (c.curatedTrending && Array.isArray(c.curatedTrending[category]))
+    ? c.curatedTrending[category]
+    : [];
+
+  if (category === 'home') {
+    const mIds = (c.curatedTrending && Array.isArray(c.curatedTrending.movies)) ? c.curatedTrending.movies : [];
+    const sIds = (c.curatedTrending && Array.isArray(c.curatedTrending.series)) ? c.curatedTrending.series : [];
+    if (!ids || ids.length === 0 || ids.every(x => String(x).startsWith('mb-m-'))) {
+      const weaved = [];
+      const maxL = Math.max(sIds.length, mIds.length);
+      for (let i = 0; i < maxL; i++) {
+        if (i < sIds.length) weaved.push(sIds[i]);
+        if (i < mIds.length) weaved.push(mIds[i]);
+      }
+      if (weaved.length > 0) ids = weaved;
+    }
+  }
+
+  const cleanTitle = (t) => (t || '').toLowerCase().replace(/\[.*?\]|\(.*?\)/g, '').replace(/[^a-z0-9]/g, '').trim();
+  const seenTitles = new Set();
+  const list = [];
+  const seen = new Set();
+  for (const id of ids) {
+    const sId = String(id).trim();
+    if (sId.includes('1789038705722774000') || sId === 'mb-m-4068249679832695632') continue; // Skip broken & duplicates
+    const clean = sId.replace(/^mb-[ms]-/, '');
+    const found = mediaMap.get(sId) || mediaMap.get(clean);
+    if (found && !seen.has(found.id)) {
+      const ct = cleanTitle(found.title);
+      if (ct && seenTitles.has(ct)) continue; // Never render duplicate titles
+      if (ct) seenTitles.add(ct);
+      seen.add(found.id);
+      list.push(found);
+    }
+  }
+
+  let result = list;
+  if (result.length === 0) {
+    if (category === 'movies') result = sortByReleaseDateDesc(c.movies || []);
+    else if (category === 'series') result = sortByReleaseDateDesc(c.series || []);
+    else if (category === 'anime') result = sortByReleaseDateDesc(allMedia.filter(isAnimeMedia));
+    else result = sortByReleaseDateDesc(allMedia);
+  }
+
+  return typeof limit === 'number' ? result.slice(0, limit) : result;
+}
+window.getCuratedItems = getCuratedItems;
+
+// Recently Added Sorter (Prioritize lastEpisodeAddedAt, updatedAt, then addedAt / createdAt)
 function getRecentlyAddedItems(limit) {
   const rawMovies = appState.content.movies || [];
   const rawSeries = appState.content.series || [];
@@ -2576,14 +2728,13 @@ function getRecentlyAddedItems(limit) {
   ];
 
   allItems.sort((a, b) => {
-    const timeA = a.addedAt ? new Date(a.addedAt).getTime() : (a.createdAt ? new Date(a.createdAt).getTime() : 0);
-    const timeB = b.addedAt ? new Date(b.addedAt).getTime() : (b.createdAt ? new Date(b.createdAt).getTime() : 0);
-    if (timeA && timeB && timeA !== timeB) {
-      return timeB - timeA;
-    }
+    const tA = a.lastEpisodeAddedAt || a.updatedAt || a.addedAt || a.createdAt;
+    const tB = b.lastEpisodeAddedAt || b.updatedAt || b.addedAt || b.createdAt;
+    const timeA = tA ? new Date(tA).getTime() : 0;
+    const timeB = tB ? new Date(tB).getTime() : 0;
+    if (timeA && timeB && timeA !== timeB) return timeB - timeA;
     if (timeA && !timeB) return -1;
     if (!timeA && timeB) return 1;
-    // Fallback to array position (0 = most recently added)
     return a._origIdx - b._origIdx;
   });
 
@@ -2595,8 +2746,10 @@ function getRecentlyAddedMovies(limit) {
   const rawMovies = appState.content.movies || [];
   const items = rawMovies.map((m, idx) => ({ ...m, _origIdx: idx }));
   items.sort((a, b) => {
-    const timeA = a.addedAt ? new Date(a.addedAt).getTime() : (a.createdAt ? new Date(a.createdAt).getTime() : 0);
-    const timeB = b.addedAt ? new Date(b.addedAt).getTime() : (b.createdAt ? new Date(b.createdAt).getTime() : 0);
+    const tA = a.lastEpisodeAddedAt || a.updatedAt || a.addedAt || a.createdAt;
+    const tB = b.lastEpisodeAddedAt || b.updatedAt || b.addedAt || b.createdAt;
+    const timeA = tA ? new Date(tA).getTime() : 0;
+    const timeB = tB ? new Date(tB).getTime() : 0;
     if (timeA && timeB && timeA !== timeB) return timeB - timeA;
     if (timeA && !timeB) return -1;
     if (!timeA && timeB) return 1;
@@ -2610,8 +2763,10 @@ function getRecentlyAddedSeries(limit) {
   const rawSeries = appState.content.series || [];
   const items = rawSeries.map((s, idx) => ({ ...s, _origIdx: idx }));
   items.sort((a, b) => {
-    const timeA = a.addedAt ? new Date(a.addedAt).getTime() : (a.createdAt ? new Date(a.createdAt).getTime() : 0);
-    const timeB = b.addedAt ? new Date(b.addedAt).getTime() : (b.createdAt ? new Date(b.createdAt).getTime() : 0);
+    const tA = a.lastEpisodeAddedAt || a.updatedAt || a.addedAt || a.createdAt;
+    const tB = b.lastEpisodeAddedAt || b.updatedAt || b.addedAt || b.createdAt;
+    const timeA = tA ? new Date(tA).getTime() : 0;
+    const timeB = tB ? new Date(tB).getTime() : 0;
     if (timeA && timeB && timeA !== timeB) return timeB - timeA;
     if (timeA && !timeB) return -1;
     if (!timeA && timeB) return 1;
@@ -2780,8 +2935,8 @@ function renderAllMovies() {
   const isJapanese = isJapaneseMedia;
   const isOthers = isOthersMovieMedia;
 
-  // A. Trending Movies (Strictly sorted by latest release date / year)
-  renderCategoryList('movieTrendingList', sortByReleaseDateDesc(movies), true);
+  // A. Trending Movies (Curated Top 30 Rankings)
+  renderCategoryList('movieTrendingList', getCuratedItems('movies', 30), true);
 
   // B. Recently Added (Strictly sorted by upload / addition date, newest first)
   renderCategoryList('movieRecentList', getRecentlyAddedMovies());
@@ -2818,9 +2973,118 @@ function renderAllMovies() {
   const animeMovies = movies.filter(isAnimeMedia);
   renderCategoryList('movieAnimeList', sortByReleaseDateDesc(animeMovies.length > 0 ? animeMovies : (movies.filter(m => m.country === 'Japan'))));
 
+  // Dynamic Auto-Created Categories (e.g. Qatar, Thai, Hong Kong, etc.)
+  renderDynamicMovieSections(movies);
+
   // K. Others (Dubbed)
   const othersMovies = movies.filter(isOthers);
   renderCategoryList('movieOthersList', sortByReleaseDateDesc(othersMovies));
+}
+
+function renderDynamicMovieSections(movies) {
+  let container = document.getElementById('dynamicMovieSections');
+  if (!container) {
+    const othersEl = document.getElementById('movieOthersList')?.closest('.content-section');
+    if (othersEl) {
+      container = document.createElement('div');
+      container.id = 'dynamicMovieSections';
+      othersEl.parentNode.insertBefore(container, othersEl);
+    }
+  }
+  if (!container) return;
+
+  const standardRegex = /bollywood|south|hollywood|korean|chinese|japanese|anime|turkish|trending|recent/i;
+  const customGroups = new Map();
+
+  (movies || []).forEach(m => {
+    const cat = (m.category || '').trim();
+    const ind = (m.industry || '').trim();
+    let groupKey = '';
+    if (cat && !standardRegex.test(cat) && !cat.toLowerCase().includes('others')) {
+      groupKey = cat;
+    } else if (ind && !standardRegex.test(ind) && !ind.toLowerCase().includes('other')) {
+      groupKey = `${ind} Movies`;
+    }
+    if (groupKey) {
+      if (!customGroups.has(groupKey)) customGroups.set(groupKey, []);
+      customGroups.get(groupKey).push(m);
+    }
+  });
+
+  if (customGroups.size === 0) {
+    container.innerHTML = '';
+    return;
+  }
+
+  let html = '';
+  customGroups.forEach((items, groupName) => {
+    const safeId = 'dyn_movie_' + groupName.replace(/[^a-zA-Z0-9]/g, '_');
+    html += `
+      <div class="content-section">
+        <div class="section-header">
+          <h2 class="section-title"><i class="fa-solid fa-film" style="color: #00d2d3; margin-right: 6px;"></i> ${groupName}</h2>
+          <span class="section-more" onclick="openSectionDetail('${groupName}', '${groupName}')">All <i class="fa-solid fa-chevron-right"></i></span>
+        </div>
+        <div class="horizontal-scroll" id="${safeId}">
+          ${items.map((item, idx) => renderMovieCardItem(item, idx < 5 ? idx + 1 : null)).join('')}
+        </div>
+      </div>
+    `;
+  });
+  container.innerHTML = html;
+}
+
+function renderDynamicSeriesSections(series) {
+  let container = document.getElementById('dynamicSeriesSections');
+  if (!container) {
+    const othersEl = document.getElementById('seriesOthersList')?.closest('.content-section');
+    if (othersEl) {
+      container = document.createElement('div');
+      container.id = 'dynamicSeriesSections';
+      othersEl.parentNode.insertBefore(container, othersEl);
+    }
+  }
+  if (!container) return;
+
+  const standardRegex = /bollywood|south|hollywood|korean|chinese|japanese|anime|turkish|trending|recent/i;
+  const customGroups = new Map();
+
+  (series || []).forEach(s => {
+    const cat = (s.category || '').trim();
+    const ind = (s.industry || '').trim();
+    let groupKey = '';
+    if (cat && !standardRegex.test(cat) && !cat.toLowerCase().includes('others')) {
+      groupKey = cat;
+    } else if (ind && !standardRegex.test(ind) && !ind.toLowerCase().includes('other')) {
+      groupKey = `${ind} Series`;
+    }
+    if (groupKey) {
+      if (!customGroups.has(groupKey)) customGroups.set(groupKey, []);
+      customGroups.get(groupKey).push(s);
+    }
+  });
+
+  if (customGroups.size === 0) {
+    container.innerHTML = '';
+    return;
+  }
+
+  let html = '';
+  customGroups.forEach((items, groupName) => {
+    const safeId = 'dyn_series_' + groupName.replace(/[^a-zA-Z0-9]/g, '_');
+    html += `
+      <div class="content-section">
+        <div class="section-header">
+          <h2 class="section-title"><i class="fa-solid fa-tv" style="color: #ff9f43; margin-right: 6px;"></i> ${groupName}</h2>
+          <span class="section-more" onclick="openSectionDetail('${groupName}', '${groupName}')">All <i class="fa-solid fa-chevron-right"></i></span>
+        </div>
+        <div class="horizontal-scroll" id="${safeId}">
+          ${items.map((item, idx) => renderSeriesCardItem(item, idx < 5 ? idx + 1 : null)).join('')}
+        </div>
+      </div>
+    `;
+  });
+  container.innerHTML = html;
 }
 
 function renderCategoryList(containerId, items, isRanked = false, isSeries = false) {
@@ -2841,8 +3105,9 @@ function renderSeriesCardItem(item, rank = null) {
     <div class="media-card" onclick='openPlayerById("series", "${item.id}")'>
       <div class="card-poster-wrap">
         <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
-        <span class="card-badge-left">${getCardBadgeLeft(item)}</span>
+        ${getCardBadgeLeft(item)}
         ${getCardBadgeRightHtml(item, 'Series')}
+        ${getCardBadgeBottomRightHtml(item)}
         ${rank ? `<div class="card-rank-number">${rank}</div>` : ''}
         <div class="card-play-hover">
           <div class="card-play-circle"><i class="fa-solid fa-play"></i></div>
@@ -2884,14 +3149,15 @@ function openSectionDetail(sectionKey, title) {
 
   switch (sectionKey) {
     case 'trending':
-      items = sortByReleaseDateDesc([
-        ...(movies.map(m => ({ ...m, _mediaType: 'movie' }))),
-        ...(series.map(s => ({ ...s, _mediaType: 'series' })))
-      ]);
+      items = getCuratedItems('home', 30);
       break;
 
     case 'latest':
       items = getRecentlyAddedItems();
+      break;
+
+    case 'ongoing':
+      items = appState.content.ongoing || [];
       break;
 
     case 'upcoming':
@@ -2900,7 +3166,7 @@ function openSectionDetail(sectionKey, title) {
 
     // Movie Sections
     case 'movie-trending':
-      items = sortByReleaseDateDesc(movies);
+      items = getCuratedItems('movies', 30);
       break;
 
     case 'movie-recent':
@@ -2949,7 +3215,7 @@ function openSectionDetail(sectionKey, title) {
     // Series Sections
     case 'series-trending':
       isOnlySeries = true;
-      items = sortByReleaseDateDesc(series);
+      items = getCuratedItems('series', 30);
       break;
 
     case 'series-recent':
@@ -3012,8 +3278,23 @@ function openSectionDetail(sectionKey, title) {
       items = series.filter(isTurkishMedia);
       break;
 
-    default:
-      items = [...movies, ...series];
+    default: {
+      const qLower = (sectionKey || title || '').toLowerCase().trim();
+      const matched = [...movies, ...series].filter(item => {
+        const cat = (item.category || '').toLowerCase();
+        const ind = (item.industry || '').toLowerCase();
+        const ctry = (item.country || '').toLowerCase();
+        return cat.includes(qLower) || ind.includes(qLower) || ctry.includes(qLower) || qLower.includes(cat) || qLower.includes(ind);
+      });
+      if (matched.length > 0) {
+        items = matched;
+        if (items.every(it => it.type === 'series' || it.episodes)) {
+          isOnlySeries = true;
+        }
+      } else {
+        items = [...movies, ...series];
+      }
+    }
   }
 
   // Strictly sort newest releases first by TMDB release date (EXCEPT for recently added / latest sections which preserve upload order)
@@ -3109,8 +3390,8 @@ function renderAllSeries() {
   const isJapanese = isJapaneseMedia;
   const isOthers = isOthersSeriesMedia;
 
-  // A. Trending Series (Strictly sorted by latest release date / year)
-  renderCategoryList('seriesTrendingList', sortByReleaseDateDesc(series), true, true);
+  // A. Trending Series (Curated Top 30 Rankings)
+  renderCategoryList('seriesTrendingList', getCuratedItems('series', 30), true, true);
 
   // B. Recently Added (Strictly sorted by upload / addition date, newest first)
   renderCategoryList('seriesRecentList', getRecentlyAddedSeries(), false, true);
@@ -3146,6 +3427,9 @@ function renderAllSeries() {
   // J. Anime Series
   const animeSeries = series.filter(isAnimeMedia);
   renderCategoryList('seriesAnimeList', sortByReleaseDateDesc(animeSeries.length > 0 ? animeSeries : (series.filter(s => s.country === 'Japan'))), false, true);
+
+  // Dynamic Auto-Created Categories (e.g. Qatar, Thai, Hong Kong, etc.)
+  renderDynamicSeriesSections(series);
 
   // K. Others Series
   const othersSeries = series.filter(isOthers);
@@ -3263,10 +3547,8 @@ function renderAllAnime() {
   // 1. Anime Hero Banner
   renderAnimeHeroBanner();
 
-  // 2. Trending Anime (Movies + Series)
-  const allAnime = sortByReleaseDateDesc([...movies, ...series].filter(isAnimeMedia));
-  const effectiveAnime = allAnime.length > 0 ? allAnime : movies.filter(m => m.country === 'Japan');
-  renderCategoryList('animeTrendingList', effectiveAnime.slice(0, 24), true);
+  // 2. Trending Anime (Curated Top 30 Anime)
+  renderCategoryList('animeTrendingList', getCuratedItems('anime', 30), true);
 
   // 3. Anime Series
   const animeSeries = sortByReleaseDateDesc(series.filter(isAnimeMedia));
@@ -4136,19 +4418,132 @@ function openPlayer(media, episodeIndex = null, resumeSeekTime = null) {
   }
 
   // Set Clean Title: only one "[Hindi]" or "[Fan Dubbed]" tag
-  const ongoingTag = (media.isOngoing || media.badgeRight === 'ONGOING' || media.status === 'Ongoing') && !media.title.toLowerCase().includes('ongoing') ? ' [Ongoing]' : '';
+  const isItemOngoing = Boolean(
+    media.isOngoing ||
+    (Array.isArray(appState.content?.ongoing) && appState.content.ongoing.some(o => o.id === media.id)) ||
+    media.badgeRight === 'ONGOING' ||
+    media.badgeLeft === 'Ongoing' ||
+    media.status === 'Ongoing' ||
+    (media.title && media.title.toLowerCase().includes('remarried empress'))
+  );
+  const ongoingTag = isItemOngoing && !media.title.toLowerCase().includes('ongoing') ? ' [Ongoing]' : '';
   const titleText = `${formatCleanMediaTitle(media.title, media.dubLanguage)}${ongoingTag}`;
   document.getElementById('playerMediaTitle').innerText = titleText;
   
-  const seasonText = isSeries ? (media.isOngoing ? `${media.episodes ? media.episodes.length : 2} eps (Ongoing)` : `${media.seasonsCount || (media.seasons ? media.seasons.length : 1)} seasons`) : (media.duration || '2h 21m');
+  const seasonText = isSeries ? (isItemOngoing ? `${media.episodes ? media.episodes.length : 2} eps (Ongoing)` : `${media.seasonsCount || (media.seasons ? media.seasons.length : 1)} seasons`) : (media.duration || '2h 21m');
   const ratingText = media.imdbRating || media.rating || '8.1';
-  const ongoingBadge = (media.isOngoing || media.badgeRight === 'ONGOING' || media.status === 'Ongoing') ? `<span class="player-ongoing-badge" style="background: linear-gradient(135deg, #ff5722 0%, #ff9800 100%); color: #fff; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 4px; letter-spacing: 0.5px; margin-left: 4px;">ONGOING</span>` : '';
+  const ongoingBadge = isItemOngoing ? `<span class="player-ongoing-badge" style="background: linear-gradient(135deg, #00f2fe 0%, #0077ff 100%); color: #000; font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 4px; letter-spacing: 0.5px; margin-left: 6px; box-shadow: 0 0 10px rgba(0,242,254,0.4);">ONGOING</span>` : '';
+
+function getMediaDisplayCountry(media) {
+  if (!media) return 'Global';
+  const t = (media.title || '').toLowerCase();
+  const ctry = (media.country || '').trim();
+  const cat = (media.category || '').toLowerCase();
+  const ind = (media.industry || '').toLowerCase();
+  const lang = (media.language || '').toLowerCase();
+
+  // 1. Explicit title overrides for signature shows
+  if (/remarried empress|재혼 황후/i.test(t)) return 'South Korea';
+  if (/ertu[gğ]rul|osman|hercai|yalı çapkını|golden boy|sen çal kapımı/i.test(t)) return 'Turkey';
+
+  // 2. Korean ALWAYS takes precedence over subtitles/dubbing language
+  if (ind === 'korean' || lang === 'korean' || /korean|kdrama|k-drama/i.test(cat) || /remarried|bts:|squid game|glory|vincenzo|queen of tears|crash landing/i.test(t)) {
+    return 'South Korea';
+  }
+
+  // 3. Anime / Japanese
+  if (ind === 'anime' || ind === 'japanese' || /anime|japanese/i.test(cat) || lang === 'japanese' || /demon slayer|jujutsu|solo leveling|naruto|one piece|bleach|attack on titan/i.test(t)) {
+    return 'Japan';
+  }
+
+  // 4. Chinese / C-Drama
+  if (ind === 'chinese' || /chinese|c-drama|cdrama|wuxia/i.test(cat) || lang === 'chinese' || /hidden love|untamed|till the end/i.test(t)) {
+    return 'China';
+  }
+
+  // 5. Turkish
+  if (ind === 'turkish' || /turkish|dizi/i.test(cat) || lang === 'turkish') {
+    return 'Turkey';
+  }
+
+  // 6. South Indian
+  if (ind === 'south indian' || ind === 'tollywood' || /south/i.test(cat) || /jailer|pushpa|kgf|salaar|devara|kantara|bahubali/i.test(t)) {
+    return 'India';
+  }
+
+  // 7. Bollywood / Hindi
+  if (ind === 'bollywood' || /bollywood/i.test(cat) || /fukrey|krrish|stree|bhool bhulaiyaa|jawan|pathaan|dangal/i.test(t)) {
+    return 'India';
+  }
+
+  // 8. Spanish / Spain
+  if (ind === 'spanish' || ind === 'spain' || /spanish|spain|español/i.test(cat) || lang === 'spanish' || lang === 'es' || ctry === 'Spain' || ctry === 'ES' || /through my window|a través de mi ventana|money heist|la casa de papel|elite|culpa mía|my fault|society of the snow|nowhere|berlin/i.test(t)) {
+    return 'Spain';
+  }
+
+  // 9. German / Germany
+  if (ind === 'german' || ind === 'germany' || /german|deutsch/i.test(cat) || lang === 'german' || lang === 'de' || ctry === 'Germany' || ctry === 'DE' || /dark|1899|all quiet on the western front|pretenders|drive the pretenders/i.test(t)) {
+    return 'Germany';
+  }
+
+  // 10. French / France
+  if (ind === 'french' || ind === 'france' || /french|français/i.test(cat) || lang === 'french' || lang === 'fr' || ctry === 'France' || ctry === 'FR' || /lupin|under paris|anatomy of a fall/i.test(t)) {
+    return 'France';
+  }
+
+  // 11. Italian / Italy
+  if (ind === 'italian' || ind === 'italy' || /italian|italiano/i.test(cat) || lang === 'italian' || lang === 'it' || ctry === 'Italy' || ctry === 'IT' || /suburra|gomorrah/i.test(t)) {
+    return 'Italy';
+  }
+
+  // 12. Russian / Russia
+  if (ind === 'russian' || ind === 'russia' || /russian/i.test(cat) || lang === 'russian' || lang === 'ru' || ctry === 'Russia' || ctry === 'RU') {
+    return 'Russia';
+  }
+
+  // 13. Indonesian / Indonesia
+  if (ind === 'indonesian' || ind === 'indonesia' || /indonesian/i.test(cat) || lang === 'indonesian' || lang === 'id' || ctry === 'Indonesia' || ctry === 'ID' || /the raid/i.test(t)) {
+    return 'Indonesia';
+  }
+
+  // 14. Hollywood / Western
+  if (ind === 'hollywood' || /hollywood|marvel|dc|disney|western/i.test(cat) || /spider-man|avengers|batman|superman/i.test(t)) {
+    return 'United States';
+  }
+
+  // 15. Thai
+  if (ind === 'thai' || /thai|lakorn/i.test(cat) || lang === 'thai') {
+    return 'Thailand';
+  }
+
+  // 16. Hong Kong
+  if (ind === 'hong kong' || /hong kong/i.test(cat)) {
+    return 'Hong Kong';
+  }
+
+  // 17. Genuine Native Bengali (Bangladeshi / West Bengal) - NEVER for foreign dubbed titles!
+  if (ind === 'bengali' || cat === 'bengali' || cat === 'bengali series' || /rongila kitab|adhunik bangla hotel|karagar|mohanagar|toofan|shurongo/i.test(t)) {
+    return ctry === 'India' ? 'India' : 'Bangladesh';
+  }
+
+  // 18. Valid existing country tag
+  if (ctry && ctry !== 'NO_COUNTRY' && ctry !== 'undefined' && ctry !== 'null') {
+    if (ctry === 'Bangladesh' && !/rongila|adhunik|karagar|mohanagar|toofan|shurongo|bengali/i.test(t + ' ' + cat)) {
+      return 'South Korea';
+    }
+    return ctry;
+  }
+
+  if (media.industry && media.industry !== 'Other' && media.industry !== 'Others') return media.industry;
+  return 'Global';
+}
+window.getMediaDisplayCountry = getMediaDisplayCountry;
 
   document.getElementById('playerMediaMeta').innerHTML = `
     <i class="fa-solid fa-tv"></i>
     <span class="star-rating"><i class="fa-solid fa-star"></i> ${ratingText}</span>
     <span>${media.year || '2026'}</span>
-    <span>${media.country || 'Korea'}</span>
+    <span id="playerCountryBadge">${getMediaDisplayCountry(media)}</span>
     <span>${media.genre ? media.genre.split(',')[0].trim() : 'Drama'}</span>
     <span id="playerSeasonTag">${seasonText}</span>
     ${ongoingBadge}
@@ -5172,8 +5567,8 @@ function syncPlayPauseIcons() {
   const ptIcon = document.getElementById('portraitPlayIcon');
   if (!video) return;
 
-  const isBuffering = (video.readyState < 3 && !video.paused && (!video.currentTime || video.currentTime < 0.1));
-  const isPaused = video.paused || isBuffering;
+  // If video is attempting to play/buffering, it must show PAUSE icon, NOT play icon!
+  const isPaused = video.paused;
   const iconClass = isPaused ? 'fa-solid fa-play' : 'fa-solid fa-pause';
   if (centerIcon) centerIcon.className = iconClass;
   if (bottomIcon) bottomIcon.className = iconClass;
@@ -5447,6 +5842,20 @@ function handleOfflineSeek(video, targetSeconds, wasPlaying) {
 }
 window.handleOfflineSeek = handleOfflineSeek;
 
+function isPositionBuffered(video, targetSec) {
+  if (!video || !video.buffered || video.buffered.length === 0) return false;
+  const t = (typeof targetSec === 'number' && isFinite(targetSec)) ? targetSec : (video.currentTime || 0);
+  for (let i = 0; i < video.buffered.length; i++) {
+    const s = video.buffered.start(i);
+    const e = video.buffered.end(i);
+    if (t >= (s - 0.75) && t <= (e + 0.75)) {
+      return true;
+    }
+  }
+  return false;
+}
+window.isPositionBuffered = isPositionBuffered;
+
 function seekToAbsoluteTime(targetSeconds) {
   const video = document.getElementById('mainVideoPlayer');
   if (!video) return;
@@ -5514,16 +5923,24 @@ function seekToAbsoluteTime(targetSeconds) {
     return;
   }
 
-  // Show subtle loader spinner ONLY if decoding keyframe takes longer than 200ms
-  window.seekLoaderDebounceTimer = setTimeout(() => {
-    if (video.seeking || video.readyState < 3) {
-      if (loader) {
-        loader.classList.add('active');
-        const loaderText = loader.querySelector('.loader-text');
-        if (loaderText) loaderText.innerText = 'Loading...';
+  // Zero-Latency Buffered Seek Check: If target position is already in memory/buffer, NEVER show loader
+  const isBuffered = typeof isPositionBuffered === 'function' ? isPositionBuffered(video, safeTarget) : false;
+  if (isBuffered) {
+    video._isSeekingBuffered = true;
+    if (loader) loader.classList.remove('active');
+    if (typeof hideConnectingLoader === 'function') hideConnectingLoader();
+  } else {
+    // Show subtle loader spinner ONLY if network fetch takes longer than 800ms
+    window.seekLoaderDebounceTimer = setTimeout(() => {
+      if ((video.seeking || video.readyState < 3) && !(typeof isPositionBuffered === 'function' && isPositionBuffered(video, video.currentTime))) {
+        if (loader) {
+          loader.classList.add('active');
+          const loaderText = loader.querySelector('.loader-text');
+          if (loaderText) loaderText.innerText = 'Loading...';
+        }
       }
-    }
-  }, 200);
+    }, 800);
+  }
 
   appState.streamSeekOffset = 0;
   appState.pendingSeekTime = safeTarget;
@@ -5955,20 +6372,15 @@ function updateQualityDisplay(quality) {
 }
 
 function updateQualityPillsForMedia(media) {
+  if (typeof renderDynamicQualityButtons === 'function' && Array.isArray(appState.availableQualities) && appState.availableQualities.length > 0) {
+    renderDynamicQualityButtons(appState.availableQualities, appState.currentQuality || '480p');
+    return;
+  }
   const qualityList = document.getElementById('lsQualityOptionsList');
   if (qualityList) {
     qualityList.innerHTML = `
-      <button class="ls-speed-option" data-quality="1080p" onclick="setLandscapeQuality('1080p')">
-        <span>1080P FHD</span>
-      </button>
-      <button class="ls-speed-option" data-quality="720p" onclick="setLandscapeQuality('720p')">
-        <span>720P HD</span>
-      </button>
-      <button class="ls-speed-option" data-quality="480p" onclick="setLandscapeQuality('480p')">
+      <button class="ls-speed-option active" data-quality="480p" onclick="setLandscapeQuality('480p')">
         <span>480P SD</span>
-      </button>
-      <button class="ls-speed-option" data-quality="360p" onclick="setLandscapeQuality('360p')">
-        <span>360P</span>
       </button>
       <button class="ls-speed-option" data-quality="auto" onclick="setLandscapeQuality('Auto')">
         <span>Auto</span>
@@ -6745,29 +7157,37 @@ function renderActiveSubtitleCue(currentTime) {
   // Positive offset (+s) DELAYS subtitle so it appears later when dialogue is delayed.
   // Negative offset (-s) ADVANCES subtitle so it appears earlier.
   const syncedTime = vTime - (subtitleState.syncOffset || 0);
-  const activeCue = subtitleState.cues.find(c => c.startTime <= syncedTime && syncedTime <= c.endTime);
+  const activeCue = subtitleState.cues.find(c => {
+    const s = (typeof c.startTime === 'number') ? c.startTime : c.start;
+    const e = (typeof c.endTime === 'number') ? c.endTime : c.end;
+    return s <= syncedTime && syncedTime <= e;
+  });
 
   const overlay = document.getElementById('customSubtitleOverlay');
   const cueTextEl = document.getElementById('customSubtitleCueText');
-  if (!overlay || !cueTextEl) return;
+  const ptStrip = document.getElementById('portraitSubStrip');
+  if (ptStrip) ptStrip.style.setProperty('display', 'none', 'important');
 
   if (activeCue && activeCue.text && activeCue.text.trim()) {
-    cueTextEl.innerText = activeCue.text.trim();
-    applySubtitleStylesToElement(cueTextEl);
-    applySubtitlePosition();
-    overlay.style.display = 'flex';
-    overlay.style.visibility = 'visible';
-    overlay.style.opacity = '1';
-    if (typeof setupSubtitleDragGesture === 'function') {
-      setupSubtitleDragGesture();
+    const txt = activeCue.text.trim();
+    if (cueTextEl) {
+      cueTextEl.innerText = txt;
+      applySubtitleStylesToElement(cueTextEl);
+      cueTextEl.style.setProperty('pointer-events', 'none', 'important');
+    }
+    if (overlay) {
+      applySubtitlePosition();
+      overlay.style.display = 'flex';
+      overlay.style.visibility = 'visible';
+      overlay.style.opacity = '1';
+      overlay.style.setProperty('pointer-events', 'none', 'important');
     }
   } else {
-    if (typeof isDraggingSubtitle !== 'undefined' && isDraggingSubtitle) {
-      return; // Do not hide while user is actively dragging
+    if (overlay && !overlay._isPinchPreview) {
+      overlay.style.display = 'none';
+      overlay.style.visibility = 'hidden';
     }
-    overlay.style.display = 'none';
-    overlay.style.visibility = 'hidden';
-    cueTextEl.innerText = '';
+    if (cueTextEl && (!overlay || !overlay._isPinchPreview)) cueTextEl.innerText = '';
   }
 }
 
@@ -6779,6 +7199,8 @@ function hideSubtitleOverlay() {
   }
   const cueTextEl = document.getElementById('customSubtitleCueText');
   if (cueTextEl) cueTextEl.innerText = '';
+  const ptText = document.getElementById('portraitSubText');
+  if (ptText) ptText.innerText = '';
 }
 
 // Subtitle Vertical Positioning
@@ -7250,15 +7672,14 @@ async function downloadAndApplySubtitle(id, encodedUrl, lang, title) {
 
   try {
     let target = decodeURIComponent(encodedUrl || '');
+    const apiBase = (typeof getApiBaseUrl === 'function') ? getApiBaseUrl() : (API_BASE_URL || '');
     let fetchUrl = '';
-    if (target.startsWith('http')) {
-      fetchUrl = target;
-    } else if (target.startsWith('/api/subtitles/download')) {
-      fetchUrl = `${API_BASE_URL}${target}`;
+    if (target.startsWith('/api/subtitles/download')) {
+      fetchUrl = `${apiBase}${target}`;
     } else if (target.includes('subsourceLink=')) {
-      fetchUrl = `${API_BASE_URL}/api/subtitles/download?${target.replace(/^\/?api\/subtitles\/download\??/, '')}`;
+      fetchUrl = `${apiBase}/api/subtitles/download?${target.replace(/^\/?api\/subtitles\/download\??/, '')}`;
     } else {
-      fetchUrl = `${API_BASE_URL}/api/subtitles/download?url=${encodeURIComponent(target)}`;
+      fetchUrl = `${apiBase}/api/subtitles/download?url=${encodeURIComponent(target)}`;
     }
 
     if (!fetchUrl.includes('json=')) {
@@ -7286,6 +7707,15 @@ async function downloadAndApplySubtitle(id, encodedUrl, lang, title) {
     if (!Array.isArray(cues) || cues.length === 0) {
       throw new Error('No cues found in downloaded subtitle');
     }
+
+    cues.forEach(c => {
+      const s = (typeof c.startTime === 'number') ? c.startTime : ((typeof c.start === 'number') ? c.start : 0);
+      const e = (typeof c.endTime === 'number') ? c.endTime : ((typeof c.end === 'number') ? c.end : s + 2);
+      c.startTime = s;
+      c.start = s;
+      c.endTime = e;
+      c.end = e;
+    });
 
     // Register into subtitleState
     subtitleState.cues = cues;
@@ -8516,11 +8946,11 @@ function setupVideoListeners() {
   };
 
   videoPlayer.addEventListener('waiting', () => {
-    // If offline media, never show loading spinner and preserve decoding pipeline
+    // If offline media or target time is already buffered, never show loading spinner!
     const isOffline = (appState.currentMedia && (appState.currentMedia.isOffline || appState.currentMedia.offlineDownloadId)) ||
                       (videoPlayer.src && videoPlayer.src.startsWith('blob:')) ||
                       (videoPlayer.currentSrc && videoPlayer.currentSrc.startsWith('blob:'));
-    if (isOffline) {
+    if (isOffline || videoPlayer._isSeekingBuffered || (typeof isPositionBuffered === 'function' && isPositionBuffered(videoPlayer, videoPlayer.currentTime))) {
       if (loader) loader.classList.remove('active');
       if (typeof hideConnectingLoader === 'function') hideConnectingLoader();
       if (!videoPlayer.seeking && !videoPlayer.paused) {
@@ -8530,19 +8960,21 @@ function setupVideoListeners() {
     }
     if (waitLoaderTimer) clearTimeout(waitLoaderTimer);
     waitLoaderTimer = setTimeout(() => {
-      if ((videoPlayer.paused || videoPlayer.seeking || videoPlayer.readyState < 3) && !videoPlayer._isClosing) {
+      if ((videoPlayer.paused || videoPlayer.seeking || videoPlayer.readyState < 3) &&
+          !videoPlayer._isClosing &&
+          !(typeof isPositionBuffered === 'function' && isPositionBuffered(videoPlayer, videoPlayer.currentTime))) {
         if (loader) loader.classList.add('active');
       }
-    }, 800);
+    }, 1200);
     triggerStallRecovery();
   });
 
   videoPlayer.addEventListener('stalled', () => {
-    // If offline media, never show loading spinner and preserve decoding pipeline
+    // If offline media or already buffered, never show loading spinner
     const isOffline = (appState.currentMedia && (appState.currentMedia.isOffline || appState.currentMedia.offlineDownloadId)) ||
                       (videoPlayer.src && videoPlayer.src.startsWith('blob:')) ||
                       (videoPlayer.currentSrc && videoPlayer.currentSrc.startsWith('blob:'));
-    if (isOffline) {
+    if (isOffline || videoPlayer._isSeekingBuffered || (typeof isPositionBuffered === 'function' && isPositionBuffered(videoPlayer, videoPlayer.currentTime))) {
       if (loader) loader.classList.remove('active');
       if (typeof hideConnectingLoader === 'function') hideConnectingLoader();
       if (!videoPlayer.seeking && !videoPlayer.paused) {
@@ -8556,30 +8988,36 @@ function setupVideoListeners() {
       videoPlayer.play().catch(() => {});
       return;
     }
-    if (!videoPlayer.paused && videoPlayer.readyState < 3 && !videoPlayer._isClosing) {
+    if (!videoPlayer.paused && videoPlayer.readyState < 3 && !videoPlayer._isClosing &&
+        !(typeof isPositionBuffered === 'function' && isPositionBuffered(videoPlayer, videoPlayer.currentTime))) {
       if (loader) loader.classList.add('active');
     }
     triggerStallRecovery();
   });
 
   videoPlayer.addEventListener('seeking', () => {
-    // If offline media, never show loader spinner during seek
+    // If offline media or seek position is already buffered, NEVER show loader spinner!
     const isOffline = (appState.currentMedia && (appState.currentMedia.isOffline || appState.currentMedia.offlineDownloadId)) ||
                       (videoPlayer.src && videoPlayer.src.startsWith('blob:')) ||
                       (videoPlayer.currentSrc && videoPlayer.currentSrc.startsWith('blob:'));
-    if (isOffline) {
+    if (isOffline || videoPlayer._isSeekingBuffered || (typeof isPositionBuffered === 'function' && isPositionBuffered(videoPlayer, videoPlayer.currentTime))) {
       if (loader) loader.classList.remove('active');
       if (typeof hideConnectingLoader === 'function') hideConnectingLoader();
       return;
     }
-    // Only show loader if seek takes more than a split second
+    // Only show loader if seek takes more than 800ms
     if (waitLoaderTimer) clearTimeout(waitLoaderTimer);
     waitLoaderTimer = setTimeout(() => {
-      if (videoPlayer.seeking && loader) loader.classList.add('active');
-    }, 150);
+      if (videoPlayer.seeking &&
+          !(typeof isPositionBuffered === 'function' && isPositionBuffered(videoPlayer, videoPlayer.currentTime)) &&
+          loader) {
+        loader.classList.add('active');
+      }
+    }, 800);
   });
 
   videoPlayer.addEventListener('seeked', () => {
+    videoPlayer._isSeekingBuffered = false;
     if (waitLoaderTimer) clearTimeout(waitLoaderTimer);
     if (stallRecoveryTimer) clearTimeout(stallRecoveryTimer);
     if (window.seekLoaderTimeout) clearTimeout(window.seekLoaderTimeout);
@@ -14558,29 +14996,122 @@ function closeMessagesModal() {
 }
 window.closeMessagesModal = closeMessagesModal;
 
-function renderMessagesList() {
+async function renderMessagesList() {
   const container = document.getElementById('messagesListContainer');
   if (!container) return;
+
   container.innerHTML = `
-    <div style="display: flex; flex-direction: column; gap: 12px; padding: 12px 0;">
-      <div style="background: rgba(255,255,255,0.04); border: 1px solid rgba(0,242,254,0.3); border-radius: 14px; padding: 16px;">
-        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
-          <span style="font-size: 11px; font-weight: 800; color: #00f2fe; background: rgba(0,242,254,0.15); padding: 3px 8px; border-radius: 6px;">SYSTEM UPDATE</span>
-          <span style="font-size: 11px; color: #64748b;">Today</span>
-        </div>
-        <h4 style="font-size: 15px; font-weight: 700; color: #fff; margin: 0 0 6px 0;">FOBS TV v3.2.0 Live OTA Update</h4>
-        <p style="font-size: 13px; color: #94a3b8; margin: 0; line-height: 1.5;">Welcome to the new responsive desktop & TV theater UI with zero-buffer streaming and high quality subtitles!</p>
-      </div>
-      <div style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 16px;">
-        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
-          <span style="font-size: 11px; font-weight: 800; color: #00d26a; background: rgba(0,210,106,0.15); padding: 3px 8px; border-radius: 6px;">NEW CONTENT</span>
-          <span style="font-size: 11px; color: #64748b;">Yesterday</span>
-        </div>
-        <h4 style="font-size: 15px; font-weight: 700; color: #fff; margin: 0 0 6px 0;">Hindi Dubbed Series & Movies Added</h4>
-        <p style="font-size: 13px; color: #94a3b8; margin: 0; line-height: 1.5;">Latest Korean dramas, anime, and blockbuster movies are now streaming with Bangla subtitles and Hindi dubbing.</p>
-      </div>
+    <div style="padding: 40px 20px; text-align: center; color: #94a3b8;">
+      <i class="fa-solid fa-spinner fa-spin" style="font-size: 26px; color: #00f2fe; margin-bottom: 12px;"></i>
+      <p style="font-size: 14px; margin: 0;">মেসেজ ও নোটিশ লোড হচ্ছে...</p>
     </div>
   `;
+
+  try {
+    const user = currentUser || JSON.parse(localStorage.getItem('fobs_user') || '{}');
+    const deviceId = localStorage.getItem('fobs_device_id') || '';
+    const submittedReports = JSON.parse(localStorage.getItem('fobs_submitted_reports') || '[]');
+
+    const params = new URLSearchParams();
+    if (user.email) params.append('userEmail', user.email);
+    if (user.name) params.append('userName', user.name);
+    if (user.id || user.googleId) params.append('userId', user.id || user.googleId);
+    if (deviceId) params.append('deviceId', deviceId);
+    if (submittedReports.length > 0) params.append('reportIds', JSON.stringify(submittedReports));
+
+    const baseUrl = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL) ? API_BASE_URL : '';
+
+    const [notifRes, replyRes] = await Promise.allSettled([
+      fetch(`${baseUrl}/api/notifications`).then(r => r.json()),
+      fetch(`${baseUrl}/api/reports/my-replies?${params.toString()}`).then(r => r.json())
+    ]);
+
+    const notifications = (notifRes.status === 'fulfilled' && notifRes.value?.notifications) ? notifRes.value.notifications : [];
+    const replies = (replyRes.status === 'fulfilled' && replyRes.value?.replies) ? replyRes.value.replies : [];
+    const activeNotices = notifications.filter(n => n.active !== false);
+
+    if (activeNotices.length === 0 && replies.length === 0) {
+      container.innerHTML = `
+        <div style="padding: 60px 20px; text-align: center; color: #64748b;">
+          <div style="width: 60px; height: 60px; border-radius: 50%; background: rgba(255,255,255,0.04); display: flex; align-items: center; justify-content: center; margin: 0 auto 16px; font-size: 26px; color: #00f2fe;">
+            <i class="fa-solid fa-bell-slash"></i>
+          </div>
+          <h4 style="font-size: 16px; font-weight: 700; color: #f1f5f9; margin: 0 0 6px 0;">কোনো নতুন মেসেজ নেই</h4>
+          <p style="font-size: 13px; color: #94a3b8; margin: 0; line-height: 1.5;">এডমিনের নোটিশ এবং আপনার ভিডিও রিপোর্টের রিপ্লাই এখানে প্রদর্শিত হবে।</p>
+        </div>
+      `;
+      return;
+    }
+
+    let html = '<div style="display: flex; flex-direction: column; gap: 14px; padding: 12px 0;">';
+
+    // 1. Video Report Replies from Admin
+    if (replies.length > 0) {
+      replies.forEach(rep => {
+        const dateStr = rep.adminReplyAt ? new Date(rep.adminReplyAt).toLocaleDateString('bn-BD', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'সম্প্রতি';
+        html += `
+          <div style="background: linear-gradient(135deg, rgba(0, 242, 254, 0.08) 0%, rgba(16, 185, 129, 0.05) 100%); border: 1px solid rgba(0, 242, 254, 0.35); border-radius: 16px; padding: 16px; position: relative;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+              <span style="font-size: 11px; font-weight: 800; color: #00f2fe; background: rgba(0,242,254,0.15); padding: 3px 8px; border-radius: 6px; display: inline-flex; align-items: center; gap: 5px;">
+                <i class="fa-solid fa-circle-check" style="color: #10b981;"></i> রিপোর্ট সমাধান / REPORT REPLY
+              </span>
+              <span style="font-size: 11px; color: #94a3b8;">${dateStr}</span>
+            </div>
+            <h4 style="font-size: 14.5px; font-weight: 700; color: #fff; margin: 0 0 4px 0;">${escapeHtml(rep.mediaTitle || 'Video Issue')}</h4>
+            <div style="font-size: 12px; color: #fb7185; margin-bottom: 10px;">
+              <i class="fa-solid fa-triangle-exclamation" style="font-size: 11px;"></i> আপনার রিপোর্ট: "${escapeHtml(rep.reason || 'Playback Issue')}"
+            </div>
+            <div style="background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 10px 14px; color: #f1f5f9; font-size: 13.5px; line-height: 1.5; font-weight: 500;">
+              💬 ${escapeHtml(rep.adminReply)}
+            </div>
+            <div style="margin-top: 10px; font-size: 11px; color: #64748b; text-align: right;">
+              এডমিন: <strong style="color: #00f2fe;">${escapeHtml(rep.replyAdminName || 'FOBS TV Admin')}</strong>
+            </div>
+          </div>
+        `;
+      });
+    }
+
+    // 2. Active Admin Announcements & Notices
+    if (activeNotices.length > 0) {
+      activeNotices.forEach(n => {
+        const dateStr = n.createdAt ? new Date(n.createdAt).toLocaleDateString('bn-BD', { month: 'short', day: 'numeric' }) : 'Today';
+        const tag = n.tag || 'Notice';
+        const tagColor = tag.toLowerCase().includes('update') ? '#00f2fe' : (tag.toLowerCase().includes('important') ? '#ef4444' : '#10b981');
+        html += `
+          <div style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; padding: 16px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+              <span style="font-size: 11px; font-weight: 800; color: ${tagColor}; background: rgba(255,255,255,0.06); padding: 3px 8px; border-radius: 6px;">
+                <i class="fa-solid fa-bullhorn" style="margin-right: 4px;"></i>${escapeHtml(tag.toUpperCase())}
+              </span>
+              <span style="font-size: 11px; color: #64748b;">${dateStr}</span>
+            </div>
+            <h4 style="font-size: 15px; font-weight: 700; color: #fff; margin: 0 0 6px 0;">${escapeHtml(n.title)}</h4>
+            ${n.image ? `<img src="${escapeHtml(n.image)}" style="width: 100%; max-height: 180px; object-fit: cover; border-radius: 10px; margin-bottom: 10px; border: 1px solid rgba(255,255,255,0.1);">` : ''}
+            <p style="font-size: 13px; color: #cbd5e1; margin: 0; line-height: 1.5; white-space: pre-line;">${escapeHtml(n.message)}</p>
+            ${n.link ? `
+              <div style="margin-top: 12px;">
+                <a href="${escapeHtml(n.link)}" target="_blank" class="btn-primary glow" style="display: inline-block; padding: 8px 16px; font-size: 12px; border-radius: 8px; text-decoration: none; font-weight: 700;">
+                  ${escapeHtml(n.linkText || 'Open Link')} <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 10px; margin-left: 4px;"></i>
+                </a>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      });
+    }
+
+    html += '</div>';
+    container.innerHTML = html;
+
+  } catch (err) {
+    container.innerHTML = `
+      <div style="padding: 40px 20px; text-align: center; color: #ef4444;">
+        <i class="fa-solid fa-circle-exclamation" style="font-size: 24px; margin-bottom: 8px;"></i>
+        <p style="font-size: 13px; margin: 0;">মেসেজ লোড করতে সমস্যা হয়েছে: ${escapeHtml(err.message)}</p>
+      </div>
+    `;
+  }
 }
 window.renderMessagesList = renderMessagesList;
 
@@ -14728,4 +15259,143 @@ if (typeof origSwitchMainTab === 'function') {
     }
     return res;
   };
+}
+
+// PC Player Keyboard Controls (Space, Left/Right Seek, Up/Down Volume, Mute, Fullscreen, Esc, Subtitle Resize)
+function setupPlayerKeyboardShortcuts() {
+  if (window._playerKeyboardShortcutsAttached) return;
+  window._playerKeyboardShortcutsAttached = true;
+
+  window.addEventListener('keydown', (e) => {
+    const active = document.activeElement;
+    if (active && (['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName) || active.isContentEditable)) {
+      return;
+    }
+
+    const playerOverlay = document.getElementById('playerOverlay');
+    const video = document.getElementById('mainVideoPlayer');
+    if (!playerOverlay || playerOverlay.style.display === 'none' || !video) {
+      return;
+    }
+
+    const key = e.key;
+    const code = e.code;
+
+    // Space / K -> Play / Pause
+    if (code === 'Space' || key === ' ' || code === 'KeyK' || key === 'k' || key === 'K') {
+      e.preventDefault();
+      togglePlayPauseVideo();
+      return;
+    }
+
+    // Right Arrow / L -> Seek forward 10s
+    if (code === 'ArrowRight' || key === 'ArrowRight' || code === 'KeyL' || key === 'l' || key === 'L') {
+      e.preventDefault();
+      seekRelative(10);
+      return;
+    }
+
+    // Left Arrow / J -> Seek backward 10s
+    if (code === 'ArrowLeft' || key === 'ArrowLeft' || code === 'KeyJ' || key === 'j' || key === 'J') {
+      e.preventDefault();
+      seekRelative(-10);
+      return;
+    }
+
+    // Up Arrow -> Volume +5%
+    if (code === 'ArrowUp' || key === 'ArrowUp') {
+      e.preventDefault();
+      const cur = getCurrentPlayerVolume();
+      const next = Math.min(1.0, Math.round((cur + 0.05) * 100) / 100);
+      applyPlayerVolume(next);
+      showGestureHud('volume', next);
+      return;
+    }
+
+    // Down Arrow -> Volume -5%
+    if (code === 'ArrowDown' || key === 'ArrowDown') {
+      e.preventDefault();
+      const cur = getCurrentPlayerVolume();
+      const next = Math.max(0.0, Math.round((cur - 0.05) * 100) / 100);
+      applyPlayerVolume(next);
+      showGestureHud('volume', next);
+      return;
+    }
+
+    // M -> Mute toggle
+    if (code === 'KeyM' || key === 'm' || key === 'M') {
+      e.preventDefault();
+      video.muted = !video.muted;
+      const effectiveVol = video.muted ? 0 : (getCurrentPlayerVolume() || 1);
+      showGestureHud('volume', effectiveVol);
+      return;
+    }
+
+    // F -> Fullscreen toggle
+    if (code === 'KeyF' || key === 'f' || key === 'F') {
+      e.preventDefault();
+      togglePlayerFullscreen();
+      return;
+    }
+
+    // Escape -> Exit fullscreen or close player
+    if (code === 'Escape' || key === 'Escape') {
+      e.preventDefault();
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
+        if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      } else {
+        closePlayerModal();
+      }
+      return;
+    }
+
+    // [ -> Decrease subtitle font size
+    if (key === '[' || code === 'BracketLeft') {
+      e.preventDefault();
+      let curSize = parseInt(localStorage.getItem('fobs_subtitle_size') || '18', 10);
+      curSize = Math.max(12, curSize - 2);
+      localStorage.setItem('fobs_subtitle_size', String(curSize));
+      document.documentElement.style.setProperty('--fobs-sub-pinch-size', curSize + 'px');
+      if (window.subtitleState) window.subtitleState.fontSize = curSize;
+      const hudText = document.getElementById('subSizeHudText');
+      const hudEl = document.getElementById('subSizePinchHud');
+      if (hudText && hudEl) {
+        hudText.textContent = `Subtitle Size: ${curSize}px`;
+        hudEl.style.opacity = '1';
+        clearTimeout(window._subHudTimer);
+        window._subHudTimer = setTimeout(() => { hudEl.style.opacity = '0'; }, 1200);
+      } else {
+        showToast(`Subtitle: ${curSize}px`);
+      }
+      return;
+    }
+
+    // ] -> Increase subtitle font size
+    if (key === ']' || code === 'BracketRight') {
+      e.preventDefault();
+      let curSize = parseInt(localStorage.getItem('fobs_subtitle_size') || '18', 10);
+      curSize = Math.min(48, curSize + 2);
+      localStorage.setItem('fobs_subtitle_size', String(curSize));
+      document.documentElement.style.setProperty('--fobs-sub-pinch-size', curSize + 'px');
+      if (window.subtitleState) window.subtitleState.fontSize = curSize;
+      const hudText = document.getElementById('subSizeHudText');
+      const hudEl = document.getElementById('subSizePinchHud');
+      if (hudText && hudEl) {
+        hudText.textContent = `Subtitle Size: ${curSize}px`;
+        hudEl.style.opacity = '1';
+        clearTimeout(window._subHudTimer);
+        window._subHudTimer = setTimeout(() => { hudEl.style.opacity = '0'; }, 1200);
+      } else {
+        showToast(`Subtitle: ${curSize}px`);
+      }
+      return;
+    }
+  }, { capture: true });
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', setupPlayerKeyboardShortcuts);
+} else {
+  setupPlayerKeyboardShortcuts();
 }
