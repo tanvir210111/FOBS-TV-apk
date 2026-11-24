@@ -4815,19 +4815,40 @@ async function loadOngoingData() {
     tbody.innerHTML = '<tr><td colspan="6" class="text-center" style="padding: 30px; color: #94a3b8;"><i class="fa-solid fa-spinner fa-spin"></i> Loading Ongoing titles...</td></tr>';
   }
 
+  // Ensure catalog is loaded
+  if (!state.movies || state.movies.length === 0) await loadMovies();
+  if (!state.series || state.series.length === 0) await loadSeries();
+
   try {
     const res = await authFetch(`${API_BASE}/api/admin/ongoing`);
     const data = await res.json();
-    if (data.success && Array.isArray(data.ids)) {
-      state.ongoingItems = data.ids;
+    if (data.success && Array.isArray(data.ids || data.items)) {
+      const rawList = data.items || data.ids;
+      state.ongoingItems = rawList.map(entry => {
+        if (!entry) return null;
+        if (typeof entry === 'string') {
+          const ref = findOngoingItem(entry);
+          const right = ref ? (ref.isHindi ? 'Hindi' : (ref.dubLanguage || 'Original Audio')) : 'Original Audio';
+          const btm = ref ? (ref.episodes ? `${ref.episodes.length} Episodes` : (ref.duration || 'Series')) : 'Series';
+          return { id: entry.trim(), badgeLeft: 'Ongoing', badgeRight: right, badgeBottom: btm };
+        }
+        if (typeof entry === 'object' && entry.id) {
+          const ref = findOngoingItem(entry.id);
+          const right = entry.badgeRight || (ref ? (ref.isHindi ? 'Hindi' : (ref.dubLanguage || 'Original Audio')) : 'Original Audio');
+          const btm = entry.badgeBottom || (ref ? (ref.episodes ? `${ref.episodes.length} Episodes` : (ref.duration || 'Series')) : 'Series');
+          return {
+            id: String(entry.id).trim(),
+            badgeLeft: entry.badgeLeft || 'Ongoing',
+            badgeRight: right,
+            badgeBottom: btm
+          };
+        }
+        return null;
+      }).filter(Boolean);
     }
   } catch (err) {
     console.warn('Failed to load ongoing items from server:', err);
   }
-
-  // Ensure catalog is loaded
-  if (!state.movies || state.movies.length === 0) await loadMovies();
-  if (!state.series || state.series.length === 0) await loadSeries();
 
   updateOngoingCountBadge();
   renderOngoingList();
@@ -4841,6 +4862,7 @@ function updateOngoingCountBadge() {
 }
 
 function findOngoingItem(id) {
+  if (!id) return null;
   const sId = String(id).trim();
   const all = [...(state.movies || []), ...(state.series || [])];
   return all.find(it => String(it.id) === sId || String(it.subjectId) === sId);
@@ -4858,24 +4880,41 @@ function renderOngoingList() {
       <tr>
         <td colspan="6" class="text-center" style="padding: 40px; color: #94a3b8;">
           <i class="fa-solid fa-clock-rotate-left" style="font-size: 28px; color: #00f2fe; margin-bottom: 8px;"></i>
-          <p>No ongoing titles configured yet.</p>
-          <p style="font-size: 12px; color: #64748b;">Use the search bar above to search movies or TV series and add them to Ongoing.</p>
+          <p style="font-weight: 600; color: #f1f5f9; font-size: 14px;">No ongoing titles configured yet.</p>
+          <p style="font-size: 12px; color: #64748b; margin-top: 4px;">Click the <strong>"+ Add Ongoing"</strong> button above to select uploaded series or movies.</p>
+          <button type="button" class="btn-primary" onclick="openAddOngoingModal()" style="margin-top: 14px; background: linear-gradient(135deg, #00f2fe 0%, #00a8ff 100%); color: #000; font-weight: 700; padding: 8px 18px; border-radius: 8px; cursor: pointer;">
+            <i class="fa-solid fa-plus"></i> Select from Uploaded Series
+          </button>
         </td>
       </tr>
     `;
     return;
   }
 
-  tbody.innerHTML = list.map((id, index) => {
-    const item = findOngoingItem(id);
+  tbody.innerHTML = list.map((entry, index) => {
+    const sId = typeof entry === 'string' ? entry : entry.id;
+    const item = findOngoingItem(sId);
     const rank = index + 1;
-    const title = item ? item.title : `Item ${id}`;
+    const title = item ? item.title : `Item ${sId}`;
     const year = item ? (item.year || '2026') : '2026';
     const rating = item ? (item.rating || '8.5') : '8.5';
     const poster = item ? item.poster : 'assets/fobs_logo.png';
-    const type = item ? (item.type || (item.episodes ? 'series' : 'movie')) : 'media';
+    const isSeries = item ? (item.type === 'series' || Boolean(item.episodes)) : true;
+    const type = isSeries ? 'SERIES' : 'MOVIE';
     const category = item ? (item.category || item.industry || 'Catalog') : 'Catalog';
-    const audio = item ? (item.isHindi ? 'Hindi' : (item.dubLanguage || 'Original')) : 'Audio';
+
+    // 3 Badges (Left, Right, Bottom)
+    const defaultRight = item ? (item.isHindi ? 'Hindi' : (item.dubLanguage || (item.language ? item.language + ' Dub' : 'Original Audio'))) : 'Original Audio';
+    const defaultBtm = item ? (item.episodes ? `${item.episodes.length} Episodes` : (item.duration || 'Full Movie')) : 'Series';
+
+    const bLeft = (entry.badgeLeft !== undefined && entry.badgeLeft !== '') ? entry.badgeLeft : 'Ongoing';
+    const bRight = (entry.badgeRight !== undefined && entry.badgeRight !== '') ? entry.badgeRight : defaultRight;
+    const bBottom = (entry.badgeBottom !== undefined && entry.badgeBottom !== '') ? entry.badgeBottom : defaultBtm;
+
+    // Ensure the entry object has these fields in state
+    if (typeof state.ongoingItems[index] !== 'object') {
+      state.ongoingItems[index] = { id: sId, badgeLeft: bLeft, badgeRight: bRight, badgeBottom: bBottom };
+    }
 
     const rankBadgeColor = rank === 1 ? 'linear-gradient(135deg, #00f2fe 0%, #0077ff 100%)'
                          : rank === 2 ? 'linear-gradient(135deg, #38bdf8 0%, #0284c7 100%)'
@@ -4884,35 +4923,82 @@ function renderOngoingList() {
     const textColor = rank <= 3 ? '#000' : '#fff';
 
     return `
-      <tr style="border-bottom: 1px solid rgba(255,255,255,0.04);">
-        <td style="text-align: center;">
+      <tr style="border-bottom: 1px solid rgba(255,255,255,0.06);">
+        <!-- Column 1: Rank -->
+        <td style="text-align: center; vertical-align: middle;">
           <span style="display: inline-block; width: 34px; height: 34px; line-height: 34px; border-radius: 8px; font-weight: 800; font-size: 14px; background: ${rankBadgeColor}; color: ${textColor}; box-shadow: 0 2px 8px rgba(0,0,0,0.4);">
             #${rank}
           </span>
         </td>
-        <td>
-          <img src="${getOptimizedImageUrl(poster)}" style="width: 44px; height: 60px; object-fit: cover; border-radius: 6px; border: 1px solid rgba(0,242,254,0.25);" onerror="this.src='assets/fobs_logo.png'">
-        </td>
-        <td>
-          <div style="font-weight: 700; color: #f1f5f9; font-size: 13.5px; display: flex; align-items: center; gap: 6px;">
-            <span>${escapeHtml(title)}</span>
-            <span style="background: linear-gradient(135deg, #00f2fe 0%, #0077ff 100%); color: #000; font-size: 9px; font-weight: 800; padding: 1px 6px; border-radius: 3px;">ONGOING</span>
+
+        <!-- Column 2: Poster & 3-Badge Live Preview -->
+        <td style="text-align: center; vertical-align: middle;">
+          <div style="position: relative; width: 62px; height: 88px; margin: 0 auto; border-radius: 8px; overflow: hidden; border: 1.5px solid rgba(0,242,254,0.4); box-shadow: 0 4px 12px rgba(0,0,0,0.6);">
+            <img src="${getOptimizedImageUrl(poster)}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.src='assets/fobs_logo.png'">
+            
+            <!-- 1. Top Left Badge (Ongoing) -->
+            <span id="prev-bl-${index}" style="position: absolute; top: 3px; left: 3px; background: linear-gradient(135deg, #00f2fe 0%, #0077ff 100%); color: #000; font-size: 7.5px; font-weight: 800; padding: 1px 4px; border-radius: 3px; box-shadow: 0 2px 4px rgba(0,0,0,0.7); max-width: 54px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+              ${escapeHtml(bLeft)}
+            </span>
+
+            <!-- 2. Top Right Badge (Audio / Dub) -->
+            <span id="prev-br-${index}" style="position: absolute; top: 3px; right: 3px; background: rgba(0,0,0,0.85); border: 1px solid rgba(255,255,255,0.3); color: #fff; font-size: 7px; font-weight: 700; padding: 1px 4px; border-radius: 3px; max-width: 50px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+              ${escapeHtml(bRight)}
+            </span>
+
+            <!-- 3. Bottom Right Badge (Episodes Uploaded) -->
+            <span id="prev-bb-${index}" style="position: absolute; bottom: 3px; right: 3px; background: rgba(15,23,42,0.92); border: 1px solid rgba(0,242,254,0.5); color: #00f2fe; font-size: 7px; font-weight: 800; padding: 1px 4px; border-radius: 3px; box-shadow: 0 2px 4px rgba(0,0,0,0.8); max-width: 54px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+              ${escapeHtml(bBottom)}
+            </span>
           </div>
-          <div style="font-size: 11px; color: #94a3b8; display: flex; gap: 8px; align-items: center; margin-top: 2px;">
+        </td>
+
+        <!-- Column 3: Title & Meta -->
+        <td style="vertical-align: middle;">
+          <div style="font-weight: 700; color: #f1f5f9; font-size: 14px; line-height: 1.3;">
+            ${escapeHtml(title)}
+          </div>
+          <div style="font-size: 11px; color: #94a3b8; display: flex; gap: 8px; align-items: center; margin-top: 4px; flex-wrap: wrap;">
             <span><i class="fa-solid fa-star" style="color: #fbbf24;"></i> ${rating}</span>
             <span>&bull;</span>
             <span>${year}</span>
             <span>&bull;</span>
-            <span class="badge-tag" style="background: rgba(0,242,254,0.1); color: #38bdf8; font-size: 10px; padding: 1px 6px;">${type.toUpperCase()}</span>
+            <span class="badge-tag" style="background: rgba(0,242,254,0.1); color: #38bdf8; font-size: 10px; padding: 1px 6px; border-radius: 3px;">${type}</span>
             <span>&bull;</span>
-            <span style="color: #38bdf8;">${audio}</span>
+            <span style="color: #cbd5e1;">${escapeHtml(category)}</span>
+          </div>
+          <div style="font-size: 10.5px; color: #64748b; margin-top: 2px;">Catalog ID: ${escapeHtml(sId)}</div>
+        </td>
+
+        <!-- Column 4: 3 Badges Dynamic Edit -->
+        <td style="vertical-align: middle;">
+          <div style="display: flex; flex-direction: column; gap: 6px; background: rgba(0,0,0,0.25); padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.06);">
+            <!-- Left Badge Input -->
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <span style="font-size: 10.5px; color: #00f2fe; font-weight: 700; width: 95px; flex-shrink: 0;">
+                <i class="fa-solid fa-tag"></i> Left Badge:
+              </span>
+              <input type="text" class="form-input" style="padding: 3px 8px; font-size: 11.5px; height: 26px; flex: 1;" value="${escapeHtml(bLeft)}" placeholder="e.g. Ongoing" oninput="updateOngoingBadgeValue(${index}, 'badgeLeft', this.value)">
+            </div>
+            <!-- Right Badge Input -->
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <span style="font-size: 10.5px; color: #fbbf24; font-weight: 700; width: 95px; flex-shrink: 0;">
+                <i class="fa-solid fa-volume-high"></i> Right Badge:
+              </span>
+              <input type="text" class="form-input" style="padding: 3px 8px; font-size: 11.5px; height: 26px; flex: 1;" value="${escapeHtml(bRight)}" placeholder="e.g. Hindi / Original Audio" oninput="updateOngoingBadgeValue(${index}, 'badgeRight', this.value)">
+            </div>
+            <!-- Bottom Right Badge Input -->
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <span style="font-size: 10.5px; color: #38bdf8; font-weight: 700; width: 95px; flex-shrink: 0;">
+                <i class="fa-solid fa-list-ol"></i> Bottom Right:
+              </span>
+              <input type="text" class="form-input" style="padding: 3px 8px; font-size: 11.5px; height: 26px; flex: 1;" value="${escapeHtml(bBottom)}" placeholder="e.g. 8 Episodes / 7 eps" oninput="updateOngoingBadgeValue(${index}, 'badgeBottom', this.value)">
+            </div>
           </div>
         </td>
-        <td>
-          <div style="font-size: 12px; color: #e2e8f0;">${escapeHtml(category)}</div>
-          <div style="font-size: 10.5px; color: #64748b;">ID: ${escapeHtml(id)}</div>
-        </td>
-        <td style="text-align: center;">
+
+        <!-- Column 5: Order Control (↑ and ↓ only) -->
+        <td style="text-align: center; vertical-align: middle;">
           <div style="display: flex; gap: 6px; justify-content: center; align-items: center;">
             <button type="button" class="btn-action-icon" onclick="moveOngoingItem(${index}, -1)" title="Move Up (#${rank-1})" ${index === 0 ? 'disabled style="opacity: 0.3;"' : ''}>
               <i class="fa-solid fa-arrow-up"></i>
@@ -4920,19 +5006,36 @@ function renderOngoingList() {
             <button type="button" class="btn-action-icon" onclick="moveOngoingItem(${index}, 1)" title="Move Down (#${rank+1})" ${index === list.length - 1 ? 'disabled style="opacity: 0.3;"' : ''}>
               <i class="fa-solid fa-arrow-down"></i>
             </button>
-            <button type="button" class="btn-action-icon delete" onclick="removeOngoingItem(${index})" title="Remove from Ongoing" style="color: #ef4444; border-color: rgba(239, 68, 68, 0.4); margin-left: 4px;">
-              <i class="fa-solid fa-trash-can"></i>
-            </button>
           </div>
         </td>
-        <td style="text-align: right;">
-          <button type="button" class="btn-action-icon delete" onclick="removeOngoingItem(${index})" title="Remove from Ongoing" style="color: #ef4444; border-color: rgba(239, 68, 68, 0.4);">
+
+        <!-- Column 6: Remove from Ongoing Only -->
+        <td style="text-align: center; vertical-align: middle;">
+          <button type="button" class="btn-action-icon delete" onclick="removeOngoingItem(${index})" title="Remove from Ongoing section only (series remains safe in catalog)" style="color: #ef4444; border-color: rgba(239, 68, 68, 0.4);">
             <i class="fa-solid fa-trash-can"></i>
           </button>
         </td>
       </tr>
     `;
   }).join('');
+}
+
+function updateOngoingBadgeValue(index, field, value) {
+  if (!state.ongoingItems || !state.ongoingItems[index]) return;
+  const val = String(value || '').trim();
+  state.ongoingItems[index][field] = val;
+
+  // Live update the preview overlay on the poster
+  if (field === 'badgeLeft') {
+    const el = document.getElementById(`prev-bl-${index}`);
+    if (el) el.textContent = val || 'Ongoing';
+  } else if (field === 'badgeRight') {
+    const el = document.getElementById(`prev-br-${index}`);
+    if (el) el.textContent = val || 'Audio';
+  } else if (field === 'badgeBottom') {
+    const el = document.getElementById(`prev-bb-${index}`);
+    if (el) el.textContent = val || 'Eps';
+  }
 }
 
 function moveOngoingItem(index, dir) {
@@ -4949,9 +5052,14 @@ function moveOngoingItem(index, dir) {
 function removeOngoingItem(index) {
   const list = state.ongoingItems || [];
   if (index >= 0 && index < list.length) {
+    const itemConf = list[index];
+    const sId = typeof itemConf === 'string' ? itemConf : itemConf.id;
+    const ref = findOngoingItem(sId);
+    const title = ref ? ref.title : `Title #${index+1}`;
+
     list.splice(index, 1);
     renderOngoingList();
-    showToast('Item removed from Ongoing. Remember to click Save!', 'info');
+    showToast(`"${title}" removed from Ongoing list only. Series remains safe in app catalog! Click "Save Ongoing Rankings" to apply.`, 'info');
   }
 }
 
@@ -4967,7 +5075,7 @@ function searchOngoingCandidates(query) {
   }
 
   const all = [...(state.movies || []), ...(state.series || [])];
-  const currentSet = new Set(state.ongoingItems || []);
+  const currentSet = new Set((state.ongoingItems || []).map(x => (typeof x === 'string' ? x : x.id)));
 
   const matches = all.filter(item => {
     const t = (item.title || '').toLowerCase();
@@ -4986,13 +5094,14 @@ function searchOngoingCandidates(query) {
     const isAdded = currentSet.has(item.id);
     const poster = item.poster || 'assets/fobs_logo.png';
     const type = item.type || (item.episodes ? 'series' : 'movie');
+    const epsCount = item.episodes ? `${item.episodes.length} Episodes` : (item.duration || 'Full Movie');
     return `
       <div style="display: flex; align-items: center; justify-content: space-between; padding: 7px 10px; border-bottom: 1px solid rgba(255,255,255,0.06); gap: 10px;">
         <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
           <img src="${getOptimizedImageUrl(poster)}" style="width: 32px; height: 44px; object-fit: cover; border-radius: 4px;" onerror="this.src='assets/fobs_logo.png'">
           <div style="min-width: 0;">
             <div style="font-size: 13px; font-weight: 700; color: #f1f5f9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(item.title)}</div>
-            <div style="font-size: 11px; color: #94a3b8;">${item.year || '2026'} &bull; ${type.toUpperCase()} &bull; ${item.category || item.industry || 'General'}</div>
+            <div style="font-size: 11px; color: #94a3b8;">${item.year || '2026'} &bull; ${type.toUpperCase()} &bull; ${epsCount}</div>
           </div>
         </div>
         <div>
@@ -5009,19 +5118,166 @@ function searchOngoingCandidates(query) {
 
 function addOngoingItem(id) {
   if (!state.ongoingItems) state.ongoingItems = [];
-  if (state.ongoingItems.includes(id)) {
+  const existingIndex = state.ongoingItems.findIndex(x => (typeof x === 'string' ? x : x.id) === id);
+  if (existingIndex >= 0) {
     showToast('This item is already in the Ongoing list.', 'info');
     return;
   }
 
-  state.ongoingItems.push(id);
+  const ref = findOngoingItem(id);
+  const defaultRight = ref ? (ref.isHindi ? 'Hindi' : (ref.dubLanguage || (ref.language ? ref.language + ' Dub' : 'Original Audio'))) : 'Original Audio';
+  const defaultBtm = ref ? (ref.episodes ? `${ref.episodes.length} Episodes` : (ref.duration || 'Full Movie')) : 'Series';
+
+  state.ongoingItems.push({
+    id,
+    badgeLeft: 'Ongoing',
+    badgeRight: defaultRight,
+    badgeBottom: defaultBtm
+  });
+
   const dropdown = document.getElementById('ongoing-search-dropdown');
   const input = document.getElementById('ongoing-search-input');
   if (dropdown) dropdown.style.display = 'none';
   if (input) input.value = '';
 
   renderOngoingList();
-  showToast(`Item added as #${state.ongoingItems.length} Ongoing! Click "Save Ongoing Rankings" to apply.`, 'success');
+  if (document.getElementById('modal-add-ongoing')?.style.display === 'flex') {
+    renderAddOngoingModalList();
+  }
+
+  const title = ref ? ref.title : 'Item';
+  showToast(`"${title}" added as #${state.ongoingItems.length} Ongoing! Click "Save Ongoing Rankings" to apply live.`, 'success');
+}
+
+// ============================================================
+// ADD ONGOING MODAL LOGIC (Browse & select all uploaded series/movies)
+// ============================================================
+let addOngoingTypeFilter = 'series';
+
+async function openAddOngoingModal() {
+  const modal = document.getElementById('modal-add-ongoing');
+  if (!modal) return;
+
+  // Make sure catalog is loaded
+  if (!state.movies || state.movies.length === 0) await loadMovies();
+  if (!state.series || state.series.length === 0) await loadSeries();
+
+  // Update counts
+  const sCount = (state.series || []).length;
+  const mCount = (state.movies || []).length;
+  const allCount = sCount + mCount;
+
+  const scEl = document.getElementById('modal-series-count');
+  if (scEl) scEl.textContent = sCount;
+  const mcEl = document.getElementById('modal-movies-count');
+  if (mcEl) mcEl.textContent = mCount;
+  const acEl = document.getElementById('modal-all-count');
+  if (acEl) acEl.textContent = allCount;
+
+  modal.style.display = 'flex';
+  renderAddOngoingModalList();
+}
+
+function closeAddOngoingModal() {
+  const modal = document.getElementById('modal-add-ongoing');
+  if (modal) modal.style.display = 'none';
+  renderOngoingList();
+}
+
+function setAddOngoingTypeFilter(type) {
+  addOngoingTypeFilter = type;
+  document.querySelectorAll('#modal-add-ongoing .btn-tab').forEach(b => b.classList.remove('active'));
+  const activeBtn = document.getElementById(`modal-filter-${type}`);
+  if (activeBtn) activeBtn.classList.add('active');
+  renderAddOngoingModalList();
+}
+
+function filterAddOngoingModal() {
+  renderAddOngoingModalList();
+}
+
+function renderAddOngoingModalList() {
+  const listEl = document.getElementById('modal-ongoing-list');
+  if (!listEl) return;
+
+  const q = (document.getElementById('modal-ongoing-search')?.value || '').toLowerCase().trim();
+  const currentSet = new Set((state.ongoingItems || []).map(x => (typeof x === 'string' ? x : x.id)));
+
+  let pool = [];
+  if (addOngoingTypeFilter === 'series') {
+    pool = state.series || [];
+  } else if (addOngoingTypeFilter === 'movies') {
+    pool = state.movies || [];
+  } else {
+    pool = [...(state.series || []), ...(state.movies || [])];
+  }
+
+  if (q) {
+    pool = pool.filter(item => {
+      const t = (item.title || '').toLowerCase();
+      const cat = (item.category || '').toLowerCase();
+      const ind = (item.industry || '').toLowerCase();
+      const id = (item.id || '').toLowerCase();
+      return t.includes(q) || cat.includes(q) || ind.includes(q) || id.includes(q);
+    });
+  }
+
+  const summaryEl = document.getElementById('modal-selected-summary');
+  if (summaryEl) {
+    summaryEl.textContent = `${(state.ongoingItems || []).length} Ongoing titles in active list | Showing ${pool.length} titles`;
+  }
+
+  if (pool.length === 0) {
+    listEl.innerHTML = `
+      <div style="grid-column: 1 / -1; padding: 40px; text-align: center; color: #64748b;">
+        <i class="fa-solid fa-magnifying-glass" style="font-size: 26px; color: #475569; margin-bottom: 8px;"></i>
+        <p>No uploaded items found matching "${escapeHtml(q)}".</p>
+      </div>
+    `;
+    return;
+  }
+
+  listEl.innerHTML = pool.slice(0, 80).map(item => {
+    const isAdded = currentSet.has(item.id);
+    const poster = item.poster || 'assets/fobs_logo.png';
+    const isSeries = item.type === 'series' || Boolean(item.episodes);
+    const typeLabel = isSeries ? 'SERIES' : 'MOVIE';
+    const epsCount = item.episodes ? `${item.episodes.length} Episodes` : (item.duration || 'Full Movie');
+    const audioLabel = item.isHindi ? 'Hindi' : (item.dubLanguage || (item.language ? item.language + ' Dub' : 'Original Audio'));
+
+    return `
+      <div style="background: rgba(255, 255, 255, 0.03); border: 1px solid ${isAdded ? 'rgba(0, 242, 254, 0.4)' : 'rgba(255, 255, 255, 0.07)'}; border-radius: 10px; padding: 10px 12px; display: flex; gap: 12px; align-items: center; justify-content: space-between; transition: all 0.2s ease;">
+        <div style="display: flex; gap: 10px; align-items: center; min-width: 0; flex: 1;">
+          <img src="${getOptimizedImageUrl(poster)}" style="width: 42px; height: 58px; object-fit: cover; border-radius: 6px; flex-shrink: 0;" onerror="this.src='assets/fobs_logo.png'">
+          <div style="min-width: 0; flex: 1;">
+            <div style="font-size: 13px; font-weight: 700; color: #f1f5f9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(item.title)}">
+              ${escapeHtml(item.title)}
+            </div>
+            <div style="font-size: 11px; color: #94a3b8; display: flex; gap: 6px; align-items: center; margin-top: 2px;">
+              <span>⭐ ${item.rating || '8.5'}</span>
+              <span>&bull;</span>
+              <span style="color: #38bdf8;">${typeLabel}</span>
+              <span>&bull;</span>
+              <span style="color: #cbd5e1;">${item.year || '2026'}</span>
+            </div>
+            <div style="font-size: 10.5px; color: #00f2fe; margin-top: 2px; font-weight: 600;">
+              ${escapeHtml(epsCount)} &bull; ${escapeHtml(audioLabel)}
+            </div>
+          </div>
+        </div>
+        <div style="flex-shrink: 0;">
+          ${isAdded
+            ? `<button type="button" class="btn-secondary" disabled style="opacity: 0.6; font-size: 11px; padding: 5px 10px; border-radius: 6px; color: #00f2fe; border-color: rgba(0,242,254,0.4);">
+                <i class="fa-solid fa-check"></i> Added
+               </button>`
+            : `<button type="button" class="btn-primary" onclick="addOngoingItem('${item.id}')" style="background: linear-gradient(135deg, #00f2fe 0%, #0077ff 100%); color: #000; font-weight: 700; font-size: 11px; padding: 5px 12px; border-radius: 6px; cursor: pointer;">
+                <i class="fa-solid fa-plus"></i> Select &amp; Add
+               </button>`
+          }
+        </div>
+      </div>
+    `;
+  }).join('');
 }
 
 async function saveOngoingRankings() {
@@ -5035,11 +5291,11 @@ async function saveOngoingRankings() {
     const res = await authFetch(`${API_BASE}/api/admin/ongoing`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ids: state.ongoingItems || [] })
+      body: JSON.stringify({ items: state.ongoingItems || [] })
     });
     const data = await res.json();
     if (data.success) {
-      showToast('🎉 Ongoing rankings successfully saved & live on FOBS TV!', 'success');
+      showToast('🎉 Ongoing rankings & 3-Badge configs successfully saved & live on FOBS TV!', 'success');
     } else {
       showToast(data.error || 'Failed to save ongoing rankings', 'error');
     }

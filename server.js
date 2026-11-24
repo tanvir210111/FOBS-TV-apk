@@ -3721,8 +3721,8 @@ app.get('/api/admin/ongoing', adminService.authenticate, (req, res) => {
 
 app.post('/api/admin/ongoing', adminService.authenticate, (req, res) => {
   try {
-    const { ids } = req.body;
-    const result = adminService.saveOngoingRankings(ids);
+    const items = req.body.items || req.body.ids;
+    const result = adminService.saveOngoingRankings(items);
     _contentApiCache = { payload: null, etag: null, timestamp: 0 };
     res.json(result);
   } catch (err) {

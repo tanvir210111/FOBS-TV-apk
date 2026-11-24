@@ -2289,14 +2289,47 @@ function getOptimizedPoster(url, size = 'w185') {
   return url;
 }
 
-// Card Badge Helpers: Dynamic right badge representing language/industry (e.g. Hindi, Korean, Chinese, Turkish, Anime)
+// Card Badge Helpers: Dynamic left badge (Ongoing), right badge (Language/Audio), bottom right (Uploaded episodes count)
 function getCardBadgeLeft(item) {
+  if (!item) return '';
+  const isOngoing = Boolean(
+    item.isOngoing ||
+    (item.badgeLeft && item.badgeLeft.toLowerCase().includes('ongoing')) ||
+    (item.status && item.status.toLowerCase() === 'ongoing') ||
+    (Array.isArray(appState.content?.ongoing) && appState.content.ongoing.some(o => o.id === item.id))
+  );
+
+  if (isOngoing) {
+    const text = item.badgeLeft || 'Ongoing';
+    return `<span class="card-badge-left ongoing-badge" style="background: linear-gradient(135deg, #00f2fe 0%, #0077ff 100%) !important; color: #000 !important; font-weight: 800 !important; box-shadow: 0 2px 8px rgba(0,242,254,0.5);">${escapeHtml(text)}</span>`;
+  }
+
+  if (item.badgeLeft) {
+    return `<span class="card-badge-left">${escapeHtml(item.badgeLeft)}</span>`;
+  }
+  return '';
+}
+
+function getCardBadgeBottomRightHtml(item) {
+  if (!item) return '';
+  if (item.badgeBottom) {
+    return `<span class="card-badge-bottom-right">${escapeHtml(item.badgeBottom)}</span>`;
+  }
+  const isOngoing = Boolean(
+    item.isOngoing ||
+    (item.badgeLeft && item.badgeLeft.toLowerCase().includes('ongoing')) ||
+    (Array.isArray(appState.content?.ongoing) && appState.content.ongoing.some(o => o.id === item.id))
+  );
+  if (isOngoing) {
+    const eps = item.episodes ? `${item.episodes.length} Episodes` : (item.duration || '');
+    if (eps) return `<span class="card-badge-bottom-right">${escapeHtml(eps)}</span>`;
+  }
   return '';
 }
 
 function getCardBadgeRightHtml(item, fallback = '') {
-  if (item && (item.badgeRight === 'ONGOING' || item.isOngoing || item.status === 'Ongoing')) {
-    return `<span class="card-badge-right badge-ongoing">ONGOING</span>`;
+  if (item && item.badgeRight && item.badgeRight.toUpperCase() !== 'ONGOING') {
+    return `<span class="card-badge-right">${escapeHtml(item.badgeRight)}</span>`;
   }
   if (item && (item.badgeRight === 'Hallprint' || item.tag === 'Hallprint')) {
     return `<span class="card-badge-right badge-hallprint">Hallprint</span>`;
@@ -2415,19 +2448,28 @@ function renderHomeFeeds() {
       if (ongoingSection) ongoingSection.style.display = 'block';
       ongoingContainer.innerHTML = ongoingItems.map(item => {
         const type = item.type || (item.episodes ? 'series' : 'movie');
-        const epsCount = item.episodes ? `${item.episodes.length} Eps` : (item.duration || '2026');
+        const defaultRight = item.isHindi ? 'Hindi' : (item.dubLanguage || (item.language ? item.language + ' Dub' : 'Original Audio'));
+        const epsCount = item.episodes ? `${item.episodes.length} Episodes` : (item.duration || '2026');
+        const bLeft = item.badgeLeft || 'Ongoing';
+        const bRight = item.badgeRight || defaultRight;
+        const bBottom = item.badgeBottom || epsCount;
+
         return `
           <div class="media-card" onclick='openPlayerById("${type}", "${item.id}")'>
             <div class="card-poster-wrap">
               <img src="${getOptimizedPoster(item.poster, 'w342')}" alt="${item.title}" class="card-poster-img" loading="lazy">
-              <span class="card-badge-left ongoing-badge" style="background: linear-gradient(135deg, #00f2fe 0%, #0077ff 100%) !important; color: #000 !important; font-weight: 800 !important; box-shadow: 0 2px 8px rgba(0,242,254,0.5);">Ongoing</span>
-              <span class="card-badge-right">${item.isHindi ? 'Hindi' : (item.dubLanguage || epsCount)}</span>
+              <!-- 1. Top Left Badge (Ongoing) -->
+              <span class="card-badge-left ongoing-badge" style="background: linear-gradient(135deg, #00f2fe 0%, #0077ff 100%) !important; color: #000 !important; font-weight: 800 !important; box-shadow: 0 2px 8px rgba(0,242,254,0.5);">${escapeHtml(bLeft)}</span>
+              <!-- 2. Top Right Badge (Audio / Language) -->
+              <span class="card-badge-right">${escapeHtml(bRight)}</span>
+              <!-- 3. Bottom Right Badge (Uploaded Episodes Count) -->
+              <span class="card-badge-bottom-right">${escapeHtml(bBottom)}</span>
               <div class="card-play-overlay">
                 <div class="card-play-btn"><i class="fa-solid fa-play"></i></div>
               </div>
             </div>
             <div class="card-title">${item.title}</div>
-            <div class="card-meta">⭐ ${item.imdbRating || item.rating || '8.5'} • ${epsCount}</div>
+            <div class="card-meta">⭐ ${item.imdbRating || item.rating || '8.5'} • ${escapeHtml(bBottom)}</div>
           </div>
         `;
       }).join('');
@@ -2600,8 +2642,9 @@ function renderMovieCardItem(item, rank = null) {
     <div class="media-card" onclick='openPlayerById("movie", "${item.id}")'>
       <div class="card-poster-wrap">
         <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
-        <span class="card-badge-left">${getCardBadgeLeft(item)}</span>
+        ${getCardBadgeLeft(item)}
         ${getCardBadgeRightHtml(item, 'Movie')}
+        ${getCardBadgeBottomRightHtml(item)}
         ${rank ? `<div class="card-rank-number">${rank}</div>` : ''}
         <div class="card-play-hover">
           <div class="card-play-circle"><i class="fa-solid fa-play"></i></div>
@@ -3062,8 +3105,9 @@ function renderSeriesCardItem(item, rank = null) {
     <div class="media-card" onclick='openPlayerById("series", "${item.id}")'>
       <div class="card-poster-wrap">
         <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
-        <span class="card-badge-left">${getCardBadgeLeft(item)}</span>
+        ${getCardBadgeLeft(item)}
         ${getCardBadgeRightHtml(item, 'Series')}
+        ${getCardBadgeBottomRightHtml(item)}
         ${rank ? `<div class="card-rank-number">${rank}</div>` : ''}
         <div class="card-play-hover">
           <div class="card-play-circle"><i class="fa-solid fa-play"></i></div>

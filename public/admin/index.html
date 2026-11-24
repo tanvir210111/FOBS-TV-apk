@@ -538,7 +538,10 @@
             <p>Curate, rank, and organize the official Ongoing section displayed above Coming Soon on the FOBS TV homepage.</p>
           </div>
           <div class="section-actions" style="display: flex; gap: 10px; flex-wrap: wrap;">
-            <button type="button" class="btn-primary glow" id="btn-save-ongoing" onclick="saveOngoingRankings()" style="background: linear-gradient(135deg, #00f2fe 0%, #00a8ff 100%); color: #000; font-weight: 700;">
+            <button type="button" class="btn-primary glow" id="btn-open-add-ongoing" onclick="openAddOngoingModal()" style="background: linear-gradient(135deg, #00f2fe 0%, #00a8ff 100%); color: #000; font-weight: 700; box-shadow: 0 4px 15px rgba(0, 242, 254, 0.4);">
+              <i class="fa-solid fa-plus"></i> Add Ongoing
+            </button>
+            <button type="button" class="btn-primary glow" id="btn-save-ongoing" onclick="saveOngoingRankings()" style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: #fff; font-weight: 700; box-shadow: 0 4px 15px rgba(16, 185, 129, 0.35);">
               <i class="fa-solid fa-floppy-disk"></i> Save Ongoing Rankings
             </button>
           </div>
@@ -547,13 +550,16 @@
         <!-- Add Item Search Bar -->
         <div class="card glass" style="margin-bottom: 16px; padding: 14px 18px;">
           <div style="position: relative;">
-            <div style="display: flex; gap: 10px; align-items: center;">
+            <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
               <i class="fa-solid fa-magnifying-glass" style="color: #00f2fe;"></i>
-              <input type="text" id="ongoing-search-input" class="form-input" placeholder="Search any movie or series to add to Ongoing list..." style="flex: 1;" oninput="searchOngoingCandidates(this.value)">
+              <input type="text" id="ongoing-search-input" class="form-input" placeholder="Quick search any uploaded series or movie to add to Ongoing..." style="flex: 1; min-width: 250px;" oninput="searchOngoingCandidates(this.value)">
               <button type="button" class="btn-secondary" onclick="document.getElementById('ongoing-search-input').value=''; searchOngoingCandidates('');">Clear</button>
+              <button type="button" class="btn-secondary" onclick="openAddOngoingModal()" style="border-color: rgba(0, 242, 254, 0.4); color: #00f2fe; background: rgba(0, 242, 254, 0.08);">
+                <i class="fa-solid fa-list-check"></i> Browse All Uploaded Series
+              </button>
             </div>
             <!-- Live Search Candidate Results Dropdown -->
-            <div id="ongoing-search-dropdown" style="display: none; position: absolute; top: 100%; left: 0; right: 0; background: #0f172a; border: 1px solid rgba(0, 242, 254, 0.35); box-shadow: 0 10px 30px rgba(0,0,0,0.8); border-radius: 10px; margin-top: 6px; max-height: 280px; overflow-y: auto; z-index: 1000; padding: 6px;"></div>
+            <div id="ongoing-search-dropdown" style="display: none; position: absolute; top: 100%; left: 0; right: 0; background: #0f172a; border: 1px solid rgba(0, 242, 254, 0.35); box-shadow: 0 10px 30px rgba(0,0,0,0.8); border-radius: 10px; margin-top: 6px; max-height: 300px; overflow-y: auto; z-index: 1000; padding: 6px;"></div>
           </div>
         </div>
 
@@ -563,12 +569,12 @@
             <table class="data-table">
               <thead>
                 <tr>
-                  <th style="width: 70px; text-align: center;">Rank</th>
-                  <th style="width: 70px;">Poster</th>
-                  <th>Title &amp; Meta</th>
-                  <th>Type / Category</th>
-                  <th style="width: 130px; text-align: center;">Order Control</th>
-                  <th style="width: 80px; text-align: right;">Remove</th>
+                  <th style="width: 60px; text-align: center;">Rank</th>
+                  <th style="width: 90px; text-align: center;">Poster &amp; Preview</th>
+                  <th style="min-width: 220px;">Title &amp; Meta</th>
+                  <th style="min-width: 320px;">3 Badges (Dynamic Live Edit)</th>
+                  <th style="width: 100px; text-align: center;">Order</th>
+                  <th style="width: 70px; text-align: center;">Remove</th>
                 </tr>
               </thead>
               <tbody id="ongoing-tbody">
@@ -578,6 +584,57 @@
           </div>
         </div>
       </section>
+
+      <!-- ADD ONGOING MODAL -->
+      <div id="modal-add-ongoing" class="modal-backdrop" style="display: none;">
+        <div class="modal-card glass" style="max-width: 900px; width: 95%; max-height: 85vh; display: flex; flex-direction: column; background: #0b1120; border: 1px solid rgba(0, 242, 254, 0.35); box-shadow: 0 20px 60px rgba(0,0,0,0.85); border-radius: 14px;">
+          <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; padding: 18px 24px; border-bottom: 1px solid rgba(255,255,255,0.08);">
+            <div style="display: flex; align-items: center; gap: 12px;">
+              <div style="width: 40px; height: 40px; border-radius: 10px; background: rgba(0, 242, 254, 0.15); display: flex; align-items: center; justify-content: center; color: #00f2fe; font-size: 18px;">
+                <i class="fa-solid fa-clock-rotate-left"></i>
+              </div>
+              <div>
+                <h3 style="margin: 0; font-size: 18px; color: #fff; font-weight: 700;">Add Ongoing Series / Movie</h3>
+                <p style="margin: 2px 0 0 0; font-size: 12px; color: #94a3b8;">Select any uploaded title from the FOBS TV catalog to feature in Ongoing</p>
+              </div>
+            </div>
+            <button type="button" class="btn-icon" onclick="closeAddOngoingModal()" style="color: #94a3b8; font-size: 20px; background: none; border: none; cursor: pointer;">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+
+          <!-- Filters & Search Bar in Modal -->
+          <div style="padding: 14px 24px; border-bottom: 1px solid rgba(255,255,255,0.06); display: flex; gap: 12px; flex-wrap: wrap; align-items: center; background: rgba(0,0,0,0.2);">
+            <div style="flex: 1; min-width: 240px; position: relative;">
+              <i class="fa-solid fa-magnifying-glass" style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #64748b; font-size: 13px;"></i>
+              <input type="text" id="modal-ongoing-search" class="form-input" placeholder="Search uploaded series or movies..." style="padding-left: 36px; width: 100%;" oninput="filterAddOngoingModal()">
+            </div>
+            <div style="display: flex; gap: 8px;">
+              <button type="button" class="btn-tab active" id="modal-filter-series" onclick="setAddOngoingTypeFilter('series')" style="padding: 6px 14px; font-size: 12px; border-radius: 6px; cursor: pointer;">
+                <i class="fa-solid fa-tv"></i> Series (<span id="modal-series-count">0</span>)
+              </button>
+              <button type="button" class="btn-tab" id="modal-filter-movies" onclick="setAddOngoingTypeFilter('movies')" style="padding: 6px 14px; font-size: 12px; border-radius: 6px; cursor: pointer;">
+                <i class="fa-solid fa-film"></i> Movies (<span id="modal-movies-count">0</span>)
+              </button>
+              <button type="button" class="btn-tab" id="modal-filter-all" onclick="setAddOngoingTypeFilter('all')" style="padding: 6px 14px; font-size: 12px; border-radius: 6px; cursor: pointer;">
+                All (<span id="modal-all-count">0</span>)
+              </button>
+            </div>
+          </div>
+
+          <!-- Scrollable Grid of Titles -->
+          <div id="modal-ongoing-list" style="flex: 1; overflow-y: auto; padding: 18px 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; max-height: 52vh;">
+            <!-- Dynamic Cards Populated by admin.js -->
+          </div>
+
+          <div class="modal-footer" style="padding: 14px 24px; border-top: 1px solid rgba(255,255,255,0.08); display: flex; justify-content: space-between; align-items: center; background: rgba(0,0,0,0.3);">
+            <span style="font-size: 13px; color: #94a3b8;" id="modal-selected-summary">0 ongoing titles in list</span>
+            <button type="button" class="btn-primary" onclick="closeAddOngoingModal()" style="background: linear-gradient(135deg, #00f2fe 0%, #00a8ff 100%); color: #000; font-weight: 700; padding: 8px 22px; border-radius: 8px; cursor: pointer;">
+              Done
+            </button>
+          </div>
+        </div>
+      </div>
 
       <!-- TAB: VIDEO REPORTS & STREAM DIAGNOSTICS -->
       <section id="tab-reports" class="tab-content">

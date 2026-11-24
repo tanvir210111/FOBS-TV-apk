@@ -353,56 +353,11 @@
   },
   "movies": [
     {
-      "id": "mb-m-8922850033385488856",
-      "subjectId": "8922850033385488856",
-      "detailPath": "alice-sodJQBmK8Da",
-      "title": "Alice (2022)",
-      "year": "2022",
-      "rating": "5.7",
-      "imdbRating": "5.7",
-      "poster": "https://pbcdnw.aoneroom.com/image/2026/01/26/8298ca3a4dcd6a9af743c8958502a4f6.jpg",
-      "backdrop": "https://pbcdnw.aoneroom.com/image/2023/03/23/93e52d0848dd3b525a75b8a26ffd76df.jpg",
-      "cover": "https://pbcdnw.aoneroom.com/image/2026/01/26/8298ca3a4dcd6a9af743c8958502a4f6.jpg",
-      "genre": "Crime, Drama, Thriller",
-      "duration": "1h 40m",
-      "category": "Hollywood Movies",
-      "industry": "Hollywood",
-      "language": "English",
-      "dubLanguage": "English + Bangla Subtitle",
-      "hasBanglaSub": true,
-      "description": "A slave in the antebellum South escapes her secluded plantation only to discover a shocking reality that lies beyond the tree line.",
-      "badgeLeft": "Hollywood",
-      "badgeRight": "Bangla Sub",
-      "views": 2980,
-      "streamUrl": "/api/moviebox/stream?id=8922850033385488856&path=alice-sodJQBmK8Da&se=0&ep=0",
-      "directStreamUrl": "https://bcdnxw.hakunaymatata.com/convert-h264/fe031657c938b86821fdb57b73a338ae.mp4?sign=f06bd021f5609882f0b0a430fae7be93&t=1795510232",
-      "servers": [
-        {
-          "name": "Server 1 (Direct Fast CDN 1080p)",
-          "url": "https://bcdnxw.hakunaymatata.com/convert-h264/fe031657c938b86821fdb57b73a338ae.mp4?sign=f06bd021f5609882f0b0a430fae7be93&t=1795510232",
-          "quality": "1080p",
-          "audio": "English",
-          "isDirect": true
-        },
-        {
-          "name": "Server 2 (Auto-Renewing 1080p)",
-          "url": "/api/moviebox/stream?id=8922850033385488856&path=alice-sodJQBmK8Da&se=0&ep=0",
-          "quality": "1080p",
-          "audio": "English",
-          "isDirect": true
-        }
-      ],
-      "addedAt": "2026-11-24T08:51:18.441Z",
-      "createdAt": "2026-11-24T08:51:18.441Z",
-      "isCustom": true,
-      "type": "movie"
-    },
-    {
       "id": "mb-m-6839204557164627720",
       "subjectId": "6839204557164627720",
       "detailPath": "dhurandhar-wij2Vw1Dd98",
-      "title": "Dhurandhar: The Revenge [Hindi]",
-      "nativeTitle": "Dhurandhar 2",
+      "title": "Dhurandhar: The Revenge (Dhurandhar 2)",
+      "nativeTitle": "Dhurandhar 2 [Hindi]",
       "year": "2026",
       "rating": "8.2",
       "imdbRating": "8.2",
@@ -417,30 +372,37 @@
       "dubLanguage": "Hindi (Original) + Bangla Subtitle",
       "hasBanglaSub": true,
       "audioTracks": [
-        "Hindi (Original)"
+        "Original Audio (Hindi/Urdu)"
       ],
-      "selectedAudio": "Hindi (Original)",
+      "selectedAudio": "Original Audio (Hindi/Urdu)",
       "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/61f01abb146e15c0f4d372721b38b693.mp4?sign=c4d99a3f0a6734b59f7fa7702e87f2e2&t=1795507833",
       "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/61f01abb146e15c0f4d372721b38b693.mp4?sign=c4d99a3f0a6734b59f7fa7702e87f2e2&t=1795507833",
       "addedAt": "2026-11-24T08:26:25.590Z",
       "createdAt": "2026-11-24T08:26:25.604Z",
       "releaseDate": "2026-03-19",
-      "badgeLeft": "Trending #2",
-      "badgeRight": "Bangla Sub",
+      "badgeLeft": "Uploaded by Alice",
+      "badgeRight": "Original Audio + Bangla Sub",
       "views": 4890,
       "servers": [
         {
-          "name": "Server 1 (Direct Fast CDN 1080p)",
+          "name": "Server 1 (Alice Upload - 1080p FHD Original Audio)",
           "url": "https://bcdnxw.hakunaymatata.com/resource/e9f7f50cd17ea9b81a8904e639b12a00.mp4?sign=0997bd6eed0c3eeffdf8530970e573f0&t=1795506141",
           "quality": "1080p",
-          "audio": "Hindi (Original) + 9 Subtitles",
+          "audio": "Original Audio + 9 Subtitles",
           "isDirect": true
         },
         {
           "name": "Server 2 (HD Auto-Renewing 1080p)",
           "url": "/api/moviebox/stream?id=6839204557164627720&path=dhurandhar-wij2Vw1Dd98&se=0&ep=0",
           "quality": "1080p",
-          "audio": "Hindi (Original)",
+          "audio": "Original Audio",
+          "isDirect": true
+        },
+        {
+          "name": "Server 3 (Alice Upload - Fast 480p)",
+          "url": "https://bcdnxw.hakunaymatata.com/bt/61f01abb146e15c0f4d372721b38b693.mp4?sign=c4d99a3f0a6734b59f7fa7702e87f2e2&t=1795507833",
+          "quality": "480p",
+          "audio": "Original Audio",
           "isDirect": true
         }
       ],
@@ -530,7 +492,54 @@
       "description": "Jaskirat Singh Rangi descends deeper into his alias as Hamza Ali Mazari, rising through Karachi's criminal hierarchy to claim the feared title 'Sher-e-Baloch' while balancing loyalty, betrayal, and survival in a ruthless underworld. Starring Ranveer Singh, Akshaye Khanna, and Sanjay Dutt.",
       "isCustom": true,
       "type": "movie",
-      "country": "India"
+      "country": "India",
+      "originalTitle": "Dhurandhar: The Revenge",
+      "uploader": "Alice"
+    },
+    {
+      "id": "mb-m-8922850033385488856",
+      "subjectId": "8922850033385488856",
+      "detailPath": "alice-sodJQBmK8Da",
+      "title": "Alice (2022)",
+      "year": "2022",
+      "rating": "5.7",
+      "imdbRating": "5.7",
+      "poster": "https://pbcdnw.aoneroom.com/image/2026/01/26/8298ca3a4dcd6a9af743c8958502a4f6.jpg",
+      "backdrop": "https://pbcdnw.aoneroom.com/image/2023/03/23/93e52d0848dd3b525a75b8a26ffd76df.jpg",
+      "cover": "https://pbcdnw.aoneroom.com/image/2026/01/26/8298ca3a4dcd6a9af743c8958502a4f6.jpg",
+      "genre": "Crime, Drama, Thriller",
+      "duration": "1h 40m",
+      "category": "Hollywood Movies",
+      "industry": "Hollywood",
+      "language": "English",
+      "dubLanguage": "English + Bangla Subtitle",
+      "hasBanglaSub": true,
+      "description": "A slave in the antebellum South escapes her secluded plantation only to discover a shocking reality that lies beyond the tree line.",
+      "badgeLeft": "Hollywood",
+      "badgeRight": "Bangla Sub",
+      "views": 2980,
+      "streamUrl": "/api/moviebox/stream?id=8922850033385488856&path=alice-sodJQBmK8Da&se=0&ep=0",
+      "directStreamUrl": "https://bcdnxw.hakunaymatata.com/convert-h264/fe031657c938b86821fdb57b73a338ae.mp4?sign=f06bd021f5609882f0b0a430fae7be93&t=1795510232",
+      "servers": [
+        {
+          "name": "Server 1 (Direct Fast CDN 1080p)",
+          "url": "https://bcdnxw.hakunaymatata.com/convert-h264/fe031657c938b86821fdb57b73a338ae.mp4?sign=f06bd021f5609882f0b0a430fae7be93&t=1795510232",
+          "quality": "1080p",
+          "audio": "English",
+          "isDirect": true
+        },
+        {
+          "name": "Server 2 (Auto-Renewing 1080p)",
+          "url": "/api/moviebox/stream?id=8922850033385488856&path=alice-sodJQBmK8Da&se=0&ep=0",
+          "quality": "1080p",
+          "audio": "English",
+          "isDirect": true
+        }
+      ],
+      "addedAt": "2026-11-24T08:51:18.441Z",
+      "createdAt": "2026-11-24T08:51:18.441Z",
+      "isCustom": true,
+      "type": "movie"
     },
     {
       "id": "mb-m-7723849637673029968",

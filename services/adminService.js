@@ -4360,56 +4360,137 @@ class AdminService {
         const raw = fs.readFileSync(ongoingFile, 'utf8');
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
-          return parsed.filter(Boolean);
+          return parsed.map(item => {
+            if (!item) return null;
+            if (typeof item === 'string') {
+              return { id: item.trim(), badgeLeft: 'Ongoing', badgeRight: '', badgeBottom: '' };
+            }
+            if (typeof item === 'object' && item.id) {
+              return {
+                id: String(item.id).trim(),
+                badgeLeft: item.badgeLeft || 'Ongoing',
+                badgeRight: item.badgeRight || '',
+                badgeBottom: item.badgeBottom || ''
+              };
+            }
+            return null;
+          }).filter(Boolean);
         }
       } catch (_) {}
     }
 
     // Auto-seed with detected ongoing items from content
     const content = readContent();
-    const seedIds = [];
+    const seedItems = [];
     const tre = (content.series || []).find(s => s.id === 'mb-s-579116273137862480' || (s.title && s.title.toLowerCase().includes('remarried empress')));
-    if (tre) seedIds.push(tre.id);
+    if (tre) {
+      seedItems.push({
+        id: tre.id,
+        badgeLeft: 'Ongoing',
+        badgeRight: 'Original Audio',
+        badgeBottom: tre.episodes ? `${tre.episodes.length} Episodes` : '7 Episodes'
+      });
+    }
 
     (content.series || []).forEach(s => {
       if (s.isOngoing || (s.badgeRight && s.badgeRight.toLowerCase().includes('ongoing')) || (s.status && s.status.toLowerCase().includes('ongoing'))) {
-        if (!seedIds.includes(s.id)) seedIds.push(s.id);
+        if (!seedItems.some(x => x.id === s.id)) {
+          seedItems.push({
+            id: s.id,
+            badgeLeft: 'Ongoing',
+            badgeRight: s.isHindi ? 'Hindi' : (s.dubLanguage || 'Original Audio'),
+            badgeBottom: s.episodes ? `${s.episodes.length} Episodes` : 'Series'
+          });
+        }
       }
     });
 
     (content.movies || []).forEach(m => {
       if (m.isOngoing || (m.badgeRight && m.badgeRight.toLowerCase().includes('ongoing'))) {
-        if (!seedIds.includes(m.id)) seedIds.push(m.id);
+        if (!seedItems.some(x => x.id === m.id)) {
+          seedItems.push({
+            id: m.id,
+            badgeLeft: 'Ongoing',
+            badgeRight: m.isHindi ? 'Hindi' : (m.dubLanguage || 'Original Audio'),
+            badgeBottom: m.duration || 'Full Movie'
+          });
+        }
       }
     });
 
     try {
-      fs.writeFileSync(ongoingFile, JSON.stringify(seedIds, null, 2), 'utf8');
+      fs.writeFileSync(ongoingFile, JSON.stringify(seedItems, null, 2), 'utf8');
     } catch (_) {}
 
-    return seedIds;
+    return seedItems;
   }
 
-  saveOngoingRankings(ids) {
-    if (!Array.isArray(ids)) {
-      throw new Error('Invalid ongoing payload: expected array of IDs');
+  saveOngoingRankings(items) {
+    if (!Array.isArray(items)) {
+      throw new Error('Invalid ongoing payload: expected array of IDs or objects');
     }
 
     const ongoingFile = path.join(__dirname, '..', 'data', 'ongoing.json');
-    const sanitized = ids.map(id => String(id).trim()).filter(Boolean);
+    const content = readContent();
+    const all = [...(content.series || []), ...(content.movies || [])];
+    const catMap = new Map();
+    all.forEach(it => {
+      if (it.id) catMap.set(String(it.id), it);
+      if (it.subjectId) catMap.set(String(it.subjectId), it);
+    });
+
+    const sanitized = items.map(entry => {
+      if (!entry) return null;
+      let id = '';
+      let badgeLeft = 'Ongoing';
+      let badgeRight = '';
+      let badgeBottom = '';
+
+      if (typeof entry === 'string') {
+        id = entry.trim();
+      } else if (typeof entry === 'object' && entry.id) {
+        id = String(entry.id).trim();
+        badgeLeft = String(entry.badgeLeft || 'Ongoing').trim();
+        badgeRight = String(entry.badgeRight || '').trim();
+        badgeBottom = String(entry.badgeBottom || '').trim();
+      }
+
+      if (!id) return null;
+      const ref = catMap.get(id);
+      if (ref) {
+        if (!badgeRight) {
+          badgeRight = ref.isHindi ? 'Hindi' : (ref.dubLanguage || (ref.language ? ref.language + ' Dub' : 'Original Audio'));
+        }
+        if (!badgeBottom) {
+          badgeBottom = ref.episodes ? `${ref.episodes.length} Episodes` : (ref.duration || 'Full Movie');
+        }
+      }
+
+      return {
+        id,
+        badgeLeft: badgeLeft || 'Ongoing',
+        badgeRight: badgeRight || 'Original Audio',
+        badgeBottom: badgeBottom || 'Full Series'
+      };
+    }).filter(Boolean);
 
     fs.writeFileSync(ongoingFile, JSON.stringify(sanitized, null, 2), 'utf8');
 
-    // Also mark isOngoing = true / false on content items
+    // Also mark isOngoing = true / false and update badges on content items
     try {
-      const content = readContent();
       let updated = false;
-      const set = new Set(sanitized);
+      const onSet = new Map(sanitized.map(x => [x.id, x]));
       [...(content.series || []), ...(content.movies || [])].forEach(item => {
-        const shouldBeOngoing = set.has(item.id);
+        const conf = onSet.get(item.id);
+        const shouldBeOngoing = Boolean(conf);
         if (item.isOngoing !== shouldBeOngoing) {
           item.isOngoing = shouldBeOngoing;
-          if (shouldBeOngoing && !item.badgeLeft) item.badgeLeft = 'Ongoing';
+          updated = true;
+        }
+        if (conf) {
+          item.badgeLeft = conf.badgeLeft;
+          item.badgeRight = conf.badgeRight;
+          item.badgeBottom = conf.badgeBottom;
           updated = true;
         }
       });
@@ -4418,11 +4499,11 @@ class AdminService {
       }
     } catch (_) {}
 
-    return { success: true, ongoing: sanitized, message: '🎉 Ongoing items successfully saved & live!' };
+    return { success: true, ongoing: sanitized, count: sanitized.length, message: '🎉 Ongoing items successfully saved & live!' };
   }
 
   getOngoingItems() {
-    const ids = this.getOngoingRankings();
+    const rawItems = this.getOngoingRankings();
     const content = readContent();
     const all = [...(content.series || []), ...(content.movies || [])];
     const map = new Map();
@@ -4439,15 +4520,17 @@ class AdminService {
 
     const result = [];
     const seen = new Set();
-    ids.forEach(id => {
-      const sId = String(id).trim();
+    rawItems.forEach(entry => {
+      const sId = String(entry.id || entry).trim();
       const found = map.get(sId);
       if (found && !seen.has(found.id)) {
         seen.add(found.id);
         const clone = { ...found, isOngoing: true };
-        if (!clone.badgeLeft || clone.badgeLeft === 'Trending' || clone.badgeLeft === 'New') {
-          clone.badgeLeft = 'Ongoing';
-        }
+        const conf = (typeof entry === 'object' && entry) ? entry : {};
+        clone.badgeLeft = conf.badgeLeft || clone.badgeLeft || 'Ongoing';
+        clone.badgeRight = conf.badgeRight || clone.badgeRight || (clone.isHindi ? 'Hindi' : (clone.dubLanguage || 'Original Audio'));
+        const epsCount = clone.episodes ? `${clone.episodes.length} Episodes` : (clone.duration || 'Full Movie');
+        clone.badgeBottom = conf.badgeBottom || clone.badgeBottom || epsCount;
         result.push(clone);
       }
     });
