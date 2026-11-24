@@ -2595,18 +2595,37 @@ function getCuratedItems(category, limit) {
     if (clean) mediaMap.set(clean, m);
   });
 
-  const ids = (c.curatedTrending && Array.isArray(c.curatedTrending[category]))
+  let ids = (c.curatedTrending && Array.isArray(c.curatedTrending[category]))
     ? c.curatedTrending[category]
     : [];
 
+  if (category === 'home') {
+    const mIds = (c.curatedTrending && Array.isArray(c.curatedTrending.movies)) ? c.curatedTrending.movies : [];
+    const sIds = (c.curatedTrending && Array.isArray(c.curatedTrending.series)) ? c.curatedTrending.series : [];
+    if (!ids || ids.length === 0 || ids.every(x => String(x).startsWith('mb-m-'))) {
+      const weaved = [];
+      const maxL = Math.max(sIds.length, mIds.length);
+      for (let i = 0; i < maxL; i++) {
+        if (i < sIds.length) weaved.push(sIds[i]);
+        if (i < mIds.length) weaved.push(mIds[i]);
+      }
+      if (weaved.length > 0) ids = weaved;
+    }
+  }
+
+  const cleanTitle = (t) => (t || '').toLowerCase().replace(/\[.*?\]|\(.*?\)/g, '').replace(/[^a-z0-9]/g, '').trim();
+  const seenTitles = new Set();
   const list = [];
   const seen = new Set();
   for (const id of ids) {
     const sId = String(id).trim();
-    if (sId.includes('1789038705722774000')) continue; // Skip broken duplicate
+    if (sId.includes('1789038705722774000') || sId === 'mb-m-4068249679832695632') continue; // Skip broken & duplicates
     const clean = sId.replace(/^mb-[ms]-/, '');
     const found = mediaMap.get(sId) || mediaMap.get(clean);
     if (found && !seen.has(found.id)) {
+      const ct = cleanTitle(found.title);
+      if (ct && seenTitles.has(ct)) continue; // Never render duplicate titles
+      if (ct) seenTitles.add(ct);
       seen.add(found.id);
       list.push(found);
     }

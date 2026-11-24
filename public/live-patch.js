@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.3.0 (Zero-Latency Buffered Seek & False Loader Suppressor)
+// FOBS TV Live OTA Patch Bundle v2.3.1 (Home Trending Series+Movies Weave & Deduplication)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.3.0 (Zero-Latency Buffered Seek & False Loader Suppressor) executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.3.0';
+  console.log('⚡ FOBS TV Live Patch v2.3.1 (Home Trending Series+Movies Weave & Deduplication) executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.3.1';
 
   const REMARRIED_EP5 = {
     id: 'mb-s-579116273137862480_s1_e5',
@@ -8568,16 +8568,36 @@ window.renderDownloadsList = renderDownloadsList;;
       });
 
       const curated = window.curatedTrending || c.curatedTrending || {};
-      const ids = Array.isArray(curated[category]) ? curated[category] : [];
+      let ids = Array.isArray(curated[category]) ? curated[category] : [];
 
+      if (category === 'home') {
+        const mIds = Array.isArray(curated.movies) ? curated.movies : [];
+        const sIds = Array.isArray(curated.series) ? curated.series : [];
+        // If home is missing or purely movies, weave series and movies!
+        if (!ids || ids.length === 0 || ids.every(x => String(x).startsWith('mb-m-'))) {
+          const weaved = [];
+          const maxL = Math.max(sIds.length, mIds.length);
+          for (let i = 0; i < maxL; i++) {
+            if (i < sIds.length) weaved.push(sIds[i]);
+            if (i < mIds.length) weaved.push(mIds[i]);
+          }
+          if (weaved.length > 0) ids = weaved;
+        }
+      }
+
+      const cleanTitle = (t) => (t || '').toLowerCase().replace(/\[.*?\]|\(.*?\)/g, '').replace(/[^a-z0-9]/g, '').trim();
+      const seenTitles = new Set();
       const list = [];
       const seen = new Set();
       for (const id of ids) {
         const sId = String(id).trim();
-        if (sId.includes('1789038705722774000')) continue;
+        if (sId.includes('1789038705722774000') || sId === 'mb-m-4068249679832695632') continue;
         const clean = sId.replace(/^mb-[ms]-/, '');
         const found = mediaMap.get(sId) || mediaMap.get(clean);
         if (found && !seen.has(found.id)) {
+          const ct = cleanTitle(found.title);
+          if (ct && seenTitles.has(ct)) continue; // Never render duplicate titles
+          if (ct) seenTitles.add(ct);
           seen.add(found.id);
           list.push(found);
         }
@@ -8809,5 +8829,5 @@ window.renderDownloadsList = renderDownloadsList;;
     console.warn('Seek loader suppressor hook error:', err);
   }
 
-  console.log('✅ FOBS TV Live Patch v2.3.0 active: Zero-Latency Buffered Seek & False Loader Suppressor.');
+  console.log('✅ FOBS TV Live Patch v2.3.1 active: Home Trending Series+Movies Weave & Zero Duplicate Cards.');
 })();

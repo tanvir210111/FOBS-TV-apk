@@ -4301,11 +4301,29 @@ class AdminService {
     }
 
     const curatorFile = path.join(__dirname, '..', 'data', 'curated_trending.json');
+    const movies = Array.isArray(rankings.movies) ? rankings.movies.filter(id => id !== 'mb-m-4068249679832695632').slice(0, 30) : [];
+    const series = Array.isArray(rankings.series) ? rankings.series.slice(0, 30) : [];
+    const anime = Array.isArray(rankings.anime) ? rankings.anime.slice(0, 30) : [];
+
+    // Synthesize or sanitize home list
+    let home = Array.isArray(rankings.home) ? rankings.home.filter(id => id !== 'mb-m-4068249679832695632') : [];
+    if (home.length === 0 || home.every(id => String(id).startsWith('mb-m-'))) {
+      // Auto-weave top series and top movies so both appear prominently on Home Screen!
+      const weaved = [];
+      const seen = new Set();
+      const maxLen = Math.max(series.length, movies.length);
+      for (let i = 0; i < maxLen; i++) {
+        if (i < series.length && !seen.has(series[i])) { seen.add(series[i]); weaved.push(series[i]); }
+        if (i < movies.length && !seen.has(movies[i])) { seen.add(movies[i]); weaved.push(movies[i]); }
+      }
+      home = weaved.slice(0, 30);
+    }
+
     const sanitized = {
-      movies: Array.isArray(rankings.movies) ? rankings.movies.slice(0, 30) : [],
-      series: Array.isArray(rankings.series) ? rankings.series.slice(0, 30) : [],
-      anime: Array.isArray(rankings.anime) ? rankings.anime.slice(0, 30) : [],
-      home: Array.isArray(rankings.home) ? rankings.home.slice(0, 30) : [],
+      movies,
+      series,
+      anime,
+      home: home.slice(0, 30),
       updatedAt: new Date().toISOString()
     };
 
