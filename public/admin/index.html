@@ -100,6 +100,11 @@
           <span>Trending Curator</span>
           <span class="badge-pill live" style="background: rgba(249, 115, 22, 0.2); color: #fb923c; border-color: rgba(249, 115, 22, 0.4); margin-left: auto;">Top 30</span>
         </a>
+        <a href="#ongoing" class="nav-item" data-tab="ongoing">
+          <i class="fa-solid fa-clock-rotate-left" style="color: #00f2fe;"></i>
+          <span>Ongoing Manager</span>
+          <span id="badge-ongoing-count" class="badge-pill live" style="background: rgba(0, 242, 254, 0.2); color: #00f2fe; border-color: rgba(0, 242, 254, 0.4); margin-left: auto;">0</span>
+        </a>
 
         <div class="nav-section-label">ENGAGEMENT & FEEDBACK</div>
         <a href="#reports" class="nav-item highlight-red" data-tab="reports">
@@ -519,6 +524,55 @@
               </thead>
               <tbody id="curator-tbody">
                 <tr><td colspan="6" class="text-center" style="padding: 30px; color: #64748b;">Loading Top 30 Rankings...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: ONGOING SERIES & MOVIES MANAGER -->
+      <section id="tab-ongoing" class="tab-content">
+        <div class="section-top-bar glass">
+          <div class="section-desc">
+            <h3><i class="fa-solid fa-clock-rotate-left" style="color: #00f2fe;"></i> Ongoing Series &amp; Movies Manager</h3>
+            <p>Curate, rank, and organize the official Ongoing section displayed above Coming Soon on the FOBS TV homepage.</p>
+          </div>
+          <div class="section-actions" style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <button type="button" class="btn-primary glow" id="btn-save-ongoing" onclick="saveOngoingRankings()" style="background: linear-gradient(135deg, #00f2fe 0%, #00a8ff 100%); color: #000; font-weight: 700;">
+              <i class="fa-solid fa-floppy-disk"></i> Save Ongoing Rankings
+            </button>
+          </div>
+        </div>
+
+        <!-- Add Item Search Bar -->
+        <div class="card glass" style="margin-bottom: 16px; padding: 14px 18px;">
+          <div style="position: relative;">
+            <div style="display: flex; gap: 10px; align-items: center;">
+              <i class="fa-solid fa-magnifying-glass" style="color: #00f2fe;"></i>
+              <input type="text" id="ongoing-search-input" class="form-input" placeholder="Search any movie or series to add to Ongoing list..." style="flex: 1;" oninput="searchOngoingCandidates(this.value)">
+              <button type="button" class="btn-secondary" onclick="document.getElementById('ongoing-search-input').value=''; searchOngoingCandidates('');">Clear</button>
+            </div>
+            <!-- Live Search Candidate Results Dropdown -->
+            <div id="ongoing-search-dropdown" style="display: none; position: absolute; top: 100%; left: 0; right: 0; background: #0f172a; border: 1px solid rgba(0, 242, 254, 0.35); box-shadow: 0 10px 30px rgba(0,0,0,0.8); border-radius: 10px; margin-top: 6px; max-height: 280px; overflow-y: auto; z-index: 1000; padding: 6px;"></div>
+          </div>
+        </div>
+
+        <!-- Ranked Ongoing Items Table -->
+        <div class="card glass">
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th style="width: 70px; text-align: center;">Rank</th>
+                  <th style="width: 70px;">Poster</th>
+                  <th>Title &amp; Meta</th>
+                  <th>Type / Category</th>
+                  <th style="width: 130px; text-align: center;">Order Control</th>
+                  <th style="width: 80px; text-align: right;">Remove</th>
+                </tr>
+              </thead>
+              <tbody id="ongoing-tbody">
+                <tr><td colspan="6" class="text-center" style="padding: 30px; color: #64748b;">Loading Ongoing Titles...</td></tr>
               </tbody>
             </table>
           </div>

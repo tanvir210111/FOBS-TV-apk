@@ -19,7 +19,8 @@ const state = {
   users: [],
   requests: [],
   currentEpisodesStudio: null,
-  activeSeasonIndex: 0
+  activeSeasonIndex: 0,
+  ongoingItems: []
 };
 
 // ============================================================
@@ -211,6 +212,7 @@ function switchAdminTab(tabName) {
     'latest-mb': { title: 'Latest MovieBox Add', sub: 'Real-time monitor of latest titles, new ongoing episodes & new dubbing on MovieBox' },
     importer: { title: 'MovieBox 1-Click Importer', sub: 'Import trending titles with auto-renewing streams' },
     curator: { title: 'Top 30 Trending & Ranking Curator', sub: 'Manually sort and rank Top 30 Movies, Series, Anime & Home Screen in FOBS TV' },
+    ongoing: { title: 'Ongoing Series & Movies Manager', sub: 'Curate, rank, and organize the official Ongoing section on the FOBS TV homepage' },
     appcontrol: { title: 'v3.2.0 App Control & Remote Config', sub: 'Configure target version, mandatory updates, and server maintenance' }
   };
 
@@ -256,6 +258,9 @@ function switchAdminTab(tabName) {
       break;
     case 'curator':
       loadTrendingCurator();
+      break;
+    case 'ongoing':
+      loadOngoingData();
       break;
     case 'appcontrol':
       loadAppSettings();
@@ -4798,4 +4803,252 @@ function autoPopulateCuratorFromViews() {
   state.curatedRankings[cat] = pool.slice(0, 30).map(x => x.id);
   renderCuratorList();
   showToast(`Top 30 ${cat.toUpperCase()} filled with highest viewed titles. Click "Save Top 30 Rankings" to apply.`, 'success');
+}
+
+// ============================================================
+// ONGOING SERIES & MOVIES MANAGER
+// ============================================================
+
+async function loadOngoingData() {
+  const tbody = document.getElementById('ongoing-tbody');
+  if (tbody) {
+    tbody.innerHTML = '<tr><td colspan="6" class="text-center" style="padding: 30px; color: #94a3b8;"><i class="fa-solid fa-spinner fa-spin"></i> Loading Ongoing titles...</td></tr>';
+  }
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/ongoing`);
+    const data = await res.json();
+    if (data.success && Array.isArray(data.ids)) {
+      state.ongoingItems = data.ids;
+    }
+  } catch (err) {
+    console.warn('Failed to load ongoing items from server:', err);
+  }
+
+  // Ensure catalog is loaded
+  if (!state.movies || state.movies.length === 0) await loadMovies();
+  if (!state.series || state.series.length === 0) await loadSeries();
+
+  updateOngoingCountBadge();
+  renderOngoingList();
+}
+
+function updateOngoingCountBadge() {
+  const el = document.getElementById('badge-ongoing-count');
+  if (el) {
+    el.textContent = (state.ongoingItems || []).length;
+  }
+}
+
+function findOngoingItem(id) {
+  const sId = String(id).trim();
+  const all = [...(state.movies || []), ...(state.series || [])];
+  return all.find(it => String(it.id) === sId || String(it.subjectId) === sId);
+}
+
+function renderOngoingList() {
+  const tbody = document.getElementById('ongoing-tbody');
+  if (!tbody) return;
+
+  const list = state.ongoingItems || [];
+  updateOngoingCountBadge();
+
+  if (list.length === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="6" class="text-center" style="padding: 40px; color: #94a3b8;">
+          <i class="fa-solid fa-clock-rotate-left" style="font-size: 28px; color: #00f2fe; margin-bottom: 8px;"></i>
+          <p>No ongoing titles configured yet.</p>
+          <p style="font-size: 12px; color: #64748b;">Use the search bar above to search movies or TV series and add them to Ongoing.</p>
+        </td>
+      </tr>
+    `;
+    return;
+  }
+
+  tbody.innerHTML = list.map((id, index) => {
+    const item = findOngoingItem(id);
+    const rank = index + 1;
+    const title = item ? item.title : `Item ${id}`;
+    const year = item ? (item.year || '2026') : '2026';
+    const rating = item ? (item.rating || '8.5') : '8.5';
+    const poster = item ? item.poster : 'assets/fobs_logo.png';
+    const type = item ? (item.type || (item.episodes ? 'series' : 'movie')) : 'media';
+    const category = item ? (item.category || item.industry || 'Catalog') : 'Catalog';
+    const audio = item ? (item.isHindi ? 'Hindi' : (item.dubLanguage || 'Original')) : 'Audio';
+
+    const rankBadgeColor = rank === 1 ? 'linear-gradient(135deg, #00f2fe 0%, #0077ff 100%)'
+                         : rank === 2 ? 'linear-gradient(135deg, #38bdf8 0%, #0284c7 100%)'
+                         : rank === 3 ? 'linear-gradient(135deg, #818cf8 0%, #4f46e5 100%)'
+                         : 'rgba(255, 255, 255, 0.08)';
+    const textColor = rank <= 3 ? '#000' : '#fff';
+
+    return `
+      <tr style="border-bottom: 1px solid rgba(255,255,255,0.04);">
+        <td style="text-align: center;">
+          <span style="display: inline-block; width: 34px; height: 34px; line-height: 34px; border-radius: 8px; font-weight: 800; font-size: 14px; background: ${rankBadgeColor}; color: ${textColor}; box-shadow: 0 2px 8px rgba(0,0,0,0.4);">
+            #${rank}
+          </span>
+        </td>
+        <td>
+          <img src="${getOptimizedImageUrl(poster)}" style="width: 44px; height: 60px; object-fit: cover; border-radius: 6px; border: 1px solid rgba(0,242,254,0.25);" onerror="this.src='assets/fobs_logo.png'">
+        </td>
+        <td>
+          <div style="font-weight: 700; color: #f1f5f9; font-size: 13.5px; display: flex; align-items: center; gap: 6px;">
+            <span>${escapeHtml(title)}</span>
+            <span style="background: linear-gradient(135deg, #00f2fe 0%, #0077ff 100%); color: #000; font-size: 9px; font-weight: 800; padding: 1px 6px; border-radius: 3px;">ONGOING</span>
+          </div>
+          <div style="font-size: 11px; color: #94a3b8; display: flex; gap: 8px; align-items: center; margin-top: 2px;">
+            <span><i class="fa-solid fa-star" style="color: #fbbf24;"></i> ${rating}</span>
+            <span>&bull;</span>
+            <span>${year}</span>
+            <span>&bull;</span>
+            <span class="badge-tag" style="background: rgba(0,242,254,0.1); color: #38bdf8; font-size: 10px; padding: 1px 6px;">${type.toUpperCase()}</span>
+            <span>&bull;</span>
+            <span style="color: #38bdf8;">${audio}</span>
+          </div>
+        </td>
+        <td>
+          <div style="font-size: 12px; color: #e2e8f0;">${escapeHtml(category)}</div>
+          <div style="font-size: 10.5px; color: #64748b;">ID: ${escapeHtml(id)}</div>
+        </td>
+        <td style="text-align: center;">
+          <div style="display: flex; gap: 6px; justify-content: center; align-items: center;">
+            <button type="button" class="btn-action-icon" onclick="moveOngoingItem(${index}, -1)" title="Move Up (#${rank-1})" ${index === 0 ? 'disabled style="opacity: 0.3;"' : ''}>
+              <i class="fa-solid fa-arrow-up"></i>
+            </button>
+            <button type="button" class="btn-action-icon" onclick="moveOngoingItem(${index}, 1)" title="Move Down (#${rank+1})" ${index === list.length - 1 ? 'disabled style="opacity: 0.3;"' : ''}>
+              <i class="fa-solid fa-arrow-down"></i>
+            </button>
+            <button type="button" class="btn-action-icon delete" onclick="removeOngoingItem(${index})" title="Remove from Ongoing" style="color: #ef4444; border-color: rgba(239, 68, 68, 0.4); margin-left: 4px;">
+              <i class="fa-solid fa-trash-can"></i>
+            </button>
+          </div>
+        </td>
+        <td style="text-align: right;">
+          <button type="button" class="btn-action-icon delete" onclick="removeOngoingItem(${index})" title="Remove from Ongoing" style="color: #ef4444; border-color: rgba(239, 68, 68, 0.4);">
+            <i class="fa-solid fa-trash-can"></i>
+          </button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function moveOngoingItem(index, dir) {
+  const list = state.ongoingItems || [];
+  const targetIdx = index + dir;
+  if (targetIdx < 0 || targetIdx >= list.length) return;
+
+  const temp = list[index];
+  list[index] = list[targetIdx];
+  list[targetIdx] = temp;
+  renderOngoingList();
+}
+
+function removeOngoingItem(index) {
+  const list = state.ongoingItems || [];
+  if (index >= 0 && index < list.length) {
+    list.splice(index, 1);
+    renderOngoingList();
+    showToast('Item removed from Ongoing. Remember to click Save!', 'info');
+  }
+}
+
+function searchOngoingCandidates(query) {
+  const dropdown = document.getElementById('ongoing-search-dropdown');
+  if (!dropdown) return;
+
+  const q = (query || '').toLowerCase().trim();
+  if (q.length < 2) {
+    dropdown.style.display = 'none';
+    dropdown.innerHTML = '';
+    return;
+  }
+
+  const all = [...(state.movies || []), ...(state.series || [])];
+  const currentSet = new Set(state.ongoingItems || []);
+
+  const matches = all.filter(item => {
+    const t = (item.title || '').toLowerCase();
+    const ind = (item.industry || '').toLowerCase();
+    const id = (item.id || '').toLowerCase();
+    return t.includes(q) || ind.includes(q) || id.includes(q);
+  }).slice(0, 10);
+
+  if (matches.length === 0) {
+    dropdown.innerHTML = '<div style="padding: 10px; color: #64748b; font-size: 12px; text-align: center;">No catalog items matching "' + escapeHtml(q) + '"</div>';
+    dropdown.style.display = 'block';
+    return;
+  }
+
+  dropdown.innerHTML = matches.map(item => {
+    const isAdded = currentSet.has(item.id);
+    const poster = item.poster || 'assets/fobs_logo.png';
+    const type = item.type || (item.episodes ? 'series' : 'movie');
+    return `
+      <div style="display: flex; align-items: center; justify-content: space-between; padding: 7px 10px; border-bottom: 1px solid rgba(255,255,255,0.06); gap: 10px;">
+        <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+          <img src="${getOptimizedImageUrl(poster)}" style="width: 32px; height: 44px; object-fit: cover; border-radius: 4px;" onerror="this.src='assets/fobs_logo.png'">
+          <div style="min-width: 0;">
+            <div style="font-size: 13px; font-weight: 700; color: #f1f5f9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(item.title)}</div>
+            <div style="font-size: 11px; color: #94a3b8;">${item.year || '2026'} &bull; ${type.toUpperCase()} &bull; ${item.category || item.industry || 'General'}</div>
+          </div>
+        </div>
+        <div>
+          ${isAdded
+            ? '<button type="button" class="btn-secondary" disabled style="opacity: 0.5; font-size: 11px; padding: 4px 10px;"><i class="fa-solid fa-check"></i> Added</button>'
+            : `<button type="button" class="btn-primary" onclick="addOngoingItem('${item.id}')" style="font-size: 11px; padding: 4px 10px; background: linear-gradient(135deg, #00f2fe 0%, #0077ff 100%); color: #000; font-weight: 700;"><i class="fa-solid fa-plus"></i> Add to Ongoing</button>`
+          }
+        </div>
+      </div>
+    `;
+  }).join('');
+  dropdown.style.display = 'block';
+}
+
+function addOngoingItem(id) {
+  if (!state.ongoingItems) state.ongoingItems = [];
+  if (state.ongoingItems.includes(id)) {
+    showToast('This item is already in the Ongoing list.', 'info');
+    return;
+  }
+
+  state.ongoingItems.push(id);
+  const dropdown = document.getElementById('ongoing-search-dropdown');
+  const input = document.getElementById('ongoing-search-input');
+  if (dropdown) dropdown.style.display = 'none';
+  if (input) input.value = '';
+
+  renderOngoingList();
+  showToast(`Item added as #${state.ongoingItems.length} Ongoing! Click "Save Ongoing Rankings" to apply.`, 'success');
+}
+
+async function saveOngoingRankings() {
+  const btn = document.getElementById('btn-save-ongoing');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
+  }
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/ongoing`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids: state.ongoingItems || [] })
+    });
+    const data = await res.json();
+    if (data.success) {
+      showToast('🎉 Ongoing rankings successfully saved & live on FOBS TV!', 'success');
+    } else {
+      showToast(data.error || 'Failed to save ongoing rankings', 'error');
+    }
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Save Ongoing Rankings';
+    }
+  }
 }

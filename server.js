@@ -1302,6 +1302,7 @@ app.get('/api/content', async (req, res) => {
 
     try {
       data.curatedTrending = adminService.getCuratedTrending();
+      data.ongoing = adminService.getOngoingItems();
     } catch (_) {}
 
     const jsonString = JSON.stringify(data);
@@ -3682,6 +3683,37 @@ app.get('/api/trending-curator', (req, res) => {
   try {
     const data = adminService.getCuratedTrending();
     res.json({ success: true, data });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ONGOING SERIES & MOVIES MANAGER
+app.get('/api/admin/ongoing', adminService.authenticate, (req, res) => {
+  try {
+    const ids = adminService.getOngoingRankings();
+    const items = adminService.getOngoingItems();
+    res.json({ success: true, ids, items });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/ongoing', adminService.authenticate, (req, res) => {
+  try {
+    const { ids } = req.body;
+    const result = adminService.saveOngoingRankings(ids);
+    _contentApiCache = { payload: null, etag: null, timestamp: 0 };
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/ongoing', (req, res) => {
+  try {
+    const items = adminService.getOngoingItems();
+    res.json({ success: true, count: items.length, ongoing: items });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }

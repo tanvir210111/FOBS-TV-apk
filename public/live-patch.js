@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.3.3 (Browser Gating, PC Player Keyboard Shortcuts & Dhurandhar)
+// FOBS TV Live OTA Patch Bundle v2.3.4 (Ongoing Section, Admin Ongoing Manager & Player Badges)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.3.3 (Browser Gating, PC Player Keyboard Shortcuts & Dhurandhar) executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.3.3';
+  console.log('⚡ FOBS TV Live Patch v2.3.4 (Ongoing Section, Admin Ongoing Manager & Player Badges) executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.3.4';
 
   const REMARRIED_EP5 = {
     id: 'mb-s-579116273137862480_s1_e5',
@@ -9039,5 +9039,169 @@ window.renderDownloadsList = renderDownloadsList;;
     console.warn('Keyboard shortcuts setup error:', kErr);
   }
 
-  console.log('✅ FOBS TV Live Patch v2.3.3 active: Browser Gating, PC Player Keyboard Shortcuts & Dhurandhar.');
+  // 45. Dynamic Ongoing Section & Video Player Badges
+  try {
+    (function setupOngoingEngine() {
+      // 1. Inject CSS for Ongoing Badges
+      let styleEl = document.getElementById('fobsOngoingStyles');
+      if (!styleEl) {
+        styleEl = document.createElement('style');
+        styleEl.id = 'fobsOngoingStyles';
+        styleEl.innerHTML = `
+          .ongoing-badge {
+            background: linear-gradient(135deg, #00f2fe 0%, #0077ff 100%) !important;
+            color: #000 !important;
+            font-weight: 800 !important;
+            box-shadow: 0 2px 8px rgba(0, 242, 254, 0.45) !important;
+            letter-spacing: 0.5px !important;
+          }
+          .player-ongoing-badge {
+            background: linear-gradient(135deg, #00f2fe 0%, #0077ff 100%) !important;
+            color: #000 !important;
+            font-size: 10px !important;
+            font-weight: 800 !important;
+            padding: 2px 8px !important;
+            border-radius: 4px !important;
+            letter-spacing: 0.5px !important;
+            margin-left: 6px !important;
+            box-shadow: 0 0 10px rgba(0, 242, 254, 0.4) !important;
+            display: inline-block !important;
+            vertical-align: middle !important;
+          }
+        `;
+        document.head.appendChild(styleEl);
+      }
+
+      // 2. Ensure Ongoing section exists in DOM above Coming Soon
+      function ensureOngoingSectionDom() {
+        let ongoingSec = document.getElementById('ongoingSection');
+        if (!ongoingSec) {
+          const upcomingList = document.getElementById('upcomingList');
+          const upcomingSec = upcomingList ? upcomingList.closest('.content-section') : null;
+          if (upcomingSec && upcomingSec.parentNode) {
+            ongoingSec = document.createElement('div');
+            ongoingSec.className = 'content-section';
+            ongoingSec.id = 'ongoingSection';
+            ongoingSec.innerHTML = `
+              <div class="section-header">
+                <h2 class="section-title"><i class="fa-solid fa-clock-rotate-left" style="color: #00f2fe; margin-right: 6px;"></i> Ongoing</h2>
+                <span class="section-more" onclick="openSectionDetail('ongoing', 'Ongoing')">All <i class="fa-solid fa-chevron-right"></i></span>
+              </div>
+              <div class="horizontal-scroll" id="ongoingList"></div>
+            `;
+            upcomingSec.parentNode.insertBefore(ongoingSec, upcomingSec);
+          }
+        }
+
+        const ongoingContainer = document.getElementById('ongoingList');
+        if (ongoingContainer && window.appState && window.appState.content) {
+          const ongoingItems = window.appState.content.ongoing || [];
+          if (ongoingItems.length > 0 && ongoingContainer.children.length !== ongoingItems.length) {
+            if (ongoingSec) ongoingSec.style.display = 'block';
+            ongoingContainer.innerHTML = ongoingItems.map(item => {
+              const type = item.type || (item.episodes ? 'series' : 'movie');
+              const epsCount = item.episodes ? `${item.episodes.length} Eps` : (item.duration || '2026');
+              const poster = typeof getOptimizedPoster === 'function' ? getOptimizedPoster(item.poster, 'w342') : (item.poster || 'assets/fobs_logo.png');
+              return `
+                <div class="media-card" onclick='openPlayerById("${type}", "${item.id}")'>
+                  <div class="card-poster-wrap">
+                    <img src="${poster}" alt="${item.title}" class="card-poster-img" loading="lazy">
+                    <span class="card-badge-left ongoing-badge">Ongoing</span>
+                    <span class="card-badge-right">${item.isHindi ? 'Hindi' : (item.dubLanguage || epsCount)}</span>
+                    <div class="card-play-overlay">
+                      <div class="card-play-btn"><i class="fa-solid fa-play"></i></div>
+                    </div>
+                  </div>
+                  <div class="card-title">${item.title}</div>
+                  <div class="card-meta">⭐ ${item.imdbRating || item.rating || '8.5'} • ${epsCount}</div>
+                </div>
+              `;
+            }).join('');
+          } else if (ongoingItems.length === 0 && ongoingSec) {
+            ongoingSec.style.display = 'none';
+          }
+        }
+      }
+
+      // 3. Ensure Ongoing badge appears under Video Player
+      function checkPlayerOngoingBadge() {
+        const metaEl = document.getElementById('playerMediaMeta');
+        const overlay = document.getElementById('playerOverlay');
+        if (!metaEl || !overlay || overlay.style.display === 'none') return;
+
+        const media = window.appState?.currentMedia;
+        if (!media) return;
+
+        const isOngoing = Boolean(
+          media.isOngoing ||
+          (Array.isArray(window.appState?.content?.ongoing) && window.appState.content.ongoing.some(o => o.id === media.id)) ||
+          media.badgeRight === 'ONGOING' ||
+          media.badgeLeft === 'Ongoing' ||
+          media.status === 'Ongoing' ||
+          (media.title && media.title.toLowerCase().includes('remarried empress'))
+        );
+
+        if (isOngoing && !metaEl.querySelector('.player-ongoing-badge')) {
+          const b = document.createElement('span');
+          b.className = 'player-ongoing-badge';
+          b.innerText = 'ONGOING';
+          metaEl.appendChild(b);
+        }
+      }
+
+      // 4. Hook openSectionDetail to support 'ongoing'
+      const origOpenSectionDetail = window.openSectionDetail;
+      if (typeof origOpenSectionDetail === 'function') {
+        window.openSectionDetail = function(sectionKey, title) {
+          if (sectionKey === 'ongoing') {
+            const view = document.getElementById('sectionDetailView');
+            const titleEl = document.getElementById('sectionDetailTitle');
+            const gridEl = document.getElementById('sectionDetailGrid');
+            if (view && gridEl) {
+              if (window.appState.activeTab !== 'sectionDetail') {
+                window.appState.previousTabBeforeSection = window.appState.activeTab || 'home';
+              }
+              window.appState.activeTab = 'sectionDetail';
+              if (titleEl) titleEl.innerText = title || 'Ongoing Series & Movies';
+              const items = window.appState.content?.ongoing || [];
+              const countEl = document.getElementById('sectionDetailCount');
+              if (countEl) countEl.innerText = `${items.length} Titles`;
+              gridEl.innerHTML = items.map(item => {
+                const type = item.type || (item.episodes ? 'series' : 'movie');
+                const epsCount = item.episodes ? `${item.episodes.length} Eps` : (item.duration || '2026');
+                const poster = typeof getOptimizedPoster === 'function' ? getOptimizedPoster(item.poster, 'w342') : (item.poster || 'assets/fobs_logo.png');
+                return `
+                  <div class="media-card" onclick='openPlayerById("${type}", "${item.id}")'>
+                    <div class="card-poster-wrap">
+                      <img src="${poster}" alt="${item.title}" class="card-poster-img" loading="lazy">
+                      <span class="card-badge-left ongoing-badge">Ongoing</span>
+                      <span class="card-badge-right">${item.isHindi ? 'Hindi' : (item.dubLanguage || epsCount)}</span>
+                      <div class="card-play-overlay">
+                        <div class="card-play-btn"><i class="fa-solid fa-play"></i></div>
+                      </div>
+                    </div>
+                    <div class="card-title">${item.title}</div>
+                    <div class="card-meta">⭐ ${item.imdbRating || item.rating || '8.5'} • ${epsCount}</div>
+                  </div>
+                `;
+              }).join('');
+              document.querySelectorAll('.tab-view').forEach(t => t.classList.remove('active'));
+              view.classList.add('active');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+              return;
+            }
+          }
+          return origOpenSectionDetail.apply(this, arguments);
+        };
+      }
+
+      setInterval(ensureOngoingSectionDom, 1500);
+      setInterval(checkPlayerOngoingBadge, 1000);
+      setTimeout(ensureOngoingSectionDom, 400);
+    })();
+  } catch (ongErr) {
+    console.warn('Ongoing engine hook error:', ongErr);
+  }
+
+  console.log('✅ FOBS TV Live Patch v2.3.4 active: Ongoing Section, Admin Ongoing Manager & Player Badges.');
 })();

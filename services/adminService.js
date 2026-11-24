@@ -4351,6 +4351,110 @@ class AdminService {
   }
 
   /**
+   * Ongoing Series & Movies Ranking System
+   */
+  getOngoingRankings() {
+    const ongoingFile = path.join(__dirname, '..', 'data', 'ongoing.json');
+    if (fs.existsSync(ongoingFile)) {
+      try {
+        const raw = fs.readFileSync(ongoingFile, 'utf8');
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return parsed.filter(Boolean);
+        }
+      } catch (_) {}
+    }
+
+    // Auto-seed with detected ongoing items from content
+    const content = readContent();
+    const seedIds = [];
+    const tre = (content.series || []).find(s => s.id === 'mb-s-579116273137862480' || (s.title && s.title.toLowerCase().includes('remarried empress')));
+    if (tre) seedIds.push(tre.id);
+
+    (content.series || []).forEach(s => {
+      if (s.isOngoing || (s.badgeRight && s.badgeRight.toLowerCase().includes('ongoing')) || (s.status && s.status.toLowerCase().includes('ongoing'))) {
+        if (!seedIds.includes(s.id)) seedIds.push(s.id);
+      }
+    });
+
+    (content.movies || []).forEach(m => {
+      if (m.isOngoing || (m.badgeRight && m.badgeRight.toLowerCase().includes('ongoing'))) {
+        if (!seedIds.includes(m.id)) seedIds.push(m.id);
+      }
+    });
+
+    try {
+      fs.writeFileSync(ongoingFile, JSON.stringify(seedIds, null, 2), 'utf8');
+    } catch (_) {}
+
+    return seedIds;
+  }
+
+  saveOngoingRankings(ids) {
+    if (!Array.isArray(ids)) {
+      throw new Error('Invalid ongoing payload: expected array of IDs');
+    }
+
+    const ongoingFile = path.join(__dirname, '..', 'data', 'ongoing.json');
+    const sanitized = ids.map(id => String(id).trim()).filter(Boolean);
+
+    fs.writeFileSync(ongoingFile, JSON.stringify(sanitized, null, 2), 'utf8');
+
+    // Also mark isOngoing = true / false on content items
+    try {
+      const content = readContent();
+      let updated = false;
+      const set = new Set(sanitized);
+      [...(content.series || []), ...(content.movies || [])].forEach(item => {
+        const shouldBeOngoing = set.has(item.id);
+        if (item.isOngoing !== shouldBeOngoing) {
+          item.isOngoing = shouldBeOngoing;
+          if (shouldBeOngoing && !item.badgeLeft) item.badgeLeft = 'Ongoing';
+          updated = true;
+        }
+      });
+      if (updated) {
+        writeContent(content);
+      }
+    } catch (_) {}
+
+    return { success: true, ongoing: sanitized, message: '🎉 Ongoing items successfully saved & live!' };
+  }
+
+  getOngoingItems() {
+    const ids = this.getOngoingRankings();
+    const content = readContent();
+    const all = [...(content.series || []), ...(content.movies || [])];
+    const map = new Map();
+    all.forEach(item => {
+      if (item.id) map.set(String(item.id), item);
+      if (item.subjectId) map.set(String(item.subjectId), item);
+      if (item.id && item.id.startsWith('mb-s-')) {
+        map.set(item.id.replace('mb-s-', ''), item);
+      }
+      if (item.id && item.id.startsWith('mb-m-')) {
+        map.set(item.id.replace('mb-m-', ''), item);
+      }
+    });
+
+    const result = [];
+    const seen = new Set();
+    ids.forEach(id => {
+      const sId = String(id).trim();
+      const found = map.get(sId);
+      if (found && !seen.has(found.id)) {
+        seen.add(found.id);
+        const clone = { ...found, isOngoing: true };
+        if (!clone.badgeLeft || clone.badgeLeft === 'Trending' || clone.badgeLeft === 'New') {
+          clone.badgeLeft = 'Ongoing';
+        }
+        result.push(clone);
+      }
+    });
+    return result;
+  }
+
+  /**
    * 1-Click Cloud Deployment to VPS
    */
   async triggerVpsDeploy() {

@@ -2406,6 +2406,37 @@ function renderHomeFeeds() {
     }).join('');
   }
 
+  // 1.5 Ongoing Series & Movies (Curated and dynamically ranked)
+  const ongoingContainer = document.getElementById('ongoingList');
+  const ongoingSection = document.getElementById('ongoingSection') || (ongoingContainer ? ongoingContainer.closest('.content-section') : null);
+  if (ongoingContainer) {
+    const ongoingItems = appState.content.ongoing || [];
+    if (ongoingItems.length > 0) {
+      if (ongoingSection) ongoingSection.style.display = 'block';
+      ongoingContainer.innerHTML = ongoingItems.map(item => {
+        const type = item.type || (item.episodes ? 'series' : 'movie');
+        const epsCount = item.episodes ? `${item.episodes.length} Eps` : (item.duration || '2026');
+        return `
+          <div class="media-card" onclick='openPlayerById("${type}", "${item.id}")'>
+            <div class="card-poster-wrap">
+              <img src="${getOptimizedPoster(item.poster, 'w342')}" alt="${item.title}" class="card-poster-img" loading="lazy">
+              <span class="card-badge-left ongoing-badge" style="background: linear-gradient(135deg, #00f2fe 0%, #0077ff 100%) !important; color: #000 !important; font-weight: 800 !important; box-shadow: 0 2px 8px rgba(0,242,254,0.5);">Ongoing</span>
+              <span class="card-badge-right">${item.isHindi ? 'Hindi' : (item.dubLanguage || epsCount)}</span>
+              <div class="card-play-overlay">
+                <div class="card-play-btn"><i class="fa-solid fa-play"></i></div>
+              </div>
+            </div>
+            <div class="card-title">${item.title}</div>
+            <div class="card-meta">⭐ ${item.imdbRating || item.rating || '8.5'} • ${epsCount}</div>
+          </div>
+        `;
+      }).join('');
+    } else {
+      if (ongoingSection) ongoingSection.style.display = 'none';
+      ongoingContainer.innerHTML = '';
+    }
+  }
+
   // 2. Coming Soon (Shows only if upcoming items exist in data)
   const upcomingContainer = document.getElementById('upcomingList');
   const upcomingSection = upcomingContainer ? upcomingContainer.closest('.content-section') : null;
@@ -3079,6 +3110,10 @@ function openSectionDetail(sectionKey, title) {
 
     case 'latest':
       items = getRecentlyAddedItems();
+      break;
+
+    case 'ongoing':
+      items = appState.content.ongoing || [];
       break;
 
     case 'upcoming':
@@ -4339,13 +4374,21 @@ function openPlayer(media, episodeIndex = null, resumeSeekTime = null) {
   }
 
   // Set Clean Title: only one "[Hindi]" or "[Fan Dubbed]" tag
-  const ongoingTag = (media.isOngoing || media.badgeRight === 'ONGOING' || media.status === 'Ongoing') && !media.title.toLowerCase().includes('ongoing') ? ' [Ongoing]' : '';
+  const isItemOngoing = Boolean(
+    media.isOngoing ||
+    (Array.isArray(appState.content?.ongoing) && appState.content.ongoing.some(o => o.id === media.id)) ||
+    media.badgeRight === 'ONGOING' ||
+    media.badgeLeft === 'Ongoing' ||
+    media.status === 'Ongoing' ||
+    (media.title && media.title.toLowerCase().includes('remarried empress'))
+  );
+  const ongoingTag = isItemOngoing && !media.title.toLowerCase().includes('ongoing') ? ' [Ongoing]' : '';
   const titleText = `${formatCleanMediaTitle(media.title, media.dubLanguage)}${ongoingTag}`;
   document.getElementById('playerMediaTitle').innerText = titleText;
   
-  const seasonText = isSeries ? (media.isOngoing ? `${media.episodes ? media.episodes.length : 2} eps (Ongoing)` : `${media.seasonsCount || (media.seasons ? media.seasons.length : 1)} seasons`) : (media.duration || '2h 21m');
+  const seasonText = isSeries ? (isItemOngoing ? `${media.episodes ? media.episodes.length : 2} eps (Ongoing)` : `${media.seasonsCount || (media.seasons ? media.seasons.length : 1)} seasons`) : (media.duration || '2h 21m');
   const ratingText = media.imdbRating || media.rating || '8.1';
-  const ongoingBadge = (media.isOngoing || media.badgeRight === 'ONGOING' || media.status === 'Ongoing') ? `<span class="player-ongoing-badge" style="background: linear-gradient(135deg, #ff5722 0%, #ff9800 100%); color: #fff; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 4px; letter-spacing: 0.5px; margin-left: 4px;">ONGOING</span>` : '';
+  const ongoingBadge = isItemOngoing ? `<span class="player-ongoing-badge" style="background: linear-gradient(135deg, #00f2fe 0%, #0077ff 100%); color: #000; font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 4px; letter-spacing: 0.5px; margin-left: 6px; box-shadow: 0 0 10px rgba(0,242,254,0.4);">ONGOING</span>` : '';
 
 function getMediaDisplayCountry(media) {
   if (!media) return 'Global';
