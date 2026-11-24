@@ -586,7 +586,7 @@
       </section>
 
       <!-- ADD ONGOING MODAL -->
-      <div id="modal-add-ongoing" class="modal-backdrop" style="display: none;">
+      <div id="modal-add-ongoing" class="modal-backdrop" style="display: none;" onclick="if(event.target === this) closeAddOngoingModal()">
         <div class="modal-card glass" style="max-width: 900px; width: 95%; max-height: 85vh; display: flex; flex-direction: column; background: #0b1120; border: 1px solid rgba(0, 242, 254, 0.35); box-shadow: 0 20px 60px rgba(0,0,0,0.85); border-radius: 14px;">
           <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; padding: 18px 24px; border-bottom: 1px solid rgba(255,255,255,0.08);">
             <div style="display: flex; align-items: center; gap: 12px;">
@@ -2126,6 +2126,6 @@
   <div id="toast-container" class="toast-container"></div>
 
   <!-- SCRIPTS -->
-  <script src="/admin/admin.js?v=3.9.8"></script>
+  <script src="/admin/admin.js?v=3.9.9"></script>
 </body>
 </html>

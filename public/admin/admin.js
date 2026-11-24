@@ -5154,33 +5154,67 @@ function addOngoingItem(id) {
 // ============================================================
 let addOngoingTypeFilter = 'series';
 
-async function openAddOngoingModal() {
-  const modal = document.getElementById('modal-add-ongoing');
-  if (!modal) return;
-
-  // Make sure catalog is loaded
-  if (!state.movies || state.movies.length === 0) await loadMovies();
-  if (!state.series || state.series.length === 0) await loadSeries();
-
-  // Update counts
+function updateModalCounts() {
   const sCount = (state.series || []).length;
   const mCount = (state.movies || []).length;
-  const allCount = sCount + mCount;
-
   const scEl = document.getElementById('modal-series-count');
   if (scEl) scEl.textContent = sCount;
   const mcEl = document.getElementById('modal-movies-count');
   if (mcEl) mcEl.textContent = mCount;
   const acEl = document.getElementById('modal-all-count');
-  if (acEl) acEl.textContent = allCount;
+  if (acEl) acEl.textContent = sCount + mCount;
+}
 
+async function openAddOngoingModal() {
+  const modal = document.getElementById('modal-add-ongoing');
+  if (!modal) return;
+
+  // Open instantly without waiting on network
   modal.style.display = 'flex';
+  modal.style.visibility = 'visible';
+  modal.style.opacity = '1';
+  modal.style.pointerEvents = 'auto';
+  modal.classList.add('active');
+
+  const listEl = document.getElementById('modal-ongoing-list');
+  if (listEl && (!state.movies?.length && !state.series?.length)) {
+    listEl.innerHTML = `
+      <div style="grid-column: 1 / -1; padding: 40px; text-align: center; color: #94a3b8;">
+        <i class="fa-solid fa-spinner fa-spin" style="font-size: 26px; color: #00f2fe; margin-bottom: 10px;"></i>
+        <p>Loading uploaded catalog titles...</p>
+      </div>
+    `;
+  }
+
+  updateModalCounts();
   renderAddOngoingModalList();
+
+  // If catalog isn't loaded yet, fetch in background and re-render
+  if (!state.movies?.length || !state.series?.length) {
+    try {
+      const res = await authFetch(`${API_BASE}/api/admin/content`);
+      const data = await res.json();
+      if (data) {
+        if (data.movies || (data.data && data.data.movies)) state.movies = data.movies || data.data.movies;
+        if (data.series || (data.data && data.data.series)) state.series = data.series || data.data.series;
+      }
+      updateModalCounts();
+      renderAddOngoingModalList();
+    } catch (e) {
+      console.warn('Error loading catalog for ongoing modal:', e);
+    }
+  }
 }
 
 function closeAddOngoingModal() {
   const modal = document.getElementById('modal-add-ongoing');
-  if (modal) modal.style.display = 'none';
+  if (modal) {
+    modal.classList.remove('active');
+    modal.style.display = 'none';
+    modal.style.visibility = 'hidden';
+    modal.style.opacity = '0';
+    modal.style.pointerEvents = 'none';
+  }
   renderOngoingList();
 }
 
@@ -5308,3 +5342,17 @@ async function saveOngoingRankings() {
     }
   }
 }
+
+// Explicit global window bindings for inline HTML onclick handlers
+window.openAddOngoingModal = openAddOngoingModal;
+window.closeAddOngoingModal = closeAddOngoingModal;
+window.setAddOngoingTypeFilter = setAddOngoingTypeFilter;
+window.filterAddOngoingModal = filterAddOngoingModal;
+window.renderAddOngoingModalList = renderAddOngoingModalList;
+window.moveOngoingItem = moveOngoingItem;
+window.removeOngoingItem = removeOngoingItem;
+window.addOngoingItem = addOngoingItem;
+window.searchOngoingCandidates = searchOngoingCandidates;
+window.updateOngoingBadgeValue = updateOngoingBadgeValue;
+window.saveOngoingRankings = saveOngoingRankings;
+

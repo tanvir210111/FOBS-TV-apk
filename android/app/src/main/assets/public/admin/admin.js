@@ -19,7 +19,8 @@ const state = {
   users: [],
   requests: [],
   currentEpisodesStudio: null,
-  activeSeasonIndex: 0
+  activeSeasonIndex: 0,
+  ongoingItems: []
 };
 
 // ============================================================
@@ -210,6 +211,8 @@ function switchAdminTab(tabName) {
     requests: { title: 'User Requests & Pre-Bookings', sub: 'Viewer submitted requests for movies and series' },
     'latest-mb': { title: 'Latest MovieBox Add', sub: 'Real-time monitor of latest titles, new ongoing episodes & new dubbing on MovieBox' },
     importer: { title: 'MovieBox 1-Click Importer', sub: 'Import trending titles with auto-renewing streams' },
+    curator: { title: 'Top 30 Trending & Ranking Curator', sub: 'Manually sort and rank Top 30 Movies, Series, Anime & Home Screen in FOBS TV' },
+    ongoing: { title: 'Ongoing Series & Movies Manager', sub: 'Curate, rank, and organize the official Ongoing section on the FOBS TV homepage' },
     appcontrol: { title: 'v3.2.0 App Control & Remote Config', sub: 'Configure target version, mandatory updates, and server maintenance' }
   };
 
@@ -252,6 +255,12 @@ function switchAdminTab(tabName) {
       break;
     case 'importer':
       loadMovieBoxRecent('all');
+      break;
+    case 'curator':
+      loadTrendingCurator();
+      break;
+    case 'ongoing':
+      loadOngoingData();
       break;
     case 'appcontrol':
       loadAppSettings();
@@ -416,6 +425,7 @@ async function loadMovies() {
     const res = await authFetch(`${API_BASE}/api/admin/content`);
     const data = await res.json();
     state.movies = data.movies || (data.data && data.data.movies) || [];
+    updateCategoryDatalists();
     renderMoviesTable(state.movies);
   } catch (err) {
     tbody.innerHTML = '<tr><td colspan="7" class="text-center error-text">Failed to load movies.</td></tr>';
@@ -478,19 +488,100 @@ function filterMoviesTable() {
   renderMoviesTable(filtered);
 }
 
+function ensureIndustryOption(selectId, industryName) {
+  if (!industryName || industryName === '__custom__') return;
+  const select = document.getElementById(selectId);
+  if (!select) return;
+  const exists = Array.from(select.options).some(opt => opt.value.toLowerCase() === industryName.toLowerCase());
+  if (!exists) {
+    const opt = document.createElement('option');
+    opt.value = industryName;
+    opt.textContent = industryName;
+    const customOpt = select.querySelector('option[value="__custom__"]') || select.querySelector('option[value="Other"]');
+    if (customOpt) {
+      select.insertBefore(opt, customOpt);
+    } else {
+      select.appendChild(opt);
+    }
+  }
+}
+window.ensureIndustryOption = ensureIndustryOption;
+
+function updateCategoryDatalists() {
+  const catSet = new Set([
+    'Hollywood Movies', 'Hollywood (Dubbed) Movies', 'Bollywood Movies', 'South (Dubbed) Movies',
+    'Korean Movie', 'Korean (Dubbed) Movies', 'Japanese Movies', 'Japanese (Dubbed) Movies',
+    'Chinese Movies', 'Chinese (Dubbed) Movies', 'Thai Movies', 'Thai (Dubbed) Movies',
+    'Hong Kong Movies', 'Hong Kong (Dubbed) Movies', 'Anime Movies', 'Anime Movies (Hindi Dub)',
+    'Turkish Movies', 'Turkish Movies (Hindi)', 'Bengali',
+    'Korean Series', 'Korean (Dubbed) Series', 'Japanese Series', 'Japanese (Dubbed) Series',
+    'Chinese Drama', 'Chinese (Dubbed) Series', 'Thai Series', 'Thai (Dubbed) Series',
+    'Hong Kong Series', 'Hong Kong (Dubbed) Series', 'Turkish Series', 'Turkish Drama',
+    'Anime', 'Anime Series (Hindi Dub)', 'Hollywood Series', 'Hollywood (Dubbed) Series',
+    'Bollywood Series', 'South Indian Series', 'Bengali Series', 'Bengali (Dubbed) Series'
+  ]);
+
+  (state.movies || []).forEach(m => {
+    if (m.category && m.category.trim()) catSet.add(m.category.trim());
+    if (m.industry && m.industry.trim() && m.industry !== 'Other') {
+      catSet.add(`${m.industry.trim()} Movies`);
+      catSet.add(`${m.industry.trim()} (Dubbed) Movies`);
+      ensureIndustryOption('movie-industry', m.industry.trim());
+      ensureIndustryOption('imp-industry', m.industry.trim());
+    }
+  });
+
+  (state.series || []).forEach(s => {
+    if (s.category && s.category.trim()) catSet.add(s.category.trim());
+    if (s.industry && s.industry.trim() && s.industry !== 'Other') {
+      catSet.add(`${s.industry.trim()} Series`);
+      catSet.add(`${s.industry.trim()} (Dubbed) Series`);
+      ensureIndustryOption('series-industry', s.industry.trim());
+      ensureIndustryOption('imp-industry', s.industry.trim());
+    }
+  });
+
+  const optsHtml = Array.from(catSet).sort().map(c => `<option value="${c}">`).join('');
+  const mList = document.getElementById('movie-category-list');
+  if (mList) mList.innerHTML = optsHtml;
+  const sList = document.getElementById('series-category-list');
+  if (sList) sList.innerHTML = optsHtml;
+  const impList = document.getElementById('imp-category-list');
+  if (impList) impList.innerHTML = optsHtml;
+}
+window.updateCategoryDatalists = updateCategoryDatalists;
+
 function syncMovieCategoryFromIndustry() {
-  const ind = document.getElementById('movie-industry')?.value || 'Hollywood';
+  const select = document.getElementById('movie-industry');
+  let ind = select?.value || 'Hollywood';
+  if (ind === '__custom__') {
+    const custom = prompt('Enter Custom Country or Industry (e.g. Qatar, Spain, France, Indonesia):');
+    if (custom && custom.trim()) {
+      ind = custom.trim();
+      ensureIndustryOption('movie-industry', ind);
+      if (select) select.value = ind;
+    } else {
+      ind = 'Hollywood';
+      if (select) select.value = 'Hollywood';
+    }
+  }
   const dub = (document.getElementById('movie-dub')?.value || '').toLowerCase();
   const isHindi = dub.includes('hindi');
   let cat = 'Hollywood Movies';
   if (ind === 'Korean') cat = isHindi ? 'Korean (Dubbed) Movies' : 'Korean Movie';
+  else if (ind === 'Japanese') cat = isHindi ? 'Japanese (Dubbed) Movies' : 'Japanese Movies';
   else if (ind === 'Chinese') cat = isHindi ? 'Chinese (Dubbed) Movies' : 'Chinese Movies';
+  else if (ind === 'Thai') cat = isHindi ? 'Thai (Dubbed) Movies' : 'Thai Movies';
+  else if (ind === 'Hong Kong') cat = isHindi ? 'Hong Kong (Dubbed) Movies' : 'Hong Kong Movies';
   else if (ind === 'Turkish') cat = isHindi ? 'Turkish Movies (Hindi)' : 'Turkish Movies';
   else if (ind === 'Anime') cat = isHindi ? 'Anime Movies (Hindi Dub)' : 'Anime Movies';
   else if (ind === 'Bollywood') cat = 'Bollywood Movies';
   else if (ind === 'South Indian') cat = 'South (Dubbed) Movies';
   else if (ind === 'Bengali') cat = 'Bengali';
-  else cat = isHindi ? 'Hollywood (Dubbed) Movies' : 'Hollywood Movies';
+  else if (ind === 'Hollywood') cat = isHindi ? 'Hollywood (Dubbed) Movies' : 'Hollywood Movies';
+  else if (ind && ind !== 'Other') {
+    cat = isHindi ? `${ind} (Dubbed) Movies` : `${ind} Movies`;
+  }
   const catEl = document.getElementById('movie-category');
   if (catEl) catEl.value = cat;
 }
@@ -518,6 +609,7 @@ function openEditMovieModal(id) {
   document.getElementById('movie-quality').value = movie.quality || '1080p Full HD';
   document.getElementById('movie-dub').value = movie.dubLanguage || movie.audio || 'Hindi Dubbed';
   document.getElementById('movie-genre').value = movie.genre || '';
+  if (movie.industry) ensureIndustryOption('movie-industry', movie.industry);
   if (document.getElementById('movie-industry')) document.getElementById('movie-industry').value = movie.industry || 'Hollywood';
   if (document.getElementById('movie-category')) document.getElementById('movie-category').value = movie.category || 'Hollywood Movies';
   document.getElementById('movie-overview').value = movie.overview || movie.description || '';
@@ -553,7 +645,10 @@ async function triggerAutoDetectMovie() {
     document.getElementById('movie-backdrop').value = d.backdrop || d.poster || '';
     document.getElementById('movie-genre').value = d.genre || 'Action, Thriller';
     document.getElementById('movie-dub').value = d.isHindi ? 'Hindi Dubbed' : (d.dubLanguage || 'Original Audio');
-    if (d.industry && document.getElementById('movie-industry')) document.getElementById('movie-industry').value = d.industry;
+    if (d.industry && document.getElementById('movie-industry')) {
+      ensureIndustryOption('movie-industry', d.industry);
+      document.getElementById('movie-industry').value = d.industry;
+    }
     if (d.category && document.getElementById('movie-category')) document.getElementById('movie-category').value = d.category;
     document.getElementById('movie-overview').value = d.overview || '';
     if (d.streamUrl) document.getElementById('movie-stream-url').value = d.streamUrl;
@@ -653,6 +748,7 @@ async function loadSeries() {
     const res = await authFetch(`${API_BASE}/api/admin/content`);
     const data = await res.json();
     state.series = data.series || (data.data && data.data.series) || [];
+    updateCategoryDatalists();
     renderSeriesTable(state.series);
   } catch (err) {
     tbody.innerHTML = '<tr><td colspan="7" class="text-center error-text">Failed to load series.</td></tr>';
@@ -714,24 +810,49 @@ function renderSeriesTable(seriesList) {
 }
 
 function filterSeriesTable() {
-  const query = document.getElementById('series-search-input').value.trim().toLowerCase();
-  const filtered = state.series.filter(s => !query || (s.title && s.title.toLowerCase().includes(query)));
+  const query = (document.getElementById('series-search-input')?.value || '').trim().toLowerCase();
+  const industry = (document.getElementById('series-industry-filter')?.value || 'all').toLowerCase();
+  const filtered = state.series.filter(s => {
+    const matchQ = !query || (s.title && s.title.toLowerCase().includes(query)) || (s.genre && s.genre.toLowerCase().includes(query));
+    const sInd = (s.industry || '').toLowerCase();
+    const sCat = (s.category || '').toLowerCase();
+    const matchInd = industry === 'all' || sInd === industry || sCat.includes(industry);
+    return matchQ && matchInd;
+  });
   renderSeriesTable(filtered);
 }
 
 function syncSeriesCategoryFromIndustry() {
-  const ind = document.getElementById('series-industry')?.value || 'Korean';
+  const select = document.getElementById('series-industry');
+  let ind = select?.value || 'Korean';
+  if (ind === '__custom__') {
+    const custom = prompt('Enter Custom Country or Industry (e.g. Qatar, Spain, France, Indonesia):');
+    if (custom && custom.trim()) {
+      ind = custom.trim();
+      ensureIndustryOption('series-industry', ind);
+      if (select) select.value = ind;
+    } else {
+      ind = 'Korean';
+      if (select) select.value = 'Korean';
+    }
+  }
   const dub = (document.getElementById('series-dub')?.value || '').toLowerCase();
   const isHindi = dub.includes('hindi');
   let cat = 'Korean Series';
   if (ind === 'Korean') cat = isHindi ? 'Korean (Dubbed) Series' : 'Korean Series';
+  else if (ind === 'Japanese') cat = isHindi ? 'Japanese (Dubbed) Series' : 'Japanese Series';
   else if (ind === 'Chinese') cat = isHindi ? 'Chinese (Dubbed) Series' : 'Chinese Drama';
+  else if (ind === 'Thai') cat = isHindi ? 'Thai (Dubbed) Series' : 'Thai Series';
+  else if (ind === 'Hong Kong') cat = isHindi ? 'Hong Kong (Dubbed) Series' : 'Hong Kong Series';
   else if (ind === 'Turkish') cat = isHindi ? 'Turkish Drama' : 'Turkish Series';
   else if (ind === 'Anime') cat = isHindi ? 'Anime Series (Hindi Dub)' : 'Anime';
   else if (ind === 'Bollywood') cat = 'Bollywood Series';
   else if (ind === 'South Indian') cat = 'South Indian Series';
   else if (ind === 'Bengali') cat = isHindi ? 'Bengali (Dubbed) Series' : 'Bengali Series';
-  else cat = isHindi ? 'Hollywood (Dubbed) Series' : 'Hollywood Series';
+  else if (ind === 'Hollywood') cat = isHindi ? 'Hollywood (Dubbed) Series' : 'Hollywood Series';
+  else if (ind && ind !== 'Other') {
+    cat = isHindi ? `${ind} (Dubbed) Series` : `${ind} Series`;
+  }
   const catEl = document.getElementById('series-category');
   if (catEl) catEl.value = cat;
 }
@@ -758,6 +879,7 @@ function openEditSeriesModal(id) {
   document.getElementById('series-backdrop').value = series.cover || series.backdrop || '';
   document.getElementById('series-dub').value = series.dubLanguage || series.audio || '';
   document.getElementById('series-genre').value = series.genre || '';
+  if (series.industry) ensureIndustryOption('series-industry', series.industry);
   if (document.getElementById('series-industry')) document.getElementById('series-industry').value = series.industry || 'Korean';
   if (document.getElementById('series-category')) document.getElementById('series-category').value = series.category || 'Korean Series';
   document.getElementById('series-overview').value = series.overview || series.description || '';
@@ -790,7 +912,10 @@ async function triggerAutoDetectSeries() {
     document.getElementById('series-backdrop').value = d.backdrop || d.poster || '';
     document.getElementById('series-genre').value = d.genre || 'Drama, Mystery';
     document.getElementById('series-dub').value = d.isHindi ? 'Hindi Dubbed' : (d.dubLanguage || 'Korean / Original');
-    if (d.industry && document.getElementById('series-industry')) document.getElementById('series-industry').value = d.industry;
+    if (d.industry && document.getElementById('series-industry')) {
+      ensureIndustryOption('series-industry', d.industry);
+      document.getElementById('series-industry').value = d.industry;
+    }
     if (d.category && document.getElementById('series-category')) document.getElementById('series-category').value = d.category;
     document.getElementById('series-overview').value = d.overview || '';
 
@@ -1027,7 +1152,9 @@ async function reDetectEpisodesFromStudio() {
 
   showToast(`Re-detecting latest episodes for "${s.title}" from MovieBox...`, 'info', 3000);
   try {
-    const res = await authFetch(`${API_BASE}/api/admin/auto-detect?q=${encodeURIComponent(q)}&type=series`);
+    const sId = s.subjectId || (s.id && s.id.startsWith('mb-s-') ? s.id.replace('mb-s-', '') : '');
+    const dPath = s.detailPath || s.movieBoxDetailPath || '';
+    const res = await authFetch(`${API_BASE}/api/admin/auto-detect?q=${encodeURIComponent(q)}&subjectId=${encodeURIComponent(sId)}&detailPath=${encodeURIComponent(dPath)}&type=series`);
     const data = await res.json();
     if (!data.success || !data.data) throw new Error(data.error || 'Failed to fetch latest episodes');
     const d = data.data;
@@ -2212,6 +2339,8 @@ function filterReportsTable() {
 
 function getReasonBadgeClass(reason) {
   const r = (reason || '').toLowerCase();
+  if (r.includes('auto-sync') || r.includes('auto sync') || r.includes('সিঙ্ক')) return 'buffering';
+  if (r.includes('mismatch') || r.includes('wrong') || r.includes('ভুল')) return 'audio-sync';
   if (r.includes('play') || r.includes('black') || r.includes('error')) return 'not-playing';
   if (r.includes('audio') || r.includes('sound') || r.includes('sync')) return 'audio-sync';
   if (r.includes('sub') || r.includes('bangla')) return 'sub-missing';
@@ -2234,6 +2363,7 @@ function renderReportsTable(reportsList) {
     const reasonClass = getReasonBadgeClass(r.reason);
     const seasonEp = (r.season > 0 || r.episode > 0) ? `S${r.season || 1} : E${r.episode || 1}` : 'Single Movie';
     const cleanIp = (r.ip || '').replace('::ffff:', '');
+    const hasReply = !!(r.adminReply && r.adminReply.trim());
 
     return `
       <tr>
@@ -2255,6 +2385,15 @@ function renderReportsTable(reportsList) {
         </td>
         <td>
           ${r.details ? `<div class="report-user-quote">${escapeHtml(r.details)}</div>` : '<span style="color: #64748b; font-size: 12px; font-style: italic;">No extra details provided</span>'}
+          ${hasReply ? `
+            <div style="margin-top: 6px; padding: 6px 10px; background: rgba(59, 130, 246, 0.15); border: 1px solid rgba(59, 130, 246, 0.35); border-radius: 6px; font-size: 11.5px; color: #93c5fd; display: flex; align-items: flex-start; gap: 6px;">
+              <i class="fa-solid fa-reply" style="margin-top: 2px;"></i>
+              <div>
+                <strong>Admin Reply:</strong> ${escapeHtml(r.adminReply)}
+                ${r.replyRead ? '<span style="color: #34d399; margin-left: 6px; font-size: 10.5px;"><i class="fa-solid fa-check-double"></i> Seen by user</span>' : '<span style="color: #fbbf24; margin-left: 6px; font-size: 10.5px;"><i class="fa-solid fa-paper-plane"></i> Sent to app</span>'}
+              </div>
+            </div>
+          ` : ''}
         </td>
         <td>
           <div style="font-size: 12.5px; font-weight: 600; color: #e2e8f0;">${escapeHtml(r.userName || 'Viewer')}</div>
@@ -2271,6 +2410,9 @@ function renderReportsTable(reportsList) {
         </td>
         <td style="text-align: right;">
           <div style="display: flex; gap: 6px; justify-content: flex-end;">
+            <button class="btn-action-icon reply" onclick="openReportReplyModal('${r.id || r._id}')" title="Reply to User (In-App Popup)" style="color: #60a5fa; border-color: rgba(96, 165, 250, 0.3);">
+              <i class="fa-solid fa-reply"></i>
+            </button>
             ${isPending ? `
               <button class="btn-action-icon resolve" onclick="resolveReport('${r.id || r._id}')" title="Mark Resolved">
                 <i class="fa-solid fa-check"></i>
@@ -2321,6 +2463,64 @@ async function deleteReport(reportId) {
     }
   } catch (err) {
     showToast(err.message, 'error');
+  }
+}
+
+function openReportReplyModal(reportId) {
+  const report = (state.reports || []).find(r => (String(r.id) === String(reportId) || String(r._id) === String(reportId)));
+  if (!report) {
+    showToast('Report details not found.', 'error');
+    return;
+  }
+
+  const idEl = document.getElementById('report-reply-id');
+  const metaEl = document.getElementById('report-reply-meta');
+  const quoteEl = document.getElementById('report-reply-quote');
+  const textEl = document.getElementById('report-reply-text');
+
+  if (idEl) idEl.value = report.id || report._id;
+  if (metaEl) metaEl.textContent = `To: ${report.userName || 'Viewer'} (${report.userEmail || 'In-App User'}) • Media: ${report.mediaTitle || 'Video'}`;
+  if (quoteEl) quoteEl.textContent = `Report: "${report.reason || ''} ${report.details ? '- ' + report.details : ''}"`;
+  if (textEl) textEl.value = report.adminReply || 'সমস্যাটি সমাধান করা হয়েছে। দয়া করে আবার প্লে করে দেখুন। ধন্যবাদ!';
+  openModal('report-reply-modal');
+}
+
+async function handleReportReplySubmit(event) {
+  event.preventDefault();
+  const reportId = document.getElementById('report-reply-id').value;
+  const replyMessage = document.getElementById('report-reply-text').value.trim();
+  const btn = document.getElementById('btn-submit-report-reply');
+
+  if (!replyMessage) {
+    showToast('Please enter a reply message.', 'error');
+    return;
+  }
+
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Sending to app...';
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/reports/${reportId}/reply`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        replyMessage,
+        adminName: (typeof currentUser !== 'undefined' && currentUser?.name) ? currentUser.name : 'FOBS TV Admin'
+      })
+    });
+    const data = await res.json();
+    if (data.success) {
+      showToast('✅ Reply sent! The user will see a popup next time their app checks for updates.', 'success');
+      closeModal('report-reply-modal');
+      loadReports();
+    } else {
+      showToast(data.error || 'Failed to send reply', 'error');
+    }
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Send Reply to App';
   }
 }
 
@@ -2568,6 +2768,9 @@ function applyImporterFilters() {
       } else if (category === 'korean') {
         const isKdrama = item.industry === 'Korean' || /korean|kdrama|k-drama|korea/i.test(catLower);
         if (!isKdrama) return false;
+      } else if (category === 'japanese') {
+        const isJdrama = item.industry === 'Japanese' || (/japan|japanese/i.test(catLower) && !/anime|manga/i.test(catLower));
+        if (!isJdrama) return false;
       } else if (category === 'turkish') {
         const isTurkish = item.industry === 'Turkish' || /turkish|turkey|dizi/i.test(catLower);
         if (!isTurkish) return false;
@@ -2577,8 +2780,16 @@ function applyImporterFilters() {
       } else if (category === 'chinese') {
         const isCdrama = item.industry === 'Chinese' || /chinese|cdrama|c-drama|wuxia|heaven official|blessing|donghua/i.test(catLower);
         if (!isCdrama) return false;
+      } else if (category === 'thai') {
+        const isThai = item.industry === 'Thai' || /thai|thailand|lakorn/i.test(catLower);
+        if (!isThai) return false;
+      } else if (category === 'hongkong' || category === 'hong-kong') {
+        const isHk = item.industry === 'Hong Kong' || /hong kong|hongkong|cantonese/i.test(catLower);
+        if (!isHk) return false;
       } else if (category === 'series') {
         if (!isSeries && !catLower.includes('series') && !catLower.includes('drama') && !catLower.includes('show') && !catLower.includes('tv')) return false;
+      } else if (category && category !== 'all') {
+        if (!catLower.includes(category) && (item.industry || '').toLowerCase() !== category) return false;
       }
     }
 
@@ -2878,6 +3089,7 @@ function renderImporterGrid(items) {
         <div class="importer-card-info">
           <div class="importer-card-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</div>
           <div class="importer-card-sub">${dateSub}${indSub}</div>
+          ${item.type === 'series' ? `<div style="font-size: 10.5px; color: #38bdf8; font-weight: 600; margin: 2px 0 4px 0;"><i class="fa-solid fa-layer-group"></i> Multi-Season Series (All Seasons Available)</div>` : ''}
           ${actionHtml}
         </div>
       </div>
@@ -2941,28 +3153,48 @@ function openImportModalByIndex(idx) {
 }
 
 function syncImportCategoryFromIndustry() {
-  const ind = document.getElementById('imp-industry')?.value || 'Hollywood';
+  const select = document.getElementById('imp-industry');
+  let ind = select?.value || 'Hollywood';
+  if (ind === '__custom__') {
+    const custom = prompt('Enter Custom Country or Industry (e.g. Qatar, Spain, France, Indonesia):');
+    if (custom && custom.trim()) {
+      ind = custom.trim();
+      ensureIndustryOption('imp-industry', ind);
+      if (select) select.value = ind;
+    } else {
+      ind = 'Hollywood';
+      if (select) select.value = 'Hollywood';
+    }
+  }
   const isSeries = document.getElementById('imp-type')?.value === 'series';
   const isHindi = !!document.getElementById('imp-ishindi')?.checked;
   let cat = 'Hollywood Movies';
   if (isSeries) {
     if (ind === 'Korean') cat = isHindi ? 'Korean (Dubbed) Series' : 'Korean Series';
+    else if (ind === 'Japanese') cat = isHindi ? 'Japanese (Dubbed) Series' : 'Japanese Series';
     else if (ind === 'Chinese') cat = isHindi ? 'Chinese (Dubbed) Series' : 'Chinese Drama';
+    else if (ind === 'Thai') cat = isHindi ? 'Thai (Dubbed) Series' : 'Thai Series';
+    else if (ind === 'Hong Kong') cat = isHindi ? 'Hong Kong (Dubbed) Series' : 'Hong Kong Series';
     else if (ind === 'Turkish') cat = isHindi ? 'Turkish Drama' : 'Turkish Series';
     else if (ind === 'Anime') cat = isHindi ? 'Anime Series (Hindi Dub)' : 'Anime';
     else if (ind === 'Bollywood') cat = 'Bollywood Series';
     else if (ind === 'South Indian') cat = 'South Indian Series';
     else if (ind === 'Bengali') cat = isHindi ? 'Bengali (Dubbed) Series' : 'Bengali Series';
-    else cat = isHindi ? 'Hollywood (Dubbed) Series' : 'Hollywood Series';
+    else if (ind === 'Hollywood') cat = isHindi ? 'Hollywood (Dubbed) Series' : 'Hollywood Series';
+    else if (ind && ind !== 'Other') cat = isHindi ? `${ind} (Dubbed) Series` : `${ind} Series`;
   } else {
     if (ind === 'Korean') cat = isHindi ? 'Korean (Dubbed) Movies' : 'Korean Movie';
+    else if (ind === 'Japanese') cat = isHindi ? 'Japanese (Dubbed) Movies' : 'Japanese Movies';
     else if (ind === 'Chinese') cat = isHindi ? 'Chinese (Dubbed) Movies' : 'Chinese Movies';
+    else if (ind === 'Thai') cat = isHindi ? 'Thai (Dubbed) Movies' : 'Thai Movies';
+    else if (ind === 'Hong Kong') cat = isHindi ? 'Hong Kong (Dubbed) Movies' : 'Hong Kong Movies';
     else if (ind === 'Turkish') cat = isHindi ? 'Turkish Movies (Hindi)' : 'Turkish Movies';
     else if (ind === 'Anime') cat = isHindi ? 'Anime Movies (Hindi Dub)' : 'Anime Movies';
     else if (ind === 'Bollywood') cat = 'Bollywood Movies';
     else if (ind === 'South Indian') cat = 'South (Dubbed) Movies';
     else if (ind === 'Bengali') cat = 'Bengali';
-    else cat = isHindi ? 'Hollywood (Dubbed) Movies' : 'Hollywood Movies';
+    else if (ind === 'Hollywood') cat = isHindi ? 'Hollywood (Dubbed) Movies' : 'Hollywood Movies';
+    else if (ind && ind !== 'Other') cat = isHindi ? `${ind} (Dubbed) Movies` : `${ind} Movies`;
   }
   const catEl = document.getElementById('imp-category');
   if (catEl) catEl.value = cat;
@@ -2984,26 +3216,37 @@ async function openImportModal(item) {
 
   let detectedInd = item.industry || 'Hollywood';
   if (detectedInd === 'Tollywood') detectedInd = 'South Indian';
+  if (detectedInd) ensureIndustryOption('imp-industry', detectedInd);
 
   // Suggest accurate catalog category matching app schema
   let suggestedCat = '';
   if (isSeries) {
     if (detectedInd === 'Korean') suggestedCat = isHindi ? 'Korean (Dubbed) Series' : 'Korean Series';
+    else if (detectedInd === 'Japanese') suggestedCat = isHindi ? 'Japanese (Dubbed) Series' : 'Japanese Series';
     else if (detectedInd === 'Chinese') suggestedCat = isHindi ? 'Chinese (Dubbed) Series' : 'Chinese Drama';
+    else if (detectedInd === 'Thai') suggestedCat = isHindi ? 'Thai (Dubbed) Series' : 'Thai Series';
+    else if (detectedInd === 'Hong Kong') suggestedCat = isHindi ? 'Hong Kong (Dubbed) Series' : 'Hong Kong Series';
     else if (detectedInd === 'Turkish') suggestedCat = isHindi ? 'Turkish Drama' : 'Turkish Series';
     else if (detectedInd === 'Anime') suggestedCat = isHindi ? 'Anime Series (Hindi Dub)' : 'Anime';
     else if (detectedInd === 'Bollywood') suggestedCat = 'Bollywood Series';
     else if (detectedInd === 'South Indian') suggestedCat = 'South Indian Series';
     else if (detectedInd === 'Bengali') suggestedCat = isBangla ? 'Bengali Series' : 'Bengali (Dubbed) Series';
+    else if (detectedInd === 'Hollywood') suggestedCat = isHindi ? 'Hollywood (Dubbed) Series' : 'Hollywood Series';
+    else if (detectedInd && detectedInd !== 'Other') suggestedCat = isHindi ? `${detectedInd} (Dubbed) Series` : `${detectedInd} Series`;
     else suggestedCat = isHindi ? 'Hollywood (Dubbed) Series' : 'Hollywood Series';
   } else {
     if (detectedInd === 'Korean') suggestedCat = isHindi ? 'Korean (Dubbed) Movies' : 'Korean Movie';
+    else if (detectedInd === 'Japanese') suggestedCat = isHindi ? 'Japanese (Dubbed) Movies' : 'Japanese Movies';
     else if (detectedInd === 'Chinese') suggestedCat = isHindi ? 'Chinese (Dubbed) Movies' : 'Chinese Movies';
+    else if (detectedInd === 'Thai') suggestedCat = isHindi ? 'Thai (Dubbed) Movies' : 'Thai Movies';
+    else if (detectedInd === 'Hong Kong') suggestedCat = isHindi ? 'Hong Kong (Dubbed) Movies' : 'Hong Kong Movies';
     else if (detectedInd === 'Turkish') suggestedCat = isHindi ? 'Turkish Movies (Hindi)' : 'Turkish Movies';
     else if (detectedInd === 'Anime') suggestedCat = isHindi ? 'Anime Movies (Hindi Dub)' : 'Anime Movies';
     else if (detectedInd === 'Bollywood') suggestedCat = 'Bollywood Movies';
     else if (detectedInd === 'South Indian') suggestedCat = 'South (Dubbed) Movies';
     else if (detectedInd === 'Bengali') suggestedCat = 'Bengali';
+    else if (detectedInd === 'Hollywood') suggestedCat = isHindi ? 'Hollywood (Dubbed) Movies' : 'Hollywood Movies';
+    else if (detectedInd && detectedInd !== 'Other') suggestedCat = isHindi ? `${detectedInd} (Dubbed) Movies` : `${detectedInd} Movies`;
     else suggestedCat = isHindi ? 'Hollywood (Dubbed) Movies' : 'Hollywood Movies';
   }
 
@@ -3567,7 +3810,10 @@ async function submitSyncNewEpisodes() {
   }
 }
 
-function checkSeriesUpdatesByItem(item) {
+async function checkSeriesUpdatesByItem(item) {
+  if (!state.series || state.series.length === 0) {
+    try { await loadSeries(); } catch (_) {}
+  }
   const sid = String(item.subjectId || item.id || '').trim();
   const dPath = String(item.detailPath || '').trim();
   const rawTitle = String(item.title || '').trim();
@@ -3641,6 +3887,8 @@ async function handleImportSubmit(e) {
     cover: document.getElementById('imp-cover').value.trim(),
     isHindi: document.getElementById('imp-ishindi').checked,
     isFeatured: document.getElementById('imp-featured').checked,
+    addToTrending: document.getElementById('imp-trending')?.checked || false,
+    trendingRank: parseInt(document.getElementById('imp-trending-rank')?.value, 10) || 1,
     seasonMode: document.getElementById('imp-season-mode')?.value || 'all',
     episodesCount: parseInt(document.getElementById('imp-episodes')?.value, 10) || 16
   };
@@ -4017,11 +4265,20 @@ function applyLatestFilters(resetLimit = true) {
       if (indFilter === 'korean') {
         return itemInd.includes('korean') || itemCountry.includes('korea');
       }
+      if (indFilter === 'japanese') {
+        return (itemInd.includes('japanese') || itemCountry.includes('japan')) && !itemInd.includes('anime');
+      }
       if (indFilter === 'turkish') {
         return itemInd.includes('turkish') || itemCountry.includes('turkey');
       }
       if (indFilter === 'chinese') {
         return itemInd.includes('chinese') || itemCountry.includes('china') || itemCountry.includes('taiwan');
+      }
+      if (indFilter === 'thai') {
+        return itemInd.includes('thai') || itemCountry.includes('thailand') || itemCountry.includes('thai');
+      }
+      if (indFilter === 'hongkong' || indFilter === 'hong-kong') {
+        return itemInd.includes('hong kong') || itemInd.includes('hongkong') || itemCountry.includes('hong kong');
       }
       if (indFilter === 'anime') {
         return itemInd.includes('anime') || itemCountry.includes('japan');
@@ -4254,3 +4511,848 @@ function openExistingItemInStudio(id, type) {
     switchAdminTab('movies');
   }
 }
+
+// ============================================================
+// TOP 30 TRENDING CURATOR & MANUAL RANKING MANAGER
+// ============================================================
+
+state.curatedRankings = { movies: [], series: [], anime: [], home: [] };
+state.activeCuratorCategory = 'movies';
+
+async function loadTrendingCurator() {
+  const tbody = document.getElementById('curator-tbody');
+  if (tbody) tbody.innerHTML = '<tr><td colspan="6" class="text-center" style="padding: 30px;"><i class="fa-solid fa-spinner fa-spin" style="color: #f97316;"></i> Loading Top 30 Rankings...</td></tr>';
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/trending-curator`);
+    const data = await res.json();
+    if (data.success && data.data) {
+      state.curatedRankings = {
+        movies: Array.isArray(data.data.movies) ? data.data.movies : [],
+        series: Array.isArray(data.data.series) ? data.data.series : [],
+        anime: Array.isArray(data.data.anime) ? data.data.anime : [],
+        home: Array.isArray(data.data.home) ? data.data.home : []
+      };
+    }
+  } catch (err) {
+    console.warn('Failed to load curated rankings, using local state:', err);
+  }
+
+  // Ensure full catalog is loaded so we can look up titles by ID
+  if (!state.movies || state.movies.length === 0) await loadMovies();
+  if (!state.series || state.series.length === 0) await loadSeries();
+
+  updateCuratorCounts();
+  renderCuratorList();
+}
+
+function updateCuratorCounts() {
+  ['movies', 'series', 'anime', 'home'].forEach(cat => {
+    const el = document.getElementById(`curator-count-${cat}`);
+    if (el) el.textContent = (state.curatedRankings[cat] || []).length;
+  });
+}
+
+function switchCuratorCategory(cat) {
+  state.activeCuratorCategory = cat;
+  document.querySelectorAll('.curator-tab').forEach(btn => {
+    btn.classList.toggle('active', btn.getAttribute('data-curator-cat') === cat);
+  });
+  renderCuratorList();
+}
+
+function findCuratorItem(id) {
+  const sId = String(id).trim();
+  const all = [...(state.movies || []), ...(state.series || [])];
+  return all.find(it => String(it.id) === sId || String(it.subjectId) === sId);
+}
+
+function renderCuratorList() {
+  const tbody = document.getElementById('curator-tbody');
+  if (!tbody) return;
+
+  const cat = state.activeCuratorCategory || 'movies';
+  const list = state.curatedRankings[cat] || [];
+  updateCuratorCounts();
+
+  if (list.length === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="6" class="text-center" style="padding: 40px; color: #94a3b8;">
+          <i class="fa-solid fa-fire" style="font-size: 28px; color: #f97316; margin-bottom: 8px;"></i>
+          <p>No curated items yet for <strong>${cat.toUpperCase()}</strong>.</p>
+          <p style="font-size: 12px; color: #64748b;">Use the search bar above to add items, or click "Auto-Fill from Views".</p>
+        </td>
+      </tr>
+    `;
+    return;
+  }
+
+  tbody.innerHTML = list.slice(0, 30).map((id, index) => {
+    const item = findCuratorItem(id);
+    const rank = index + 1;
+    const title = item ? item.title : `Item ${id}`;
+    const year = item ? (item.year || '2026') : '2026';
+    const rating = item ? (item.rating || '8.5') : '8.5';
+    const poster = item ? item.poster : 'assets/fobs_logo.png';
+    const type = item ? (item.type || (item.episodes ? 'series' : 'movie')) : 'media';
+    const category = item ? (item.category || item.industry || 'Catalog') : 'Catalog';
+    const audio = item ? (item.isHindi ? 'Hindi' : (item.dubLanguage || 'Original')) : 'Audio';
+
+    const rankBadgeColor = rank === 1 ? 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)'
+                         : rank === 2 ? 'linear-gradient(135deg, #94a3b8 0%, #64748b 100%)'
+                         : rank === 3 ? 'linear-gradient(135deg, #b45309 0%, #78350f 100%)'
+                         : 'rgba(255, 255, 255, 0.08)';
+
+    return `
+      <tr style="border-bottom: 1px solid rgba(255,255,255,0.04);">
+        <td style="text-align: center;">
+          <span style="display: inline-block; width: 34px; height: 34px; line-height: 34px; border-radius: 8px; font-weight: 800; font-size: 14px; background: ${rankBadgeColor}; color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.4);">
+            #${rank}
+          </span>
+        </td>
+        <td>
+          <img src="${getOptimizedImageUrl(poster)}" style="width: 44px; height: 60px; object-fit: cover; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1);" onerror="this.src='assets/fobs_logo.png'">
+        </td>
+        <td>
+          <div style="font-weight: 700; color: #f1f5f9; font-size: 13.5px;">${escapeHtml(title)}</div>
+          <div style="font-size: 11px; color: #94a3b8; display: flex; gap: 8px; align-items: center; margin-top: 2px;">
+            <span><i class="fa-solid fa-star" style="color: #fbbf24;"></i> ${rating}</span>
+            <span>&bull;</span>
+            <span>${year}</span>
+            <span>&bull;</span>
+            <span class="badge-tag" style="background: rgba(255,255,255,0.05); color: #cbd5e1; font-size: 10px; padding: 1px 6px;">${type.toUpperCase()}</span>
+            <span>&bull;</span>
+            <span style="color: #38bdf8;">${audio}</span>
+          </div>
+        </td>
+        <td>
+          <div style="font-size: 12px; color: #e2e8f0;">${escapeHtml(category)}</div>
+          <div style="font-size: 10.5px; color: #64748b;">ID: ${escapeHtml(id)}</div>
+        </td>
+        <td style="text-align: center;">
+          <div style="display: flex; gap: 6px; justify-content: center; align-items: center;">
+            <button type="button" class="btn-action-icon" onclick="moveCuratorItem(${index}, -1)" title="Move Up (#${rank-1})" ${index === 0 ? 'disabled style="opacity: 0.3;"' : ''}>
+              <i class="fa-solid fa-arrow-up"></i>
+            </button>
+            <button type="button" class="btn-action-icon" onclick="moveCuratorItem(${index}, 1)" title="Move Down (#${rank+1})" ${index === list.length - 1 ? 'disabled style="opacity: 0.3;"' : ''}>
+              <i class="fa-solid fa-arrow-down"></i>
+            </button>
+            <button type="button" class="btn-action-icon delete" onclick="removeCuratorItem(${index})" title="Remove from Top 30" style="color: #ef4444; border-color: rgba(239, 68, 68, 0.4); margin-left: 4px;">
+              <i class="fa-solid fa-trash-can"></i>
+            </button>
+          </div>
+        </td>
+        <td style="text-align: right;">
+          <button type="button" class="btn-action-icon delete" onclick="removeCuratorItem(${index})" title="Remove from Top 30" style="color: #ef4444; border-color: rgba(239, 68, 68, 0.4);">
+            <i class="fa-solid fa-trash-can"></i>
+          </button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function moveCuratorItem(index, dir) {
+  const cat = state.activeCuratorCategory || 'movies';
+  const list = state.curatedRankings[cat] || [];
+  const targetIdx = index + dir;
+  if (targetIdx < 0 || targetIdx >= list.length) return;
+
+  const temp = list[index];
+  list[index] = list[targetIdx];
+  list[targetIdx] = temp;
+  renderCuratorList();
+}
+
+function removeCuratorItem(index) {
+  const cat = state.activeCuratorCategory || 'movies';
+  const list = state.curatedRankings[cat] || [];
+  if (index >= 0 && index < list.length) {
+    list.splice(index, 1);
+    renderCuratorList();
+    showToast('Item removed from rankings. Remember to click Save!', 'info');
+  }
+}
+
+function searchCuratorCandidates(query) {
+  const dropdown = document.getElementById('curator-search-dropdown');
+  if (!dropdown) return;
+
+  const q = (query || '').toLowerCase().trim();
+  if (q.length < 2) {
+    dropdown.style.display = 'none';
+    dropdown.innerHTML = '';
+    return;
+  }
+
+  const all = [...(state.movies || []), ...(state.series || [])];
+  const cat = state.activeCuratorCategory || 'movies';
+  const currentList = new Set(state.curatedRankings[cat] || []);
+
+  const matches = all.filter(item => {
+    const t = (item.title || '').toLowerCase();
+    const ind = (item.industry || '').toLowerCase();
+    const c = (item.category || '').toLowerCase();
+    if (cat === 'movies' && item.type === 'series') return false;
+    if (cat === 'series' && item.type !== 'series') return false;
+    if (cat === 'anime' && !c.includes('anime') && !ind.includes('anime')) return false;
+    return t.includes(q) || ind.includes(q);
+  }).slice(0, 10);
+
+  if (matches.length === 0) {
+    dropdown.innerHTML = '<div style="padding: 10px; color: #64748b; font-size: 12px; text-align: center;">No catalog items matching "' + escapeHtml(q) + '"</div>';
+    dropdown.style.display = 'block';
+    return;
+  }
+
+  dropdown.innerHTML = matches.map(m => {
+    const alreadyIn = currentList.has(m.id);
+    return `
+      <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,0.05); gap: 10px;">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <img src="${getOptimizedImageUrl(m.poster)}" style="width: 32px; height: 44px; object-fit: cover; border-radius: 4px;" onerror="this.src='assets/fobs_logo.png'">
+          <div>
+            <div style="font-size: 13px; font-weight: 700; color: #f8fafc;">${escapeHtml(m.title)}</div>
+            <div style="font-size: 10.5px; color: #94a3b8;">${m.year || '2026'} &bull; ${escapeHtml(m.category || m.industry || 'Media')}</div>
+          </div>
+        </div>
+        ${alreadyIn
+          ? '<span style="font-size: 11px; color: #34d399;"><i class="fa-solid fa-check"></i> Already In Top 30</span>'
+          : `<button type="button" class="btn-primary glow" style="font-size: 11px; padding: 4px 10px;" onclick="addCuratorItem('${m.id}')"><i class="fa-solid fa-plus"></i> Add (#${currentList.size + 1})</button>`
+        }
+      </div>
+    `;
+  }).join('');
+  dropdown.style.display = 'block';
+}
+
+function addCuratorItem(id) {
+  const cat = state.activeCuratorCategory || 'movies';
+  if (!state.curatedRankings[cat]) state.curatedRankings[cat] = [];
+  const list = state.curatedRankings[cat];
+
+  if (list.length >= 30) {
+    showToast('Top 30 is already full! Remove an item first.', 'warning');
+    return;
+  }
+
+  if (list.includes(id)) {
+    showToast('This item is already in the Top 30 list.', 'info');
+    return;
+  }
+
+  list.push(id);
+  const dropdown = document.getElementById('curator-search-dropdown');
+  const input = document.getElementById('curator-search-input');
+  if (dropdown) dropdown.style.display = 'none';
+  if (input) input.value = '';
+
+  renderCuratorList();
+  showToast(`Item added as #${list.length}! Click "Save Top 30 Rankings" to apply.`, 'success');
+}
+
+async function saveCuratorRankings() {
+  const btn = document.getElementById('btn-save-curator');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
+  }
+
+  // Purge any stale/broken placeholder IDs before saving
+  ['movies', 'series', 'anime', 'home'].forEach(cat => {
+    if (Array.isArray(state.curatedRankings[cat])) {
+      state.curatedRankings[cat] = state.curatedRankings[cat].filter(id => !String(id).includes('1789038705722774000'));
+    }
+  });
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/trending-curator`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rankings: state.curatedRankings })
+    });
+    const data = await res.json();
+    if (data.success) {
+      showToast('🎉 Top 30 Trending Rankings successfully saved & live!', 'success');
+    } else {
+      showToast(data.error || 'Failed to save rankings', 'error');
+    }
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Save Top 30 Rankings';
+    }
+  }
+}
+
+function autoPopulateCuratorFromViews() {
+  const cat = state.activeCuratorCategory || 'movies';
+  if (!confirm(`Auto-fill Top 30 ${cat.toUpperCase()} based on highest views from your catalog? This will replace your current manual list.`)) return;
+
+  const all = [...(state.movies || []), ...(state.series || [])];
+  let pool = [];
+  if (cat === 'movies') pool = (state.movies || []).slice();
+  else if (cat === 'series') pool = (state.series || []).slice();
+  else if (cat === 'anime') pool = all.filter(x => (x.category || '').toLowerCase().includes('anime') || (x.industry || '').toLowerCase() === 'anime');
+  else pool = all.slice();
+
+  pool.sort((a, b) => (b.views || 0) - (a.views || 0));
+  state.curatedRankings[cat] = pool.slice(0, 30).map(x => x.id);
+  renderCuratorList();
+  showToast(`Top 30 ${cat.toUpperCase()} filled with highest viewed titles. Click "Save Top 30 Rankings" to apply.`, 'success');
+}
+
+// ============================================================
+// ONGOING SERIES & MOVIES MANAGER
+// ============================================================
+
+async function loadOngoingData() {
+  const tbody = document.getElementById('ongoing-tbody');
+  if (tbody) {
+    tbody.innerHTML = '<tr><td colspan="6" class="text-center" style="padding: 30px; color: #94a3b8;"><i class="fa-solid fa-spinner fa-spin"></i> Loading Ongoing titles...</td></tr>';
+  }
+
+  // Ensure catalog is loaded
+  if (!state.movies || state.movies.length === 0) await loadMovies();
+  if (!state.series || state.series.length === 0) await loadSeries();
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/ongoing`);
+    const data = await res.json();
+    if (data.success && Array.isArray(data.ids || data.items)) {
+      const rawList = data.items || data.ids;
+      state.ongoingItems = rawList.map(entry => {
+        if (!entry) return null;
+        if (typeof entry === 'string') {
+          const ref = findOngoingItem(entry);
+          const right = ref ? (ref.isHindi ? 'Hindi' : (ref.dubLanguage || 'Original Audio')) : 'Original Audio';
+          const btm = ref ? (ref.episodes ? `${ref.episodes.length} Episodes` : (ref.duration || 'Series')) : 'Series';
+          return { id: entry.trim(), badgeLeft: 'Ongoing', badgeRight: right, badgeBottom: btm };
+        }
+        if (typeof entry === 'object' && entry.id) {
+          const ref = findOngoingItem(entry.id);
+          const right = entry.badgeRight || (ref ? (ref.isHindi ? 'Hindi' : (ref.dubLanguage || 'Original Audio')) : 'Original Audio');
+          const btm = entry.badgeBottom || (ref ? (ref.episodes ? `${ref.episodes.length} Episodes` : (ref.duration || 'Series')) : 'Series');
+          return {
+            id: String(entry.id).trim(),
+            badgeLeft: entry.badgeLeft || 'Ongoing',
+            badgeRight: right,
+            badgeBottom: btm
+          };
+        }
+        return null;
+      }).filter(Boolean);
+    }
+  } catch (err) {
+    console.warn('Failed to load ongoing items from server:', err);
+  }
+
+  updateOngoingCountBadge();
+  renderOngoingList();
+}
+
+function updateOngoingCountBadge() {
+  const el = document.getElementById('badge-ongoing-count');
+  if (el) {
+    el.textContent = (state.ongoingItems || []).length;
+  }
+}
+
+function findOngoingItem(id) {
+  if (!id) return null;
+  const sId = String(id).trim();
+  const all = [...(state.movies || []), ...(state.series || [])];
+  return all.find(it => String(it.id) === sId || String(it.subjectId) === sId);
+}
+
+function renderOngoingList() {
+  const tbody = document.getElementById('ongoing-tbody');
+  if (!tbody) return;
+
+  const list = state.ongoingItems || [];
+  updateOngoingCountBadge();
+
+  if (list.length === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="6" class="text-center" style="padding: 40px; color: #94a3b8;">
+          <i class="fa-solid fa-clock-rotate-left" style="font-size: 28px; color: #00f2fe; margin-bottom: 8px;"></i>
+          <p style="font-weight: 600; color: #f1f5f9; font-size: 14px;">No ongoing titles configured yet.</p>
+          <p style="font-size: 12px; color: #64748b; margin-top: 4px;">Click the <strong>"+ Add Ongoing"</strong> button above to select uploaded series or movies.</p>
+          <button type="button" class="btn-primary" onclick="openAddOngoingModal()" style="margin-top: 14px; background: linear-gradient(135deg, #00f2fe 0%, #00a8ff 100%); color: #000; font-weight: 700; padding: 8px 18px; border-radius: 8px; cursor: pointer;">
+            <i class="fa-solid fa-plus"></i> Select from Uploaded Series
+          </button>
+        </td>
+      </tr>
+    `;
+    return;
+  }
+
+  tbody.innerHTML = list.map((entry, index) => {
+    const sId = typeof entry === 'string' ? entry : entry.id;
+    const item = findOngoingItem(sId);
+    const rank = index + 1;
+    const title = item ? item.title : `Item ${sId}`;
+    const year = item ? (item.year || '2026') : '2026';
+    const rating = item ? (item.rating || '8.5') : '8.5';
+    const poster = item ? item.poster : 'assets/fobs_logo.png';
+    const isSeries = item ? (item.type === 'series' || Boolean(item.episodes)) : true;
+    const type = isSeries ? 'SERIES' : 'MOVIE';
+    const category = item ? (item.category || item.industry || 'Catalog') : 'Catalog';
+
+    // 3 Badges (Left, Right, Bottom)
+    const defaultRight = item ? (item.isHindi ? 'Hindi' : (item.dubLanguage || (item.language ? item.language + ' Dub' : 'Original Audio'))) : 'Original Audio';
+    const defaultBtm = item ? (item.episodes ? `${item.episodes.length} Episodes` : (item.duration || 'Full Movie')) : 'Series';
+
+    const bLeft = (entry.badgeLeft !== undefined && entry.badgeLeft !== '') ? entry.badgeLeft : 'Ongoing';
+    const bRight = (entry.badgeRight !== undefined && entry.badgeRight !== '') ? entry.badgeRight : defaultRight;
+    const bBottom = (entry.badgeBottom !== undefined && entry.badgeBottom !== '') ? entry.badgeBottom : defaultBtm;
+
+    // Ensure the entry object has these fields in state
+    if (typeof state.ongoingItems[index] !== 'object') {
+      state.ongoingItems[index] = { id: sId, badgeLeft: bLeft, badgeRight: bRight, badgeBottom: bBottom };
+    }
+
+    const rankBadgeColor = rank === 1 ? 'linear-gradient(135deg, #00f2fe 0%, #0077ff 100%)'
+                         : rank === 2 ? 'linear-gradient(135deg, #38bdf8 0%, #0284c7 100%)'
+                         : rank === 3 ? 'linear-gradient(135deg, #818cf8 0%, #4f46e5 100%)'
+                         : 'rgba(255, 255, 255, 0.08)';
+    const textColor = rank <= 3 ? '#000' : '#fff';
+
+    return `
+      <tr style="border-bottom: 1px solid rgba(255,255,255,0.06);">
+        <!-- Column 1: Rank -->
+        <td style="text-align: center; vertical-align: middle;">
+          <span style="display: inline-block; width: 34px; height: 34px; line-height: 34px; border-radius: 8px; font-weight: 800; font-size: 14px; background: ${rankBadgeColor}; color: ${textColor}; box-shadow: 0 2px 8px rgba(0,0,0,0.4);">
+            #${rank}
+          </span>
+        </td>
+
+        <!-- Column 2: Poster & 3-Badge Live Preview -->
+        <td style="text-align: center; vertical-align: middle;">
+          <div style="position: relative; width: 62px; height: 88px; margin: 0 auto; border-radius: 8px; overflow: hidden; border: 1.5px solid rgba(0,242,254,0.4); box-shadow: 0 4px 12px rgba(0,0,0,0.6);">
+            <img src="${getOptimizedImageUrl(poster)}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.src='assets/fobs_logo.png'">
+            
+            <!-- 1. Top Left Badge (Ongoing) -->
+            <span id="prev-bl-${index}" style="position: absolute; top: 3px; left: 3px; background: linear-gradient(135deg, #00f2fe 0%, #0077ff 100%); color: #000; font-size: 7.5px; font-weight: 800; padding: 1px 4px; border-radius: 3px; box-shadow: 0 2px 4px rgba(0,0,0,0.7); max-width: 54px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+              ${escapeHtml(bLeft)}
+            </span>
+
+            <!-- 2. Top Right Badge (Audio / Dub) -->
+            <span id="prev-br-${index}" style="position: absolute; top: 3px; right: 3px; background: rgba(0,0,0,0.85); border: 1px solid rgba(255,255,255,0.3); color: #fff; font-size: 7px; font-weight: 700; padding: 1px 4px; border-radius: 3px; max-width: 50px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+              ${escapeHtml(bRight)}
+            </span>
+
+            <!-- 3. Bottom Right Badge (Episodes Uploaded) -->
+            <span id="prev-bb-${index}" style="position: absolute; bottom: 3px; right: 3px; background: rgba(15,23,42,0.92); border: 1px solid rgba(0,242,254,0.5); color: #00f2fe; font-size: 7px; font-weight: 800; padding: 1px 4px; border-radius: 3px; box-shadow: 0 2px 4px rgba(0,0,0,0.8); max-width: 54px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+              ${escapeHtml(bBottom)}
+            </span>
+          </div>
+        </td>
+
+        <!-- Column 3: Title & Meta -->
+        <td style="vertical-align: middle;">
+          <div style="font-weight: 700; color: #f1f5f9; font-size: 14px; line-height: 1.3;">
+            ${escapeHtml(title)}
+          </div>
+          <div style="font-size: 11px; color: #94a3b8; display: flex; gap: 8px; align-items: center; margin-top: 4px; flex-wrap: wrap;">
+            <span><i class="fa-solid fa-star" style="color: #fbbf24;"></i> ${rating}</span>
+            <span>&bull;</span>
+            <span>${year}</span>
+            <span>&bull;</span>
+            <span class="badge-tag" style="background: rgba(0,242,254,0.1); color: #38bdf8; font-size: 10px; padding: 1px 6px; border-radius: 3px;">${type}</span>
+            <span>&bull;</span>
+            <span style="color: #cbd5e1;">${escapeHtml(category)}</span>
+          </div>
+          <div style="font-size: 10.5px; color: #64748b; margin-top: 2px;">Catalog ID: ${escapeHtml(sId)}</div>
+        </td>
+
+        <!-- Column 4: 3 Badges Dynamic Edit -->
+        <td style="vertical-align: middle;">
+          <div style="display: flex; flex-direction: column; gap: 6px; background: rgba(0,0,0,0.25); padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.06);">
+            <!-- Left Badge Input -->
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <span style="font-size: 10.5px; color: #00f2fe; font-weight: 700; width: 95px; flex-shrink: 0;">
+                <i class="fa-solid fa-tag"></i> Left Badge:
+              </span>
+              <input type="text" class="form-input" style="padding: 3px 8px; font-size: 11.5px; height: 26px; flex: 1;" value="${escapeHtml(bLeft)}" placeholder="e.g. Ongoing" oninput="updateOngoingBadgeValue(${index}, 'badgeLeft', this.value)">
+            </div>
+            <!-- Right Badge Input -->
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <span style="font-size: 10.5px; color: #fbbf24; font-weight: 700; width: 95px; flex-shrink: 0;">
+                <i class="fa-solid fa-volume-high"></i> Right Badge:
+              </span>
+              <input type="text" class="form-input" style="padding: 3px 8px; font-size: 11.5px; height: 26px; flex: 1;" value="${escapeHtml(bRight)}" placeholder="e.g. Hindi / Original Audio" oninput="updateOngoingBadgeValue(${index}, 'badgeRight', this.value)">
+            </div>
+            <!-- Bottom Right Badge Input -->
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <span style="font-size: 10.5px; color: #38bdf8; font-weight: 700; width: 95px; flex-shrink: 0;">
+                <i class="fa-solid fa-list-ol"></i> Bottom Right:
+              </span>
+              <input type="text" class="form-input" style="padding: 3px 8px; font-size: 11.5px; height: 26px; flex: 1;" value="${escapeHtml(bBottom)}" placeholder="e.g. 8 Episodes / 7 eps" oninput="updateOngoingBadgeValue(${index}, 'badgeBottom', this.value)">
+            </div>
+          </div>
+        </td>
+
+        <!-- Column 5: Order Control (↑ and ↓ only) -->
+        <td style="text-align: center; vertical-align: middle;">
+          <div style="display: flex; gap: 6px; justify-content: center; align-items: center;">
+            <button type="button" class="btn-action-icon" onclick="moveOngoingItem(${index}, -1)" title="Move Up (#${rank-1})" ${index === 0 ? 'disabled style="opacity: 0.3;"' : ''}>
+              <i class="fa-solid fa-arrow-up"></i>
+            </button>
+            <button type="button" class="btn-action-icon" onclick="moveOngoingItem(${index}, 1)" title="Move Down (#${rank+1})" ${index === list.length - 1 ? 'disabled style="opacity: 0.3;"' : ''}>
+              <i class="fa-solid fa-arrow-down"></i>
+            </button>
+          </div>
+        </td>
+
+        <!-- Column 6: Remove from Ongoing Only -->
+        <td style="text-align: center; vertical-align: middle;">
+          <button type="button" class="btn-action-icon delete" onclick="removeOngoingItem(${index})" title="Remove from Ongoing section only (series remains safe in catalog)" style="color: #ef4444; border-color: rgba(239, 68, 68, 0.4);">
+            <i class="fa-solid fa-trash-can"></i>
+          </button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function updateOngoingBadgeValue(index, field, value) {
+  if (!state.ongoingItems || !state.ongoingItems[index]) return;
+  const val = String(value || '').trim();
+  state.ongoingItems[index][field] = val;
+
+  // Live update the preview overlay on the poster
+  if (field === 'badgeLeft') {
+    const el = document.getElementById(`prev-bl-${index}`);
+    if (el) el.textContent = val || 'Ongoing';
+  } else if (field === 'badgeRight') {
+    const el = document.getElementById(`prev-br-${index}`);
+    if (el) el.textContent = val || 'Audio';
+  } else if (field === 'badgeBottom') {
+    const el = document.getElementById(`prev-bb-${index}`);
+    if (el) el.textContent = val || 'Eps';
+  }
+}
+
+function moveOngoingItem(index, dir) {
+  const list = state.ongoingItems || [];
+  const targetIdx = index + dir;
+  if (targetIdx < 0 || targetIdx >= list.length) return;
+
+  const temp = list[index];
+  list[index] = list[targetIdx];
+  list[targetIdx] = temp;
+  renderOngoingList();
+}
+
+function removeOngoingItem(index) {
+  const list = state.ongoingItems || [];
+  if (index >= 0 && index < list.length) {
+    const itemConf = list[index];
+    const sId = typeof itemConf === 'string' ? itemConf : itemConf.id;
+    const ref = findOngoingItem(sId);
+    const title = ref ? ref.title : `Title #${index+1}`;
+
+    list.splice(index, 1);
+    renderOngoingList();
+    showToast(`"${title}" removed from Ongoing list only. Series remains safe in app catalog! Click "Save Ongoing Rankings" to apply.`, 'info');
+  }
+}
+
+function searchOngoingCandidates(query) {
+  const dropdown = document.getElementById('ongoing-search-dropdown');
+  if (!dropdown) return;
+
+  const q = (query || '').toLowerCase().trim();
+  if (q.length < 2) {
+    dropdown.style.display = 'none';
+    dropdown.innerHTML = '';
+    return;
+  }
+
+  const all = [...(state.movies || []), ...(state.series || [])];
+  const currentSet = new Set((state.ongoingItems || []).map(x => (typeof x === 'string' ? x : x.id)));
+
+  const matches = all.filter(item => {
+    const t = (item.title || '').toLowerCase();
+    const ind = (item.industry || '').toLowerCase();
+    const id = (item.id || '').toLowerCase();
+    return t.includes(q) || ind.includes(q) || id.includes(q);
+  }).slice(0, 10);
+
+  if (matches.length === 0) {
+    dropdown.innerHTML = '<div style="padding: 10px; color: #64748b; font-size: 12px; text-align: center;">No catalog items matching "' + escapeHtml(q) + '"</div>';
+    dropdown.style.display = 'block';
+    return;
+  }
+
+  dropdown.innerHTML = matches.map(item => {
+    const isAdded = currentSet.has(item.id);
+    const poster = item.poster || 'assets/fobs_logo.png';
+    const type = item.type || (item.episodes ? 'series' : 'movie');
+    const epsCount = item.episodes ? `${item.episodes.length} Episodes` : (item.duration || 'Full Movie');
+    return `
+      <div style="display: flex; align-items: center; justify-content: space-between; padding: 7px 10px; border-bottom: 1px solid rgba(255,255,255,0.06); gap: 10px;">
+        <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+          <img src="${getOptimizedImageUrl(poster)}" style="width: 32px; height: 44px; object-fit: cover; border-radius: 4px;" onerror="this.src='assets/fobs_logo.png'">
+          <div style="min-width: 0;">
+            <div style="font-size: 13px; font-weight: 700; color: #f1f5f9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(item.title)}</div>
+            <div style="font-size: 11px; color: #94a3b8;">${item.year || '2026'} &bull; ${type.toUpperCase()} &bull; ${epsCount}</div>
+          </div>
+        </div>
+        <div>
+          ${isAdded
+            ? '<button type="button" class="btn-secondary" disabled style="opacity: 0.5; font-size: 11px; padding: 4px 10px;"><i class="fa-solid fa-check"></i> Added</button>'
+            : `<button type="button" class="btn-primary" onclick="addOngoingItem('${item.id}')" style="font-size: 11px; padding: 4px 10px; background: linear-gradient(135deg, #00f2fe 0%, #0077ff 100%); color: #000; font-weight: 700;"><i class="fa-solid fa-plus"></i> Add to Ongoing</button>`
+          }
+        </div>
+      </div>
+    `;
+  }).join('');
+  dropdown.style.display = 'block';
+}
+
+function addOngoingItem(id) {
+  if (!state.ongoingItems) state.ongoingItems = [];
+  const existingIndex = state.ongoingItems.findIndex(x => (typeof x === 'string' ? x : x.id) === id);
+  if (existingIndex >= 0) {
+    showToast('This item is already in the Ongoing list.', 'info');
+    return;
+  }
+
+  const ref = findOngoingItem(id);
+  const defaultRight = ref ? (ref.isHindi ? 'Hindi' : (ref.dubLanguage || (ref.language ? ref.language + ' Dub' : 'Original Audio'))) : 'Original Audio';
+  const defaultBtm = ref ? (ref.episodes ? `${ref.episodes.length} Episodes` : (ref.duration || 'Full Movie')) : 'Series';
+
+  state.ongoingItems.push({
+    id,
+    badgeLeft: 'Ongoing',
+    badgeRight: defaultRight,
+    badgeBottom: defaultBtm
+  });
+
+  const dropdown = document.getElementById('ongoing-search-dropdown');
+  const input = document.getElementById('ongoing-search-input');
+  if (dropdown) dropdown.style.display = 'none';
+  if (input) input.value = '';
+
+  renderOngoingList();
+  if (document.getElementById('modal-add-ongoing')?.style.display === 'flex') {
+    renderAddOngoingModalList();
+  }
+
+  const title = ref ? ref.title : 'Item';
+  showToast(`"${title}" added as #${state.ongoingItems.length} Ongoing! Click "Save Ongoing Rankings" to apply live.`, 'success');
+}
+
+// ============================================================
+// ADD ONGOING MODAL LOGIC (Browse & select all uploaded series/movies)
+// ============================================================
+let addOngoingTypeFilter = 'series';
+
+function updateModalCounts() {
+  const sCount = (state.series || []).length;
+  const mCount = (state.movies || []).length;
+  const scEl = document.getElementById('modal-series-count');
+  if (scEl) scEl.textContent = sCount;
+  const mcEl = document.getElementById('modal-movies-count');
+  if (mcEl) mcEl.textContent = mCount;
+  const acEl = document.getElementById('modal-all-count');
+  if (acEl) acEl.textContent = sCount + mCount;
+}
+
+async function openAddOngoingModal() {
+  const modal = document.getElementById('modal-add-ongoing');
+  if (!modal) return;
+
+  // Open instantly without waiting on network
+  modal.style.display = 'flex';
+  modal.style.visibility = 'visible';
+  modal.style.opacity = '1';
+  modal.style.pointerEvents = 'auto';
+  modal.classList.add('active');
+
+  const listEl = document.getElementById('modal-ongoing-list');
+  if (listEl && (!state.movies?.length && !state.series?.length)) {
+    listEl.innerHTML = `
+      <div style="grid-column: 1 / -1; padding: 40px; text-align: center; color: #94a3b8;">
+        <i class="fa-solid fa-spinner fa-spin" style="font-size: 26px; color: #00f2fe; margin-bottom: 10px;"></i>
+        <p>Loading uploaded catalog titles...</p>
+      </div>
+    `;
+  }
+
+  updateModalCounts();
+  renderAddOngoingModalList();
+
+  // If catalog isn't loaded yet, fetch in background and re-render
+  if (!state.movies?.length || !state.series?.length) {
+    try {
+      const res = await authFetch(`${API_BASE}/api/admin/content`);
+      const data = await res.json();
+      if (data) {
+        if (data.movies || (data.data && data.data.movies)) state.movies = data.movies || data.data.movies;
+        if (data.series || (data.data && data.data.series)) state.series = data.series || data.data.series;
+      }
+      updateModalCounts();
+      renderAddOngoingModalList();
+    } catch (e) {
+      console.warn('Error loading catalog for ongoing modal:', e);
+    }
+  }
+}
+
+function closeAddOngoingModal() {
+  const modal = document.getElementById('modal-add-ongoing');
+  if (modal) {
+    modal.classList.remove('active');
+    modal.style.display = 'none';
+    modal.style.visibility = 'hidden';
+    modal.style.opacity = '0';
+    modal.style.pointerEvents = 'none';
+  }
+  renderOngoingList();
+}
+
+function setAddOngoingTypeFilter(type) {
+  addOngoingTypeFilter = type;
+  document.querySelectorAll('#modal-add-ongoing .btn-tab').forEach(b => b.classList.remove('active'));
+  const activeBtn = document.getElementById(`modal-filter-${type}`);
+  if (activeBtn) activeBtn.classList.add('active');
+  renderAddOngoingModalList();
+}
+
+function filterAddOngoingModal() {
+  renderAddOngoingModalList();
+}
+
+function renderAddOngoingModalList() {
+  const listEl = document.getElementById('modal-ongoing-list');
+  if (!listEl) return;
+
+  const q = (document.getElementById('modal-ongoing-search')?.value || '').toLowerCase().trim();
+  const currentSet = new Set((state.ongoingItems || []).map(x => (typeof x === 'string' ? x : x.id)));
+
+  let pool = [];
+  if (addOngoingTypeFilter === 'series') {
+    pool = state.series || [];
+  } else if (addOngoingTypeFilter === 'movies') {
+    pool = state.movies || [];
+  } else {
+    pool = [...(state.series || []), ...(state.movies || [])];
+  }
+
+  if (q) {
+    pool = pool.filter(item => {
+      const t = (item.title || '').toLowerCase();
+      const cat = (item.category || '').toLowerCase();
+      const ind = (item.industry || '').toLowerCase();
+      const id = (item.id || '').toLowerCase();
+      return t.includes(q) || cat.includes(q) || ind.includes(q) || id.includes(q);
+    });
+  }
+
+  const summaryEl = document.getElementById('modal-selected-summary');
+  if (summaryEl) {
+    summaryEl.textContent = `${(state.ongoingItems || []).length} Ongoing titles in active list | Showing ${pool.length} titles`;
+  }
+
+  if (pool.length === 0) {
+    listEl.innerHTML = `
+      <div style="grid-column: 1 / -1; padding: 40px; text-align: center; color: #64748b;">
+        <i class="fa-solid fa-magnifying-glass" style="font-size: 26px; color: #475569; margin-bottom: 8px;"></i>
+        <p>No uploaded items found matching "${escapeHtml(q)}".</p>
+      </div>
+    `;
+    return;
+  }
+
+  listEl.innerHTML = pool.slice(0, 80).map(item => {
+    const isAdded = currentSet.has(item.id);
+    const poster = item.poster || 'assets/fobs_logo.png';
+    const isSeries = item.type === 'series' || Boolean(item.episodes);
+    const typeLabel = isSeries ? 'SERIES' : 'MOVIE';
+    const epsCount = item.episodes ? `${item.episodes.length} Episodes` : (item.duration || 'Full Movie');
+    const audioLabel = item.isHindi ? 'Hindi' : (item.dubLanguage || (item.language ? item.language + ' Dub' : 'Original Audio'));
+
+    return `
+      <div style="background: rgba(255, 255, 255, 0.03); border: 1px solid ${isAdded ? 'rgba(0, 242, 254, 0.4)' : 'rgba(255, 255, 255, 0.07)'}; border-radius: 10px; padding: 10px 12px; display: flex; gap: 12px; align-items: center; justify-content: space-between; transition: all 0.2s ease;">
+        <div style="display: flex; gap: 10px; align-items: center; min-width: 0; flex: 1;">
+          <img src="${getOptimizedImageUrl(poster)}" style="width: 42px; height: 58px; object-fit: cover; border-radius: 6px; flex-shrink: 0;" onerror="this.src='assets/fobs_logo.png'">
+          <div style="min-width: 0; flex: 1;">
+            <div style="font-size: 13px; font-weight: 700; color: #f1f5f9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(item.title)}">
+              ${escapeHtml(item.title)}
+            </div>
+            <div style="font-size: 11px; color: #94a3b8; display: flex; gap: 6px; align-items: center; margin-top: 2px;">
+              <span>⭐ ${item.rating || '8.5'}</span>
+              <span>&bull;</span>
+              <span style="color: #38bdf8;">${typeLabel}</span>
+              <span>&bull;</span>
+              <span style="color: #cbd5e1;">${item.year || '2026'}</span>
+            </div>
+            <div style="font-size: 10.5px; color: #00f2fe; margin-top: 2px; font-weight: 600;">
+              ${escapeHtml(epsCount)} &bull; ${escapeHtml(audioLabel)}
+            </div>
+          </div>
+        </div>
+        <div style="flex-shrink: 0;">
+          ${isAdded
+            ? `<button type="button" class="btn-secondary" disabled style="opacity: 0.6; font-size: 11px; padding: 5px 10px; border-radius: 6px; color: #00f2fe; border-color: rgba(0,242,254,0.4);">
+                <i class="fa-solid fa-check"></i> Added
+               </button>`
+            : `<button type="button" class="btn-primary" onclick="addOngoingItem('${item.id}')" style="background: linear-gradient(135deg, #00f2fe 0%, #0077ff 100%); color: #000; font-weight: 700; font-size: 11px; padding: 5px 12px; border-radius: 6px; cursor: pointer;">
+                <i class="fa-solid fa-plus"></i> Select &amp; Add
+               </button>`
+          }
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+async function saveOngoingRankings() {
+  const btn = document.getElementById('btn-save-ongoing');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
+  }
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/ongoing`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items: state.ongoingItems || [] })
+    });
+    const data = await res.json();
+    if (data.success) {
+      showToast('🎉 Ongoing rankings & 3-Badge configs successfully saved & live on FOBS TV!', 'success');
+    } else {
+      showToast(data.error || 'Failed to save ongoing rankings', 'error');
+    }
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Save Ongoing Rankings';
+    }
+  }
+}
+
+// Explicit global window bindings for inline HTML onclick handlers
+window.openAddOngoingModal = openAddOngoingModal;
+window.closeAddOngoingModal = closeAddOngoingModal;
+window.setAddOngoingTypeFilter = setAddOngoingTypeFilter;
+window.filterAddOngoingModal = filterAddOngoingModal;
+window.renderAddOngoingModalList = renderAddOngoingModalList;
+window.moveOngoingItem = moveOngoingItem;
+window.removeOngoingItem = removeOngoingItem;
+window.addOngoingItem = addOngoingItem;
+window.searchOngoingCandidates = searchOngoingCandidates;
+window.updateOngoingBadgeValue = updateOngoingBadgeValue;
+window.saveOngoingRankings = saveOngoingRankings;
+
