@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.2.9 (Touch-Free In-Video Subtitle System)
+// FOBS TV Live OTA Patch Bundle v2.3.0 (Zero-Latency Buffered Seek & False Loader Suppressor)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.2.9 (Touch-Free In-Video Subtitle System) executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.2.9';
+  console.log('⚡ FOBS TV Live Patch v2.3.0 (Zero-Latency Buffered Seek & False Loader Suppressor) executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.3.0';
 
   const REMARRIED_EP5 = {
     id: 'mb-s-579116273137862480_s1_e5',
@@ -545,22 +545,58 @@
   }
   window.handleLiveOfflineSeek = handleLiveOfflineSeek;
 
-  // Intercept window.seekToAbsoluteTime
+  // Zero-Latency Buffered Check Helper
+  window.isPositionBuffered = function (video, targetSec) {
+    if (!video || !video.buffered || video.buffered.length === 0) return false;
+    const t = (typeof targetSec === 'number' && isFinite(targetSec)) ? targetSec : (video.currentTime || 0);
+    for (let i = 0; i < video.buffered.length; i++) {
+      const s = video.buffered.start(i);
+      const e = video.buffered.end(i);
+      if (t >= (s - 0.75) && t <= (e + 0.75)) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  // Intercept window.seekToAbsoluteTime with Zero-Latency Buffered Bypass
   const origSeekToAbsoluteTime = (typeof window.seekToAbsoluteTime === 'function' && !window.seekToAbsoluteTime._isFobsHook)
     ? window.seekToAbsoluteTime
     : null;
 
   window.seekToAbsoluteTime = function (targetSeconds) {
     const video = document.getElementById('mainVideoPlayer');
-    if (video && isOfflinePlayback(video)) {
-      handleLiveOfflineSeek(video, targetSeconds, !video.paused);
-      return;
+    const loader = document.getElementById('videoLoader');
+    if (video) {
+      if (isOfflinePlayback(video)) {
+        handleLiveOfflineSeek(video, targetSeconds, !video.paused);
+        return;
+      }
+
+      // Check if target seek time is ALREADY downloaded/buffered in memory
+      const isBuf = window.isPositionBuffered(video, targetSeconds);
+      if (isBuf) {
+        video._isSeekingBuffered = true;
+        if (loader) loader.classList.remove('active');
+        if (typeof hideConnectingLoader === 'function') hideConnectingLoader(true);
+        if (window.seekLoaderDebounceTimer) clearTimeout(window.seekLoaderDebounceTimer);
+        if (window.seekLoaderTimeout) clearTimeout(window.seekLoaderTimeout);
+      }
     }
     if (typeof origSeekToAbsoluteTime === 'function') {
       return origSeekToAbsoluteTime(targetSeconds);
     }
     if (video) {
-      try { video.currentTime = targetSeconds; video.play().catch(() => { }); } catch (e) { }
+      try {
+        if (typeof video.fastSeek === 'function') {
+          video.fastSeek(targetSeconds);
+        } else {
+          video.currentTime = targetSeconds;
+        }
+        video.play().catch(() => { });
+      } catch (e) {
+        try { video.currentTime = targetSeconds; } catch (_) {}
+      }
     }
   };
   window.seekToAbsoluteTime._isFobsHook = true;
@@ -1348,7 +1384,8 @@
       v._bufferEngineHooked = true;
 
       const showBufferingHud = () => {
-        if (v.paused || v.ended) return;
+        if (v.paused || v.ended || v._isSeekingBuffered) return;
+        if (typeof window.isPositionBuffered === 'function' && window.isPositionBuffered(v, v.currentTime)) return;
         const loader = document.getElementById('videoLoader');
         if (loader) {
           loader.classList.add('active');
@@ -1391,11 +1428,12 @@
 
     tick() {
       const v = this.video;
-      if (!v || v.ended || v.paused) return;
+      if (!v || v.ended || v.paused || v.seeking || v._isSeekingBuffered) return;
 
       const ahead = this.getAheadBufferedSeconds();
       // If buffer runs low (< 1s) while actively playing, display subtle buffering HUD
       if (ahead < 1.0 && !v.paused && v.currentTime > 0.5) {
+        if (typeof window.isPositionBuffered === 'function' && window.isPositionBuffered(v, v.currentTime)) return;
         const loader = document.getElementById('videoLoader');
         if (loader && !loader.classList.contains('active')) {
           loader.classList.add('active');
@@ -8727,5 +8765,49 @@ window.renderDownloadsList = renderDownloadsList;;
     console.warn('Curated trending app hook error:', err);
   }
 
-  console.log('✅ FOBS TV Live Patch v2.2.9 active: Touch-Free In-Video Subtitles (Zero Seek Conflict) & Auto-Sync Engine.');
+  // 42. Zero-Latency Buffered Seek & False Loader Suppressor
+  try {
+    function attachSeekLoaderSuppressor() {
+      const v = document.getElementById('mainVideoPlayer');
+      if (!v || v._seekSuppressorHooked) return;
+      v._seekSuppressorHooked = true;
+
+      const suppressIfBuffered = () => {
+        if (v._isSeekingBuffered || (typeof window.isPositionBuffered === 'function' && window.isPositionBuffered(v, v.currentTime))) {
+          const loader = document.getElementById('videoLoader');
+          if (loader && loader.classList.contains('active')) {
+            loader.classList.remove('active');
+          }
+          if (typeof hideConnectingLoader === 'function') hideConnectingLoader(true);
+        }
+      };
+
+      v.addEventListener('seeking', suppressIfBuffered);
+      v.addEventListener('waiting', suppressIfBuffered);
+      v.addEventListener('stalled', suppressIfBuffered);
+      v.addEventListener('progress', suppressIfBuffered);
+      v.addEventListener('seeked', () => {
+        v._isSeekingBuffered = false;
+        const loader = document.getElementById('videoLoader');
+        if (loader) loader.classList.remove('active');
+      });
+      v.addEventListener('playing', () => {
+        v._isSeekingBuffered = false;
+        const loader = document.getElementById('videoLoader');
+        if (loader) loader.classList.remove('active');
+      });
+      v.addEventListener('canplay', () => {
+        v._isSeekingBuffered = false;
+        const loader = document.getElementById('videoLoader');
+        if (loader) loader.classList.remove('active');
+      });
+    }
+
+    setInterval(attachSeekLoaderSuppressor, 1500);
+    setTimeout(attachSeekLoaderSuppressor, 500);
+  } catch (err) {
+    console.warn('Seek loader suppressor hook error:', err);
+  }
+
+  console.log('✅ FOBS TV Live Patch v2.3.0 active: Zero-Latency Buffered Seek & False Loader Suppressor.');
 })();

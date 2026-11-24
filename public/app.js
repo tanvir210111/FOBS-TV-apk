@@ -5736,6 +5736,20 @@ function handleOfflineSeek(video, targetSeconds, wasPlaying) {
 }
 window.handleOfflineSeek = handleOfflineSeek;
 
+function isPositionBuffered(video, targetSec) {
+  if (!video || !video.buffered || video.buffered.length === 0) return false;
+  const t = (typeof targetSec === 'number' && isFinite(targetSec)) ? targetSec : (video.currentTime || 0);
+  for (let i = 0; i < video.buffered.length; i++) {
+    const s = video.buffered.start(i);
+    const e = video.buffered.end(i);
+    if (t >= (s - 0.75) && t <= (e + 0.75)) {
+      return true;
+    }
+  }
+  return false;
+}
+window.isPositionBuffered = isPositionBuffered;
+
 function seekToAbsoluteTime(targetSeconds) {
   const video = document.getElementById('mainVideoPlayer');
   if (!video) return;
@@ -5803,16 +5817,24 @@ function seekToAbsoluteTime(targetSeconds) {
     return;
   }
 
-  // Show subtle loader spinner ONLY if decoding keyframe takes longer than 200ms
-  window.seekLoaderDebounceTimer = setTimeout(() => {
-    if (video.seeking || video.readyState < 3) {
-      if (loader) {
-        loader.classList.add('active');
-        const loaderText = loader.querySelector('.loader-text');
-        if (loaderText) loaderText.innerText = 'Loading...';
+  // Zero-Latency Buffered Seek Check: If target position is already in memory/buffer, NEVER show loader
+  const isBuffered = typeof isPositionBuffered === 'function' ? isPositionBuffered(video, safeTarget) : false;
+  if (isBuffered) {
+    video._isSeekingBuffered = true;
+    if (loader) loader.classList.remove('active');
+    if (typeof hideConnectingLoader === 'function') hideConnectingLoader();
+  } else {
+    // Show subtle loader spinner ONLY if network fetch takes longer than 800ms
+    window.seekLoaderDebounceTimer = setTimeout(() => {
+      if ((video.seeking || video.readyState < 3) && !(typeof isPositionBuffered === 'function' && isPositionBuffered(video, video.currentTime))) {
+        if (loader) {
+          loader.classList.add('active');
+          const loaderText = loader.querySelector('.loader-text');
+          if (loaderText) loaderText.innerText = 'Loading...';
+        }
       }
-    }
-  }, 200);
+    }, 800);
+  }
 
   appState.streamSeekOffset = 0;
   appState.pendingSeekTime = safeTarget;
@@ -8818,11 +8840,11 @@ function setupVideoListeners() {
   };
 
   videoPlayer.addEventListener('waiting', () => {
-    // If offline media, never show loading spinner and preserve decoding pipeline
+    // If offline media or target time is already buffered, never show loading spinner!
     const isOffline = (appState.currentMedia && (appState.currentMedia.isOffline || appState.currentMedia.offlineDownloadId)) ||
                       (videoPlayer.src && videoPlayer.src.startsWith('blob:')) ||
                       (videoPlayer.currentSrc && videoPlayer.currentSrc.startsWith('blob:'));
-    if (isOffline) {
+    if (isOffline || videoPlayer._isSeekingBuffered || (typeof isPositionBuffered === 'function' && isPositionBuffered(videoPlayer, videoPlayer.currentTime))) {
       if (loader) loader.classList.remove('active');
       if (typeof hideConnectingLoader === 'function') hideConnectingLoader();
       if (!videoPlayer.seeking && !videoPlayer.paused) {
@@ -8832,19 +8854,21 @@ function setupVideoListeners() {
     }
     if (waitLoaderTimer) clearTimeout(waitLoaderTimer);
     waitLoaderTimer = setTimeout(() => {
-      if ((videoPlayer.paused || videoPlayer.seeking || videoPlayer.readyState < 3) && !videoPlayer._isClosing) {
+      if ((videoPlayer.paused || videoPlayer.seeking || videoPlayer.readyState < 3) &&
+          !videoPlayer._isClosing &&
+          !(typeof isPositionBuffered === 'function' && isPositionBuffered(videoPlayer, videoPlayer.currentTime))) {
         if (loader) loader.classList.add('active');
       }
-    }, 800);
+    }, 1200);
     triggerStallRecovery();
   });
 
   videoPlayer.addEventListener('stalled', () => {
-    // If offline media, never show loading spinner and preserve decoding pipeline
+    // If offline media or already buffered, never show loading spinner
     const isOffline = (appState.currentMedia && (appState.currentMedia.isOffline || appState.currentMedia.offlineDownloadId)) ||
                       (videoPlayer.src && videoPlayer.src.startsWith('blob:')) ||
                       (videoPlayer.currentSrc && videoPlayer.currentSrc.startsWith('blob:'));
-    if (isOffline) {
+    if (isOffline || videoPlayer._isSeekingBuffered || (typeof isPositionBuffered === 'function' && isPositionBuffered(videoPlayer, videoPlayer.currentTime))) {
       if (loader) loader.classList.remove('active');
       if (typeof hideConnectingLoader === 'function') hideConnectingLoader();
       if (!videoPlayer.seeking && !videoPlayer.paused) {
@@ -8858,30 +8882,36 @@ function setupVideoListeners() {
       videoPlayer.play().catch(() => {});
       return;
     }
-    if (!videoPlayer.paused && videoPlayer.readyState < 3 && !videoPlayer._isClosing) {
+    if (!videoPlayer.paused && videoPlayer.readyState < 3 && !videoPlayer._isClosing &&
+        !(typeof isPositionBuffered === 'function' && isPositionBuffered(videoPlayer, videoPlayer.currentTime))) {
       if (loader) loader.classList.add('active');
     }
     triggerStallRecovery();
   });
 
   videoPlayer.addEventListener('seeking', () => {
-    // If offline media, never show loader spinner during seek
+    // If offline media or seek position is already buffered, NEVER show loader spinner!
     const isOffline = (appState.currentMedia && (appState.currentMedia.isOffline || appState.currentMedia.offlineDownloadId)) ||
                       (videoPlayer.src && videoPlayer.src.startsWith('blob:')) ||
                       (videoPlayer.currentSrc && videoPlayer.currentSrc.startsWith('blob:'));
-    if (isOffline) {
+    if (isOffline || videoPlayer._isSeekingBuffered || (typeof isPositionBuffered === 'function' && isPositionBuffered(videoPlayer, videoPlayer.currentTime))) {
       if (loader) loader.classList.remove('active');
       if (typeof hideConnectingLoader === 'function') hideConnectingLoader();
       return;
     }
-    // Only show loader if seek takes more than a split second
+    // Only show loader if seek takes more than 800ms
     if (waitLoaderTimer) clearTimeout(waitLoaderTimer);
     waitLoaderTimer = setTimeout(() => {
-      if (videoPlayer.seeking && loader) loader.classList.add('active');
-    }, 150);
+      if (videoPlayer.seeking &&
+          !(typeof isPositionBuffered === 'function' && isPositionBuffered(videoPlayer, videoPlayer.currentTime)) &&
+          loader) {
+        loader.classList.add('active');
+      }
+    }, 800);
   });
 
   videoPlayer.addEventListener('seeked', () => {
+    videoPlayer._isSeekingBuffered = false;
     if (waitLoaderTimer) clearTimeout(waitLoaderTimer);
     if (stallRecoveryTimer) clearTimeout(stallRecoveryTimer);
     if (window.seekLoaderTimeout) clearTimeout(window.seekLoaderTimeout);
