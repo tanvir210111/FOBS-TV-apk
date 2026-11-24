@@ -1412,6 +1412,14 @@ app.get('/api/moviebox/stream', async (req, res) => {
       id = '6839204557164627720';
       resolvedPath = 'dhurandhar-wij2Vw1Dd98';
     }
+    if (String(id).includes('3469402542222757000')) {
+      id = '3469402542222757000';
+      resolvedPath = 'aelliseu-6nWJHkPTh84';
+    }
+    if (String(id).includes('8922850033385488856')) {
+      id = '8922850033385488856';
+      resolvedPath = 'alice-sodJQBmK8Da';
+    }
     const seNum = (se !== undefined && se !== null && se !== '') ? parseInt(se, 10) : 0;
     const epNum = (ep !== undefined && ep !== null && ep !== '') ? parseInt(ep, 10) : 0;
 

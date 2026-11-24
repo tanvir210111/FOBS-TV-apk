@@ -353,6 +353,51 @@
   },
   "movies": [
     {
+      "id": "mb-m-8922850033385488856",
+      "subjectId": "8922850033385488856",
+      "detailPath": "alice-sodJQBmK8Da",
+      "title": "Alice (2022)",
+      "year": "2022",
+      "rating": "5.7",
+      "imdbRating": "5.7",
+      "poster": "https://pbcdnw.aoneroom.com/image/2026/01/26/8298ca3a4dcd6a9af743c8958502a4f6.jpg",
+      "backdrop": "https://pbcdnw.aoneroom.com/image/2023/03/23/93e52d0848dd3b525a75b8a26ffd76df.jpg",
+      "cover": "https://pbcdnw.aoneroom.com/image/2026/01/26/8298ca3a4dcd6a9af743c8958502a4f6.jpg",
+      "genre": "Crime, Drama, Thriller",
+      "duration": "1h 40m",
+      "category": "Hollywood Movies",
+      "industry": "Hollywood",
+      "language": "English",
+      "dubLanguage": "English + Bangla Subtitle",
+      "hasBanglaSub": true,
+      "description": "A slave in the antebellum South escapes her secluded plantation only to discover a shocking reality that lies beyond the tree line.",
+      "badgeLeft": "Hollywood",
+      "badgeRight": "Bangla Sub",
+      "views": 2980,
+      "streamUrl": "/api/moviebox/stream?id=8922850033385488856&path=alice-sodJQBmK8Da&se=0&ep=0",
+      "directStreamUrl": "https://bcdnxw.hakunaymatata.com/convert-h264/fe031657c938b86821fdb57b73a338ae.mp4?sign=f06bd021f5609882f0b0a430fae7be93&t=1795510232",
+      "servers": [
+        {
+          "name": "Server 1 (Direct Fast CDN 1080p)",
+          "url": "https://bcdnxw.hakunaymatata.com/convert-h264/fe031657c938b86821fdb57b73a338ae.mp4?sign=f06bd021f5609882f0b0a430fae7be93&t=1795510232",
+          "quality": "1080p",
+          "audio": "English",
+          "isDirect": true
+        },
+        {
+          "name": "Server 2 (Auto-Renewing 1080p)",
+          "url": "/api/moviebox/stream?id=8922850033385488856&path=alice-sodJQBmK8Da&se=0&ep=0",
+          "quality": "1080p",
+          "audio": "English",
+          "isDirect": true
+        }
+      ],
+      "addedAt": "2026-11-24T08:51:18.441Z",
+      "createdAt": "2026-11-24T08:51:18.441Z",
+      "isCustom": true,
+      "type": "movie"
+    },
+    {
       "id": "mb-m-6839204557164627720",
       "subjectId": "6839204557164627720",
       "detailPath": "dhurandhar-wij2Vw1Dd98",
@@ -24531,6 +24576,914 @@
     }
   ],
   "series": [
+    {
+      "id": "mb-s-3469402542222757000",
+      "subjectId": "3469402542222757000",
+      "detailPath": "aelliseu-6nWJHkPTh84",
+      "title": "Alice (앨리스)",
+      "nativeTitle": "앨리스 / Aelliseu",
+      "year": "2020",
+      "rating": "7.1",
+      "imdbRating": "7.1",
+      "poster": "https://pbcdnw.aoneroom.com/image/2022/12/01/5fda9d2dc1e8dd267afd22b2d8c879ff.jpg",
+      "backdrop": "https://pbcdnw.aoneroom.com/image/2022/12/01/076d79214acf5940a93038bf83acf7cf.jpg",
+      "cover": "https://pbcdnw.aoneroom.com/image/2022/12/01/5fda9d2dc1e8dd267afd22b2d8c879ff.jpg",
+      "genre": "Drama, Fantasy, Mystery, Sci-Fi",
+      "category": "Korean Series",
+      "industry": "Korean",
+      "language": "Korean",
+      "dubLanguage": "Original Audio + Bangla Subtitle",
+      "hasBanglaSub": true,
+      "episodesCount": 16,
+      "seasonsCount": 1,
+      "description": "The story of detective Park Jin Gyeom who comes to know about the existence of time travelers while investigating a mysterious murder case. Starring Joo Won and Kim Hee-sun.",
+      "badgeLeft": "Trending K-Drama",
+      "badgeRight": "Bangla Sub",
+      "views": 4520,
+      "streamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=1",
+      "directStreamUrl": "https://bcdnxw.hakunaymatata.com/resource/c4e573b946f5931979a9490324fd6e16.mp4?sign=a8cd41e625fb3de1cbbf32a81a49a919&t=1795510232",
+      "addedAt": "2026-11-24T08:51:18.424Z",
+      "createdAt": "2026-11-24T08:51:18.440Z",
+      "seasons": [
+        {
+          "season": 1,
+          "seasonNumber": 1,
+          "title": "Season 1",
+          "name": "Season 1",
+          "episodesCount": 16,
+          "episodes": [
+            {
+              "id": "mb-s-3469402542222757000_s1_e1",
+              "episode": 1,
+              "episodeNumber": 1,
+              "season": 1,
+              "seasonNumber": 1,
+              "title": "Episode 1",
+              "duration": "65m",
+              "streamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=1",
+              "directStreamUrl": "https://bcdnxw.hakunaymatata.com/resource/c4e573b946f5931979a9490324fd6e16.mp4?sign=a8cd41e625fb3de1cbbf32a81a49a919&t=1795510232",
+              "servers": [
+                {
+                  "name": "Server 1 (Direct Fast CDN 1080p)",
+                  "url": "https://bcdnxw.hakunaymatata.com/resource/c4e573b946f5931979a9490324fd6e16.mp4?sign=a8cd41e625fb3de1cbbf32a81a49a919&t=1795510232",
+                  "quality": "1080p",
+                  "audio": "Korean + Bangla Sub",
+                  "isDirect": true
+                },
+                {
+                  "name": "Server 2 (Auto-Renewing 1080p)",
+                  "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=1",
+                  "quality": "1080p",
+                  "audio": "Korean (Original)",
+                  "isDirect": true
+                }
+              ]
+            },
+            {
+              "id": "mb-s-3469402542222757000_s1_e2",
+              "episode": 2,
+              "episodeNumber": 2,
+              "season": 1,
+              "seasonNumber": 1,
+              "title": "Episode 2",
+              "duration": "65m",
+              "streamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=2",
+              "directStreamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=2",
+              "servers": [
+                {
+                  "name": "Server 1 (Direct Fast CDN 1080p)",
+                  "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=2",
+                  "quality": "1080p",
+                  "audio": "Korean + Bangla Sub",
+                  "isDirect": true
+                },
+                {
+                  "name": "Server 2 (Auto-Renewing 1080p)",
+                  "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=2",
+                  "quality": "1080p",
+                  "audio": "Korean (Original)",
+                  "isDirect": true
+                }
+              ]
+            },
+            {
+              "id": "mb-s-3469402542222757000_s1_e3",
+              "episode": 3,
+              "episodeNumber": 3,
+              "season": 1,
+              "seasonNumber": 1,
+              "title": "Episode 3",
+              "duration": "65m",
+              "streamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=3",
+              "directStreamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=3",
+              "servers": [
+                {
+                  "name": "Server 1 (Direct Fast CDN 1080p)",
+                  "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=3",
+                  "quality": "1080p",
+                  "audio": "Korean + Bangla Sub",
+                  "isDirect": true
+                },
+                {
+                  "name": "Server 2 (Auto-Renewing 1080p)",
+                  "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=3",
+                  "quality": "1080p",
+                  "audio": "Korean (Original)",
+                  "isDirect": true
+                }
+              ]
+            },
+            {
+              "id": "mb-s-3469402542222757000_s1_e4",
+              "episode": 4,
+              "episodeNumber": 4,
+              "season": 1,
+              "seasonNumber": 1,
+              "title": "Episode 4",
+              "duration": "65m",
+              "streamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=4",
+              "directStreamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=4",
+              "servers": [
+                {
+                  "name": "Server 1 (Direct Fast CDN 1080p)",
+                  "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=4",
+                  "quality": "1080p",
+                  "audio": "Korean + Bangla Sub",
+                  "isDirect": true
+                },
+                {
+                  "name": "Server 2 (Auto-Renewing 1080p)",
+                  "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=4",
+                  "quality": "1080p",
+                  "audio": "Korean (Original)",
+                  "isDirect": true
+                }
+              ]
+            },
+            {
+              "id": "mb-s-3469402542222757000_s1_e5",
+              "episode": 5,
+              "episodeNumber": 5,
+              "season": 1,
+              "seasonNumber": 1,
+              "title": "Episode 5",
+              "duration": "65m",
+              "streamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=5",
+              "directStreamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=5",
+              "servers": [
+                {
+                  "name": "Server 1 (Direct Fast CDN 1080p)",
+                  "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=5",
+                  "quality": "1080p",
+                  "audio": "Korean + Bangla Sub",
+                  "isDirect": true
+                },
+                {
+                  "name": "Server 2 (Auto-Renewing 1080p)",
+                  "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=5",
+                  "quality": "1080p",
+                  "audio": "Korean (Original)",
+                  "isDirect": true
+                }
+              ]
+            },
+            {
+              "id": "mb-s-3469402542222757000_s1_e6",
+              "episode": 6,
+              "episodeNumber": 6,
+              "season": 1,
+              "seasonNumber": 1,
+              "title": "Episode 6",
+              "duration": "65m",
+              "streamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=6",
+              "directStreamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=6",
+              "servers": [
+                {
+                  "name": "Server 1 (Direct Fast CDN 1080p)",
+                  "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=6",
+                  "quality": "1080p",
+                  "audio": "Korean + Bangla Sub",
+                  "isDirect": true
+                },
+                {
+                  "name": "Server 2 (Auto-Renewing 1080p)",
+                  "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=6",
+                  "quality": "1080p",
+                  "audio": "Korean (Original)",
+                  "isDirect": true
+                }
+              ]
+            },
+            {
+              "id": "mb-s-3469402542222757000_s1_e7",
+              "episode": 7,
+              "episodeNumber": 7,
+              "season": 1,
+              "seasonNumber": 1,
+              "title": "Episode 7",
+              "duration": "65m",
+              "streamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=7",
+              "directStreamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=7",
+              "servers": [
+                {
+                  "name": "Server 1 (Direct Fast CDN 1080p)",
+                  "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=7",
+                  "quality": "1080p",
+                  "audio": "Korean + Bangla Sub",
+                  "isDirect": true
+                },
+                {
+                  "name": "Server 2 (Auto-Renewing 1080p)",
+                  "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=7",
+                  "quality": "1080p",
+                  "audio": "Korean (Original)",
+                  "isDirect": true
+                }
+              ]
+            },
+            {
+              "id": "mb-s-3469402542222757000_s1_e8",
+              "episode": 8,
+              "episodeNumber": 8,
+              "season": 1,
+              "seasonNumber": 1,
+              "title": "Episode 8",
+              "duration": "65m",
+              "streamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=8",
+              "directStreamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=8",
+              "servers": [
+                {
+                  "name": "Server 1 (Direct Fast CDN 1080p)",
+                  "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=8",
+                  "quality": "1080p",
+                  "audio": "Korean + Bangla Sub",
+                  "isDirect": true
+                },
+                {
+                  "name": "Server 2 (Auto-Renewing 1080p)",
+                  "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=8",
+                  "quality": "1080p",
+                  "audio": "Korean (Original)",
+                  "isDirect": true
+                }
+              ]
+            },
+            {
+              "id": "mb-s-3469402542222757000_s1_e9",
+              "episode": 9,
+              "episodeNumber": 9,
+              "season": 1,
+              "seasonNumber": 1,
+              "title": "Episode 9",
+              "duration": "65m",
+              "streamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=9",
+              "directStreamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=9",
+              "servers": [
+                {
+                  "name": "Server 1 (Direct Fast CDN 1080p)",
+                  "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=9",
+                  "quality": "1080p",
+                  "audio": "Korean + Bangla Sub",
+                  "isDirect": true
+                },
+                {
+                  "name": "Server 2 (Auto-Renewing 1080p)",
+                  "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=9",
+                  "quality": "1080p",
+                  "audio": "Korean (Original)",
+                  "isDirect": true
+                }
+              ]
+            },
+            {
+              "id": "mb-s-3469402542222757000_s1_e10",
+              "episode": 10,
+              "episodeNumber": 10,
+              "season": 1,
+              "seasonNumber": 1,
+              "title": "Episode 10",
+              "duration": "65m",
+              "streamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=10",
+              "directStreamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=10",
+              "servers": [
+                {
+                  "name": "Server 1 (Direct Fast CDN 1080p)",
+                  "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=10",
+                  "quality": "1080p",
+                  "audio": "Korean + Bangla Sub",
+                  "isDirect": true
+                },
+                {
+                  "name": "Server 2 (Auto-Renewing 1080p)",
+                  "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=10",
+                  "quality": "1080p",
+                  "audio": "Korean (Original)",
+                  "isDirect": true
+                }
+              ]
+            },
+            {
+              "id": "mb-s-3469402542222757000_s1_e11",
+              "episode": 11,
+              "episodeNumber": 11,
+              "season": 1,
+              "seasonNumber": 1,
+              "title": "Episode 11",
+              "duration": "65m",
+              "streamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=11",
+              "directStreamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=11",
+              "servers": [
+                {
+                  "name": "Server 1 (Direct Fast CDN 1080p)",
+                  "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=11",
+                  "quality": "1080p",
+                  "audio": "Korean + Bangla Sub",
+                  "isDirect": true
+                },
+                {
+                  "name": "Server 2 (Auto-Renewing 1080p)",
+                  "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=11",
+                  "quality": "1080p",
+                  "audio": "Korean (Original)",
+                  "isDirect": true
+                }
+              ]
+            },
+            {
+              "id": "mb-s-3469402542222757000_s1_e12",
+              "episode": 12,
+              "episodeNumber": 12,
+              "season": 1,
+              "seasonNumber": 1,
+              "title": "Episode 12",
+              "duration": "65m",
+              "streamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=12",
+              "directStreamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=12",
+              "servers": [
+                {
+                  "name": "Server 1 (Direct Fast CDN 1080p)",
+                  "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=12",
+                  "quality": "1080p",
+                  "audio": "Korean + Bangla Sub",
+                  "isDirect": true
+                },
+                {
+                  "name": "Server 2 (Auto-Renewing 1080p)",
+                  "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=12",
+                  "quality": "1080p",
+                  "audio": "Korean (Original)",
+                  "isDirect": true
+                }
+              ]
+            },
+            {
+              "id": "mb-s-3469402542222757000_s1_e13",
+              "episode": 13,
+              "episodeNumber": 13,
+              "season": 1,
+              "seasonNumber": 1,
+              "title": "Episode 13",
+              "duration": "65m",
+              "streamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=13",
+              "directStreamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=13",
+              "servers": [
+                {
+                  "name": "Server 1 (Direct Fast CDN 1080p)",
+                  "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=13",
+                  "quality": "1080p",
+                  "audio": "Korean + Bangla Sub",
+                  "isDirect": true
+                },
+                {
+                  "name": "Server 2 (Auto-Renewing 1080p)",
+                  "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=13",
+                  "quality": "1080p",
+                  "audio": "Korean (Original)",
+                  "isDirect": true
+                }
+              ]
+            },
+            {
+              "id": "mb-s-3469402542222757000_s1_e14",
+              "episode": 14,
+              "episodeNumber": 14,
+              "season": 1,
+              "seasonNumber": 1,
+              "title": "Episode 14",
+              "duration": "65m",
+              "streamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=14",
+              "directStreamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=14",
+              "servers": [
+                {
+                  "name": "Server 1 (Direct Fast CDN 1080p)",
+                  "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=14",
+                  "quality": "1080p",
+                  "audio": "Korean + Bangla Sub",
+                  "isDirect": true
+                },
+                {
+                  "name": "Server 2 (Auto-Renewing 1080p)",
+                  "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=14",
+                  "quality": "1080p",
+                  "audio": "Korean (Original)",
+                  "isDirect": true
+                }
+              ]
+            },
+            {
+              "id": "mb-s-3469402542222757000_s1_e15",
+              "episode": 15,
+              "episodeNumber": 15,
+              "season": 1,
+              "seasonNumber": 1,
+              "title": "Episode 15",
+              "duration": "65m",
+              "streamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=15",
+              "directStreamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=15",
+              "servers": [
+                {
+                  "name": "Server 1 (Direct Fast CDN 1080p)",
+                  "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=15",
+                  "quality": "1080p",
+                  "audio": "Korean + Bangla Sub",
+                  "isDirect": true
+                },
+                {
+                  "name": "Server 2 (Auto-Renewing 1080p)",
+                  "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=15",
+                  "quality": "1080p",
+                  "audio": "Korean (Original)",
+                  "isDirect": true
+                }
+              ]
+            },
+            {
+              "id": "mb-s-3469402542222757000_s1_e16",
+              "episode": 16,
+              "episodeNumber": 16,
+              "season": 1,
+              "seasonNumber": 1,
+              "title": "Episode 16",
+              "duration": "65m",
+              "streamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=16",
+              "directStreamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=16",
+              "servers": [
+                {
+                  "name": "Server 1 (Direct Fast CDN 1080p)",
+                  "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=16",
+                  "quality": "1080p",
+                  "audio": "Korean + Bangla Sub",
+                  "isDirect": true
+                },
+                {
+                  "name": "Server 2 (Auto-Renewing 1080p)",
+                  "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=16",
+                  "quality": "1080p",
+                  "audio": "Korean (Original)",
+                  "isDirect": true
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "episodes": [
+        {
+          "id": "mb-s-3469402542222757000_s1_e1",
+          "episode": 1,
+          "episodeNumber": 1,
+          "season": 1,
+          "seasonNumber": 1,
+          "title": "Episode 1",
+          "duration": "65m",
+          "streamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=1",
+          "directStreamUrl": "https://bcdnxw.hakunaymatata.com/resource/c4e573b946f5931979a9490324fd6e16.mp4?sign=a8cd41e625fb3de1cbbf32a81a49a919&t=1795510232",
+          "servers": [
+            {
+              "name": "Server 1 (Direct Fast CDN 1080p)",
+              "url": "https://bcdnxw.hakunaymatata.com/resource/c4e573b946f5931979a9490324fd6e16.mp4?sign=a8cd41e625fb3de1cbbf32a81a49a919&t=1795510232",
+              "quality": "1080p",
+              "audio": "Korean + Bangla Sub",
+              "isDirect": true
+            },
+            {
+              "name": "Server 2 (Auto-Renewing 1080p)",
+              "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=1",
+              "quality": "1080p",
+              "audio": "Korean (Original)",
+              "isDirect": true
+            }
+          ]
+        },
+        {
+          "id": "mb-s-3469402542222757000_s1_e2",
+          "episode": 2,
+          "episodeNumber": 2,
+          "season": 1,
+          "seasonNumber": 1,
+          "title": "Episode 2",
+          "duration": "65m",
+          "streamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=2",
+          "directStreamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=2",
+          "servers": [
+            {
+              "name": "Server 1 (Direct Fast CDN 1080p)",
+              "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=2",
+              "quality": "1080p",
+              "audio": "Korean + Bangla Sub",
+              "isDirect": true
+            },
+            {
+              "name": "Server 2 (Auto-Renewing 1080p)",
+              "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=2",
+              "quality": "1080p",
+              "audio": "Korean (Original)",
+              "isDirect": true
+            }
+          ]
+        },
+        {
+          "id": "mb-s-3469402542222757000_s1_e3",
+          "episode": 3,
+          "episodeNumber": 3,
+          "season": 1,
+          "seasonNumber": 1,
+          "title": "Episode 3",
+          "duration": "65m",
+          "streamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=3",
+          "directStreamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=3",
+          "servers": [
+            {
+              "name": "Server 1 (Direct Fast CDN 1080p)",
+              "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=3",
+              "quality": "1080p",
+              "audio": "Korean + Bangla Sub",
+              "isDirect": true
+            },
+            {
+              "name": "Server 2 (Auto-Renewing 1080p)",
+              "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=3",
+              "quality": "1080p",
+              "audio": "Korean (Original)",
+              "isDirect": true
+            }
+          ]
+        },
+        {
+          "id": "mb-s-3469402542222757000_s1_e4",
+          "episode": 4,
+          "episodeNumber": 4,
+          "season": 1,
+          "seasonNumber": 1,
+          "title": "Episode 4",
+          "duration": "65m",
+          "streamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=4",
+          "directStreamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=4",
+          "servers": [
+            {
+              "name": "Server 1 (Direct Fast CDN 1080p)",
+              "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=4",
+              "quality": "1080p",
+              "audio": "Korean + Bangla Sub",
+              "isDirect": true
+            },
+            {
+              "name": "Server 2 (Auto-Renewing 1080p)",
+              "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=4",
+              "quality": "1080p",
+              "audio": "Korean (Original)",
+              "isDirect": true
+            }
+          ]
+        },
+        {
+          "id": "mb-s-3469402542222757000_s1_e5",
+          "episode": 5,
+          "episodeNumber": 5,
+          "season": 1,
+          "seasonNumber": 1,
+          "title": "Episode 5",
+          "duration": "65m",
+          "streamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=5",
+          "directStreamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=5",
+          "servers": [
+            {
+              "name": "Server 1 (Direct Fast CDN 1080p)",
+              "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=5",
+              "quality": "1080p",
+              "audio": "Korean + Bangla Sub",
+              "isDirect": true
+            },
+            {
+              "name": "Server 2 (Auto-Renewing 1080p)",
+              "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=5",
+              "quality": "1080p",
+              "audio": "Korean (Original)",
+              "isDirect": true
+            }
+          ]
+        },
+        {
+          "id": "mb-s-3469402542222757000_s1_e6",
+          "episode": 6,
+          "episodeNumber": 6,
+          "season": 1,
+          "seasonNumber": 1,
+          "title": "Episode 6",
+          "duration": "65m",
+          "streamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=6",
+          "directStreamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=6",
+          "servers": [
+            {
+              "name": "Server 1 (Direct Fast CDN 1080p)",
+              "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=6",
+              "quality": "1080p",
+              "audio": "Korean + Bangla Sub",
+              "isDirect": true
+            },
+            {
+              "name": "Server 2 (Auto-Renewing 1080p)",
+              "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=6",
+              "quality": "1080p",
+              "audio": "Korean (Original)",
+              "isDirect": true
+            }
+          ]
+        },
+        {
+          "id": "mb-s-3469402542222757000_s1_e7",
+          "episode": 7,
+          "episodeNumber": 7,
+          "season": 1,
+          "seasonNumber": 1,
+          "title": "Episode 7",
+          "duration": "65m",
+          "streamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=7",
+          "directStreamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=7",
+          "servers": [
+            {
+              "name": "Server 1 (Direct Fast CDN 1080p)",
+              "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=7",
+              "quality": "1080p",
+              "audio": "Korean + Bangla Sub",
+              "isDirect": true
+            },
+            {
+              "name": "Server 2 (Auto-Renewing 1080p)",
+              "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=7",
+              "quality": "1080p",
+              "audio": "Korean (Original)",
+              "isDirect": true
+            }
+          ]
+        },
+        {
+          "id": "mb-s-3469402542222757000_s1_e8",
+          "episode": 8,
+          "episodeNumber": 8,
+          "season": 1,
+          "seasonNumber": 1,
+          "title": "Episode 8",
+          "duration": "65m",
+          "streamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=8",
+          "directStreamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=8",
+          "servers": [
+            {
+              "name": "Server 1 (Direct Fast CDN 1080p)",
+              "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=8",
+              "quality": "1080p",
+              "audio": "Korean + Bangla Sub",
+              "isDirect": true
+            },
+            {
+              "name": "Server 2 (Auto-Renewing 1080p)",
+              "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=8",
+              "quality": "1080p",
+              "audio": "Korean (Original)",
+              "isDirect": true
+            }
+          ]
+        },
+        {
+          "id": "mb-s-3469402542222757000_s1_e9",
+          "episode": 9,
+          "episodeNumber": 9,
+          "season": 1,
+          "seasonNumber": 1,
+          "title": "Episode 9",
+          "duration": "65m",
+          "streamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=9",
+          "directStreamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=9",
+          "servers": [
+            {
+              "name": "Server 1 (Direct Fast CDN 1080p)",
+              "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=9",
+              "quality": "1080p",
+              "audio": "Korean + Bangla Sub",
+              "isDirect": true
+            },
+            {
+              "name": "Server 2 (Auto-Renewing 1080p)",
+              "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=9",
+              "quality": "1080p",
+              "audio": "Korean (Original)",
+              "isDirect": true
+            }
+          ]
+        },
+        {
+          "id": "mb-s-3469402542222757000_s1_e10",
+          "episode": 10,
+          "episodeNumber": 10,
+          "season": 1,
+          "seasonNumber": 1,
+          "title": "Episode 10",
+          "duration": "65m",
+          "streamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=10",
+          "directStreamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=10",
+          "servers": [
+            {
+              "name": "Server 1 (Direct Fast CDN 1080p)",
+              "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=10",
+              "quality": "1080p",
+              "audio": "Korean + Bangla Sub",
+              "isDirect": true
+            },
+            {
+              "name": "Server 2 (Auto-Renewing 1080p)",
+              "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=10",
+              "quality": "1080p",
+              "audio": "Korean (Original)",
+              "isDirect": true
+            }
+          ]
+        },
+        {
+          "id": "mb-s-3469402542222757000_s1_e11",
+          "episode": 11,
+          "episodeNumber": 11,
+          "season": 1,
+          "seasonNumber": 1,
+          "title": "Episode 11",
+          "duration": "65m",
+          "streamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=11",
+          "directStreamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=11",
+          "servers": [
+            {
+              "name": "Server 1 (Direct Fast CDN 1080p)",
+              "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=11",
+              "quality": "1080p",
+              "audio": "Korean + Bangla Sub",
+              "isDirect": true
+            },
+            {
+              "name": "Server 2 (Auto-Renewing 1080p)",
+              "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=11",
+              "quality": "1080p",
+              "audio": "Korean (Original)",
+              "isDirect": true
+            }
+          ]
+        },
+        {
+          "id": "mb-s-3469402542222757000_s1_e12",
+          "episode": 12,
+          "episodeNumber": 12,
+          "season": 1,
+          "seasonNumber": 1,
+          "title": "Episode 12",
+          "duration": "65m",
+          "streamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=12",
+          "directStreamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=12",
+          "servers": [
+            {
+              "name": "Server 1 (Direct Fast CDN 1080p)",
+              "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=12",
+              "quality": "1080p",
+              "audio": "Korean + Bangla Sub",
+              "isDirect": true
+            },
+            {
+              "name": "Server 2 (Auto-Renewing 1080p)",
+              "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=12",
+              "quality": "1080p",
+              "audio": "Korean (Original)",
+              "isDirect": true
+            }
+          ]
+        },
+        {
+          "id": "mb-s-3469402542222757000_s1_e13",
+          "episode": 13,
+          "episodeNumber": 13,
+          "season": 1,
+          "seasonNumber": 1,
+          "title": "Episode 13",
+          "duration": "65m",
+          "streamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=13",
+          "directStreamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=13",
+          "servers": [
+            {
+              "name": "Server 1 (Direct Fast CDN 1080p)",
+              "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=13",
+              "quality": "1080p",
+              "audio": "Korean + Bangla Sub",
+              "isDirect": true
+            },
+            {
+              "name": "Server 2 (Auto-Renewing 1080p)",
+              "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=13",
+              "quality": "1080p",
+              "audio": "Korean (Original)",
+              "isDirect": true
+            }
+          ]
+        },
+        {
+          "id": "mb-s-3469402542222757000_s1_e14",
+          "episode": 14,
+          "episodeNumber": 14,
+          "season": 1,
+          "seasonNumber": 1,
+          "title": "Episode 14",
+          "duration": "65m",
+          "streamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=14",
+          "directStreamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=14",
+          "servers": [
+            {
+              "name": "Server 1 (Direct Fast CDN 1080p)",
+              "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=14",
+              "quality": "1080p",
+              "audio": "Korean + Bangla Sub",
+              "isDirect": true
+            },
+            {
+              "name": "Server 2 (Auto-Renewing 1080p)",
+              "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=14",
+              "quality": "1080p",
+              "audio": "Korean (Original)",
+              "isDirect": true
+            }
+          ]
+        },
+        {
+          "id": "mb-s-3469402542222757000_s1_e15",
+          "episode": 15,
+          "episodeNumber": 15,
+          "season": 1,
+          "seasonNumber": 1,
+          "title": "Episode 15",
+          "duration": "65m",
+          "streamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=15",
+          "directStreamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=15",
+          "servers": [
+            {
+              "name": "Server 1 (Direct Fast CDN 1080p)",
+              "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=15",
+              "quality": "1080p",
+              "audio": "Korean + Bangla Sub",
+              "isDirect": true
+            },
+            {
+              "name": "Server 2 (Auto-Renewing 1080p)",
+              "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=15",
+              "quality": "1080p",
+              "audio": "Korean (Original)",
+              "isDirect": true
+            }
+          ]
+        },
+        {
+          "id": "mb-s-3469402542222757000_s1_e16",
+          "episode": 16,
+          "episodeNumber": 16,
+          "season": 1,
+          "seasonNumber": 1,
+          "title": "Episode 16",
+          "duration": "65m",
+          "streamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=16",
+          "directStreamUrl": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=16",
+          "servers": [
+            {
+              "name": "Server 1 (Direct Fast CDN 1080p)",
+              "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=16",
+              "quality": "1080p",
+              "audio": "Korean + Bangla Sub",
+              "isDirect": true
+            },
+            {
+              "name": "Server 2 (Auto-Renewing 1080p)",
+              "url": "/api/moviebox/stream?id=3469402542222757000&path=aelliseu-6nWJHkPTh84&se=1&ep=16",
+              "quality": "1080p",
+              "audio": "Korean (Original)",
+              "isDirect": true
+            }
+          ]
+        }
+      ],
+      "isCustom": true,
+      "type": "series"
+    },
     {
       "id": "mb-s-579116273137862480",
       "subjectId": "579116273137862480",
