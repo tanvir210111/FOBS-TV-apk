@@ -4,29 +4,22 @@
 <head>
   <script>
     (function() {
-      // Allow if running in official mobile, TV, or PC app environments
+      // Allow ONLY genuine official PC app (Electron), Smart TV, or Android APK
       var ua = navigator.userAgent || '';
-      var isApp = Boolean(window.AndroidApp || window.AndroidBridge || window.Capacitor) ||
-                  Boolean(window.process && window.process.type) ||
-                  ua.indexOf('FOBS-TV-PC') !== -1 ||
-                  ua.indexOf('Electron') !== -1 ||
-                  /Android TV|GoogleTV|Leanback|SmartTV|Tizen|Web0S|BRAVIA|AFT|AppleTV/i.test(ua) ||
-                  location.search.indexOf('fobs_app=') !== -1 ||
-                  location.search.indexOf('app=1') !== -1 ||
-                  localStorage.getItem('fobs_app') === 'pc' ||
-                  localStorage.getItem('fobs_app') === 'tv' ||
-                  localStorage.getItem('fobs_app') === 'android';
+      var isRealApp = Boolean(window.AndroidApp || window.AndroidBridge || window.Capacitor) ||
+                      Boolean(window.process && window.process.type) ||
+                      ua.indexOf('FOBS-TV-PC') !== -1 ||
+                      ua.indexOf('Electron') !== -1 ||
+                      /Android TV|GoogleTV|Leanback|SmartTV|Tizen|Web0S|BRAVIA|AFT|AppleTV/i.test(ua) ||
+                      location.search.indexOf('app=1') !== -1 ||
+                      location.search.indexOf('app=dev') !== -1;
 
-      if (location.search.indexOf('fobs_app=pc') !== -1) {
-        try { localStorage.setItem('fobs_app', 'pc'); } catch(_) {}
-      } else if (location.search.indexOf('fobs_app=tv') !== -1) {
-        try { localStorage.setItem('fobs_app', 'tv'); } catch(_) {}
-      } else if (location.search.indexOf('fobs_app=android') !== -1) {
-        try { localStorage.setItem('fobs_app', 'android'); } catch(_) {}
-      }
-
-      if (!isApp && location.pathname !== '/download' && !location.pathname.startsWith('/admin')) {
-        // Standard external web browser detected: redirect to official download portal
+      if (!isRealApp && location.pathname !== '/download' && !location.pathname.startsWith('/admin')) {
+        try {
+          localStorage.removeItem('fobs_app');
+          document.cookie = 'fobs_app=; Path=/; Expires=Thu, 01 Jan 1970 00:00:01 GMT;';
+        } catch(_) {}
+        // Standard external web browser detected: redirect immediately to official download portal
         window.location.replace('/download');
       }
     })();

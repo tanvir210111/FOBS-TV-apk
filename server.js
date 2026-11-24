@@ -312,40 +312,32 @@ app.use((req, res, next) => {
   const ua = req.headers['user-agent'] || '';
   const clientHeader = req.headers['x-fobs-client'] || '';
   const requestedWith = req.headers['x-requested-with'] || '';
-  const cookieHeader = req.headers.cookie || '';
   const appParam = req.query.fobs_app || req.query.app;
 
-  // 1. Official PC Desktop App (Electron)
+  // 1. Official PC Desktop App (Electron sends FOBS-TV-PC-App / Electron in UA and X-FOBS-Client: pc-app)
   const isPcApp = ua.includes('FOBS-TV-PC') ||
                   ua.includes('Electron') ||
-                  clientHeader === 'pc-app' ||
-                  appParam === 'pc' ||
-                  cookieHeader.includes('fobs_app=pc');
+                  clientHeader === 'pc-app';
 
   // 2. Official TV Apps (Android TV, Fire TV, Smart TV, Tizen, WebOS, Leanback, AppleTV)
   const isTvApp = /Android TV|GoogleTV|Leanback|SmartTV|Tizen|Web0S|BRAVIA|AFT|AppleTV|HbbTV|CrKey/i.test(ua) ||
-                  clientHeader === 'tv-app' ||
-                  appParam === 'tv' ||
-                  cookieHeader.includes('fobs_app=tv');
+                  clientHeader === 'tv-app';
 
   // 3. Official Android Mobile App (Capacitor / Native WebView)
   const isMobileApp = requestedWith.includes('fobs') ||
                       clientHeader === 'mobile-app' ||
                       clientHeader === 'android' ||
-                      ua.includes('com.fobsmedia.tv') ||
-                      appParam === 'android' ||
-                      appParam === 'mobile' ||
-                      cookieHeader.includes('fobs_app=android');
+                      ua.includes('com.fobsmedia.tv');
 
-  // 4. Developer / Admin test bypass (?app=1 or ?fobs_app=...)
+  // 4. Developer / Admin test bypass (?app=1 or ?app=dev)
   const isBypass = (appParam === '1' || appParam === 'dev');
 
   if (isPcApp || isTvApp || isMobileApp || isBypass) {
-    if (appParam) {
-      res.setHeader('Set-Cookie', `fobs_app=${encodeURIComponent(appParam)}; Path=/; Max-Age=31536000; SameSite=Lax`);
-    }
     return next();
   }
+
+  // Clear any stale fobs_app cookie for standard web browsers
+  res.clearCookie('fobs_app', { path: '/' });
 
   // If visiting from a regular external web browser, redirect directly to official download portal
   if (p === '/' || p === '/index.html' || p.endsWith('.html')) {
@@ -1410,6 +1402,10 @@ app.get('/api/moviebox/stream', async (req, res) => {
     if (String(id).includes('3292762350108954536')) {
       id = '3292762350108954536';
       resolvedPath = 'final-table-hindi-OjBf6HXSeV3';
+    }
+    if (String(id).includes('7723849637673029968')) {
+      id = '7723849637673029968';
+      resolvedPath = 'dhurandhar-hindi-iRsvvgqjzc9';
     }
     const seNum = (se !== undefined && se !== null && se !== '') ? parseInt(se, 10) : 0;
     const epNum = (ep !== undefined && ep !== null && ep !== '') ? parseInt(ep, 10) : 0;

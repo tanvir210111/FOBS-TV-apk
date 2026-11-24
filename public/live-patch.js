@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.3.2 (Browser Access Gating & Download Redirection)
+// FOBS TV Live OTA Patch Bundle v2.3.3 (Browser Gating, PC Player Keyboard Shortcuts & Dhurandhar)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.3.2 (Browser Access Gating & Download Redirection) executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.3.2';
+  console.log('⚡ FOBS TV Live Patch v2.3.3 (Browser Gating, PC Player Keyboard Shortcuts & Dhurandhar) executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.3.3';
 
   const REMARRIED_EP5 = {
     id: 'mb-s-579116273137862480_s1_e5',
@@ -8834,22 +8834,210 @@ window.renderDownloadsList = renderDownloadsList;;
     (function enforceAppEnvironment() {
       if (window.location.pathname.startsWith('/download') || window.location.pathname.startsWith('/admin')) return;
       const ua = navigator.userAgent || '';
-      const isApp = Boolean(window.AndroidApp || window.AndroidBridge || window.Capacitor) ||
-                    Boolean(window.process && window.process.type) ||
-                    ua.includes('FOBS-TV-PC') ||
-                    ua.includes('Electron') ||
-                    /Android TV|GoogleTV|Leanback|SmartTV|Tizen|Web0S|BRAVIA|AFT|AppleTV/i.test(ua) ||
-                    window.location.search.includes('fobs_app=') ||
-                    window.location.search.includes('app=1') ||
-                    localStorage.getItem('fobs_app') === 'pc' ||
-                    localStorage.getItem('fobs_app') === 'tv' ||
-                    localStorage.getItem('fobs_app') === 'android';
+      const isRealApp = Boolean(window.AndroidApp || window.AndroidBridge || window.Capacitor) ||
+                        Boolean(window.process && window.process.type) ||
+                        ua.includes('FOBS-TV-PC') ||
+                        ua.includes('Electron') ||
+                        /Android TV|GoogleTV|Leanback|SmartTV|Tizen|Web0S|BRAVIA|AFT|AppleTV/i.test(ua) ||
+                        window.location.search.includes('app=1') ||
+                        window.location.search.includes('app=dev');
 
-      if (!isApp) {
+      if (!isRealApp) {
+        try {
+          localStorage.removeItem('fobs_app');
+          document.cookie = 'fobs_app=; Path=/; Expires=Thu, 01 Jan 1970 00:00:01 GMT;';
+        } catch (_) {}
         window.location.replace('/download');
       }
     })();
   } catch (_) {}
 
-  console.log('✅ FOBS TV Live Patch v2.3.2 active: Browser Access Gating & Download Redirection.');
+  // 44. PC Desktop App Video Player Keyboard Shortcuts
+  try {
+    (function setupPCKeyboardShortcuts() {
+      if (window._fobsKeyboardControlsInitialized) return;
+      window._fobsKeyboardControlsInitialized = true;
+
+      window.addEventListener('keydown', function (e) {
+        // Do not intercept keystrokes if typing inside text inputs
+        const active = document.activeElement;
+        if (active && (['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName) || active.isContentEditable)) {
+          return;
+        }
+
+        const playerOverlay = document.getElementById('playerOverlay');
+        const video = document.getElementById('mainVideoPlayer');
+        if (!playerOverlay || playerOverlay.style.display === 'none' || !video) {
+          return;
+        }
+
+        const key = e.key;
+        const code = e.code;
+
+        // 1. Play / Pause toggle: Space or 'k'
+        if (code === 'Space' || key === ' ' || code === 'KeyK' || key === 'k' || key === 'K') {
+          e.preventDefault();
+          e.stopPropagation();
+          if (typeof togglePlayPauseVideo === 'function') {
+            togglePlayPauseVideo();
+          } else {
+            if (video.paused) video.play().catch(() => {});
+            else video.pause();
+          }
+          return;
+        }
+
+        // 2. Seek Forward 10s: ArrowRight or 'l'
+        if (code === 'ArrowRight' || key === 'ArrowRight' || code === 'KeyL' || key === 'l' || key === 'L') {
+          e.preventDefault();
+          e.stopPropagation();
+          if (typeof seekRelative === 'function') {
+            seekRelative(10);
+          } else {
+            video.currentTime = Math.min(video.duration || 0, video.currentTime + 10);
+            if (typeof showToast === 'function') showToast('+10s');
+          }
+          return;
+        }
+
+        // 3. Seek Backward 10s: ArrowLeft or 'j'
+        if (code === 'ArrowLeft' || key === 'ArrowLeft' || code === 'KeyJ' || key === 'j' || key === 'J') {
+          e.preventDefault();
+          e.stopPropagation();
+          if (typeof seekRelative === 'function') {
+            seekRelative(-10);
+          } else {
+            video.currentTime = Math.max(0, video.currentTime - 10);
+            if (typeof showToast === 'function') showToast('-10s');
+          }
+          return;
+        }
+
+        // 4. Volume Up 5%: ArrowUp
+        if (code === 'ArrowUp' || key === 'ArrowUp') {
+          e.preventDefault();
+          e.stopPropagation();
+          let curVol = (typeof getCurrentPlayerVolume === 'function') ? getCurrentPlayerVolume() : (video.volume !== undefined ? video.volume : 1);
+          let newVol = Math.min(1.0, Math.round((curVol + 0.05) * 100) / 100);
+          if (typeof applyPlayerVolume === 'function') {
+            applyPlayerVolume(newVol);
+          } else {
+            video.volume = newVol;
+            video.muted = false;
+          }
+          if (typeof showGestureHud === 'function') {
+            showGestureHud('volume', newVol);
+          } else if (typeof showToast === 'function') {
+            showToast(`Volume: ${Math.round(newVol * 100)}%`);
+          }
+          return;
+        }
+
+        // 5. Volume Down 5%: ArrowDown
+        if (code === 'ArrowDown' || key === 'ArrowDown') {
+          e.preventDefault();
+          e.stopPropagation();
+          let curVol = (typeof getCurrentPlayerVolume === 'function') ? getCurrentPlayerVolume() : (video.volume !== undefined ? video.volume : 1);
+          let newVol = Math.max(0.0, Math.round((curVol - 0.05) * 100) / 100);
+          if (typeof applyPlayerVolume === 'function') {
+            applyPlayerVolume(newVol);
+          } else {
+            video.volume = newVol;
+            if (newVol <= 0) video.muted = true;
+          }
+          if (typeof showGestureHud === 'function') {
+            showGestureHud('volume', newVol);
+          } else if (typeof showToast === 'function') {
+            showToast(`Volume: ${Math.round(newVol * 100)}%`);
+          }
+          return;
+        }
+
+        // 6. Mute / Unmute: 'm'
+        if (code === 'KeyM' || key === 'm' || key === 'M') {
+          e.preventDefault();
+          e.stopPropagation();
+          video.muted = !video.muted;
+          let effectiveVol = video.muted ? 0 : (video.volume !== undefined ? video.volume : 1);
+          if (typeof showGestureHud === 'function') {
+            showGestureHud('volume', effectiveVol);
+          } else if (typeof showToast === 'function') {
+            showToast(video.muted ? 'Muted' : 'Unmuted');
+          }
+          return;
+        }
+
+        // 7. Fullscreen Toggle: 'f'
+        if (code === 'KeyF' || key === 'f' || key === 'F') {
+          e.preventDefault();
+          e.stopPropagation();
+          if (typeof togglePlayerFullscreen === 'function') {
+            togglePlayerFullscreen();
+          }
+          return;
+        }
+
+        // 8. Exit Fullscreen / Close Player: Escape
+        if (code === 'Escape' || key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          if (document.fullscreenElement || document.webkitFullscreenElement) {
+            if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+            else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+          } else {
+            if (typeof closePlayerModal === 'function') closePlayerModal();
+          }
+          return;
+        }
+
+        // 9. Subtitle Font Size Decrease: '['
+        if (key === '[' || code === 'BracketLeft') {
+          e.preventDefault();
+          e.stopPropagation();
+          let curSize = parseInt(localStorage.getItem('fobs_subtitle_size') || '18', 10);
+          curSize = Math.max(12, curSize - 2);
+          localStorage.setItem('fobs_subtitle_size', String(curSize));
+          document.documentElement.style.setProperty('--fobs-sub-pinch-size', curSize + 'px');
+          if (window.subtitleState) window.subtitleState.fontSize = curSize;
+          const hudText = document.getElementById('subSizeHudText');
+          const hudEl = document.getElementById('subSizePinchHud');
+          if (hudText && hudEl) {
+            hudText.textContent = `Subtitle Size: ${curSize}px`;
+            hudEl.style.opacity = '1';
+            clearTimeout(window._subHudTimer);
+            window._subHudTimer = setTimeout(() => { hudEl.style.opacity = '0'; }, 1200);
+          } else if (typeof showToast === 'function') {
+            showToast(`Subtitle: ${curSize}px`);
+          }
+          return;
+        }
+
+        // 10. Subtitle Font Size Increase: ']'
+        if (key === ']' || code === 'BracketRight') {
+          e.preventDefault();
+          e.stopPropagation();
+          let curSize = parseInt(localStorage.getItem('fobs_subtitle_size') || '18', 10);
+          curSize = Math.min(48, curSize + 2);
+          localStorage.setItem('fobs_subtitle_size', String(curSize));
+          document.documentElement.style.setProperty('--fobs-sub-pinch-size', curSize + 'px');
+          if (window.subtitleState) window.subtitleState.fontSize = curSize;
+          const hudText = document.getElementById('subSizeHudText');
+          const hudEl = document.getElementById('subSizePinchHud');
+          if (hudText && hudEl) {
+            hudText.textContent = `Subtitle Size: ${curSize}px`;
+            hudEl.style.opacity = '1';
+            clearTimeout(window._subHudTimer);
+            window._subHudTimer = setTimeout(() => { hudEl.style.opacity = '0'; }, 1200);
+          } else if (typeof showToast === 'function') {
+            showToast(`Subtitle: ${curSize}px`);
+          }
+          return;
+        }
+      }, { capture: true });
+    })();
+  } catch (kErr) {
+    console.warn('Keyboard shortcuts setup error:', kErr);
+  }
+
+  console.log('✅ FOBS TV Live Patch v2.3.3 active: Browser Gating, PC Player Keyboard Shortcuts & Dhurandhar.');
 })();

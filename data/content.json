@@ -353,6 +353,67 @@
   },
   "movies": [
     {
+      "id": "mb-m-7723849637673029968",
+      "subjectId": "7723849637673029968",
+      "detailPath": "dhurandhar-hindi-iRsvvgqjzc9",
+      "title": "Dhurandhar [Hindi]",
+      "year": "2025",
+      "rating": "8.5",
+      "imdbRating": "8.5",
+      "poster": "https://pbcdnw.aoneroom.com/image/2026/01/26/5336b7f76dfe72b0796f848b1a5e9023.jpg",
+      "backdrop": "https://pbcdnw.aoneroom.com/image/2026/01/26/5336b7f76dfe72b0796f848b1a5e9023.jpg",
+      "cover": "https://pbcdnw.aoneroom.com/image/2026/01/26/5336b7f76dfe72b0796f848b1a5e9023.jpg",
+      "genre": "Action, Crime, Thriller",
+      "duration": "2h 25m",
+      "category": "Bollywood (Hindi Dubbed)",
+      "industry": "Bollywood",
+      "language": "Hindi",
+      "dubLanguage": "Hindi",
+      "audioTracks": [
+        "Hindi (Original)"
+      ],
+      "selectedAudio": "Hindi (Original)",
+      "streamUrl": "https://bcdnxw.hakunaymatata.com/resource/fb18eec0de14f748b24bd41f374c5652.mp4?sign=6053bf67d1b3d0e853f1df4b4a4134c0&t=1795503970",
+      "directStreamUrl": "https://bcdnxw.hakunaymatata.com/resource/fb18eec0de14f748b24bd41f374c5652.mp4?sign=6053bf67d1b3d0e853f1df4b4a4134c0&t=1795503970",
+      "addedAt": "2026-11-24T07:34:02.544Z",
+      "createdAt": "2026-11-24T07:34:02.559Z",
+      "releaseDate": "2025-12-05",
+      "badgeLeft": "Trending",
+      "badgeRight": "Hindi",
+      "views": 3420,
+      "servers": [
+        {
+          "name": "Server 1 (Direct Fast CDN 1080p)",
+          "url": "https://bcdnxw.hakunaymatata.com/resource/fb18eec0de14f748b24bd41f374c5652.mp4?sign=6053bf67d1b3d0e853f1df4b4a4134c0&t=1795503970",
+          "quality": "1080p",
+          "audio": "Hindi",
+          "isDirect": true
+        },
+        {
+          "name": "Server 2 (HD Auto-Renewing 1080p)",
+          "url": "/api/moviebox/stream?id=7723849637673029968&path=dhurandhar-hindi-iRsvvgqjzc9&se=0&ep=0",
+          "quality": "1080p",
+          "audio": "Hindi",
+          "isDirect": true
+        }
+      ],
+      "captions": [
+        {
+          "id": "mb_sub_English_0",
+          "label": "English",
+          "language": "English",
+          "srclang": "English",
+          "src": "https://cacdn.hakunaymatata.com/subtitle/87412c13d51c043ca5a5b160b08d2b8f.srt",
+          "url": "https://cacdn.hakunaymatata.com/subtitle/87412c13d51c043ca5a5b160b08d2b8f.srt",
+          "format": "srt"
+        }
+      ],
+      "description": "Dhurandhar: The Revenge - Ranveer Singh stars in this high-voltage espionage action thriller directed by Aditya Dhar, revolving around Indian intelligence operatives executing a daring covert cross-border operation.",
+      "isCustom": true,
+      "type": "movie",
+      "country": "India"
+    },
+    {
       "id": "mb-m-5637545096196276352",
       "subjectId": "5637545096196276352",
       "detailPath": "guarding-stars-hindi-Yq68OQ01sI6",

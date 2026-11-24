@@ -15173,3 +15173,142 @@ if (typeof origSwitchMainTab === 'function') {
     return res;
   };
 }
+
+// PC Player Keyboard Controls (Space, Left/Right Seek, Up/Down Volume, Mute, Fullscreen, Esc, Subtitle Resize)
+function setupPlayerKeyboardShortcuts() {
+  if (window._playerKeyboardShortcutsAttached) return;
+  window._playerKeyboardShortcutsAttached = true;
+
+  window.addEventListener('keydown', (e) => {
+    const active = document.activeElement;
+    if (active && (['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName) || active.isContentEditable)) {
+      return;
+    }
+
+    const playerOverlay = document.getElementById('playerOverlay');
+    const video = document.getElementById('mainVideoPlayer');
+    if (!playerOverlay || playerOverlay.style.display === 'none' || !video) {
+      return;
+    }
+
+    const key = e.key;
+    const code = e.code;
+
+    // Space / K -> Play / Pause
+    if (code === 'Space' || key === ' ' || code === 'KeyK' || key === 'k' || key === 'K') {
+      e.preventDefault();
+      togglePlayPauseVideo();
+      return;
+    }
+
+    // Right Arrow / L -> Seek forward 10s
+    if (code === 'ArrowRight' || key === 'ArrowRight' || code === 'KeyL' || key === 'l' || key === 'L') {
+      e.preventDefault();
+      seekRelative(10);
+      return;
+    }
+
+    // Left Arrow / J -> Seek backward 10s
+    if (code === 'ArrowLeft' || key === 'ArrowLeft' || code === 'KeyJ' || key === 'j' || key === 'J') {
+      e.preventDefault();
+      seekRelative(-10);
+      return;
+    }
+
+    // Up Arrow -> Volume +5%
+    if (code === 'ArrowUp' || key === 'ArrowUp') {
+      e.preventDefault();
+      const cur = getCurrentPlayerVolume();
+      const next = Math.min(1.0, Math.round((cur + 0.05) * 100) / 100);
+      applyPlayerVolume(next);
+      showGestureHud('volume', next);
+      return;
+    }
+
+    // Down Arrow -> Volume -5%
+    if (code === 'ArrowDown' || key === 'ArrowDown') {
+      e.preventDefault();
+      const cur = getCurrentPlayerVolume();
+      const next = Math.max(0.0, Math.round((cur - 0.05) * 100) / 100);
+      applyPlayerVolume(next);
+      showGestureHud('volume', next);
+      return;
+    }
+
+    // M -> Mute toggle
+    if (code === 'KeyM' || key === 'm' || key === 'M') {
+      e.preventDefault();
+      video.muted = !video.muted;
+      const effectiveVol = video.muted ? 0 : (getCurrentPlayerVolume() || 1);
+      showGestureHud('volume', effectiveVol);
+      return;
+    }
+
+    // F -> Fullscreen toggle
+    if (code === 'KeyF' || key === 'f' || key === 'F') {
+      e.preventDefault();
+      togglePlayerFullscreen();
+      return;
+    }
+
+    // Escape -> Exit fullscreen or close player
+    if (code === 'Escape' || key === 'Escape') {
+      e.preventDefault();
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
+        if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      } else {
+        closePlayerModal();
+      }
+      return;
+    }
+
+    // [ -> Decrease subtitle font size
+    if (key === '[' || code === 'BracketLeft') {
+      e.preventDefault();
+      let curSize = parseInt(localStorage.getItem('fobs_subtitle_size') || '18', 10);
+      curSize = Math.max(12, curSize - 2);
+      localStorage.setItem('fobs_subtitle_size', String(curSize));
+      document.documentElement.style.setProperty('--fobs-sub-pinch-size', curSize + 'px');
+      if (window.subtitleState) window.subtitleState.fontSize = curSize;
+      const hudText = document.getElementById('subSizeHudText');
+      const hudEl = document.getElementById('subSizePinchHud');
+      if (hudText && hudEl) {
+        hudText.textContent = `Subtitle Size: ${curSize}px`;
+        hudEl.style.opacity = '1';
+        clearTimeout(window._subHudTimer);
+        window._subHudTimer = setTimeout(() => { hudEl.style.opacity = '0'; }, 1200);
+      } else {
+        showToast(`Subtitle: ${curSize}px`);
+      }
+      return;
+    }
+
+    // ] -> Increase subtitle font size
+    if (key === ']' || code === 'BracketRight') {
+      e.preventDefault();
+      let curSize = parseInt(localStorage.getItem('fobs_subtitle_size') || '18', 10);
+      curSize = Math.min(48, curSize + 2);
+      localStorage.setItem('fobs_subtitle_size', String(curSize));
+      document.documentElement.style.setProperty('--fobs-sub-pinch-size', curSize + 'px');
+      if (window.subtitleState) window.subtitleState.fontSize = curSize;
+      const hudText = document.getElementById('subSizeHudText');
+      const hudEl = document.getElementById('subSizePinchHud');
+      if (hudText && hudEl) {
+        hudText.textContent = `Subtitle Size: ${curSize}px`;
+        hudEl.style.opacity = '1';
+        clearTimeout(window._subHudTimer);
+        window._subHudTimer = setTimeout(() => { hudEl.style.opacity = '0'; }, 1200);
+      } else {
+        showToast(`Subtitle: ${curSize}px`);
+      }
+      return;
+    }
+  }, { capture: true });
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', setupPlayerKeyboardShortcuts);
+} else {
+  setupPlayerKeyboardShortcuts();
+}
