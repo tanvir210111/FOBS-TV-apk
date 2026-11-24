@@ -736803,7 +736803,7 @@
       "cover": "https://pbcdnw.aoneroom.com/image/2026/10/25/6931632527677ec198c2729eea4704dd.jpg",
       "backdrop": "https://pbcdnw.aoneroom.com/image/2026/10/25/6931632527677ec198c2729eea4704dd.jpg",
       "seasonsCount": 1,
-      "episodesCount": 8,
+      "episodesCount": 10,
       "addedAt": "2026-11-08T07:09:15.154753+00:00",
       "createdAt": "2026-10-25T18:41:55.462Z",
       "audioTracks": [
@@ -736823,8 +736823,8 @@
               "episode": 1,
               "season": 1,
               "title": "Episode 1",
-              "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/1a18093e85eb559e0e3aa14a1676f6bd.mp4?sign=3fbd1e495e827fce291e6399b0f37982&t=1795030639",
-              "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/1a18093e85eb559e0e3aa14a1676f6bd.mp4?sign=3fbd1e495e827fce291e6399b0f37982&t=1795030639",
+              "streamUrl": "/api/moviebox/stream?id=3292762350108954536&path=final-table-hindi-OjBf6HXSeV3&se=1&ep=1",
+              "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/1a18093e85eb559e0e3aa14a1676f6bd.mp4?sign=0cfa72b2105a5017d0f2f8c6c540e3a0&t=1795507342",
               "servers": [
                 {
                   "name": "Server 1 (Direct Fast CDN)",
@@ -736847,8 +736847,8 @@
               "episode": 2,
               "season": 1,
               "title": "Episode 2",
-              "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/541982ebd684b8d9c6d6de86af7ece0a.mp4?sign=c31ba52ab1fae92383e97fff0bdd64dc&t=1795027911",
-              "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/541982ebd684b8d9c6d6de86af7ece0a.mp4?sign=c31ba52ab1fae92383e97fff0bdd64dc&t=1795027911",
+              "streamUrl": "/api/moviebox/stream?id=3292762350108954536&path=final-table-hindi-OjBf6HXSeV3&se=1&ep=2",
+              "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/541982ebd684b8d9c6d6de86af7ece0a.mp4?sign=e853c3bed077668055b1011d6c00d498&t=1795509023",
               "servers": [
                 {
                   "name": "Server 1 (Direct Fast CDN)",
@@ -736871,8 +736871,8 @@
               "episode": 3,
               "season": 1,
               "title": "Episode 3",
-              "streamUrl": "https://bcdnxw.hakunaymatata.com/vegamovies/bcc0d5d5434432cc836bb075c9698649.mp4?sign=9855b9f3632455aa6e20a280dd35a117&t=1795029095",
-              "directStreamUrl": "https://bcdnxw.hakunaymatata.com/vegamovies/bcc0d5d5434432cc836bb075c9698649.mp4?sign=9855b9f3632455aa6e20a280dd35a117&t=1795029095",
+              "streamUrl": "/api/moviebox/stream?id=3292762350108954536&path=final-table-hindi-OjBf6HXSeV3&se=1&ep=3",
+              "directStreamUrl": "https://bcdnxw.hakunaymatata.com/vegamovies/bcc0d5d5434432cc836bb075c9698649.mp4?sign=3220fe0852a44ae39cd1d9aa3b3f7fc6&t=1795508693",
               "servers": [
                 {
                   "name": "Server 1 (Direct Fast CDN)",
@@ -736895,8 +736895,8 @@
               "episode": 4,
               "season": 1,
               "title": "Episode 4",
-              "streamUrl": "https://bcdnxw.hakunaymatata.com/vegamovies/0b079b2233caa313009784f8770d3280.mp4?sign=af7c5311edc77a13201f61d7b02c34f7&t=1795028354",
-              "directStreamUrl": "https://bcdnxw.hakunaymatata.com/vegamovies/0b079b2233caa313009784f8770d3280.mp4?sign=af7c5311edc77a13201f61d7b02c34f7&t=1795028354",
+              "streamUrl": "/api/moviebox/stream?id=3292762350108954536&path=final-table-hindi-OjBf6HXSeV3&se=1&ep=4",
+              "directStreamUrl": "https://bcdnxw.hakunaymatata.com/vegamovies/0b079b2233caa313009784f8770d3280.mp4?sign=980ada736f07f8e2fef26c5ff593ea66&t=1795509007",
               "servers": [
                 {
                   "name": "Server 1 (Direct Fast CDN)",
@@ -736919,8 +736919,8 @@
               "episode": 5,
               "season": 1,
               "title": "Episode 5",
-              "streamUrl": "https://bcdnxw.hakunaymatata.com/resource/31402253c303f537db6170b762c7e874.mp4?sign=9a9b797af0b549f3294dad81fe4d6345&t=1795030641",
-              "directStreamUrl": "https://bcdnxw.hakunaymatata.com/resource/31402253c303f537db6170b762c7e874.mp4?sign=9a9b797af0b549f3294dad81fe4d6345&t=1795030641",
+              "streamUrl": "/api/moviebox/stream?id=3292762350108954536&path=final-table-hindi-OjBf6HXSeV3&se=1&ep=5",
+              "directStreamUrl": "https://bcdnxw.hakunaymatata.com/resource/31402253c303f537db6170b762c7e874.mp4?sign=f668539eede2098bbc854ac44b85e528&t=1795506805",
               "servers": [
                 {
                   "name": "Server 1 (Direct Fast CDN)",
@@ -736944,9 +736944,9 @@
               "number": "06",
               "title": "Episode 6",
               "season": 1,
-              "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/88a246701a758ebc209ddb8eb5b4c2a4.mp4?sign=7c798e90b6533a11bad84c13705d2300&t=1795027768",
+              "streamUrl": "/api/moviebox/stream?id=3292762350108954536&path=final-table-hindi-OjBf6HXSeV3&se=1&ep=6",
               "duration": "45 min",
-              "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/88a246701a758ebc209ddb8eb5b4c2a4.mp4?sign=7c798e90b6533a11bad84c13705d2300&t=1795027768",
+              "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/88a246701a758ebc209ddb8eb5b4c2a4.mp4?sign=6764e07d66daa65170796e75a77271d3&t=1795506266",
               "servers": [
                 {
                   "name": "Server 1 (Direct Fast CDN)",
@@ -736970,9 +736970,9 @@
               "number": "07",
               "title": "Episode 7",
               "season": 1,
-              "streamUrl": "https://bcdnxw.hakunaymatata.com/resource/4bafed70f194f26e14bc3d9c3561062d.mp4?sign=407a93c3ea76c4ebf26d653bdda0f212&t=1795029968",
+              "streamUrl": "/api/moviebox/stream?id=3292762350108954536&path=final-table-hindi-OjBf6HXSeV3&se=1&ep=7",
               "duration": "45 min",
-              "directStreamUrl": "https://bcdnxw.hakunaymatata.com/resource/4bafed70f194f26e14bc3d9c3561062d.mp4?sign=407a93c3ea76c4ebf26d653bdda0f212&t=1795029968",
+              "directStreamUrl": "https://bcdnxw.hakunaymatata.com/resource/4bafed70f194f26e14bc3d9c3561062d.mp4?sign=8b5033dc97f6db9db1be04db72249a4a&t=1795505784",
               "servers": [
                 {
                   "name": "Server 1 (Direct Fast CDN)",
@@ -736996,9 +736996,9 @@
               "number": "08",
               "title": "Episode 8",
               "season": 1,
-              "streamUrl": "https://bcdnxw.hakunaymatata.com/resource/48f918e9d93063fcfef7c705dc5fad2d.mp4?sign=43c80efc6b573498657495cd02240a31&t=1795027800",
+              "streamUrl": "/api/moviebox/stream?id=3292762350108954536&path=final-table-hindi-OjBf6HXSeV3&se=1&ep=8",
               "duration": "45 min",
-              "directStreamUrl": "https://bcdnxw.hakunaymatata.com/resource/48f918e9d93063fcfef7c705dc5fad2d.mp4?sign=43c80efc6b573498657495cd02240a31&t=1795027800",
+              "directStreamUrl": "https://bcdnxw.hakunaymatata.com/resource/48f918e9d93063fcfef7c705dc5fad2d.mp4?sign=598f3ef26bd846ddbcf445ac839e9bde&t=1795508776",
               "servers": [
                 {
                   "name": "Server 1 (Direct Fast CDN)",
@@ -737015,9 +737015,63 @@
                   "isDirect": true
                 }
               ]
+            },
+            {
+              "id": "mb-s-3292762350108954536_s1_e9",
+              "episode": 9,
+              "episodeNumber": 9,
+              "season": 1,
+              "seasonNumber": 1,
+              "title": "Episode 9",
+              "streamUrl": "/api/moviebox/stream?id=3292762350108954536&path=final-table-hindi-OjBf6HXSeV3&se=1&ep=9",
+              "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/59d24f34df70c2bc7ea9a5e9fff5503f.mp4?sign=666a223313ed7c11ee97899a45187a09&t=1795507952",
+              "duration": "55m",
+              "servers": [
+                {
+                  "name": "Server 1 (Direct Fast CDN)",
+                  "url": "https://bcdnxw.hakunaymatata.com/bt/59d24f34df70c2bc7ea9a5e9fff5503f.mp4?sign=666a223313ed7c11ee97899a45187a09&t=1795507952",
+                  "quality": "1080p",
+                  "audio": "Hindi",
+                  "isDirect": true
+                },
+                {
+                  "name": "Server 2 (Auto-Renewing 1080p)",
+                  "url": "/api/moviebox/stream?id=3292762350108954536&path=final-table-hindi-OjBf6HXSeV3&se=1&ep=9",
+                  "quality": "1080p",
+                  "audio": "Hindi",
+                  "isDirect": true
+                }
+              ]
+            },
+            {
+              "id": "mb-s-3292762350108954536_s1_e10",
+              "episode": 10,
+              "episodeNumber": 10,
+              "season": 1,
+              "seasonNumber": 1,
+              "title": "Episode 10",
+              "streamUrl": "/api/moviebox/stream?id=3292762350108954536&path=final-table-hindi-OjBf6HXSeV3&se=1&ep=10",
+              "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/b9fa7082d5008a7879667fa5e58a28bf.mp4?sign=eeb7fd34f55f3b2158367a320958ce32&t=1795508595",
+              "duration": "55m",
+              "servers": [
+                {
+                  "name": "Server 1 (Direct Fast CDN)",
+                  "url": "https://bcdnxw.hakunaymatata.com/bt/b9fa7082d5008a7879667fa5e58a28bf.mp4?sign=eeb7fd34f55f3b2158367a320958ce32&t=1795508595",
+                  "quality": "1080p",
+                  "audio": "Hindi",
+                  "isDirect": true
+                },
+                {
+                  "name": "Server 2 (Auto-Renewing 1080p)",
+                  "url": "/api/moviebox/stream?id=3292762350108954536&path=final-table-hindi-OjBf6HXSeV3&se=1&ep=10",
+                  "quality": "1080p",
+                  "audio": "Hindi",
+                  "isDirect": true
+                }
+              ]
             }
           ],
-          "episodesCount": 8
+          "episodesCount": 10
         }
       ],
       "streamUrl": "/api/moviebox/stream?id=3292762350108954536&path=final-table-hindi-OjBf6HXSeV3&se=1&ep=1",
@@ -737034,8 +737088,8 @@
           "episode": 1,
           "season": 1,
           "title": "Episode 1",
-          "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/1a18093e85eb559e0e3aa14a1676f6bd.mp4?sign=3fbd1e495e827fce291e6399b0f37982&t=1795030639",
-          "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/1a18093e85eb559e0e3aa14a1676f6bd.mp4?sign=3fbd1e495e827fce291e6399b0f37982&t=1795030639",
+          "streamUrl": "/api/moviebox/stream?id=3292762350108954536&path=final-table-hindi-OjBf6HXSeV3&se=1&ep=1",
+          "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/1a18093e85eb559e0e3aa14a1676f6bd.mp4?sign=0cfa72b2105a5017d0f2f8c6c540e3a0&t=1795507342",
           "servers": [
             {
               "name": "Server 1 (Direct Fast CDN)",
@@ -737058,8 +737112,8 @@
           "episode": 2,
           "season": 1,
           "title": "Episode 2",
-          "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/541982ebd684b8d9c6d6de86af7ece0a.mp4?sign=c31ba52ab1fae92383e97fff0bdd64dc&t=1795027911",
-          "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/541982ebd684b8d9c6d6de86af7ece0a.mp4?sign=c31ba52ab1fae92383e97fff0bdd64dc&t=1795027911",
+          "streamUrl": "/api/moviebox/stream?id=3292762350108954536&path=final-table-hindi-OjBf6HXSeV3&se=1&ep=2",
+          "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/541982ebd684b8d9c6d6de86af7ece0a.mp4?sign=e853c3bed077668055b1011d6c00d498&t=1795509023",
           "servers": [
             {
               "name": "Server 1 (Direct Fast CDN)",
@@ -737082,8 +737136,8 @@
           "episode": 3,
           "season": 1,
           "title": "Episode 3",
-          "streamUrl": "https://bcdnxw.hakunaymatata.com/vegamovies/bcc0d5d5434432cc836bb075c9698649.mp4?sign=9855b9f3632455aa6e20a280dd35a117&t=1795029095",
-          "directStreamUrl": "https://bcdnxw.hakunaymatata.com/vegamovies/bcc0d5d5434432cc836bb075c9698649.mp4?sign=9855b9f3632455aa6e20a280dd35a117&t=1795029095",
+          "streamUrl": "/api/moviebox/stream?id=3292762350108954536&path=final-table-hindi-OjBf6HXSeV3&se=1&ep=3",
+          "directStreamUrl": "https://bcdnxw.hakunaymatata.com/vegamovies/bcc0d5d5434432cc836bb075c9698649.mp4?sign=3220fe0852a44ae39cd1d9aa3b3f7fc6&t=1795508693",
           "servers": [
             {
               "name": "Server 1 (Direct Fast CDN)",
@@ -737106,8 +737160,8 @@
           "episode": 4,
           "season": 1,
           "title": "Episode 4",
-          "streamUrl": "https://bcdnxw.hakunaymatata.com/vegamovies/0b079b2233caa313009784f8770d3280.mp4?sign=af7c5311edc77a13201f61d7b02c34f7&t=1795028354",
-          "directStreamUrl": "https://bcdnxw.hakunaymatata.com/vegamovies/0b079b2233caa313009784f8770d3280.mp4?sign=af7c5311edc77a13201f61d7b02c34f7&t=1795028354",
+          "streamUrl": "/api/moviebox/stream?id=3292762350108954536&path=final-table-hindi-OjBf6HXSeV3&se=1&ep=4",
+          "directStreamUrl": "https://bcdnxw.hakunaymatata.com/vegamovies/0b079b2233caa313009784f8770d3280.mp4?sign=980ada736f07f8e2fef26c5ff593ea66&t=1795509007",
           "servers": [
             {
               "name": "Server 1 (Direct Fast CDN)",
@@ -737130,8 +737184,8 @@
           "episode": 5,
           "season": 1,
           "title": "Episode 5",
-          "streamUrl": "https://bcdnxw.hakunaymatata.com/resource/31402253c303f537db6170b762c7e874.mp4?sign=9a9b797af0b549f3294dad81fe4d6345&t=1795030641",
-          "directStreamUrl": "https://bcdnxw.hakunaymatata.com/resource/31402253c303f537db6170b762c7e874.mp4?sign=9a9b797af0b549f3294dad81fe4d6345&t=1795030641",
+          "streamUrl": "/api/moviebox/stream?id=3292762350108954536&path=final-table-hindi-OjBf6HXSeV3&se=1&ep=5",
+          "directStreamUrl": "https://bcdnxw.hakunaymatata.com/resource/31402253c303f537db6170b762c7e874.mp4?sign=f668539eede2098bbc854ac44b85e528&t=1795506805",
           "servers": [
             {
               "name": "Server 1 (Direct Fast CDN)",
@@ -737155,9 +737209,9 @@
           "number": "06",
           "title": "Episode 6",
           "season": 1,
-          "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/88a246701a758ebc209ddb8eb5b4c2a4.mp4?sign=7c798e90b6533a11bad84c13705d2300&t=1795027768",
+          "streamUrl": "/api/moviebox/stream?id=3292762350108954536&path=final-table-hindi-OjBf6HXSeV3&se=1&ep=6",
           "duration": "45 min",
-          "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/88a246701a758ebc209ddb8eb5b4c2a4.mp4?sign=7c798e90b6533a11bad84c13705d2300&t=1795027768",
+          "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/88a246701a758ebc209ddb8eb5b4c2a4.mp4?sign=6764e07d66daa65170796e75a77271d3&t=1795506266",
           "servers": [
             {
               "name": "Server 1 (Direct Fast CDN)",
@@ -737181,9 +737235,9 @@
           "number": "07",
           "title": "Episode 7",
           "season": 1,
-          "streamUrl": "https://bcdnxw.hakunaymatata.com/resource/4bafed70f194f26e14bc3d9c3561062d.mp4?sign=407a93c3ea76c4ebf26d653bdda0f212&t=1795029968",
+          "streamUrl": "/api/moviebox/stream?id=3292762350108954536&path=final-table-hindi-OjBf6HXSeV3&se=1&ep=7",
           "duration": "45 min",
-          "directStreamUrl": "https://bcdnxw.hakunaymatata.com/resource/4bafed70f194f26e14bc3d9c3561062d.mp4?sign=407a93c3ea76c4ebf26d653bdda0f212&t=1795029968",
+          "directStreamUrl": "https://bcdnxw.hakunaymatata.com/resource/4bafed70f194f26e14bc3d9c3561062d.mp4?sign=8b5033dc97f6db9db1be04db72249a4a&t=1795505784",
           "servers": [
             {
               "name": "Server 1 (Direct Fast CDN)",
@@ -737207,9 +737261,9 @@
           "number": "08",
           "title": "Episode 8",
           "season": 1,
-          "streamUrl": "https://bcdnxw.hakunaymatata.com/resource/48f918e9d93063fcfef7c705dc5fad2d.mp4?sign=43c80efc6b573498657495cd02240a31&t=1795027800",
+          "streamUrl": "/api/moviebox/stream?id=3292762350108954536&path=final-table-hindi-OjBf6HXSeV3&se=1&ep=8",
           "duration": "45 min",
-          "directStreamUrl": "https://bcdnxw.hakunaymatata.com/resource/48f918e9d93063fcfef7c705dc5fad2d.mp4?sign=43c80efc6b573498657495cd02240a31&t=1795027800",
+          "directStreamUrl": "https://bcdnxw.hakunaymatata.com/resource/48f918e9d93063fcfef7c705dc5fad2d.mp4?sign=598f3ef26bd846ddbcf445ac839e9bde&t=1795508776",
           "servers": [
             {
               "name": "Server 1 (Direct Fast CDN)",
@@ -737223,6 +737277,60 @@
               "url": "/api/moviebox/stream?id=3292762350108954536&path=final-table-hindi-OjBf6HXSeV3&se=1&ep=08",
               "quality": "1080p",
               "audio": "Hindi Dubbed",
+              "isDirect": true
+            }
+          ]
+        },
+        {
+          "id": "mb-s-3292762350108954536_s1_e9",
+          "episode": 9,
+          "episodeNumber": 9,
+          "season": 1,
+          "seasonNumber": 1,
+          "title": "Episode 9",
+          "streamUrl": "/api/moviebox/stream?id=3292762350108954536&path=final-table-hindi-OjBf6HXSeV3&se=1&ep=9",
+          "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/59d24f34df70c2bc7ea9a5e9fff5503f.mp4?sign=666a223313ed7c11ee97899a45187a09&t=1795507952",
+          "duration": "55m",
+          "servers": [
+            {
+              "name": "Server 1 (Direct Fast CDN)",
+              "url": "https://bcdnxw.hakunaymatata.com/bt/59d24f34df70c2bc7ea9a5e9fff5503f.mp4?sign=666a223313ed7c11ee97899a45187a09&t=1795507952",
+              "quality": "1080p",
+              "audio": "Hindi",
+              "isDirect": true
+            },
+            {
+              "name": "Server 2 (Auto-Renewing 1080p)",
+              "url": "/api/moviebox/stream?id=3292762350108954536&path=final-table-hindi-OjBf6HXSeV3&se=1&ep=9",
+              "quality": "1080p",
+              "audio": "Hindi",
+              "isDirect": true
+            }
+          ]
+        },
+        {
+          "id": "mb-s-3292762350108954536_s1_e10",
+          "episode": 10,
+          "episodeNumber": 10,
+          "season": 1,
+          "seasonNumber": 1,
+          "title": "Episode 10",
+          "streamUrl": "/api/moviebox/stream?id=3292762350108954536&path=final-table-hindi-OjBf6HXSeV3&se=1&ep=10",
+          "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/b9fa7082d5008a7879667fa5e58a28bf.mp4?sign=eeb7fd34f55f3b2158367a320958ce32&t=1795508595",
+          "duration": "55m",
+          "servers": [
+            {
+              "name": "Server 1 (Direct Fast CDN)",
+              "url": "https://bcdnxw.hakunaymatata.com/bt/b9fa7082d5008a7879667fa5e58a28bf.mp4?sign=eeb7fd34f55f3b2158367a320958ce32&t=1795508595",
+              "quality": "1080p",
+              "audio": "Hindi",
+              "isDirect": true
+            },
+            {
+              "name": "Server 2 (Auto-Renewing 1080p)",
+              "url": "/api/moviebox/stream?id=3292762350108954536&path=final-table-hindi-OjBf6HXSeV3&se=1&ep=10",
+              "quality": "1080p",
+              "audio": "Hindi",
               "isDirect": true
             }
           ]

@@ -3258,7 +3258,8 @@ app.get('/api/download', async (req, res) => {
     downloadHeaders['Referer'] = 'https://pkembed.site/';
   }
 
-  res.setHeader('X-Accel-Buffering', 'no');
+  // For /api/download, enable buffer-assisted acceleration for maximum throughput
+  res.setHeader('X-Accel-Buffering', 'yes');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
 
   if (req.socket && typeof req.socket.setNoDelay === 'function') {
@@ -3377,9 +3378,16 @@ app.get('/api/download', async (req, res) => {
 
     try {
       if (response && response.data) {
-        response.data.readableHighWaterMark = 1048576; // 1 MB high-speed streaming buffer
+        response.data.readableHighWaterMark = 4194304; // 4 MB high-speed streaming buffer
       }
-      res.writableHighWaterMark = 1048576;
+      res.writableHighWaterMark = 4194304;
+      if (res.socket) {
+        try {
+          if (typeof res.socket.setNoDelay === 'function') res.socket.setNoDelay(true);
+          if (typeof res.socket.setRecvBufferSize === 'function') res.socket.setRecvBufferSize(4194304);
+          if (typeof res.socket.setSendBufferSize === 'function') res.socket.setSendBufferSize(4194304);
+        } catch (_) {}
+      }
     } catch (e) {}
 
     if (response.status === 206 || response.headers['content-range']) {
