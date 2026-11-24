@@ -17,6 +17,54 @@ const movieboxService = require('./movieboxService');
 
 function extractZipSubtitle(buf) {
   if (!buf || buf.length < 30) return null;
+
+  // Method 1: Scan for .srt / .vtt / .ass files via Central Directory (always accurate compSize & offset)
+  let cdOffset = -1;
+  for (let i = buf.length - 22; i >= 0; i--) {
+    if (buf.readUInt32LE(i) === 0x06054b50) { // End of Central Directory
+      cdOffset = buf.readUInt32LE(i + 16);
+      break;
+    }
+  }
+
+  if (cdOffset >= 0 && cdOffset < buf.length) {
+    let cur = cdOffset;
+    while (cur < buf.length - 46 && buf.readUInt32LE(cur) === 0x02014b50) {
+      const compMethod = buf.readUInt16LE(cur + 10);
+      const compSize = buf.readUInt32LE(cur + 20);
+      const nameLen = buf.readUInt16LE(cur + 28);
+      const extraLen = buf.readUInt16LE(cur + 30);
+      const commentLen = buf.readUInt16LE(cur + 32);
+      const localHeaderOffset = buf.readUInt32LE(cur + 42);
+      const fileName = buf.toString('utf8', cur + 46, cur + 46 + nameLen);
+
+      const isSub = fileName.toLowerCase().endsWith('.srt') ||
+                    fileName.toLowerCase().endsWith('.vtt') ||
+                    fileName.toLowerCase().endsWith('.ass');
+
+      if (isSub && localHeaderOffset < buf.length - 30) {
+        if (buf.readUInt32LE(localHeaderOffset) === 0x04034b50) {
+          const lNameLen = buf.readUInt16LE(localHeaderOffset + 26);
+          const lExtraLen = buf.readUInt16LE(localHeaderOffset + 28);
+          const dataOffset = localHeaderOffset + 30 + lNameLen + lExtraLen;
+          const slice = (compSize > 0) ? buf.subarray(dataOffset, dataOffset + compSize) : buf.subarray(dataOffset);
+          let text = '';
+          try {
+            if (compMethod === 8) text = zlib.inflateRawSync(slice).toString('utf8');
+            else if (compMethod === 0) text = slice.toString('utf8');
+          } catch (_) {
+            try { text = zlib.inflateRawSync(buf.subarray(dataOffset)).toString('utf8'); } catch (_) {}
+          }
+          if (text && text.trim().length > 10) {
+            return { fileName, text };
+          }
+        }
+      }
+      cur += 46 + nameLen + extraLen + commentLen;
+    }
+  }
+
+  // Method 2: Scan local headers directly (fallback)
   let offset = 0;
   while (offset < buf.length - 30) {
     if (buf.readUInt32LE(offset) === 0x04034b50) {
@@ -26,16 +74,28 @@ function extractZipSubtitle(buf) {
       const extraLen = buf.readUInt16LE(offset + 28);
       const fileName = buf.toString('utf8', offset + 30, offset + 30 + nameLen);
       const dataOffset = offset + 30 + nameLen + extraLen;
-      const fileData = buf.subarray(dataOffset, dataOffset + compSize);
-      if (fileName.endsWith('.srt') || fileName.endsWith('.vtt') || fileName.endsWith('.ass')) {
+
+      const isSub = fileName.toLowerCase().endsWith('.srt') ||
+                    fileName.toLowerCase().endsWith('.vtt') ||
+                    fileName.toLowerCase().endsWith('.ass');
+
+      if (isSub) {
         let text = '';
         try {
-          if (compMethod === 8) text = zlib.inflateRawSync(fileData).toString('utf8');
-          else if (compMethod === 0) text = fileData.toString('utf8');
+          if (compMethod === 8) {
+            const slice = compSize > 0 ? buf.subarray(dataOffset, dataOffset + compSize) : buf.subarray(dataOffset);
+            try { text = zlib.inflateRawSync(slice).toString('utf8'); } catch (_) {
+              text = zlib.inflateRawSync(buf.subarray(dataOffset)).toString('utf8');
+            }
+          } else if (compMethod === 0) {
+            text = (compSize > 0 ? buf.subarray(dataOffset, dataOffset + compSize) : buf.subarray(dataOffset)).toString('utf8');
+          }
         } catch (_) {}
-        if (text) return { fileName, text };
+        if (text && text.trim().length > 10) {
+          return { fileName, text };
+        }
       }
-      offset = dataOffset + compSize;
+      offset = (compSize > 0) ? (dataOffset + compSize) : (dataOffset + 1);
     } else {
       offset++;
     }

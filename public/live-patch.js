@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.2.6 (Home & Section Trending 100% Dynamic Curator)
+// FOBS TV Live OTA Patch Bundle v2.2.7 (SubSource Decompressor, Sub Auto-Sync Engine & 2-Finger Pinch Resize)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.2.6 (Home & Section Trending 100% Dynamic Curator) executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.2.6';
+  console.log('⚡ FOBS TV Live Patch v2.2.7 (SubSource Decompressor, Sub Auto-Sync Engine & 2-Finger Pinch Resize) executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.2.7';
 
   const REMARRIED_EP5 = {
     id: 'mb-s-579116273137862480_s1_e5',
@@ -7969,12 +7969,29 @@ window.renderDownloadsList = renderDownloadsList;;
           throw new Error('No cues found in downloaded subtitle');
         }
 
-        if (typeof subtitleState !== 'undefined') {
-          subtitleState.cues = cues;
-          subtitleState.enabled = true;
-          subtitleState.activeSubId = id;
-          subtitleState.currentTrackId = `online_${id}`;
-          localStorage.setItem('fobs_subtitle_enabled', 'true');
+        // Normalize both startTime/endTime and start/end for all cues
+        cues.forEach(c => {
+          const s = (typeof c.startTime === 'number') ? c.startTime : ((typeof c.start === 'number') ? c.start : 0);
+          const e = (typeof c.endTime === 'number') ? c.endTime : ((typeof c.end === 'number') ? c.end : s + 2);
+          c.startTime = s;
+          c.start = s;
+          c.endTime = e;
+          c.end = e;
+        });
+
+        const state = window.subtitleState || (typeof subtitleState !== 'undefined' ? subtitleState : null);
+        if (state) {
+          state.cues = cues;
+          state.enabled = true;
+          state.activeSubId = id;
+          state.currentTrackId = `online_${id}`;
+          try {
+            localStorage.setItem('fobs_subtitle_enabled', 'true');
+            const savedSettings = JSON.parse(localStorage.getItem('fobs_subtitle_settings') || '{}');
+            savedSettings.enabled = true;
+            savedSettings.currentTrackId = `online_${id}`;
+            localStorage.setItem('fobs_subtitle_settings', JSON.stringify(savedSettings));
+          } catch (_) {}
 
           const newTrack = {
             id: `online_${id}`,
@@ -7985,11 +8002,13 @@ window.renderDownloadsList = renderDownloadsList;;
             rawCues: cues
           };
 
-          const existingIdx = subtitleState.availableTracks.findIndex(t => t.id === newTrack.id);
-          if (existingIdx >= 0) {
-            subtitleState.availableTracks[existingIdx] = newTrack;
-          } else {
-            subtitleState.availableTracks.push(newTrack);
+          if (Array.isArray(state.availableTracks)) {
+            const existingIdx = state.availableTracks.findIndex(t => t.id === newTrack.id);
+            if (existingIdx >= 0) {
+              state.availableTracks[existingIdx] = newTrack;
+            } else {
+              state.availableTracks.push(newTrack);
+            }
           }
 
           if (typeof renderSubtitleLists === 'function') renderSubtitleLists();
@@ -8015,17 +8034,68 @@ window.renderDownloadsList = renderDownloadsList;;
     };
 
     // 39.2 Subtitle Auto-Sync Engine
-    window.autoSyncSubtitlesToVideo = function() {
+    window.autoSyncSubtitlesToVideo = async function() {
       const vp = document.getElementById('mainVideoPlayer');
-      const state = window.subtitleState;
-      if (!vp || !state || !Array.isArray(state.cues) || state.cues.length === 0) {
+      const state = window.subtitleState || (typeof subtitleState !== 'undefined' ? subtitleState : null);
+      if (!vp || !state) {
         if (typeof showToast === 'function') {
-          showToast('⚠️ আগে একটি সাবটাইটেল সিলেক্ট করুন (Select a subtitle first)', 'warning');
+          showToast('⚠️ প্লেয়ার প্রস্তুত নয়', 'warning');
+        }
+        return;
+      }
+
+      // If state.cues is empty, attempt to activate/load the currently selected or first available track!
+      if (!Array.isArray(state.cues) || state.cues.length === 0) {
+        let candidateTrack = state.availableTracks?.find(t => t.id === state.currentTrackId || t.langCode === state.currentTrackId);
+        if (!candidateTrack || candidateTrack.id === 'off') {
+          candidateTrack = state.availableTracks?.find(t => t.langCode === 'bn') ||
+                          state.availableTracks?.find(t => t.langCode === 'en') ||
+                          state.availableTracks?.find(t => t.id !== 'off');
+        }
+
+        if (candidateTrack) {
+          if (typeof showToast === 'function') showToast(`⚡ সাবটাইটেল সক্রিয় ও সিঙ্ক হচ্ছে: ${candidateTrack.language}...`, 'info');
+          if (typeof selectSubtitleTrack === 'function') {
+            await selectSubtitleTrack(candidateTrack.id);
+          }
+        }
+      }
+
+      // Fallback: check native video textTracks
+      if ((!Array.isArray(state.cues) || state.cues.length === 0) && vp.textTracks && vp.textTracks.length > 0) {
+        for (let i = 0; i < vp.textTracks.length; i++) {
+          const tt = vp.textTracks[i];
+          if (tt && tt.cues && tt.cues.length > 0) {
+            const extracted = [];
+            for (let j = 0; j < tt.cues.length; j++) {
+              const tc = tt.cues[j];
+              extracted.push({ startTime: tc.startTime, endTime: tc.endTime, start: tc.startTime, end: tc.endTime, text: tc.text });
+            }
+            state.cues = extracted;
+            state.enabled = true;
+            break;
+          }
+        }
+      }
+
+      if (!Array.isArray(state.cues) || state.cues.length === 0) {
+        if (typeof showToast === 'function') {
+          showToast('⚠️ আগে একটি সাবটাইটেল সিলেক্ট বা ডাউনলোড করুন', 'warning');
         }
         return;
       }
 
       const cues = state.cues;
+      // Normalize startTime and start, endTime and end across all cues
+      for (const c of cues) {
+        const s = (typeof c.startTime === 'number') ? c.startTime : ((typeof c.start === 'number') ? c.start : 0);
+        const e = (typeof c.endTime === 'number') ? c.endTime : ((typeof c.end === 'number') ? c.end : s + 2);
+        c.startTime = s;
+        c.start = s;
+        c.endTime = e;
+        c.end = e;
+      }
+
       const videoDuration = vp.duration || 0;
       const currentPos = vp.currentTime || 0;
       const firstCue = cues[0];
@@ -8035,33 +8105,31 @@ window.renderDownloadsList = renderDownloadsList;;
       let nearestCue = null;
       let minDiff = 999999;
       for (const c of cues) {
-        const diff = Math.abs(c.start - currentPos);
-        if (diff < minDiff && diff < 20) {
+        const diff = Math.abs(c.startTime - currentPos);
+        if (diff < minDiff && diff < 25) {
           minDiff = diff;
           nearestCue = c;
         }
       }
 
       if (nearestCue && minDiff > 0.3) {
-        syncAdjustment = currentPos - nearestCue.start;
-      } else if (videoDuration > 60 && lastCue.end > 0) {
-        if (firstCue.start < 2 && videoDuration > 120) {
-          syncAdjustment = 4.5;
-        } else {
-          const spanRatio = videoDuration / lastCue.end;
-          if (Math.abs(spanRatio - 1.0) > 0.01 && Math.abs(spanRatio - 1.0) < 0.15) {
-            for (const c of cues) {
-              c.start = c.start * spanRatio;
-              c.end = c.end * spanRatio;
-            }
-            if (typeof showToast === 'function') {
-              showToast(`⚡ সাবটাইটেল ফ্রেমরেট ও রানটাইম অনুযায়ী অটো সিঙ্ক সম্পন্ন হয়েছে! (${spanRatio.toFixed(3)}x)`, 'success');
-            }
-            if (typeof renderActiveSubtitleCue === 'function') {
-              renderActiveSubtitleCue(currentPos + (window.appState?.streamSeekOffset || 0));
-            }
-            return;
+        syncAdjustment = currentPos - nearestCue.startTime;
+      } else if (videoDuration > 60 && lastCue.endTime > 0) {
+        const spanRatio = videoDuration / lastCue.endTime;
+        if (Math.abs(spanRatio - 1.0) > 0.008 && Math.abs(spanRatio - 1.0) < 0.15) {
+          for (const c of cues) {
+            c.startTime = c.startTime * spanRatio;
+            c.start = c.startTime;
+            c.endTime = c.endTime * spanRatio;
+            c.end = c.endTime;
           }
+          if (typeof renderActiveSubtitleCue === 'function') {
+            renderActiveSubtitleCue(currentPos + (window.appState?.streamSeekOffset || 0));
+          }
+          if (typeof showToast === 'function') {
+            showToast(`⚡ সাবটাইটেল ফ্রেমরেট ও রানটাইম অনুযায়ী অটো সিঙ্ক সম্পন্ন হয়েছে! (${spanRatio.toFixed(3)}x)`, 'success');
+          }
+          return;
         }
       }
 
@@ -8071,8 +8139,10 @@ window.renderDownloadsList = renderDownloadsList;;
 
       state.syncOffset = (state.syncOffset || 0) + syncAdjustment;
       for (const c of cues) {
-        c.start += syncAdjustment;
-        c.end += syncAdjustment;
+        c.startTime += syncAdjustment;
+        c.start = c.startTime;
+        c.endTime += syncAdjustment;
+        c.end = c.endTime;
       }
 
       if (typeof renderActiveSubtitleCue === 'function') {
@@ -8087,21 +8157,51 @@ window.renderDownloadsList = renderDownloadsList;;
 
     // 39.3 MX Player Style 2-Finger Pinch Subtitle Resizer
     function setupSubtitlePinchResize() {
-      const container = document.getElementById('videoContainer') || document.getElementById('mainVideoPlayer');
-      if (!container || container._hasPinchResize) return;
-      container._hasPinchResize = true;
+      if (window._fobsPinchResizeInitialized) return;
+      window._fobsPinchResizeInitialized = true;
 
-      let initialPinchDist = null;
-      let initialFontSize = 18;
+      // Inject custom persistent CSS style for pinch resize
+      let styleEl = document.getElementById('fobsPinchSubStyle');
+      if (!styleEl) {
+        styleEl = document.createElement('style');
+        styleEl.id = 'fobsPinchSubStyle';
+        styleEl.innerHTML = `
+          .custom-subtitle-cue, #customSubtitleCueText {
+            font-size: var(--fobs-sub-pinch-size, 18px) !important;
+            transition: font-size 0.04s ease-out;
+          }
+          #subSizePinchHud {
+            position: fixed;
+            top: 22%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(10, 15, 29, 0.94);
+            color: #00f2fe;
+            border: 1px solid rgba(0, 242, 254, 0.45);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.7);
+            padding: 10px 22px;
+            border-radius: 25px;
+            font-size: 15px;
+            font-weight: 700;
+            z-index: 999999;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.2s ease;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            backdrop-filter: blur(8px);
+          }
+        `;
+        document.head.appendChild(styleEl);
+      }
+
       let hudEl = document.getElementById('subSizePinchHud');
-
       if (!hudEl) {
         hudEl = document.createElement('div');
         hudEl.id = 'subSizePinchHud';
-        hudEl.style.cssText = 'position: absolute; top: 18%; left: 50%; transform: translate(-50%, -50%); background: rgba(0, 0, 0, 0.85); color: #00f2fe; border: 1px solid rgba(0, 242, 254, 0.4); box-shadow: 0 4px 20px rgba(0,0,0,0.6); padding: 8px 18px; border-radius: 20px; font-size: 14px; font-weight: 700; z-index: 99999; pointer-events: none; opacity: 0; transition: opacity 0.2s ease; display: flex; align-items: center; gap: 8px; backdrop-filter: blur(6px);';
         hudEl.innerHTML = '<i class="fa-solid fa-text-height"></i> <span id="subSizeHudText">Subtitle Size: 18px</span>';
-        const playerOverlay = document.getElementById('playerOverlay') || document.body;
-        playerOverlay.appendChild(hudEl);
+        document.body.appendChild(hudEl);
       }
 
       let hudFadeTimer = null;
@@ -8110,40 +8210,95 @@ window.renderDownloadsList = renderDownloadsList;;
         if (textEl) textEl.textContent = `Subtitle Size: ${size}px`;
         hudEl.style.opacity = '1';
         clearTimeout(hudFadeTimer);
-        hudFadeTimer = setTimeout(() => { hudEl.style.opacity = '0'; }, 1000);
+        hudFadeTimer = setTimeout(() => { hudEl.style.opacity = '0'; }, 1200);
       };
 
-      container.addEventListener('touchstart', (e) => {
-        if (e.touches.length === 2) {
-          initialPinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-          const saved = parseInt(localStorage.getItem('fobs_sub_font_size') || '18', 10);
-          initialFontSize = (window.subtitleState && window.subtitleState.fontSize) || saved || 18;
-        }
-      }, { passive: true });
+      let initialPinchDist = null;
+      let initialFontSize = 18;
+      let isPinching = false;
 
-      container.addEventListener('touchmove', (e) => {
-        if (e.touches.length === 2 && initialPinchDist) {
-          const currentDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      function isPointInVideo(x, y) {
+        const overlay = document.getElementById('playerOverlay');
+        if (!overlay || overlay.style.display === 'none') return false;
+        const vc = document.getElementById('videoContainer') || overlay;
+        const rect = vc.getBoundingClientRect();
+        return (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom);
+      }
+
+      // Use capture: true on window so 2-finger pinch is caught before any tap/gesture detector
+      window.addEventListener('touchstart', (e) => {
+        if (e.touches && e.touches.length === 2) {
+          const t0 = e.touches[0];
+          const t1 = e.touches[1];
+          if (isPointInVideo(t0.clientX, t0.clientY) || isPointInVideo(t1.clientX, t1.clientY)) {
+            isPinching = true;
+            initialPinchDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+            const savedSize = parseInt(localStorage.getItem('fobs_subtitle_size') || '18', 10);
+            initialFontSize = (window.subtitleState && window.subtitleState.fontSize) || savedSize || 18;
+
+            // Show preview cue if no subtitle is currently visible
+            const overlay = document.getElementById('customSubtitleOverlay');
+            const cueTextEl = document.getElementById('customSubtitleCueText');
+            if (overlay && cueTextEl && (!cueTextEl.innerText || overlay.style.display === 'none')) {
+              cueTextEl.innerText = '[ Subtitle Size Preview ]';
+              overlay.style.display = 'flex';
+              overlay.style.visibility = 'visible';
+              overlay.style.opacity = '1';
+              overlay._isPinchPreview = true;
+            }
+          }
+        }
+      }, { capture: true, passive: false });
+
+      window.addEventListener('touchmove', (e) => {
+        if (e.touches && e.touches.length === 2 && isPinching && initialPinchDist) {
+          try { e.preventDefault(); } catch (_) {}
+          const t0 = e.touches[0];
+          const t1 = e.touches[1];
+          const currentDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
           const scale = currentDist / initialPinchDist;
-          const newSize = Math.round(Math.min(34, Math.max(12, initialFontSize * scale)));
+          const newSize = Math.round(Math.min(45, Math.max(12, initialFontSize * scale)));
 
           if (window.subtitleState) window.subtitleState.fontSize = newSize;
-          const cueTextEl = document.querySelector('#customSubtitleOverlay .custom-subtitle-cue, .custom-subtitle-cue, #customSubtitleCueText');
+          document.documentElement.style.setProperty('--fobs-sub-pinch-size', `${newSize}px`);
+          const cueTextEl = document.getElementById('customSubtitleCueText');
           if (cueTextEl) {
             cueTextEl.style.setProperty('font-size', `${newSize}px`, 'important');
           }
           showHud(newSize);
         }
-      }, { passive: true });
+      }, { capture: true, passive: false });
 
-      container.addEventListener('touchend', (e) => {
-        if (e.touches.length < 2 && initialPinchDist) {
+      const onTouchEnd = (e) => {
+        if (isPinching && (!e.touches || e.touches.length < 2)) {
+          isPinching = false;
           initialPinchDist = null;
-          if (window.subtitleState && window.subtitleState.fontSize) {
-            localStorage.setItem('fobs_sub_font_size', String(window.subtitleState.fontSize));
+          const finalSize = (window.subtitleState && window.subtitleState.fontSize) || 18;
+          try {
+            localStorage.setItem('fobs_subtitle_size', String(finalSize));
+            const saved = JSON.parse(localStorage.getItem('fobs_subtitle_settings') || '{}');
+            saved.fontSize = finalSize;
+            localStorage.setItem('fobs_subtitle_settings', JSON.stringify(saved));
+          } catch (_) {}
+          if (typeof window.setSubtitleSize === 'function') {
+            try { window.setSubtitleSize(finalSize); } catch (_) {}
+          }
+          const overlay = document.getElementById('customSubtitleOverlay');
+          const cueTextEl = document.getElementById('customSubtitleCueText');
+          if (overlay && overlay._isPinchPreview && cueTextEl) {
+            overlay._isPinchPreview = false;
+            setTimeout(() => {
+              if (overlay._isPinchPreview === false && cueTextEl.innerText === '[ Subtitle Size Preview ]') {
+                cueTextEl.innerText = '';
+                overlay.style.display = 'none';
+              }
+            }, 800);
           }
         }
-      }, { passive: true });
+      };
+
+      window.addEventListener('touchend', onTouchEnd, { capture: true, passive: true });
+      window.addEventListener('touchcancel', onTouchEnd, { capture: true, passive: true });
     }
 
     // 39.4 Dynamic Injection of Sub Auto-Sync Button
@@ -8458,5 +8613,5 @@ window.renderDownloadsList = renderDownloadsList;;
     console.warn('Curated trending app hook error:', err);
   }
 
-  console.log('✅ FOBS TV Live Patch v2.2.6 active: Home & Section Trending 100% Dynamic Curator, Sub Auto-Sync, Me Notices.');
+  console.log('✅ FOBS TV Live Patch v2.2.7 active: SubSource Decompressor, Auto-Sync & 2-Finger Pinch Subtitle Resize.');
 })();

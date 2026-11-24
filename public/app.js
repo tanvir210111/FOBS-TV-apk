@@ -7534,15 +7534,14 @@ async function downloadAndApplySubtitle(id, encodedUrl, lang, title) {
 
   try {
     let target = decodeURIComponent(encodedUrl || '');
+    const apiBase = (typeof getApiBaseUrl === 'function') ? getApiBaseUrl() : (API_BASE_URL || '');
     let fetchUrl = '';
-    if (target.startsWith('http')) {
-      fetchUrl = target;
-    } else if (target.startsWith('/api/subtitles/download')) {
-      fetchUrl = `${API_BASE_URL}${target}`;
+    if (target.startsWith('/api/subtitles/download')) {
+      fetchUrl = `${apiBase}${target}`;
     } else if (target.includes('subsourceLink=')) {
-      fetchUrl = `${API_BASE_URL}/api/subtitles/download?${target.replace(/^\/?api\/subtitles\/download\??/, '')}`;
+      fetchUrl = `${apiBase}/api/subtitles/download?${target.replace(/^\/?api\/subtitles\/download\??/, '')}`;
     } else {
-      fetchUrl = `${API_BASE_URL}/api/subtitles/download?url=${encodeURIComponent(target)}`;
+      fetchUrl = `${apiBase}/api/subtitles/download?url=${encodeURIComponent(target)}`;
     }
 
     if (!fetchUrl.includes('json=')) {
@@ -7570,6 +7569,15 @@ async function downloadAndApplySubtitle(id, encodedUrl, lang, title) {
     if (!Array.isArray(cues) || cues.length === 0) {
       throw new Error('No cues found in downloaded subtitle');
     }
+
+    cues.forEach(c => {
+      const s = (typeof c.startTime === 'number') ? c.startTime : ((typeof c.start === 'number') ? c.start : 0);
+      const e = (typeof c.endTime === 'number') ? c.endTime : ((typeof c.end === 'number') ? c.end : s + 2);
+      c.startTime = s;
+      c.start = s;
+      c.endTime = e;
+      c.end = e;
+    });
 
     // Register into subtitleState
     subtitleState.cues = cues;
