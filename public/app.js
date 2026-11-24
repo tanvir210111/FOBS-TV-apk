@@ -7038,44 +7038,21 @@ function renderActiveSubtitleCue(currentTime) {
   const overlay = document.getElementById('customSubtitleOverlay');
   const cueTextEl = document.getElementById('customSubtitleCueText');
   const ptStrip = document.getElementById('portraitSubStrip');
-  const ptText = document.getElementById('portraitSubText');
-
-  const isLandscapeOrFullscreen = document.body.classList.contains('is-fullscreen') ||
-                                  document.body.classList.contains('fullscreen-landscape') ||
-                                  (window.innerWidth > window.innerHeight && window.innerWidth >= 600);
+  if (ptStrip) ptStrip.style.setProperty('display', 'none', 'important');
 
   if (activeCue && activeCue.text && activeCue.text.trim()) {
     const txt = activeCue.text.trim();
-
-    if (isLandscapeOrFullscreen) {
-      // Landscape: in-video overlay above control bar
-      if (cueTextEl) {
-        cueTextEl.innerText = txt;
-        applySubtitleStylesToElement(cueTextEl);
-        cueTextEl.style.setProperty('pointer-events', 'none', 'important');
-      }
-      if (overlay) {
-        applySubtitlePosition();
-        overlay.style.display = 'flex';
-        overlay.style.visibility = 'visible';
-        overlay.style.opacity = '1';
-        overlay.style.setProperty('pointer-events', 'none', 'important');
-      }
-      if (ptStrip) ptStrip.style.setProperty('display', 'none', 'important');
-    } else {
-      // Portrait: placed cleanly below video player runtime bar!
-      if (ptText && ptStrip) {
-        ptText.innerText = txt;
-        ptStrip.style.setProperty('display', 'flex', 'important');
-      }
-      if (cueTextEl) {
-        cueTextEl.innerText = txt;
-        applySubtitleStylesToElement(cueTextEl);
-        cueTextEl.style.setProperty('pointer-events', 'none', 'important');
-      }
-      if (overlay) {
-        overlay.style.setProperty('display', 'none', 'important');
-      }
+    if (cueTextEl) {
+      cueTextEl.innerText = txt;
+      applySubtitleStylesToElement(cueTextEl);
+      cueTextEl.style.setProperty('pointer-events', 'none', 'important');
+    }
+    if (overlay) {
+      applySubtitlePosition();
+      overlay.style.display = 'flex';
+      overlay.style.visibility = 'visible';
+      overlay.style.opacity = '1';
+      overlay.style.setProperty('pointer-events', 'none', 'important');
     }
   } else {
     if (overlay && !overlay._isPinchPreview) {
@@ -7083,7 +7060,6 @@ function renderActiveSubtitleCue(currentTime) {
       overlay.style.visibility = 'hidden';
     }
     if (cueTextEl && (!overlay || !overlay._isPinchPreview)) cueTextEl.innerText = '';
-    if (ptText) ptText.innerText = '';
   }
 }
 

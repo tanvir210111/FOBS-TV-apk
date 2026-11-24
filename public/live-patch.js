@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.2.8 (Subtitle Below Video Runtime & Zero Touch Blocking)
+// FOBS TV Live OTA Patch Bundle v2.2.9 (Touch-Free In-Video Subtitle System)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.2.8 (Subtitle Below Video Runtime & Zero Touch Blocking) executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.2.8';
+  console.log('⚡ FOBS TV Live Patch v2.2.9 (Touch-Free In-Video Subtitle System) executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.2.9';
 
   const REMARRIED_EP5 = {
     id: 'mb-s-579116273137862480_s1_e5',
@@ -8323,87 +8323,80 @@ window.renderDownloadsList = renderDownloadsList;;
       }
     }
 
-    // 39.5 Portrait Subtitle Strip (Below Video Player Runtime Bar) & Zero-Touch Seek Safety
-    function setupPortraitSubtitleStrip() {
-      // 1. Inject Styles
-      let styleEl = document.getElementById('fobsSubBelowRuntimeStyle');
+    // 39.5 In-Video Subtitles (Touch-Free: Zero Seek / Runtime Conflict)
+    function setupTouchFreeInVideoSubtitles() {
+      // 1. Remove or hide any exterior portrait strip
+      const ptStrip = document.getElementById('portraitSubStrip');
+      if (ptStrip) {
+        ptStrip.style.setProperty('display', 'none', 'important');
+        try { ptStrip.remove(); } catch (_) {}
+      }
+
+      // 2. Inject Styles ensuring subtitles live inside video frame with ZERO touch obstruction
+      let styleEl = document.getElementById('fobsTouchFreeInVideoSubStyle');
       if (!styleEl) {
         styleEl = document.createElement('style');
-        styleEl.id = 'fobsSubBelowRuntimeStyle';
+        styleEl.id = 'fobsTouchFreeInVideoSubStyle';
         styleEl.innerHTML = `
           .custom-subtitle-overlay {
+            position: absolute !important;
+            bottom: var(--sub-bottom-offset, 52px) !important;
+            left: 0 !important;
+            right: 0 !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
             pointer-events: none !important;
             z-index: 1000000 !important;
-            bottom: var(--sub-bottom-offset, 76px) !important;
+            padding: 0 16px !important;
+            text-align: center !important;
           }
-          .custom-subtitle-cue {
+          body.fullscreen-landscape .custom-subtitle-overlay,
+          body.is-fullscreen .custom-subtitle-overlay {
+            bottom: var(--sub-bottom-offset, 76px) !important;
+            padding: 0 44px !important;
+            z-index: 1000000 !important;
+            pointer-events: none !important;
+          }
+          @media (orientation: landscape) {
+            .custom-subtitle-overlay {
+              bottom: var(--sub-bottom-offset, 76px) !important;
+              padding: 0 44px !important;
+              z-index: 1000000 !important;
+              pointer-events: none !important;
+            }
+          }
+          .custom-subtitle-cue, #customSubtitleCueText {
             pointer-events: none !important;
             user-select: none !important;
             -webkit-user-select: none !important;
             touch-action: none !important;
+            font-size: var(--fobs-sub-pinch-size, 18px) !important;
           }
-          .portrait-subtitle-strip {
-            display: none;
-            align-items: center !important;
-            justify-content: center !important;
-            min-height: 38px !important;
-            background: rgba(8, 12, 22, 0.98) !important;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
-            padding: 6px 14px !important;
-            text-align: center !important;
-            pointer-events: none !important;
-            z-index: 10 !important;
-            transition: all 0.2s ease !important;
-            box-sizing: border-box !important;
-            width: 100% !important;
-          }
-          body.is-fullscreen .portrait-subtitle-strip,
-          body.fullscreen-landscape .portrait-subtitle-strip {
+          .portrait-subtitle-strip, #portraitSubStrip {
             display: none !important;
-          }
-          .portrait-sub-text {
-            font-family: 'Plus Jakarta Sans', 'Hind Siliguri', 'Noto Sans Bengali', sans-serif !important;
-            font-weight: 700 !important;
-            font-size: var(--fobs-sub-pinch-size, 16px) !important;
-            color: #00f2fe !important;
-            line-height: 1.4 !important;
-            text-shadow: 0 1px 3px rgba(0,0,0,0.8) !important;
-            pointer-events: none !important;
-            word-break: break-word !important;
-            max-width: 95% !important;
           }
         `;
         document.head.appendChild(styleEl);
       }
 
-      // 2. Ensure DOM Element Exists right below #videoContainer
-      let strip = document.getElementById('portraitSubStrip');
-      const videoContainer = document.getElementById('videoContainer');
-      if (!strip && videoContainer) {
-        strip = document.createElement('div');
-        strip.className = 'portrait-subtitle-strip';
-        strip.id = 'portraitSubStrip';
-        strip.innerHTML = '<span class="portrait-sub-text" id="portraitSubText"></span>';
-        if (videoContainer.nextSibling) {
-          videoContainer.parentNode.insertBefore(strip, videoContainer.nextSibling);
-        } else {
-          videoContainer.parentNode.appendChild(strip);
-        }
-      }
-
-      // 3. Hook/Override renderActiveSubtitleCue so cue text routes cleanly below player in portrait
-      if (!window._fobsRenderSubCueHooked) {
-        window._fobsRenderSubCueHooked = true;
+      // 3. Hook renderActiveSubtitleCue so cues always render inside video overlay
+      if (!window._fobsRenderSubCueHookedV2) {
+        window._fobsRenderSubCueHookedV2 = true;
         const origRenderSubCue = window.renderActiveSubtitleCue;
 
         window.renderActiveSubtitleCue = function(currentTime) {
           const state = window.subtitleState || (typeof subtitleState !== 'undefined' ? subtitleState : null);
           const vp = document.getElementById('mainVideoPlayer');
+          const overlay = document.getElementById('customSubtitleOverlay');
+          const cueTextEl = document.getElementById('customSubtitleCueText');
+
           if (!state || !state.enabled || !Array.isArray(state.cues) || state.cues.length === 0) {
-            const ptText = document.getElementById('portraitSubText');
-            if (ptText) ptText.innerText = '';
-            const ptStrip = document.getElementById('portraitSubStrip');
-            if (ptStrip) ptStrip.style.setProperty('display', 'none', 'important');
+            if (overlay && !overlay._isPinchPreview) {
+              overlay.style.display = 'none';
+              overlay.style.visibility = 'hidden';
+            }
+            if (cueTextEl && (!overlay || !overlay._isPinchPreview)) cueTextEl.innerText = '';
             if (typeof origRenderSubCue === 'function') origRenderSubCue.apply(this, arguments);
             return;
           }
@@ -8417,52 +8410,19 @@ window.renderDownloadsList = renderDownloadsList;;
             return s <= syncedTime && syncedTime <= e;
           });
 
-          const overlay = document.getElementById('customSubtitleOverlay');
-          const cueTextEl = document.getElementById('customSubtitleCueText');
-          let ptStripEl = document.getElementById('portraitSubStrip');
-          let ptTextEl = document.getElementById('portraitSubText');
-
-          if (!ptStripEl && videoContainer) {
-            setupPortraitSubtitleStrip();
-            ptStripEl = document.getElementById('portraitSubStrip');
-            ptTextEl = document.getElementById('portraitSubText');
-          }
-
-          const isLandscape = document.body.classList.contains('is-fullscreen') ||
-                              document.body.classList.contains('fullscreen-landscape') ||
-                              (window.innerWidth > window.innerHeight && window.innerWidth >= 600);
-
           if (activeCue && activeCue.text && activeCue.text.trim()) {
             const txt = activeCue.text.trim();
-            if (isLandscape) {
-              // Fullscreen landscape: render in-video overlay above bottom controls with pointer-events: none
-              if (cueTextEl) {
-                cueTextEl.innerText = txt;
-                if (typeof applySubtitleStylesToElement === 'function') applySubtitleStylesToElement(cueTextEl);
-                cueTextEl.style.setProperty('pointer-events', 'none', 'important');
-              }
-              if (overlay) {
-                if (typeof applySubtitlePosition === 'function') applySubtitlePosition();
-                overlay.style.display = 'flex';
-                overlay.style.visibility = 'visible';
-                overlay.style.opacity = '1';
-                overlay.style.setProperty('pointer-events', 'none', 'important');
-              }
-              if (ptStripEl) ptStripEl.style.setProperty('display', 'none', 'important');
-            } else {
-              // Portrait: render cleanly in dedicated strip BELOW video player runtime bar!
-              if (ptTextEl && ptStripEl) {
-                ptTextEl.innerText = txt;
-                ptStripEl.style.setProperty('display', 'flex', 'important');
-              }
-              if (cueTextEl) {
-                cueTextEl.innerText = txt;
-                if (typeof applySubtitleStylesToElement === 'function') applySubtitleStylesToElement(cueTextEl);
-                cueTextEl.style.setProperty('pointer-events', 'none', 'important');
-              }
-              if (overlay) {
-                overlay.style.setProperty('display', 'none', 'important');
-              }
+            if (cueTextEl) {
+              cueTextEl.innerText = txt;
+              if (typeof applySubtitleStylesToElement === 'function') applySubtitleStylesToElement(cueTextEl);
+              cueTextEl.style.setProperty('pointer-events', 'none', 'important');
+            }
+            if (overlay) {
+              if (typeof applySubtitlePosition === 'function') applySubtitlePosition();
+              overlay.style.display = 'flex';
+              overlay.style.visibility = 'visible';
+              overlay.style.opacity = '1';
+              overlay.style.setProperty('pointer-events', 'none', 'important');
             }
           } else {
             if (overlay && !overlay._isPinchPreview) {
@@ -8470,7 +8430,6 @@ window.renderDownloadsList = renderDownloadsList;;
               overlay.style.visibility = 'hidden';
             }
             if (cueTextEl && (!overlay || !overlay._isPinchPreview)) cueTextEl.innerText = '';
-            if (ptTextEl) ptTextEl.innerText = '';
           }
         };
       }
@@ -8478,10 +8437,10 @@ window.renderDownloadsList = renderDownloadsList;;
 
     setInterval(injectSubAutoSyncButton, 1000);
     setInterval(setupSubtitlePinchResize, 1500);
-    setInterval(setupPortraitSubtitleStrip, 1500);
+    setInterval(setupTouchFreeInVideoSubtitles, 1500);
     setTimeout(injectSubAutoSyncButton, 500);
     setTimeout(setupSubtitlePinchResize, 800);
-    setTimeout(setupPortraitSubtitleStrip, 800);
+    setTimeout(setupTouchFreeInVideoSubtitles, 800);
   } catch (err) {
     console.warn('Subtitle enhancements engine error:', err);
   }
@@ -8768,5 +8727,5 @@ window.renderDownloadsList = renderDownloadsList;;
     console.warn('Curated trending app hook error:', err);
   }
 
-  console.log('✅ FOBS TV Live Patch v2.2.8 active: SubSource Decompressor, Auto-Sync & Subtitle Below Video Runtime.');
+  console.log('✅ FOBS TV Live Patch v2.2.9 active: Touch-Free In-Video Subtitles (Zero Seek Conflict) & Auto-Sync Engine.');
 })();

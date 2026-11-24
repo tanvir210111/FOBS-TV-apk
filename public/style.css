@@ -8273,21 +8273,21 @@ body.is-fullscreen .ls-bottom-bar {
 
 .custom-subtitle-overlay {
   position: absolute !important;
-  bottom: var(--sub-bottom-offset, 76px) !important;
+  bottom: var(--sub-bottom-offset, 52px) !important;
   left: 0 !important;
   right: 0 !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
   pointer-events: none !important;
-  z-index: 1000000 !important; /* Safely BELOW player controls to avoid intercepting seek bar touches */
+  z-index: 1000000 !important; /* Touch-free: touches pass straight to video & seek bar */
   padding: 0 16px !important;
   text-align: center !important;
 }
 
 body.fullscreen-landscape .custom-subtitle-overlay,
 body.is-fullscreen .custom-subtitle-overlay {
-  bottom: var(--sub-bottom-offset, 80px) !important;
+  bottom: var(--sub-bottom-offset, 76px) !important;
   padding: 0 44px !important;
   z-index: 1000000 !important;
   pointer-events: none !important;
@@ -8295,26 +8295,15 @@ body.is-fullscreen .custom-subtitle-overlay {
 
 @media (orientation: landscape) {
   .custom-subtitle-overlay {
-    bottom: var(--sub-bottom-offset, 80px) !important;
+    bottom: var(--sub-bottom-offset, 76px) !important;
     padding: 0 44px !important;
     z-index: 1000000 !important;
     pointer-events: none !important;
   }
 }
 
-/* Dedicated Portrait Subtitle Strip (Below Video Player Runtime Bar) */
 .portrait-subtitle-strip {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  min-height: 38px !important;
-  background: rgba(8, 12, 22, 0.98) !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
-  padding: 6px 14px !important;
-  text-align: center !important;
-  pointer-events: none !important;
-  z-index: 10 !important;
-  transition: all 0.2s ease !important;
+  display: none !important;
 }
 
 body.is-fullscreen .portrait-subtitle-strip,
