@@ -118,9 +118,9 @@ function extractMovieBoxExpiry(urlStr) {
         const decoded = Buffer.from(policyParam, 'base64').toString('utf8');
         const match = decoded.match(/"EpochTime":\s*(\d+)/);
         if (match) return parseInt(match[1], 10) * 1000;
-      } catch (_) {}
+      } catch (_) { }
     }
-  } catch (_) {}
+  } catch (_) { }
   return null;
 }
 
@@ -162,7 +162,7 @@ class MovieBoxService {
           }
         }
       }
-    } catch (e) {}
+    } catch (e) { }
   }
 
   _saveDiskCache() {
@@ -179,8 +179,8 @@ class MovieBoxService {
         }
         const dir = path.dirname(STREAM_CACHE_FILE);
         if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-        fs.writeFile(STREAM_CACHE_FILE, JSON.stringify(out), () => {});
-      } catch (e) {}
+        fs.writeFile(STREAM_CACHE_FILE, JSON.stringify(out), () => { });
+      } catch (e) { }
     }, 100);
   }
 
@@ -216,7 +216,7 @@ class MovieBoxService {
             return this.sessionToken;
           }
         }
-      } catch (err) {}
+      } catch (err) { }
     }
     return null;
   }
@@ -248,7 +248,7 @@ class MovieBoxService {
           this.domainExpireAt = Date.now() + 30 * 60 * 1000;
           return this.activePlayDomain;
         }
-      } catch (e) {}
+      } catch (e) { }
     }
     return this.activePlayDomain || 'https://mzfi.me';
   }
@@ -304,7 +304,7 @@ class MovieBoxService {
             };
           }).filter(it => it.id && it.id !== '0' && it.title);
         }
-      } catch (_) {}
+      } catch (_) { }
     }
     return [];
   }
@@ -455,7 +455,7 @@ class MovieBoxService {
             }
           }
           if (sections.length > 0) return sections;
-        } catch (_) {}
+        } catch (_) { }
       }
       return [];
     };
@@ -856,7 +856,7 @@ class MovieBoxService {
       }) || sortedDesc[sortedDesc.length - 1];
       const duration = fastStart?.duration || sortedDesc[0]?.duration || 0;
 
-      const playQualities = sortedDesc.map(function(st) {
+      const playQualities = sortedDesc.map(function (st) {
         return {
           resolution: parseInt(st.resolutions || st.resolution, 10) || 1080,
           url: st.url,
@@ -899,7 +899,7 @@ class MovieBoxService {
       if (candidateDomains.length > 3) {
         try {
           return await Promise.any(candidateDomains.slice(3).map(d => fetchDomain(d)));
-        } catch (e2) {}
+        } catch (e2) { }
       }
       return null;
     }
@@ -937,11 +937,11 @@ class MovieBoxService {
       const sortedDownloads = [...data.downloads].sort((a, b) => (b.resolution || 0) - (a.resolution || 0));
       // Auto-detect lowest available resolution (360p/480p) for buffer-free instant start
       const fastStart = sortedDownloads.find(d => d.resolution === 360)
-                     || sortedDownloads.find(d => d.resolution === 480)
-                     || sortedDownloads.find(d => d.resolution === 720)
-                     || sortedDownloads[sortedDownloads.length - 1];
+        || sortedDownloads.find(d => d.resolution === 480)
+        || sortedDownloads.find(d => d.resolution === 720)
+        || sortedDownloads[sortedDownloads.length - 1];
 
-      const dlQualities = sortedDownloads.map(function(d) {
+      const dlQualities = sortedDownloads.map(function (d) {
         return {
           resolution: d.resolution,
           url: d.url,
@@ -950,7 +950,7 @@ class MovieBoxService {
         };
       });
 
-      const dlCaptions = (data.captions || []).map(function(c) {
+      const dlCaptions = (data.captions || []).map(function (c) {
         return {
           id: c.id,
           language: c.lanName || c.language || c.lan,
@@ -1017,7 +1017,7 @@ class MovieBoxService {
               cached = raw[cacheKey];
             }
           }
-        } catch (_) {}
+        } catch (_) { }
       }
       if (cached && cached.expireAt > Date.now()) {
         if (isMovieBoxUrlExpired(cached.data?.streamUrl)) {
@@ -1074,7 +1074,7 @@ class MovieBoxService {
                 this._fetchPlayStream(cleanId, activeDetailPath, seNum, epNum),
                 this._fetchDownload(cleanId, activeDetailPath, seNum, epNum)
               ]);
-            } catch (_) {}
+            } catch (_) { }
           }
         }
 
@@ -1085,7 +1085,7 @@ class MovieBoxService {
               this._fetchPlayStream(cleanId, activeDetailPath, 0, epNum - 1),
               this._fetchDownload(cleanId, activeDetailPath, 0, epNum - 1)
             ]);
-          } catch (_) {}
+          } catch (_) { }
         }
         if (!result && seNum === 0 && epNum > 0) {
           try {
@@ -1093,7 +1093,7 @@ class MovieBoxService {
               this._fetchPlayStream(cleanId, activeDetailPath, 1, epNum),
               this._fetchDownload(cleanId, activeDetailPath, 1, epNum)
             ]);
-          } catch (_) {}
+          } catch (_) { }
         }
         if (!result && seNum === 0 && epNum === 0) {
           try {
@@ -1101,7 +1101,7 @@ class MovieBoxService {
               this._fetchPlayStream(cleanId, activeDetailPath, 1, 1),
               this._fetchDownload(cleanId, activeDetailPath, 1, 1)
             ]);
-          } catch (_) {}
+          } catch (_) { }
         }
         if (!result && seNum > 1 && epNum > 0) {
           try {
@@ -1109,7 +1109,7 @@ class MovieBoxService {
               this._fetchPlayStream(cleanId, activeDetailPath, 1, epNum),
               this._fetchDownload(cleanId, activeDetailPath, 1, epNum)
             ]);
-          } catch (_) {}
+          } catch (_) { }
         }
 
         if (result) {
@@ -1142,8 +1142,8 @@ class MovieBoxService {
           if (data && data.downloads && data.downloads.length > 0) {
             const sortedDownloads = [...data.downloads].sort((a, b) => (b.resolution || 0) - (a.resolution || 0));
             const best = sortedDownloads.find(d => (d.resolution === 480 || d.resolution === 360))
-                      || sortedDownloads.find(d => d.resolution === 720)
-                      || sortedDownloads[sortedDownloads.length - 1];
+              || sortedDownloads.find(d => d.resolution === 720)
+              || sortedDownloads[sortedDownloads.length - 1];
             const legacyRes = {
               subjectId: cleanId,
               detailPath: activeDetailPath || '',
@@ -1158,7 +1158,7 @@ class MovieBoxService {
             this.cache.set(cacheKey, { data: legacyRes, expireAt: Date.now() + 45 * 60 * 1000 });
             return legacyRes;
           }
-        } catch (_) {}
+        } catch (_) { }
 
         return null;
       } finally {
@@ -1183,7 +1183,7 @@ class MovieBoxService {
         if (fs.existsSync(STREAM_CACHE_FILE)) {
           fs.writeFileSync(STREAM_CACHE_FILE, '{}', 'utf8');
         }
-      } catch (_) {}
+      } catch (_) { }
       return;
     }
     const cleanId = String(subjectId).replace(/^mb-[s|m]-/, '');
