@@ -1,4 +1,16 @@
 
+// Universal HTML Escaper for Safe Badge & Text Rendering
+function escapeHtml(str) {
+  if (str === undefined || str === null) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+window.escapeHtml = escapeHtml;
+
 // ============================================================
 // FOBS TV IN-APP OFFLINE DOWNLOAD & INDEXEDDB STORAGE ENGINE
 // ============================================================
@@ -1004,8 +1016,12 @@ async function syncContentWithBackend({ force = false, isBackground = false, isI
     appState.content = data;
     saveContentToCache(data);
 
-    renderAllViews();
-    checkAppUpdate(data);
+    try {
+      renderAllViews();
+      checkAppUpdate(data);
+    } catch (renderErr) {
+      console.error('Error rendering views after content sync:', renderErr);
+    }
     hideFobsLoadingScreen();
     hideServerStatus();
   } catch (err) {

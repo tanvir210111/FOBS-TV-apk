@@ -1,7 +1,19 @@
-// FOBS TV Live OTA Patch Bundle v2.3.4 (Ongoing Section, Admin Ongoing Manager & Player Badges)
+// FOBS TV Live OTA Patch Bundle v2.3.5 (Ongoing Section, Admin Ongoing Manager & Player Badges)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.3.4 (Ongoing Section, Admin Ongoing Manager & Player Badges) executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.3.4';
+  console.log('⚡ FOBS TV Live Patch v2.3.5 (Ongoing Section, Admin Ongoing Manager & Player Badges) executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.3.5';
+
+  // Global safe HTML escaper for badges & UI
+  function escapeHtml(str) {
+    if (str === undefined || str === null) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
+  }
+  window.escapeHtml = escapeHtml;
 
   const REMARRIED_EP5 = {
     id: 'mb-s-579116273137862480_s1_e5',
