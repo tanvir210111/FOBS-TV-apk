@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.3.1 (Home Trending Series+Movies Weave & Deduplication)
+// FOBS TV Live OTA Patch Bundle v2.3.2 (Browser Access Gating & Download Redirection)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.3.1 (Home Trending Series+Movies Weave & Deduplication) executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.3.1';
+  console.log('⚡ FOBS TV Live Patch v2.3.2 (Browser Access Gating & Download Redirection) executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.3.2';
 
   const REMARRIED_EP5 = {
     id: 'mb-s-579116273137862480_s1_e5',
@@ -8829,5 +8829,27 @@ window.renderDownloadsList = renderDownloadsList;;
     console.warn('Seek loader suppressor hook error:', err);
   }
 
-  console.log('✅ FOBS TV Live Patch v2.3.1 active: Home Trending Series+Movies Weave & Zero Duplicate Cards.');
+  // 43. Web Browser Access Gating & Redirection to /download
+  try {
+    (function enforceAppEnvironment() {
+      if (window.location.pathname.startsWith('/download') || window.location.pathname.startsWith('/admin')) return;
+      const ua = navigator.userAgent || '';
+      const isApp = Boolean(window.AndroidApp || window.AndroidBridge || window.Capacitor) ||
+                    Boolean(window.process && window.process.type) ||
+                    ua.includes('FOBS-TV-PC') ||
+                    ua.includes('Electron') ||
+                    /Android TV|GoogleTV|Leanback|SmartTV|Tizen|Web0S|BRAVIA|AFT|AppleTV/i.test(ua) ||
+                    window.location.search.includes('fobs_app=') ||
+                    window.location.search.includes('app=1') ||
+                    localStorage.getItem('fobs_app') === 'pc' ||
+                    localStorage.getItem('fobs_app') === 'tv' ||
+                    localStorage.getItem('fobs_app') === 'android';
+
+      if (!isApp) {
+        window.location.replace('/download');
+      }
+    })();
+  } catch (_) {}
+
+  console.log('✅ FOBS TV Live Patch v2.3.2 active: Browser Access Gating & Download Redirection.');
 })();

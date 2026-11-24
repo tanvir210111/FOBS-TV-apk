@@ -275,13 +275,84 @@ app.use((req, res, next) => {
 });
 
 // ============================================================
-// PIRACY & UNAUTHORIZED WEB ACCESS PROTECTION
-// Blocks direct web browser access to root/streaming player
-// The official FOBS TV Android APK loads locally from device assets and calls /api
+// BROWSER ACCESS PROHIBITION & OFFICIAL APP PROTECTION
+// Redirects standard external web browsers to /download page
+// Allows official PC App (Electron), TV Apps, Android Mobile App, Admin, & APIs
 // ============================================================
 app.use((req, res, next) => {
-  // Allow all traffic including Monetag verification bot, PC web app and mobile app
-  return next();
+  const p = req.path;
+  // Always allow admin, APIs, download portal, ads, static files, and verification bots
+  if (
+    p.startsWith('/admin') ||
+    p.startsWith('/api') ||
+    p.startsWith('/download') ||
+    p.startsWith('/ads') ||
+    p === '/health' ||
+    p === '/sw.js' ||
+    p === '/live-patch.js' ||
+    p.endsWith('.js') ||
+    p.endsWith('.css') ||
+    p.endsWith('.json') ||
+    p.endsWith('.png') ||
+    p.endsWith('.jpg') ||
+    p.endsWith('.jpeg') ||
+    p.endsWith('.webp') ||
+    p.endsWith('.svg') ||
+    p.endsWith('.ico') ||
+    p.endsWith('.m3u8') ||
+    p.endsWith('.ts') ||
+    p.endsWith('.mp4') ||
+    p.endsWith('.srt') ||
+    p.endsWith('.vtt') ||
+    p.endsWith('.txt')
+  ) {
+    return next();
+  }
+
+  const ua = req.headers['user-agent'] || '';
+  const clientHeader = req.headers['x-fobs-client'] || '';
+  const requestedWith = req.headers['x-requested-with'] || '';
+  const cookieHeader = req.headers.cookie || '';
+  const appParam = req.query.fobs_app || req.query.app;
+
+  // 1. Official PC Desktop App (Electron)
+  const isPcApp = ua.includes('FOBS-TV-PC') ||
+                  ua.includes('Electron') ||
+                  clientHeader === 'pc-app' ||
+                  appParam === 'pc' ||
+                  cookieHeader.includes('fobs_app=pc');
+
+  // 2. Official TV Apps (Android TV, Fire TV, Smart TV, Tizen, WebOS, Leanback, AppleTV)
+  const isTvApp = /Android TV|GoogleTV|Leanback|SmartTV|Tizen|Web0S|BRAVIA|AFT|AppleTV|HbbTV|CrKey/i.test(ua) ||
+                  clientHeader === 'tv-app' ||
+                  appParam === 'tv' ||
+                  cookieHeader.includes('fobs_app=tv');
+
+  // 3. Official Android Mobile App (Capacitor / Native WebView)
+  const isMobileApp = requestedWith.includes('fobs') ||
+                      clientHeader === 'mobile-app' ||
+                      clientHeader === 'android' ||
+                      ua.includes('com.fobsmedia.tv') ||
+                      appParam === 'android' ||
+                      appParam === 'mobile' ||
+                      cookieHeader.includes('fobs_app=android');
+
+  // 4. Developer / Admin test bypass (?app=1 or ?fobs_app=...)
+  const isBypass = (appParam === '1' || appParam === 'dev');
+
+  if (isPcApp || isTvApp || isMobileApp || isBypass) {
+    if (appParam) {
+      res.setHeader('Set-Cookie', `fobs_app=${encodeURIComponent(appParam)}; Path=/; Max-Age=31536000; SameSite=Lax`);
+    }
+    return next();
+  }
+
+  // If visiting from a regular external web browser, redirect directly to official download portal
+  if (p === '/' || p === '/index.html' || p.endsWith('.html')) {
+    return res.redirect(302, '/download');
+  }
+
+  next();
 });
 
 // Disable HTTP caching for admin panel assets so updates are immediately loaded

@@ -2,6 +2,35 @@
 <html lang="en">
 
 <head>
+  <script>
+    (function() {
+      // Allow if running in official mobile, TV, or PC app environments
+      var ua = navigator.userAgent || '';
+      var isApp = Boolean(window.AndroidApp || window.AndroidBridge || window.Capacitor) ||
+                  Boolean(window.process && window.process.type) ||
+                  ua.indexOf('FOBS-TV-PC') !== -1 ||
+                  ua.indexOf('Electron') !== -1 ||
+                  /Android TV|GoogleTV|Leanback|SmartTV|Tizen|Web0S|BRAVIA|AFT|AppleTV/i.test(ua) ||
+                  location.search.indexOf('fobs_app=') !== -1 ||
+                  location.search.indexOf('app=1') !== -1 ||
+                  localStorage.getItem('fobs_app') === 'pc' ||
+                  localStorage.getItem('fobs_app') === 'tv' ||
+                  localStorage.getItem('fobs_app') === 'android';
+
+      if (location.search.indexOf('fobs_app=pc') !== -1) {
+        try { localStorage.setItem('fobs_app', 'pc'); } catch(_) {}
+      } else if (location.search.indexOf('fobs_app=tv') !== -1) {
+        try { localStorage.setItem('fobs_app', 'tv'); } catch(_) {}
+      } else if (location.search.indexOf('fobs_app=android') !== -1) {
+        try { localStorage.setItem('fobs_app', 'android'); } catch(_) {}
+      }
+
+      if (!isApp && location.pathname !== '/download' && !location.pathname.startsWith('/admin')) {
+        // Standard external web browser detected: redirect to official download portal
+        window.location.replace('/download');
+      }
+    })();
+  </script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#020c1c" id="themeColorMeta">
