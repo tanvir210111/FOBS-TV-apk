@@ -2609,12 +2609,239 @@ async function updateRequestStatus(id, status) {
 
 state.movieboxRawItems = [];
 
+// ============================================================
+// MOVIEBOX DIRECT LINK EXTRACTOR & 1-CLICK IMPORT
+// ============================================================
+let currentExtractedItem = null;
+
+function handleExtractorInput(val) {
+  const clearBtn = document.getElementById('btn-clear-link');
+  if (clearBtn) {
+    clearBtn.style.display = (val && val.trim().length > 0) ? 'block' : 'none';
+  }
+}
+
+function clearLinkExtractor() {
+  const inputEl = document.getElementById('mb-link-input');
+  if (inputEl) inputEl.value = '';
+  const clearBtn = document.getElementById('btn-clear-link');
+  if (clearBtn) clearBtn.style.display = 'none';
+  const container = document.getElementById('link-extract-preview-container');
+  if (container) {
+    container.style.display = 'none';
+    container.innerHTML = '';
+  }
+  currentExtractedItem = null;
+}
+
+async function handleLinkExtract() {
+  const inputEl = document.getElementById('mb-link-input');
+  const rawInput = (inputEl ? inputEl.value : '').trim();
+  if (!rawInput) {
+    showToast('Please enter or paste a MovieBox link or share message', 'warning');
+    return;
+  }
+
+  const btnEl = document.getElementById('btn-extract-link');
+  const container = document.getElementById('link-extract-preview-container');
+  if (!container) return;
+
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Extracting...';
+  }
+
+  container.style.display = 'block';
+  container.innerHTML = `
+    <div class="extractor-loading-state">
+      <i class="fa-solid fa-spinner fa-spin" style="font-size: 26px; color: #00f2fe;"></i>
+      <div>
+        <div style="font-weight: 600; font-size: 14px; color: #f8fafc; margin-bottom: 4px;">Resolving MovieBox Link &amp; Metadata...</div>
+        <div style="font-size: 12px; color: var(--text-muted, #94a3b8);">Testing 1080p CDN stream, fetching TMDB poster &amp; detecting Bangla subtitles...</div>
+      </div>
+    </div>
+  `;
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/moviebox/extract-link`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ link: rawInput })
+    });
+    const data = await res.json();
+    if (!data.success || !data.item) {
+      throw new Error(data.error || 'Failed to extract MovieBox link');
+    }
+
+    currentExtractedItem = data.item;
+    renderLinkExtractPreview(data.item);
+    showToast(`Found: "${data.item.title}" (${data.item.year})`, 'success');
+  } catch (err) {
+    container.innerHTML = `
+      <div class="extractor-error-state">
+        <i class="fa-solid fa-circle-exclamation" style="font-size: 22px; color: #ef4444;"></i>
+        <div>
+          <div style="font-weight: 600; font-size: 13.5px; color: #fca5a5;">Extraction Failed</div>
+          <div style="font-size: 12px; color: var(--text-dim, #94a3b8); margin-top: 2px;">${escapeHtml(err.message || 'Could not resolve MovieBox link.')}</div>
+        </div>
+      </div>
+    `;
+  } finally {
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> Extract &amp; Preview';
+    }
+  }
+}
+
+function renderLinkExtractPreview(item) {
+  const container = document.getElementById('link-extract-preview-container');
+  if (!container) return;
+
+  const isSeries = item.type === 'series';
+  const resBadge = item.resolution ? `<span class="ext-badge-res"><i class="fa-solid fa-circle-play"></i> ${escapeHtml(item.resolution)}</span>` : '<span class="ext-badge-res"><i class="fa-solid fa-circle-play"></i> 1080p FHD</span>';
+  const ratingBadge = `<span class="ext-badge-rating"><i class="fa-solid fa-star"></i> ${item.rating || '8.2'}</span>`;
+  const posterUrl = item.poster || 'assets/fobs_logo.png';
+
+  const origTitleHtml = (item.originalTitle && item.originalTitle !== item.title)
+    ? `<div class="ext-preview-orig"><i class="fa-solid fa-film"></i> Original Title: <strong>${escapeHtml(item.originalTitle)}</strong></div>`
+    : '';
+
+  const fileSizeHtml = item.fileSize
+    ? `<span class="ext-tag file-size-tag"><i class="fa-solid fa-hard-drive"></i> ${escapeHtml(item.fileSize)}</span>`
+    : '';
+
+  const banglaSubHtml = item.hasBanglaSub
+    ? `<span class="ext-tag bangla-tag"><i class="fa-solid fa-closed-captioning"></i> Bangla Subtitle Included</span>`
+    : '';
+
+  const hindiDubHtml = item.isHindi
+    ? `<span class="ext-tag hindi-tag"><i class="fa-solid fa-language"></i> Hindi Dubbed</span>`
+    : '';
+
+  const subCountHtml = (item.subtitlesCount > 0)
+    ? `<span class="ext-tag"><i class="fa-solid fa-language"></i> ${item.subtitlesCount} Subtitles (${item.subtitleLanguages?.slice(0, 4).join(', ') || 'Multi'})</span>`
+    : '';
+
+  const streamStatusHtml = item.hasStream
+    ? `<div class="ext-stream-status ready"><i class="fa-solid fa-circle-check"></i> 1080p Working Direct Stream Ready (Auto-renewing CDN)</div>`
+    : `<div class="ext-stream-status ready"><i class="fa-solid fa-bolt"></i> Stream ready to play upon import</div>`;
+
+  const importBtnHtml = item.alreadyImported
+    ? `
+      <span class="btn-imported-badge"><i class="fa-solid fa-check-double"></i> Already in Catalog</span>
+      <button type="button" class="btn-primary glow" id="btn-quick-import" onclick="quickImportExtractedItem()">
+        <i class="fa-solid fa-rotate"></i> Re-Import / Overwrite
+      </button>
+    `
+    : `
+      <button type="button" class="btn-primary glow" id="btn-quick-import" onclick="quickImportExtractedItem()">
+        <i class="fa-solid fa-bolt-lightning"></i> 1-Click Import Now
+      </button>
+    `;
+
+  container.innerHTML = `
+    <div class="extracted-item-card">
+      <div class="extracted-poster-wrap">
+        <img src="${getOptimizedImageUrl(posterUrl)}" loading="lazy" decoding="async" onerror="this.src='assets/fobs_logo.png'" alt="${escapeHtml(item.title)}">
+        ${resBadge}
+        ${ratingBadge}
+      </div>
+      <div class="extracted-info-wrap">
+        <div>
+          <h3 class="ext-preview-title">${escapeHtml(item.title)} <span class="ext-preview-year">(${escapeHtml(item.year || '2026')})</span></h3>
+          ${origTitleHtml}
+          <div class="ext-tags-row">
+            <span class="ext-tag"><i class="fa-solid ${isSeries ? 'fa-tv' : 'fa-film'}"></i> ${isSeries ? 'Series' : 'Movie'}</span>
+            <span class="ext-tag"><i class="fa-solid fa-folder-open"></i> ${escapeHtml(item.category || item.industry || 'Cinema')}</span>
+            <span class="ext-tag"><i class="fa-solid fa-clock"></i> ${escapeHtml(item.duration || '2h 15m')}</span>
+            ${fileSizeHtml}
+            ${banglaSubHtml}
+            ${hindiDubHtml}
+            ${subCountHtml}
+          </div>
+          ${streamStatusHtml}
+          <p class="ext-preview-desc">${escapeHtml(item.description || 'No description available for this title.')}</p>
+        </div>
+        <div class="ext-actions-row">
+          ${importBtnHtml}
+          <button type="button" class="btn-secondary" onclick="customizeExtractedItem()">
+            <i class="fa-solid fa-sliders"></i> Customize &amp; Edit Details
+          </button>
+          <button type="button" class="btn-ghost" onclick="clearLinkExtractor()">
+            <i class="fa-solid fa-xmark"></i> Dismiss
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+async function quickImportExtractedItem() {
+  if (!currentExtractedItem) return;
+  const btn = document.getElementById('btn-quick-import');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Importing to Catalog...';
+  }
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/moviebox/quick-import`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(currentExtractedItem)
+    });
+    const data = await res.json();
+    if (!data.success) {
+      throw new Error(data.error || 'Failed to import item');
+    }
+
+    showToast(`✅ "${currentExtractedItem.title}" successfully imported to FOBS TV!`, 'success', 5000);
+    currentExtractedItem.alreadyImported = true;
+
+    if (btn) {
+      btn.className = 'btn-success glow';
+      btn.innerHTML = '<i class="fa-solid fa-circle-check"></i> Successfully Imported!';
+      btn.disabled = true;
+    }
+
+    // Refresh background state and catalog
+    if (typeof loadMovies === 'function') loadMovies();
+    if (typeof loadSeries === 'function') loadSeries();
+    if (typeof loadDashboardData === 'function') loadDashboardData();
+  } catch (err) {
+    showToast(`Import error: ${err.message}`, 'error', 4500);
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fa-solid fa-bolt-lightning"></i> Retry 1-Click Import';
+    }
+  }
+}
+
+function customizeExtractedItem() {
+  if (!currentExtractedItem) return;
+  openImportModal(currentExtractedItem);
+}
+
 // Live typing search debounce for importer
 let importerSearchDebounceTimer = null;
 let importerSearchSeq = 0;
 function handleImporterSearchInput(val) {
   clearTimeout(importerSearchDebounceTimer);
   const q = (val || '').trim();
+
+  // If user pasted a MovieBox link or share message into the main search box, redirect to Link Extractor!
+  if (/https?:\/\/[^\s]+moviebox|v\.moviebox\.ph|movie-box\.co|moviebox01\.com|rating:\s*[0-9.]+/i.test(q)) {
+    const mbInput = document.getElementById('mb-link-input');
+    if (mbInput) {
+      mbInput.value = q;
+      handleExtractorInput(q);
+      handleLinkExtract();
+      document.querySelector('.link-extractor-card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return;
+    }
+  }
+
   if (q.length >= 3) {
     importerSearchDebounceTimer = setTimeout(() => {
       searchMovieBox();
@@ -2679,6 +2906,18 @@ async function searchMovieBox() {
   if (!query) {
     showToast('Please enter a movie or series title to search', 'warning');
     return;
+  }
+
+  // If query is a direct MovieBox link or share message, redirect to Link Extractor!
+  if (/https?:\/\/[^\s]+moviebox|v\.moviebox\.ph|movie-box\.co|moviebox01\.com|rating:\s*[0-9.]+/i.test(query)) {
+    const mbInput = document.getElementById('mb-link-input');
+    if (mbInput) {
+      mbInput.value = query;
+      handleExtractorInput(query);
+      handleLinkExtract();
+      document.querySelector('.link-extractor-card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return;
+    }
   }
 
   const grid = document.getElementById('importer-results-grid');

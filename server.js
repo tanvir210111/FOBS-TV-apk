@@ -4692,6 +4692,107 @@ app.post('/api/admin/moviebox/import', adminService.authenticate, async (req, re
   }
 });
 
+// Extract Movie/Series details & 1080p stream from any MovieBox link or share message
+app.post('/api/admin/moviebox/extract-link', adminService.authenticate, async (req, res) => {
+  try {
+    const { link, url, query, q } = req.body || {};
+    const input = link || url || query || q || req.query.url || req.query.link;
+    if (!input) {
+      return res.status(400).json({ success: false, error: 'MovieBox link, URL, or share text is required' });
+    }
+    const result = await adminService.extractMovieBoxLink(input);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 1-Click Quick Import from Link Extractor
+app.post('/api/admin/moviebox/quick-import', adminService.authenticate, async (req, res) => {
+  try {
+    const item = req.body;
+    if (!item || !item.subjectId) {
+      return res.status(400).json({ success: false, error: 'Valid item with subjectId is required' });
+    }
+
+    if (item.type === 'series') {
+      const result = await adminService.importFromMovieBox({
+        subjectId: item.subjectId,
+        detailPath: item.detailPath || '',
+        title: item.title,
+        type: 'series',
+        year: item.year || '2026',
+        rating: item.rating || '8.2',
+        poster: item.poster || '',
+        cover: item.backdrop || item.cover || item.poster || '',
+        industry: item.industry || 'Hollywood',
+        category: item.category || 'Web Series',
+        isHindi: !!item.isHindi,
+        seasonMode: 'all',
+        isFeatured: !!item.isFeatured
+      });
+      return res.json(result);
+    }
+
+    // Import Movie with dual streams & full subtitles
+    const movieObj = {
+      id: `mb-m-${item.subjectId}`,
+      subjectId: item.subjectId,
+      detailPath: item.detailPath || '',
+      title: item.title,
+      originalTitle: item.originalTitle || item.title,
+      year: item.year || '2026',
+      rating: item.rating || '8.2',
+      imdbRating: item.rating || '8.2',
+      poster: item.poster || '',
+      backdrop: item.backdrop || item.poster || '',
+      cover: item.cover || item.backdrop || item.poster || '',
+      genre: item.genre || 'Action, Drama',
+      duration: item.duration || '2h 15m',
+      category: item.category || 'Hollywood Movies',
+      industry: item.industry || 'Hollywood',
+      language: item.isHindi ? 'Hindi' : 'Original',
+      dubLanguage: item.isHindi ? 'Hindi Dubbed' : 'Original Audio',
+      hasBanglaSub: !!item.hasBanglaSub,
+      audioTracks: [item.isHindi ? 'Hindi Dubbed' : 'Original Audio'],
+      selectedAudio: item.isHindi ? 'Hindi Dubbed' : 'Original Audio',
+      streamUrl: item.streamUrl || `/api/moviebox/stream?id=${item.subjectId}&path=${item.detailPath || ''}&se=0&ep=0`,
+      directStreamUrl: item.directStreamUrl || '',
+      addedAt: new Date().toISOString(),
+      createdAt: new Date().toISOString(),
+      releaseDate: item.releaseDate || `${item.year || '2026'}-01-01`,
+      badgeLeft: item.resolution || '1080p FHD',
+      badgeRight: item.hasBanglaSub ? 'Bangla Sub' : (item.isHindi ? 'Hindi Dub' : 'Original'),
+      views: 3500,
+      servers: Array.isArray(item.servers) && item.servers.length > 0 ? item.servers : [
+        ...(item.directStreamUrl ? [{
+          name: 'Server 1 (Direct Fast CDN 1080p)',
+          url: item.directStreamUrl,
+          quality: '1080p',
+          audio: item.isHindi ? 'Hindi Dubbed' : 'Original Audio',
+          isDirect: true
+        }] : []),
+        {
+          name: 'Server 2 (HD Auto-Renewing 1080p)',
+          url: item.streamUrl || `/api/moviebox/stream?id=${item.subjectId}&path=${item.detailPath || ''}&se=0&ep=0`,
+          quality: '1080p',
+          audio: item.isHindi ? 'Hindi Dubbed' : 'Original Audio',
+          isDirect: true
+        }
+      ],
+      captions: Array.isArray(item.captions) ? item.captions : [],
+      description: item.description || '',
+      isCustom: true,
+      type: 'movie'
+    };
+
+    const saveResult = adminService.saveMovie(movieObj);
+    res.json({ success: true, item: movieObj, saveResult });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // Unified Auto-Detect for Add Movie & Add Series Modals
 app.get('/api/admin/auto-detect', adminService.authenticate, async (req, res) => {
   try {

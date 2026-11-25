@@ -1168,9 +1168,30 @@
         <div class="section-top-bar glass">
           <div class="section-desc">
             <h3><i class="fa-solid fa-wand-magic-sparkles"></i> MovieBox 1-Click Importer</h3>
-            <p>Search global titles, browse feeds, and filter by Audio (Original / Hindi / Bangla), Category, Month,
-              Year & Status.</p>
+            <p>Paste any direct MovieBox link or search global titles &amp; feeds with 1-click import.</p>
           </div>
+        </div>
+
+        <!-- DIRECT MOVIEBOX LINK EXTRACTOR & 1-CLICK IMPORTER -->
+        <div class="link-extractor-card glass">
+          <div class="extractor-header">
+            <div class="extractor-badge"><i class="fa-solid fa-bolt-lightning"></i> Direct Link Extractor</div>
+            <h4 class="extractor-title">Import by MovieBox Link / Share Text</h4>
+            <p class="extractor-desc">Paste any MovieBox link (<code>v.moviebox.ph</code>, <code>movie-box.co</code>, <code>moviebox01.com</code>) or raw app share text to instantly extract 1080p stream, TMDB metadata &amp; 1-click import.</p>
+          </div>
+          <div class="extractor-input-row">
+            <div class="extractor-input-wrap">
+              <i class="fa-solid fa-link extractor-input-icon"></i>
+              <input type="text" id="mb-link-input" placeholder="Paste MovieBox link (e.g. https://v.moviebox.ph/o6j5TAm0Yw9 or share message)..." oninput="handleExtractorInput(this.value)" onkeydown="if(event.key==='Enter') handleLinkExtract()">
+              <button type="button" class="extractor-clear-btn" id="btn-clear-link" onclick="clearLinkExtractor()" title="Clear" style="display:none;">
+                <i class="fa-solid fa-xmark"></i>
+              </button>
+            </div>
+            <button type="button" class="btn-primary glow extractor-action-btn" id="btn-extract-link" onclick="handleLinkExtract()">
+              <i class="fa-solid fa-wand-magic-sparkles"></i> Extract &amp; Preview
+            </button>
+          </div>
+          <div id="link-extract-preview-container" class="extractor-preview-area" style="display:none;"></div>
         </div>
 
         <div class="importer-search-wrap glass">

@@ -4557,6 +4557,207 @@ class AdminService {
     }
   }
 
+  /**
+   * Extract Movie/Series metadata, 1080p stream and subtitles from any MovieBox link or share message
+   */
+  async extractMovieBoxLink(rawInput) {
+    if (!rawInput || typeof rawInput !== 'string') {
+      throw new Error('Please enter a valid MovieBox link or subject ID');
+    }
+
+    const text = rawInput.trim();
+    const urlMatch = text.match(/https?:\/\/[^\s"\'<>]+/i);
+    let targetUrl = urlMatch ? urlMatch[0] : (text.startsWith('http') ? text : '');
+
+    let subjectId = '';
+    let detailPath = '';
+    let hintType = '';
+
+    // Extract text hints (e.g. "Dhurandhar: The Revenge ,rating:8.2")
+    let textTitleHint = '';
+    let textRatingHint = '';
+    const ratingMatch = text.match(/rating:\s*([0-9.]+)/i);
+    if (ratingMatch) textRatingHint = ratingMatch[1];
+    const titleBeforeRating = text.split(/,?\s*rating:/i)[0];
+    if (titleBeforeRating && !titleBeforeRating.startsWith('http') && titleBeforeRating.length < 80) {
+      textTitleHint = titleBeforeRating.trim();
+    }
+
+    if (targetUrl) {
+      let finalUrl = targetUrl;
+      try {
+        const resp = await axios.get(targetUrl, {
+          maxRedirects: 10,
+          timeout: 12000,
+          validateStatus: (status) => status >= 200 && status < 400,
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+          }
+        });
+        finalUrl = resp.request?.res?.responseUrl || resp.config?.url || targetUrl;
+      } catch (e) {
+        if (e.response?.headers?.location) {
+          finalUrl = e.response.headers.location;
+        }
+      }
+
+      try {
+        const u = new URL(finalUrl);
+        subjectId = u.searchParams.get('id') || u.searchParams.get('subjectId') || '';
+        const rawType = decodeURIComponent(u.searchParams.get('type') || '');
+        if (rawType.includes('series') || rawType.includes('tv')) hintType = 'series';
+        else if (rawType.includes('movie')) hintType = 'movie';
+
+        const pathParts = u.pathname.split('/').filter(Boolean);
+        const detailIdx = pathParts.findIndex(p => p === 'detail' || p === 'movies' || p === 'series');
+        if (detailIdx !== -1 && pathParts[detailIdx + 1]) {
+          detailPath = pathParts[detailIdx + 1];
+          if (!hintType) {
+            if (pathParts[detailIdx] === 'series') hintType = 'series';
+            else if (pathParts[detailIdx] === 'movies') hintType = 'movie';
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (!subjectId) {
+      const idMatch = text.match(/\b\d{16,20}\b/);
+      if (idMatch) subjectId = idMatch[0];
+    }
+
+    if (!subjectId) {
+      throw new Error('Could not detect MovieBox Subject ID from link or text');
+    }
+
+    // Clean baseTitle from detailPath or hint
+    let baseTitle = textTitleHint;
+    if (!baseTitle && detailPath) {
+      const cleanSlug = detailPath.replace(/-[a-zA-Z0-9]{8,15}$/, '').replace(/-/g, ' ');
+      baseTitle = cleanSlug.replace(/\b\w/g, l => l.toUpperCase()).trim();
+    }
+    if (!baseTitle) baseTitle = `MovieBox Title (${subjectId.slice(-6)})`;
+
+    // Try MovieBox getDetail
+    const mbDetail = await movieboxService.getDetail(subjectId, detailPath, { forceRefresh: true }).catch(() => null);
+
+    // Try Media Resolution
+    const media = await movieboxService.resolveMedia(subjectId, detailPath, 0, 0).catch(() => null);
+
+    // Detect Type
+    const finalType = hintType || (mbDetail?.type) || 'movie';
+
+    // Search TMDB for official rich metadata (posters, overview, rating, year)
+    let tmdbData = null;
+    const tmdbType = finalType === 'series' ? 'tv' : 'movie';
+    const cleanSearchTitle = baseTitle.replace(/\[.*?\]|\(.*?\)/g, '').replace(/[^a-zA-Z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+
+    try {
+      const tmdbSearch = await axios.get(`https://api.themoviedb.org/3/search/${tmdbType}`, {
+        params: {
+          api_key: '6e766190399843a3e1d85b68eaa3de69',
+          query: cleanSearchTitle
+        },
+        timeout: 4500
+      });
+      const match = tmdbSearch.data?.results?.[0];
+      if (match) {
+        const details = await axios.get(`https://api.themoviedb.org/3/${tmdbType}/${match.id}`, {
+          params: {
+            api_key: '6e766190399843a3e1d85b68eaa3de69',
+            append_to_response: 'credits'
+          },
+          timeout: 4500
+        });
+        tmdbData = details.data;
+      }
+    } catch (_) {}
+
+    // Consolidate final extracted metadata
+    const title = tmdbData?.name || tmdbData?.title || baseTitle;
+    const year = (tmdbData?.first_air_date || tmdbData?.release_date || '').split('-')[0] || mbDetail?.year || '2026';
+    const rating = textRatingHint || (tmdbData?.vote_average ? tmdbData.vote_average.toFixed(1) : (mbDetail?.rating || '8.2'));
+    const genre = (tmdbData?.genres || []).map(g => g.name).join(', ') || mbDetail?.genre || 'Action, Drama';
+    const description = tmdbData?.overview || mbDetail?.description || 'Watch now on FOBS TV in high definition with multi-audio and subtitles.';
+
+    let poster = '';
+    if (tmdbData?.poster_path) poster = `https://image.tmdb.org/t/p/w500${tmdbData.poster_path}`;
+    else if (mbDetail?.poster) poster = mbDetail.poster;
+
+    let backdrop = '';
+    if (tmdbData?.backdrop_path) backdrop = `https://image.tmdb.org/t/p/original${tmdbData.backdrop_path}`;
+    else if (mbDetail?.backdrop || mbDetail?.cover) backdrop = mbDetail.backdrop || mbDetail.cover;
+    else backdrop = poster;
+
+    // Stream & Subtitle analysis
+    const hasStream = !!(media?.streamUrl);
+    const resolution = media?.resolution ? `${media.resolution}p FHD` : '1080p FHD';
+    let fileSizeStr = '';
+    const sizeBytes = parseInt(media?.qualities?.[0]?.size, 10) || 0;
+    if (sizeBytes > 0) {
+      fileSizeStr = (sizeBytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+    }
+
+    const captions = media?.captions || [];
+    const hasBanglaSub = captions.some(c => c.lan === 'bn' || (c.language && c.language.includes('বাংলা')));
+    const subtitleLanguages = captions.map(c => c.lanName || c.language || c.lan).filter(Boolean);
+
+    // Industry / Category detection
+    const isHindi = /hindi/i.test(title) || captions.some(c => c.lan === 'hi');
+    const originCountries = tmdbData?.origin_country || [];
+    let industry = 'Hollywood';
+    if (originCountries.includes('IN') || /bollywood|hindi/i.test(title)) industry = 'Bollywood';
+    else if (originCountries.includes('KR') || /korea/i.test(title)) industry = 'Korean';
+    else if (originCountries.includes('TR') || /turk/i.test(title)) industry = 'Turkish';
+    else if (originCountries.includes('JP') || /anime/i.test(genre)) industry = 'Anime';
+
+    let category = finalType === 'series' ? `${industry} Series` : `${industry} Movies`;
+
+    // Check if already in catalog
+    const content = readContent();
+    const all = [...(content.movies || []), ...(content.series || [])];
+    const alreadyImported = all.some(m => String(m.subjectId) === String(subjectId) || m.id === `mb-m-${subjectId}` || m.id === `mb-s-${subjectId}`);
+
+    return {
+      success: true,
+      item: {
+        subjectId,
+        detailPath: detailPath || mbDetail?.detailPath || '',
+        title,
+        originalTitle: tmdbData?.original_title || tmdbData?.original_name || title,
+        year,
+        rating,
+        type: finalType,
+        industry,
+        category,
+        genre,
+        poster,
+        backdrop,
+        cover: backdrop || poster,
+        description,
+        duration: tmdbData?.runtime ? `${Math.floor(tmdbData.runtime / 60)}h ${tmdbData.runtime % 60}m` : (finalType === 'series' ? `${mbDetail?.totalEpisodes || 16} Episodes` : '2h 15m'),
+        hasStream,
+        streamUrl: `/api/moviebox/stream?id=${subjectId}&path=${detailPath}&se=0&ep=0`,
+        directStreamUrl: media?.streamUrl || '',
+        resolution,
+        fileSize: fileSizeStr,
+        hasBanglaSub,
+        subtitlesCount: captions.length,
+        subtitleLanguages: subtitleLanguages.slice(0, 8),
+        captions: captions.map((c, i) => ({
+          id: `mb_sub_${c.lan || i}_${i}`,
+          label: c.lanName || c.language || 'Subtitle',
+          language: c.lanName || c.language || 'Subtitle',
+          srclang: c.lan || 'en',
+          src: c.url,
+          url: c.url,
+          format: 'srt'
+        })),
+        alreadyImported,
+        isHindi
+      }
+    };
+  }
+
 }
 
 module.exports = new AdminService();
