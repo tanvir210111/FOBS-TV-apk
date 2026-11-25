@@ -1,5 +1,20 @@
 [
-  "mb-s-579116273137862480",
-  "series_1794933779799",
-  "mb-s-3908280950886646112"
+  {
+    "id": "mb-s-579116273137862480",
+    "badgeLeft": "Ongoing",
+    "badgeRight": "Original Audio + Bangla Subtitle",
+    "badgeBottom": "8 Episodes"
+  },
+  {
+    "id": "series_1794933779799",
+    "badgeLeft": "Ongoing",
+    "badgeRight": "Original Audio + Bangla Subtitle",
+    "badgeBottom": "32 Episodes"
+  },
+  {
+    "id": "mb-s-3908280950886646112",
+    "badgeLeft": "Ongoing",
+    "badgeRight": "English Dub",
+    "badgeBottom": "4 Episodes"
+  }
 ]

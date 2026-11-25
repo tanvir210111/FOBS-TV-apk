@@ -4474,14 +4474,22 @@ class AdminService {
       };
     }).filter(Boolean);
 
+    const ongoingBackup = path.join(__dirname, '..', 'data', 'ongoing.backup.json');
     fs.writeFileSync(ongoingFile, JSON.stringify(sanitized, null, 2), 'utf8');
+    try { fs.writeFileSync(ongoingBackup, JSON.stringify(sanitized, null, 2), 'utf8'); } catch (_) {}
 
-    // Also mark isOngoing = true / false and update badges on content items
+    // Also mark isOngoing = true / false and update badges on content items & custom catalog
     try {
       let updated = false;
-      const onSet = new Map(sanitized.map(x => [x.id, x]));
+      const onSet = new Map();
+      sanitized.forEach(x => {
+        onSet.set(String(x.id), x);
+        if (x.id.startsWith('mb-s-')) onSet.set(x.id.replace('mb-s-', ''), x);
+        if (x.id.startsWith('mb-m-')) onSet.set(x.id.replace('mb-m-', ''), x);
+      });
+
       [...(content.series || []), ...(content.movies || [])].forEach(item => {
-        const conf = onSet.get(item.id);
+        const conf = onSet.get(String(item.id)) || onSet.get(String(item.subjectId));
         const shouldBeOngoing = Boolean(conf);
         if (item.isOngoing !== shouldBeOngoing) {
           item.isOngoing = shouldBeOngoing;

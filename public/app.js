@@ -2317,7 +2317,7 @@ function getCardBadgeLeft(item) {
 
   if (isOngoing) {
     const text = item.badgeLeft || 'Ongoing';
-    return `<span class="card-badge-left ongoing-badge" style="background: linear-gradient(135deg, #00f2fe 0%, #0077ff 100%) !important; color: #000 !important; font-weight: 800 !important; box-shadow: 0 2px 8px rgba(0,242,254,0.5);">${escapeHtml(text)}</span>`;
+    return `<span class="card-badge-left ongoing-badge" style="background: linear-gradient(135deg, #ff7a00 0%, #ff3d00 100%) !important; color: #ffffff !important; font-weight: 800 !important; box-shadow: 0 2px 8px rgba(255,102,0,0.55); border: 1px solid rgba(255,255,255,0.35);">${escapeHtml(text)}</span>`;
   }
 
   if (item.badgeLeft) {
@@ -2474,8 +2474,8 @@ function renderHomeFeeds() {
           <div class="media-card" onclick='openPlayerById("${type}", "${item.id}")'>
             <div class="card-poster-wrap">
               <img src="${getOptimizedPoster(item.poster, 'w342')}" alt="${item.title}" class="card-poster-img" loading="lazy">
-              <!-- 1. Top Left Badge (Ongoing) -->
-              <span class="card-badge-left ongoing-badge" style="background: linear-gradient(135deg, #00f2fe 0%, #0077ff 100%) !important; color: #000 !important; font-weight: 800 !important; box-shadow: 0 2px 8px rgba(0,242,254,0.5);">${escapeHtml(bLeft)}</span>
+              <!-- 1. Top Left Badge (Ongoing - Vibrant Orange) -->
+              <span class="card-badge-left ongoing-badge" style="background: linear-gradient(135deg, #ff7a00 0%, #ff3d00 100%) !important; color: #ffffff !important; font-weight: 800 !important; box-shadow: 0 2px 8px rgba(255,102,0,0.55); border: 1px solid rgba(255,255,255,0.35);">${escapeHtml(bLeft)}</span>
               <!-- 2. Top Right Badge (Audio / Language) -->
               <span class="card-badge-right">${escapeHtml(bRight)}</span>
               <!-- 3. Bottom Right Badge (Uploaded Episodes Count) -->
@@ -2550,10 +2550,12 @@ function renderHomeFeeds() {
     `).join('');
   }
 
-  // 4. Series
+  // 4. Series (Filter out ongoing titles so they do not duplicate on home screen)
   const homeSeriesContainer = document.getElementById('homeSeriesList');
   if (homeSeriesContainer) {
-    homeSeriesContainer.innerHTML = series.slice(0, 24).map(item => `
+    const ongoingIds = new Set((appState.content.ongoing || []).map(o => String(o.id)));
+    const regularSeries = series.filter(s => !ongoingIds.has(String(s.id)) && !s.isOngoing);
+    homeSeriesContainer.innerHTML = regularSeries.slice(0, 24).map(item => `
       <div class="media-card" onclick='openPlayerById("series", "${item.id}")'>
         <div class="card-poster-wrap">
           <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy">
@@ -4448,7 +4450,7 @@ function openPlayer(media, episodeIndex = null, resumeSeekTime = null) {
   
   const seasonText = isSeries ? (isItemOngoing ? `${media.episodes ? media.episodes.length : 2} eps (Ongoing)` : `${media.seasonsCount || (media.seasons ? media.seasons.length : 1)} seasons`) : (media.duration || '2h 21m');
   const ratingText = media.imdbRating || media.rating || '8.1';
-  const ongoingBadge = isItemOngoing ? `<span class="player-ongoing-badge" style="background: linear-gradient(135deg, #00f2fe 0%, #0077ff 100%); color: #000; font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 4px; letter-spacing: 0.5px; margin-left: 6px; box-shadow: 0 0 10px rgba(0,242,254,0.4);">ONGOING</span>` : '';
+  const ongoingBadge = isItemOngoing ? `<span class="player-ongoing-badge" style="background: linear-gradient(135deg, #ff7a00 0%, #ff3d00 100%); color: #ffffff; font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 4px; letter-spacing: 0.5px; margin-left: 6px; box-shadow: 0 0 10px rgba(255,102,0,0.55); border: 1px solid rgba(255,255,255,0.35);">ONGOING</span>` : '';
 
 function getMediaDisplayCountry(media) {
   if (!media) return 'Global';

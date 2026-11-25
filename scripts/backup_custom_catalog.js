@@ -102,6 +102,18 @@ function backup() {
   } catch (e) {
     console.error('[Pre-Deploy Backup] Error writing custom catalog:', e.message);
   }
+
+  // Protect ongoing items across deploys & git resets
+  const ONGOING_FILE = path.join(__dirname, '..', 'data', 'ongoing.json');
+  const ONGOING_BACKUP = path.join(__dirname, '..', 'data', 'ongoing.backup.json');
+  if (fs.existsSync(ONGOING_FILE)) {
+    try {
+      fs.copyFileSync(ONGOING_FILE, ONGOING_BACKUP);
+      console.log('✅ [Pre-Deploy Backup] Preserved data/ongoing.json safely in ongoing.backup.json');
+    } catch (e) {
+      console.warn('Warning copying ongoing.json:', e.message);
+    }
+  }
 }
 
 backup();

@@ -135,6 +135,18 @@ function restore() {
   try { fs.writeFileSync(CONTENT_BACKUP, jsonStr, 'utf8'); } catch(e) {}
   try { fs.writeFileSync(CONTENT_LOCAL, jsonStr, 'utf8'); } catch(e) {}
 
+  // Restore ongoing.json safely across deploys & git resets
+  const ONGOING_FILE = path.join(__dirname, '..', 'data', 'ongoing.json');
+  const ONGOING_BACKUP = path.join(__dirname, '..', 'data', 'ongoing.backup.json');
+  if (fs.existsSync(ONGOING_BACKUP)) {
+    try {
+      fs.copyFileSync(ONGOING_BACKUP, ONGOING_FILE);
+      console.log('✅ [Restore] Preserved and restored data/ongoing.json safely!');
+    } catch (e) {
+      console.warn('Warning restoring ongoing.json:', e.message);
+    }
+  }
+
   console.log(`✅ Restored and protected ${mergedCount} custom items in catalog!`);
 }
 

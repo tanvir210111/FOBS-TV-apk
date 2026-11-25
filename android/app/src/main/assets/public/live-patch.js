@@ -9061,24 +9061,26 @@ window.renderDownloadsList = renderDownloadsList;;
         styleEl.id = 'fobsOngoingStyles';
         styleEl.innerHTML = `
           .ongoing-badge {
-            background: linear-gradient(135deg, #00f2fe 0%, #0077ff 100%) !important;
-            color: #000 !important;
+            background: linear-gradient(135deg, #ff7a00 0%, #ff3d00 100%) !important;
+            color: #ffffff !important;
             font-weight: 800 !important;
-            box-shadow: 0 2px 8px rgba(0, 242, 254, 0.45) !important;
+            box-shadow: 0 2px 8px rgba(255, 102, 0, 0.55) !important;
             letter-spacing: 0.5px !important;
+            border: 1px solid rgba(255, 255, 255, 0.35) !important;
           }
           .player-ongoing-badge {
-            background: linear-gradient(135deg, #00f2fe 0%, #0077ff 100%) !important;
-            color: #000 !important;
+            background: linear-gradient(135deg, #ff7a00 0%, #ff3d00 100%) !important;
+            color: #ffffff !important;
             font-size: 10px !important;
             font-weight: 800 !important;
             padding: 2px 8px !important;
             border-radius: 4px !important;
             letter-spacing: 0.5px !important;
             margin-left: 6px !important;
-            box-shadow: 0 0 10px rgba(0, 242, 254, 0.4) !important;
+            box-shadow: 0 0 10px rgba(255, 102, 0, 0.55) !important;
             display: inline-block !important;
             vertical-align: middle !important;
+            border: 1px solid rgba(255, 255, 255, 0.35) !important;
           }
         `;
         document.head.appendChild(styleEl);

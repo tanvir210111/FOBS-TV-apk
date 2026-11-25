@@ -5175,8 +5175,8 @@ function renderOngoingList() {
           <div style="position: relative; width: 62px; height: 88px; margin: 0 auto; border-radius: 8px; overflow: hidden; border: 1.5px solid rgba(0,242,254,0.4); box-shadow: 0 4px 12px rgba(0,0,0,0.6);">
             <img src="${getOptimizedImageUrl(poster)}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.src='assets/fobs_logo.png'">
             
-            <!-- 1. Top Left Badge (Ongoing) -->
-            <span id="prev-bl-${index}" style="position: absolute; top: 3px; left: 3px; background: linear-gradient(135deg, #00f2fe 0%, #0077ff 100%); color: #000; font-size: 7.5px; font-weight: 800; padding: 1px 4px; border-radius: 3px; box-shadow: 0 2px 4px rgba(0,0,0,0.7); max-width: 54px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+            <!-- 1. Top Left Badge (Ongoing - Vibrant Orange) -->
+            <span id="prev-bl-${index}" style="position: absolute; top: 3px; left: 3px; background: linear-gradient(135deg, #ff7a00 0%, #ff3d00 100%); color: #fff; font-size: 7.5px; font-weight: 800; padding: 1px 4px; border-radius: 3px; box-shadow: 0 2px 6px rgba(255,102,0,0.6); max-width: 54px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid rgba(255,255,255,0.3);">
               ${escapeHtml(bLeft)}
             </span>
 
@@ -5259,6 +5259,14 @@ function renderOngoingList() {
   }).join('');
 }
 
+let ongoingAutoSaveTimer = null;
+function triggerOngoingAutoSave() {
+  clearTimeout(ongoingAutoSaveTimer);
+  ongoingAutoSaveTimer = setTimeout(() => {
+    saveOngoingRankings(true);
+  }, 600);
+}
+
 function updateOngoingBadgeValue(index, field, value) {
   if (!state.ongoingItems || !state.ongoingItems[index]) return;
   const val = String(value || '').trim();
@@ -5275,6 +5283,8 @@ function updateOngoingBadgeValue(index, field, value) {
     const el = document.getElementById(`prev-bb-${index}`);
     if (el) el.textContent = val || 'Eps';
   }
+
+  triggerOngoingAutoSave();
 }
 
 function moveOngoingItem(index, dir) {
@@ -5286,6 +5296,7 @@ function moveOngoingItem(index, dir) {
   list[index] = list[targetIdx];
   list[targetIdx] = temp;
   renderOngoingList();
+  triggerOngoingAutoSave();
 }
 
 function removeOngoingItem(index) {
@@ -5298,7 +5309,8 @@ function removeOngoingItem(index) {
 
     list.splice(index, 1);
     renderOngoingList();
-    showToast(`"${title}" removed from Ongoing list only. Series remains safe in app catalog! Click "Save Ongoing Rankings" to apply.`, 'info');
+    triggerOngoingAutoSave();
+    showToast(`"${title}" removed from Ongoing list. Changes auto-saved!`, 'info');
   }
 }
 
@@ -5385,7 +5397,8 @@ function addOngoingItem(id) {
   }
 
   const title = ref ? ref.title : 'Item';
-  showToast(`"${title}" added as #${state.ongoingItems.length} Ongoing! Click "Save Ongoing Rankings" to apply live.`, 'success');
+  triggerOngoingAutoSave();
+  showToast(`"${title}" added as #${state.ongoingItems.length} Ongoing & auto-saved live!`, 'success');
 }
 
 // ============================================================
@@ -5553,9 +5566,9 @@ function renderAddOngoingModalList() {
   }).join('');
 }
 
-async function saveOngoingRankings() {
+async function saveOngoingRankings(silent = false) {
   const btn = document.getElementById('btn-save-ongoing');
-  if (btn) {
+  if (btn && !silent) {
     btn.disabled = true;
     btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
   }
@@ -5568,14 +5581,16 @@ async function saveOngoingRankings() {
     });
     const data = await res.json();
     if (data.success) {
-      showToast('🎉 Ongoing rankings & 3-Badge configs successfully saved & live on FOBS TV!', 'success');
+      if (!silent) {
+        showToast('🎉 Ongoing rankings & 3-Badge configs successfully saved & live on FOBS TV!', 'success');
+      }
     } else {
       showToast(data.error || 'Failed to save ongoing rankings', 'error');
     }
   } catch (err) {
-    showToast(err.message, 'error');
+    if (!silent) showToast(err.message, 'error');
   } finally {
-    if (btn) {
+    if (btn && !silent) {
       btn.disabled = false;
       btn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Save Ongoing Rankings';
     }
