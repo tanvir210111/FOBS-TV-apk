@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.3.5 (Ongoing Section, Admin Ongoing Manager & Player Badges)
+// FOBS TV Live OTA Patch Bundle v2.3.6 (The Remarried Empress Ep 9 + FOBS Bangla Sub)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.3.5 (Ongoing Section, Admin Ongoing Manager & Player Badges) executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.3.5';
+  console.log('⚡ FOBS TV Live Patch v2.3.6 (The Remarried Empress Ep 9 + FOBS Bangla Sub) executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.3.6';
 
   // Global safe HTML escaper for badges & UI
   function escapeHtml(str) {
@@ -47,14 +47,22 @@
     streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=8'
   };
 
+  const REMARRIED_EP9 = {
+    id: 'mb-s-579116273137862480_s1_e9',
+    episode: 9,
+    season: 1,
+    title: 'Episode 9',
+    streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=9'
+  };
+
   function patchTreEpisodes(target) {
     if (!target) return;
-    target.episodes = (target.episodes || []).filter(e => e.episode !== 5 && e.episode !== 6 && e.episode !== 7 && e.episode !== 8);
-    target.episodes.push(REMARRIED_EP5, REMARRIED_EP6, REMARRIED_EP7, REMARRIED_EP8);
+    target.episodes = (target.episodes || []).filter(e => e.episode !== 5 && e.episode !== 6 && e.episode !== 7 && e.episode !== 8 && e.episode !== 9);
+    target.episodes.push(REMARRIED_EP5, REMARRIED_EP6, REMARRIED_EP7, REMARRIED_EP8, REMARRIED_EP9);
     target.episodes.sort((a, b) => a.episode - b.episode);
     if (target.seasons && target.seasons[0]) {
-      target.seasons[0].episodes = (target.seasons[0].episodes || []).filter(e => e.episode !== 5 && e.episode !== 6 && e.episode !== 7 && e.episode !== 8);
-      target.seasons[0].episodes.push(REMARRIED_EP5, REMARRIED_EP6, REMARRIED_EP7, REMARRIED_EP8);
+      target.seasons[0].episodes = (target.seasons[0].episodes || []).filter(e => e.episode !== 5 && e.episode !== 6 && e.episode !== 7 && e.episode !== 8 && e.episode !== 9);
+      target.seasons[0].episodes.push(REMARRIED_EP5, REMARRIED_EP6, REMARRIED_EP7, REMARRIED_EP8, REMARRIED_EP9);
       target.seasons[0].episodes.sort((a, b) => a.episode - b.episode);
       target.seasons[0].episodesCount = target.seasons[0].episodes.length;
     }

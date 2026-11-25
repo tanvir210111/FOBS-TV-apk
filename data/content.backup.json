@@ -19,7 +19,7 @@
     "title": "The Remarried Empress",
     "nativeTitle": "재혼 황후",
     "type": "series",
-    "category": "Korean Series",
+    "category": "Korean Series Bangla Dubbed",
     "industry": "Korean",
     "language": "Korean",
     "dubLanguage": "Original Audio + Bangla Subtitle",
@@ -30,31 +30,31 @@
     "poster": "https://pbcdnw.aoneroom.com/image/2026/11/03/6e3ae85e6bc59b34d165d6239054789e.jpg",
     "backdrop": "https://pbcdnw.aoneroom.com/image/2026/11/03/6e3ae85e6bc59b34d165d6239054789e.jpg",
     "cover": "https://pbcdnw.aoneroom.com/image/2026/11/03/6e3ae85e6bc59b34d165d6239054789e.jpg",
-    "duration": "7 Episodes",
-    "episodesCount": 7,
+    "duration": "9 Episodes",
+    "episodesCount": 9,
     "seasonsCount": 1,
     "description": "Navier Ellie Trovi was an empress perfect in every way -- intelligent, courageous, and socially adept. However, the Emperor wants a mistress, not a queen. When Navier is forced to divorce, she chooses to remarry Heinrey, king of the neighboring Western Empire!",
     "badgeLeft": "Trending #1",
     "badgeRight": "Bangla Sub",
     "views": 8940,
-    "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/8329f4e56f13409fda70e48ec5e42666.mp4?sign=24df8e01482915d0ccf38a11e554c5c2&t=1795023583",
+    "directStreamUrl": "https://bcdnxw.hakunaymatata.com/resource/175cf56296ead10c869816df49077e1a.mp4?sign=36e7a384934b3b3b8d54e69579c63f51&t=1793761451",
     "createdAt": "2099-01-01T00:00:00.000Z",
     "addedAt": "2099-01-01T00:00:00.000Z",
     "isCustom": true,
-    "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/8329f4e56f13409fda70e48ec5e42666.mp4?sign=24df8e01482915d0ccf38a11e554c5c2&t=1795023583",
+    "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=1",
     "servers": [
       {
-        "name": "Server 1 (Direct Fast CDN)",
-        "url": "https://bcdnxw.hakunaymatata.com/bt/8329f4e56f13409fda70e48ec5e42666.mp4?sign=24df8e01482915d0ccf38a11e554c5c2&t=1795023583",
+        "name": "Server 1 (Auto-Renewing 1080p HD)",
+        "url": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=1",
         "quality": "1080p",
-        "audio": "Original Audio + Bangla Subtitle",
+        "audio": "Korean (Original)",
         "isDirect": true
       },
       {
-        "name": "Server 2 (HD - Auto-Renewing 1080p)",
-        "url": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=1",
+        "name": "Server 2 (Direct Fast CDN 1080p)",
+        "url": "https://bcdnxw.hakunaymatata.com/resource/175cf56296ead10c869816df49077e1a.mp4?sign=36e7a384934b3b3b8d54e69579c63f51&t=1793761451",
         "quality": "1080p",
-        "audio": "Original Audio + Bangla Subtitle",
+        "audio": "Korean (Original Audio)",
         "isDirect": true
       }
     ],
@@ -65,7 +65,7 @@
         "title": "Season 1",
         "name": "Season 1",
         "year": "2026",
-        "episodesCount": 7,
+        "episodesCount": 9,
         "episodes": [
           {
             "id": "mb-s-579116273137862480_s1_e1",
@@ -168,14 +168,48 @@
             "episode": 5,
             "season": 1,
             "title": "Episode 5",
-            "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=5"
+            "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/5ad5f600253aa2cecffddd3fd24898ae.mp4?sign=ce1e91a1096b6996048df1b1a78f8edb&t=1795028362",
+            "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/5ad5f600253aa2cecffddd3fd24898ae.mp4?sign=ce1e91a1096b6996048df1b1a78f8edb&t=1795028362",
+            "servers": [
+              {
+                "name": "Server 1 (Direct Fast CDN)",
+                "url": "https://bcdnxw.hakunaymatata.com/bt/5ad5f600253aa2cecffddd3fd24898ae.mp4?sign=ce1e91a1096b6996048df1b1a78f8edb&t=1795028362",
+                "quality": "1080p",
+                "audio": "Original Audio + Bangla Subtitle",
+                "isDirect": true
+              },
+              {
+                "name": "Server 2 (HD - Auto-Renewing 1080p)",
+                "url": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=5",
+                "quality": "1080p",
+                "audio": "Original Audio + Bangla Subtitle",
+                "isDirect": true
+              }
+            ]
           },
           {
             "id": "mb-s-579116273137862480_s1_e6",
             "episode": 6,
             "season": 1,
             "title": "Episode 6",
-            "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=6"
+            "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/2c2bbd1175f60dd72f42ba8dfd751329.mp4?sign=8426f5e48e6dda1a4f27a07600315674&t=1795025620",
+            "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/2c2bbd1175f60dd72f42ba8dfd751329.mp4?sign=8426f5e48e6dda1a4f27a07600315674&t=1795025620",
+            "servers": [
+              {
+                "name": "Server 1 (Direct Fast CDN)",
+                "url": "https://bcdnxw.hakunaymatata.com/bt/2c2bbd1175f60dd72f42ba8dfd751329.mp4?sign=8426f5e48e6dda1a4f27a07600315674&t=1795025620",
+                "quality": "1080p",
+                "audio": "Original Audio + Bangla Subtitle",
+                "isDirect": true
+              },
+              {
+                "name": "Server 2 (HD - Auto-Renewing 1080p)",
+                "url": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=6",
+                "quality": "1080p",
+                "audio": "Original Audio + Bangla Subtitle",
+                "isDirect": true
+              }
+            ]
           },
           {
             "id": "mb-s-579116273137862480_s1_e7",
@@ -200,6 +234,20 @@
                 "isDirect": true
               }
             ]
+          },
+          {
+            "id": "mb-s-579116273137862480_s1_e8",
+            "episode": 8,
+            "season": 1,
+            "title": "Episode 8",
+            "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=8"
+          },
+          {
+            "id": "mb-s-579116273137862480_s1_e9",
+            "episode": 9,
+            "season": 1,
+            "title": "Episode 9",
+            "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=9"
           }
         ]
       }
@@ -210,12 +258,12 @@
         "episode": 1,
         "season": 1,
         "title": "Episode 1",
-        "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/8329f4e56f13409fda70e48ec5e42666.mp4?sign=b9f42a839575aead53204231e469c20d&t=1795025147",
-        "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/8329f4e56f13409fda70e48ec5e42666.mp4?sign=b9f42a839575aead53204231e469c20d&t=1795025147",
+        "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/8329f4e56f13409fda70e48ec5e42666.mp4?sign=24df8e01482915d0ccf38a11e554c5c2&t=1795023583",
+        "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/8329f4e56f13409fda70e48ec5e42666.mp4?sign=24df8e01482915d0ccf38a11e554c5c2&t=1795023583",
         "servers": [
           {
             "name": "Server 1 (Direct Fast CDN)",
-            "url": "https://bcdnxw.hakunaymatata.com/bt/8329f4e56f13409fda70e48ec5e42666.mp4?sign=b9f42a839575aead53204231e469c20d&t=1795025147",
+            "url": "https://bcdnxw.hakunaymatata.com/bt/8329f4e56f13409fda70e48ec5e42666.mp4?sign=24df8e01482915d0ccf38a11e554c5c2&t=1795023583",
             "quality": "1080p",
             "audio": "Original Audio + Bangla Subtitle",
             "isDirect": true
@@ -234,12 +282,12 @@
         "episode": 2,
         "season": 1,
         "title": "Episode 2",
-        "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/8b19ee3a3969a03f99909c2a952e6649.mp4?sign=2d76a04ed25af6157d7946152f2dc70c&t=1795026802",
-        "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/8b19ee3a3969a03f99909c2a952e6649.mp4?sign=2d76a04ed25af6157d7946152f2dc70c&t=1795026802",
+        "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/8b19ee3a3969a03f99909c2a952e6649.mp4?sign=6309f03b45344eb6059feac18f0ca09e&t=1795019429",
+        "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/8b19ee3a3969a03f99909c2a952e6649.mp4?sign=6309f03b45344eb6059feac18f0ca09e&t=1795019429",
         "servers": [
           {
             "name": "Server 1 (Direct Fast CDN)",
-            "url": "https://bcdnxw.hakunaymatata.com/bt/8b19ee3a3969a03f99909c2a952e6649.mp4?sign=2d76a04ed25af6157d7946152f2dc70c&t=1795026802",
+            "url": "https://bcdnxw.hakunaymatata.com/bt/8b19ee3a3969a03f99909c2a952e6649.mp4?sign=6309f03b45344eb6059feac18f0ca09e&t=1795019429",
             "quality": "1080p",
             "audio": "Original Audio + Bangla Subtitle",
             "isDirect": true
@@ -258,12 +306,12 @@
         "episode": 3,
         "season": 1,
         "title": "Episode 3",
-        "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/cb3ba2a9420ff5add9096f94004b8f2f.mp4?sign=d4b155d5a61225e706cd9357f791e16e&t=1795027607",
-        "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/cb3ba2a9420ff5add9096f94004b8f2f.mp4?sign=d4b155d5a61225e706cd9357f791e16e&t=1795027607",
+        "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/cb3ba2a9420ff5add9096f94004b8f2f.mp4?sign=869665296b65536534aca11ff5ca666e&t=1795019066",
+        "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/cb3ba2a9420ff5add9096f94004b8f2f.mp4?sign=869665296b65536534aca11ff5ca666e&t=1795019066",
         "servers": [
           {
             "name": "Server 1 (Direct Fast CDN)",
-            "url": "https://bcdnxw.hakunaymatata.com/bt/cb3ba2a9420ff5add9096f94004b8f2f.mp4?sign=d4b155d5a61225e706cd9357f791e16e&t=1795027607",
+            "url": "https://bcdnxw.hakunaymatata.com/bt/cb3ba2a9420ff5add9096f94004b8f2f.mp4?sign=869665296b65536534aca11ff5ca666e&t=1795019066",
             "quality": "1080p",
             "audio": "Original Audio + Bangla Subtitle",
             "isDirect": true
@@ -282,12 +330,12 @@
         "episode": 4,
         "season": 1,
         "title": "Episode 4",
-        "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/019ff07db63628f23161de41d08c8d0e.mp4?sign=6ec2c05f0d4537ce378577153ba3256c&t=1795026257",
-        "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/019ff07db63628f23161de41d08c8d0e.mp4?sign=6ec2c05f0d4537ce378577153ba3256c&t=1795026257",
+        "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/019ff07db63628f23161de41d08c8d0e.mp4?sign=f7070af00aace292c5fcc74dfb63957a&t=1795028590",
+        "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/019ff07db63628f23161de41d08c8d0e.mp4?sign=f7070af00aace292c5fcc74dfb63957a&t=1795028590",
         "servers": [
           {
             "name": "Server 1 (Direct Fast CDN)",
-            "url": "https://bcdnxw.hakunaymatata.com/bt/019ff07db63628f23161de41d08c8d0e.mp4?sign=6ec2c05f0d4537ce378577153ba3256c&t=1795026257",
+            "url": "https://bcdnxw.hakunaymatata.com/bt/019ff07db63628f23161de41d08c8d0e.mp4?sign=f7070af00aace292c5fcc74dfb63957a&t=1795028590",
             "quality": "1080p",
             "audio": "Original Audio + Bangla Subtitle",
             "isDirect": true
@@ -306,14 +354,48 @@
         "episode": 5,
         "season": 1,
         "title": "Episode 5",
-        "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=5"
+        "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/5ad5f600253aa2cecffddd3fd24898ae.mp4?sign=ce1e91a1096b6996048df1b1a78f8edb&t=1795028362",
+        "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/5ad5f600253aa2cecffddd3fd24898ae.mp4?sign=ce1e91a1096b6996048df1b1a78f8edb&t=1795028362",
+        "servers": [
+          {
+            "name": "Server 1 (Direct Fast CDN)",
+            "url": "https://bcdnxw.hakunaymatata.com/bt/5ad5f600253aa2cecffddd3fd24898ae.mp4?sign=ce1e91a1096b6996048df1b1a78f8edb&t=1795028362",
+            "quality": "1080p",
+            "audio": "Original Audio + Bangla Subtitle",
+            "isDirect": true
+          },
+          {
+            "name": "Server 2 (HD - Auto-Renewing 1080p)",
+            "url": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=5",
+            "quality": "1080p",
+            "audio": "Original Audio + Bangla Subtitle",
+            "isDirect": true
+          }
+        ]
       },
       {
         "id": "mb-s-579116273137862480_s1_e6",
         "episode": 6,
         "season": 1,
         "title": "Episode 6",
-        "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=6"
+        "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/2c2bbd1175f60dd72f42ba8dfd751329.mp4?sign=8426f5e48e6dda1a4f27a07600315674&t=1795025620",
+        "directStreamUrl": "https://bcdnxw.hakunaymatata.com/bt/2c2bbd1175f60dd72f42ba8dfd751329.mp4?sign=8426f5e48e6dda1a4f27a07600315674&t=1795025620",
+        "servers": [
+          {
+            "name": "Server 1 (Direct Fast CDN)",
+            "url": "https://bcdnxw.hakunaymatata.com/bt/2c2bbd1175f60dd72f42ba8dfd751329.mp4?sign=8426f5e48e6dda1a4f27a07600315674&t=1795025620",
+            "quality": "1080p",
+            "audio": "Original Audio + Bangla Subtitle",
+            "isDirect": true
+          },
+          {
+            "name": "Server 2 (HD - Auto-Renewing 1080p)",
+            "url": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=6",
+            "quality": "1080p",
+            "audio": "Original Audio + Bangla Subtitle",
+            "isDirect": true
+          }
+        ]
       },
       {
         "id": "mb-s-579116273137862480_s1_e7",
@@ -338,9 +420,23 @@
             "isDirect": true
           }
         ]
+      },
+      {
+        "id": "mb-s-579116273137862480_s1_e8",
+        "episode": 8,
+        "season": 1,
+        "title": "Episode 8",
+        "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=8"
+      },
+      {
+        "id": "mb-s-579116273137862480_s1_e9",
+        "episode": 9,
+        "season": 1,
+        "title": "Episode 9",
+        "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=9"
       }
     ],
-    "totalEpisodes": 7,
+    "totalEpisodes": 9,
     "releaseDate": "2026-01-01",
     "isOngoing": true,
     "status": "Ongoing",
@@ -349,7 +445,8 @@
       "Original Audio"
     ],
     "selectedAudio": "Original Audio",
-    "country": "South Korea"
+    "country": "South Korea",
+    "badgeBottom": "9 Episodes"
   },
   "movies": [
     {
@@ -25511,8 +25608,8 @@
       "poster": "https://pbcdnw.aoneroom.com/image/2026/11/03/6e3ae85e6bc59b34d165d6239054789e.jpg",
       "backdrop": "https://pbcdnw.aoneroom.com/image/2026/11/03/6e3ae85e6bc59b34d165d6239054789e.jpg",
       "cover": "https://pbcdnw.aoneroom.com/image/2026/11/03/6e3ae85e6bc59b34d165d6239054789e.jpg",
-      "duration": "7 Episodes",
-      "episodesCount": 8,
+      "duration": "9 Episodes",
+      "episodesCount": 9,
       "seasonsCount": 1,
       "description": "Navier Ellie Trovi was an empress perfect in every way -- intelligent, courageous, and socially adept. However, the Emperor wants a mistress, not a queen. When Navier is forced to divorce, she chooses to remarry Heinrey, king of the neighboring Western Empire!",
       "badgeLeft": "Trending #1",
@@ -25546,7 +25643,7 @@
           "title": "Season 1",
           "name": "Season 1",
           "year": "2026",
-          "episodesCount": 8,
+          "episodesCount": 9,
           "episodes": [
             {
               "id": "mb-s-579116273137862480_s1_e1",
@@ -25722,6 +25819,13 @@
               "season": 1,
               "title": "Episode 8",
               "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=8"
+            },
+            {
+              "id": "mb-s-579116273137862480_s1_e9",
+              "episode": 9,
+              "season": 1,
+              "title": "Episode 9",
+              "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=9"
             }
           ]
         }
@@ -25901,9 +26005,16 @@
           "season": 1,
           "title": "Episode 8",
           "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=8"
+        },
+        {
+          "id": "mb-s-579116273137862480_s1_e9",
+          "episode": 9,
+          "season": 1,
+          "title": "Episode 9",
+          "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=9"
         }
       ],
-      "totalEpisodes": 8,
+      "totalEpisodes": 9,
       "releaseDate": "2026-01-01",
       "isOngoing": true,
       "status": "Ongoing",
@@ -25912,7 +26023,8 @@
         "Original Audio"
       ],
       "selectedAudio": "Original Audio",
-      "country": "South Korea"
+      "country": "South Korea",
+      "badgeBottom": "9 Episodes"
     },
     {
       "id": "mb-s-4762509454183126112",

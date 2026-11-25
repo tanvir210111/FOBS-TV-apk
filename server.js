@@ -1267,13 +1267,20 @@ app.get('/api/content', async (req, res) => {
           title: 'Episode 8',
           streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=8'
         };
-        tre.episodes = (tre.episodes || []).filter(e => e.episode !== 5 && e.episode !== 6 && e.episode !== 7 && e.episode !== 8);
-        tre.episodes.push(ep5, ep6, ep7, ep8);
+        const ep9 = {
+          id: 'mb-s-579116273137862480_s1_e9',
+          episode: 9,
+          season: 1,
+          title: 'Episode 9',
+          streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=9'
+        };
+        tre.episodes = (tre.episodes || []).filter(e => e.episode !== 5 && e.episode !== 6 && e.episode !== 7 && e.episode !== 8 && e.episode !== 9);
+        tre.episodes.push(ep5, ep6, ep7, ep8, ep9);
         tre.episodes.sort((a, b) => a.episode - b.episode);
 
         if (tre.seasons && tre.seasons[0]) {
-          tre.seasons[0].episodes = (tre.seasons[0].episodes || []).filter(e => e.episode !== 5 && e.episode !== 6 && e.episode !== 7 && e.episode !== 8);
-          tre.seasons[0].episodes.push(ep5, ep6, ep7, ep8);
+          tre.seasons[0].episodes = (tre.seasons[0].episodes || []).filter(e => e.episode !== 5 && e.episode !== 6 && e.episode !== 7 && e.episode !== 8 && e.episode !== 9);
+          tre.seasons[0].episodes.push(ep5, ep6, ep7, ep8, ep9);
           tre.seasons[0].episodes.sort((a, b) => a.episode - b.episode);
           tre.seasons[0].episodesCount = tre.seasons[0].episodes.length;
         } else {
