@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.3.8 (The Remarried Empress Human Subtitle Priority & Anti-AI Enforcer)
+// FOBS TV Live OTA Patch Bundle v2.3.9 (The Remarried Empress Episodes 1-10 Enforcer & Episode 10 Subtitle)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.3.8 (The Remarried Empress Human Subtitle Priority & Anti-AI Enforcer) executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.3.8';
+  console.log('⚡ FOBS TV Live Patch v2.3.9 (The Remarried Empress Episodes 1-10 Enforcer) executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.3.9';
 
   // Global safe HTML escaper for badges & UI
   function escapeHtml(str) {
@@ -24,7 +24,8 @@
     { id: 'mb-s-579116273137862480_s1_e6', episode: 6, season: 1, title: 'Episode 6', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=6' },
     { id: 'mb-s-579116273137862480_s1_e7', episode: 7, season: 1, title: 'Episode 7', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=7' },
     { id: 'mb-s-579116273137862480_s1_e8', episode: 8, season: 1, title: 'Episode 8', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=8' },
-    { id: 'mb-s-579116273137862480_s1_e9', episode: 9, season: 1, title: 'Episode 9', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=9' }
+    { id: 'mb-s-579116273137862480_s1_e9', episode: 9, season: 1, title: 'Episode 9', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=9' },
+    { id: 'mb-s-579116273137862480_s1_e10', episode: 10, season: 1, title: 'Episode 10', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=10' }
   ];
 
   function patchTreEpisodes(target) {
