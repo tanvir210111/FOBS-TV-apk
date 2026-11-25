@@ -7026,8 +7026,12 @@ async function selectSubtitleTrack(trackId) {
     try {
       const res = await fetch(`${API_BASE_URL}/api/subtitles/track?url=${encodeURIComponent(targetUrl)}&_t=${Date.now()}`, { cache: 'no-store' });
       const data = await res.json();
-      if (data && (data.success || data.ok) && Array.isArray(data.cues) && data.cues.length > 0) {
-        loadedCues = data.cues;
+      if (data && (data.success || data.ok)) {
+        if (Array.isArray(data.cues) && data.cues.length > 0) {
+          loadedCues = data.cues;
+        } else if (data.vtt && data.vtt.includes('-->')) {
+          loadedCues = parseSubtitleTextToCues(data.vtt);
+        }
       }
     } catch (proxyErr) {
       console.warn('Backend subtitle proxy fetch failed, trying direct fetch:', proxyErr);
@@ -7102,6 +7106,13 @@ async function selectSubtitleTrack(trackId) {
     const curTime = (vp?.currentTime || 0) + (appState.streamSeekOffset || 0);
     renderActiveSubtitleCue(curTime);
   } else {
+    // Strictly for The Remarried Empress: NEVER EVER switch to AI translation or external fallback!
+    const isTre = track.isFobsSpecial || (appState.currentMedia?.title || '').toLowerCase().includes('remarried empress');
+    if (isTre) {
+      console.warn('Remarried Empress FOBS subtitle had no cues; avoiding AI fallback.');
+      return;
+    }
+
     // If a human Bangla track failed, try the AI Auto-Translate Bangla track (NEVER switch to English!)
     if (track.langCode === 'bn') {
       const altBnTrack = subtitleState.availableTracks.find(t => t.id !== track.id && t.langCode === 'bn');

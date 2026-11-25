@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.3.7 (The Remarried Empress Episodes 1-9 Permanent Enforcer)
+// FOBS TV Live OTA Patch Bundle v2.3.8 (The Remarried Empress Human Subtitle Priority & Anti-AI Enforcer)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.3.7 (The Remarried Empress Episodes 1-9 Permanent Enforcer) executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.3.7';
+  console.log('⚡ FOBS TV Live Patch v2.3.8 (The Remarried Empress Human Subtitle Priority & Anti-AI Enforcer) executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.3.8';
 
   // Global safe HTML escaper for badges & UI
   function escapeHtml(str) {
@@ -4114,34 +4114,58 @@
 
         // Verification & Anti-ESub Safeguard: If user selected Bangla, ensure Bengali text is rendered
         if (track && (track.langCode === 'bn' || (track.language && track.language.includes('Bangla')))) {
+          const isTre = track.isFobsSpecial || (window.appState?.currentMedia?.title || '').toLowerCase().includes('remarried empress');
           const subBtnLabel = document.getElementById('playerSubtitleBtnLabel');
-          if (subBtnLabel) subBtnLabel.innerText = track.isFobsSpecial ? 'FOBS Sub' : 'BN Sub';
+          if (subBtnLabel) subBtnLabel.innerText = isTre ? 'FOBS Sub' : 'BN Sub';
           const subToggle = document.getElementById('lsSubtitleToggle');
           if (subToggle) subToggle.checked = true;
 
           const hasBengaliCues = state && Array.isArray(state.cues) && state.cues.length > 0 && state.cues.some(c => /[\u0980-\u09FF]/.test(c.text));
           if (!hasBengaliCues) {
-            console.warn('[Live Patch v1.7.5] Active Bangla track had no Bengali characters (possible stale English cache). Fetching fresh AI Bangla translation...');
-            try {
-              const curM = window.appState?.currentMedia;
-              const cleanT = (curM?.title || '').replace(/\[.*?\]|\(.*?\)/g, '').trim();
-              const validEn = state.availableTracks?.find(t => t.langCode === 'en' && (t.url || t.downloadUrl)) || state.availableTracks?.[0];
-              const enUrl = validEn?.url || validEn?.downloadUrl || '';
-              const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
-              const aiUrl = `${apiBase}/api/subtitles/ai-translate?url=${encodeURIComponent(enUrl)}&title=${encodeURIComponent(cleanT)}&season=${window.appState?.currentSeason || 0}&episode=${window.appState?.currentEpisodeNumber || 0}&_force=1&_t=${Date.now()}`;
-              const directRes = await fetch(aiUrl, { cache: 'no-store' });
-              const directText = await directRes.text();
-              const freshCues = (typeof window.parseSubtitleTextToCues === 'function') ? window.parseSubtitleTextToCues(directText) : [];
-              if (freshCues.length > 0) {
-                state.cues = freshCues;
-                state.enabled = true;
-                if (subBtnLabel) subBtnLabel.innerText = 'BN Sub';
-                const vp = document.getElementById('mainVideoPlayer');
-                const curTime = (vp?.currentTime || 0) + (window.appState?.streamSeekOffset || 0);
-                if (typeof window.renderActiveSubtitleCue === 'function') window.renderActiveSubtitleCue(curTime);
+            if (isTre) {
+              // STRICTLY NO AI TRANSLATION FOR THE REMARRIED EMPRESS! FETCH GENUINE USER FOBS SUBTITLE DIRECTLY
+              try {
+                const rawEp = window.appState?.currentEpisode?.episode || window.appState?.currentEpisodeNumber || 1;
+                const ep = Math.max(1, parseInt(rawEp, 10) || 1);
+                const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+                const vttUrl = `${apiBase}/subtitles/the_remarried_empress_s1_ep${ep}_fobs.vtt?_t=${Date.now()}`;
+                const directRes = await fetch(vttUrl, { cache: 'no-store' });
+                const directText = await directRes.text();
+                const freshCues = (typeof window.parseSubtitleTextToCues === 'function') ? window.parseSubtitleTextToCues(directText) : [];
+                if (freshCues.length > 0) {
+                  state.cues = freshCues;
+                  state.enabled = true;
+                  if (subBtnLabel) subBtnLabel.innerText = 'FOBS Sub';
+                  const vp = document.getElementById('mainVideoPlayer');
+                  const curTime = (vp?.currentTime || 0) + (window.appState?.streamSeekOffset || 0);
+                  if (typeof window.renderActiveSubtitleCue === 'function') window.renderActiveSubtitleCue(curTime);
+                }
+              } catch (treErr) {
+                console.warn('[Live Patch v2.3.8] FOBS sub direct recovery error:', treErr);
               }
-            } catch (fallbackErr) {
-              console.warn('[Live Patch v1.7.5] AI translation fallback error:', fallbackErr);
+            } else {
+              console.warn('[Live Patch v2.3.8] Active Bangla track had no Bengali characters (possible stale English cache). Fetching fresh AI Bangla translation...');
+              try {
+                const curM = window.appState?.currentMedia;
+                const cleanT = (curM?.title || '').replace(/\[.*?\]|\(.*?\)/g, '').trim();
+                const validEn = state.availableTracks?.find(t => t.langCode === 'en' && (t.url || t.downloadUrl)) || state.availableTracks?.[0];
+                const enUrl = validEn?.url || validEn?.downloadUrl || '';
+                const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+                const aiUrl = `${apiBase}/api/subtitles/ai-translate?url=${encodeURIComponent(enUrl)}&title=${encodeURIComponent(cleanT)}&season=${window.appState?.currentSeason || 0}&episode=${window.appState?.currentEpisodeNumber || 0}&_force=1&_t=${Date.now()}`;
+                const directRes = await fetch(aiUrl, { cache: 'no-store' });
+                const directText = await directRes.text();
+                const freshCues = (typeof window.parseSubtitleTextToCues === 'function') ? window.parseSubtitleTextToCues(directText) : [];
+                if (freshCues.length > 0) {
+                  state.cues = freshCues;
+                  state.enabled = true;
+                  if (subBtnLabel) subBtnLabel.innerText = 'BN Sub';
+                  const vp = document.getElementById('mainVideoPlayer');
+                  const curTime = (vp?.currentTime || 0) + (window.appState?.streamSeekOffset || 0);
+                  if (typeof window.renderActiveSubtitleCue === 'function') window.renderActiveSubtitleCue(curTime);
+                }
+              } catch (fallbackErr) {
+                console.warn('[Live Patch v2.3.8] AI translation fallback error:', fallbackErr);
+              }
             }
           }
         }
