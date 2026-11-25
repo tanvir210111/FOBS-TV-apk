@@ -2699,78 +2699,66 @@ function renderLinkExtractPreview(item) {
   if (!container) return;
 
   const isSeries = item.type === 'series';
-  const resBadge = item.resolution ? `<span class="ext-badge-res"><i class="fa-solid fa-circle-play"></i> ${escapeHtml(item.resolution)}</span>` : '<span class="ext-badge-res"><i class="fa-solid fa-circle-play"></i> 1080p FHD</span>';
-  const ratingBadge = `<span class="ext-badge-rating"><i class="fa-solid fa-star"></i> ${item.rating || '8.2'}</span>`;
   const posterUrl = item.poster || 'assets/fobs_logo.png';
+  const ratingBadge = `<span class="card-badge-rating"><i class="fa-solid fa-star"></i> ${escapeHtml(item.rating || '8.2')}</span>`;
+  const typeBadge = `<span class="card-badge-top-right"><i class="fa-solid ${isSeries ? 'fa-tv' : 'fa-film'}"></i> ${isSeries ? 'Series' : 'Movie'}</span>`;
 
-  const origTitleHtml = (item.originalTitle && item.originalTitle !== item.title)
-    ? `<div class="ext-preview-orig"><i class="fa-solid fa-film"></i> Original Title: <strong>${escapeHtml(item.originalTitle)}</strong></div>`
-    : '';
+  let audioBadge = '<span class="card-badge-top-left badge-audio-original"><i class="fa-solid fa-headphones"></i> Original Audio</span>';
+  if (item.isHindi) {
+    audioBadge = '<span class="card-badge-top-left badge-audio-hindi"><i class="fa-solid fa-volume-high"></i> Hindi Dubbed</span>';
+  } else if (item.hasBanglaSub) {
+    audioBadge = '<span class="card-badge-top-left badge-audio-bangla"><i class="fa-solid fa-closed-captioning"></i> Bangla Sub</span>';
+  }
 
-  const fileSizeHtml = item.fileSize
-    ? `<span class="ext-tag file-size-tag"><i class="fa-solid fa-hard-drive"></i> ${escapeHtml(item.fileSize)}</span>`
-    : '';
+  const resBadge = item.resolution ? `<span class="card-badge-top-left" style="top: auto; bottom: 8px; left: 8px; background: rgba(0,242,254,0.25); color: #00f2fe; border: 1px solid rgba(0,242,254,0.5);"><i class="fa-solid fa-circle-play"></i> ${escapeHtml(item.resolution)}</span>` : '<span class="card-badge-top-left" style="top: auto; bottom: 8px; left: 8px; background: rgba(0,242,254,0.25); color: #00f2fe; border: 1px solid rgba(0,242,254,0.5);"><i class="fa-solid fa-circle-play"></i> 1080p FHD</span>';
 
-  const banglaSubHtml = item.hasBanglaSub
-    ? `<span class="ext-tag bangla-tag"><i class="fa-solid fa-closed-captioning"></i> Bangla Subtitle Included</span>`
-    : '';
-
-  const hindiDubHtml = item.isHindi
-    ? `<span class="ext-tag hindi-tag"><i class="fa-solid fa-language"></i> Hindi Dubbed</span>`
-    : '';
-
-  const subCountHtml = (item.subtitlesCount > 0)
-    ? `<span class="ext-tag"><i class="fa-solid fa-language"></i> ${item.subtitlesCount} Subtitles (${item.subtitleLanguages?.slice(0, 4).join(', ') || 'Multi'})</span>`
-    : '';
-
-  const streamStatusHtml = item.hasStream
-    ? `<div class="ext-stream-status ready"><i class="fa-solid fa-circle-check"></i> 1080p Working Direct Stream Ready (Auto-renewing CDN)</div>`
-    : `<div class="ext-stream-status ready"><i class="fa-solid fa-bolt"></i> Stream ready to play upon import</div>`;
+  const subLine = [
+    item.year || '2026',
+    item.industry || item.category || (isSeries ? 'Series' : 'Cinema'),
+    item.fileSize ? `💾 ${item.fileSize}` : ''
+  ].filter(Boolean).join(' • ');
 
   const importBtnHtml = item.alreadyImported
     ? `
-      <span class="btn-imported-badge"><i class="fa-solid fa-check-double"></i> Already in Catalog</span>
-      <button type="button" class="btn-primary glow" id="btn-quick-import" onclick="quickImportExtractedItem()">
-        <i class="fa-solid fa-rotate"></i> Re-Import / Overwrite
-      </button>
+      <div class="importer-card-imported-bar">
+        <span class="badge-already-imported"><i class="fa-solid fa-check-double"></i> Already Imported</span>
+        <button type="button" class="btn-primary glow" id="btn-quick-import" onclick="quickImportExtractedItem()" style="padding: 5px 12px; font-size: 11px;">
+          <i class="fa-solid fa-rotate"></i> Re-Import
+        </button>
+      </div>
     `
     : `
-      <button type="button" class="btn-primary glow" id="btn-quick-import" onclick="quickImportExtractedItem()">
-        <i class="fa-solid fa-bolt-lightning"></i> 1-Click Import Now
+      <button type="button" class="btn-primary glow importer-card-btn" id="btn-quick-import" onclick="quickImportExtractedItem()" style="margin-top: 10px;">
+        <i class="fa-solid fa-wand-magic-sparkles"></i> 1-Click Import
       </button>
     `;
 
   container.innerHTML = `
-    <div class="extracted-item-card">
-      <div class="extracted-poster-wrap">
-        <img src="${getOptimizedImageUrl(posterUrl)}" loading="lazy" decoding="async" onerror="this.src='assets/fobs_logo.png'" alt="${escapeHtml(item.title)}">
-        ${resBadge}
-        ${ratingBadge}
+    <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10px 0;">
+      <div style="font-size: 12px; color: #38bdf8; font-weight: 700; margin-bottom: 12px; display: inline-flex; align-items: center; gap: 7px; background: rgba(0, 242, 254, 0.08); padding: 5px 14px; border-radius: 20px; border: 1px solid rgba(0, 242, 254, 0.25);">
+        <i class="fa-solid fa-circle-check" style="color: #10b981;"></i> Link Extracted (Compact Search-Style Card)
       </div>
-      <div class="extracted-info-wrap">
-        <div>
-          <h3 class="ext-preview-title">${escapeHtml(item.title)} <span class="ext-preview-year">(${escapeHtml(item.year || '2026')})</span></h3>
-          ${origTitleHtml}
-          <div class="ext-tags-row">
-            <span class="ext-tag"><i class="fa-solid ${isSeries ? 'fa-tv' : 'fa-film'}"></i> ${isSeries ? 'Series' : 'Movie'}</span>
-            <span class="ext-tag"><i class="fa-solid fa-folder-open"></i> ${escapeHtml(item.category || item.industry || 'Cinema')}</span>
-            <span class="ext-tag"><i class="fa-solid fa-clock"></i> ${escapeHtml(item.duration || '2h 15m')}</span>
-            ${fileSizeHtml}
-            ${banglaSubHtml}
-            ${hindiDubHtml}
-            ${subCountHtml}
-          </div>
-          ${streamStatusHtml}
-          <p class="ext-preview-desc">${escapeHtml(item.description || 'No description available for this title.')}</p>
+      <div class="importer-card" style="width: 230px; box-shadow: 0 10px 30px rgba(0,0,0,0.65); border: 1.5px solid rgba(0, 242, 254, 0.45); background: rgba(15, 23, 42, 0.95); position: relative; overflow: hidden;">
+        <div class="importer-card-poster-wrap">
+          <img src="${getOptimizedImageUrl(posterUrl)}" loading="lazy" decoding="async" onerror="this.src='assets/fobs_logo.png'" alt="${escapeHtml(item.title)}">
+          ${audioBadge}
+          ${typeBadge}
+          ${ratingBadge}
+          ${resBadge}
         </div>
-        <div class="ext-actions-row">
+        <div class="importer-card-info" style="padding: 12px;">
+          <div class="importer-card-title" title="${escapeHtml(item.title)}" style="font-size: 13.5px; font-weight: 700; line-height: 1.25;">${escapeHtml(item.title)}</div>
+          <div class="importer-card-sub" style="font-size: 11px; color: #94a3b8; margin-bottom: 8px;">${escapeHtml(subLine)}</div>
+          ${item.hasBanglaSub ? '<div style="font-size: 10px; color: #4ade80; font-weight: 700; margin-bottom: 8px; display: inline-flex; align-items: center; gap: 4px; background: rgba(34,197,94,0.12); padding: 2px 6px; border-radius: 4px; border: 1px solid rgba(34,197,94,0.3);"><i class="fa-solid fa-closed-captioning"></i> Bangla Subtitle Ready</div>' : ''}
           ${importBtnHtml}
-          <button type="button" class="btn-secondary" onclick="customizeExtractedItem()">
-            <i class="fa-solid fa-sliders"></i> Customize &amp; Edit Details
-          </button>
-          <button type="button" class="btn-ghost" onclick="clearLinkExtractor()">
-            <i class="fa-solid fa-xmark"></i> Dismiss
-          </button>
+          <div style="display: flex; gap: 6px; margin-top: 8px;">
+            <button type="button" class="btn-secondary" onclick="customizeExtractedItem()" style="flex: 1; padding: 6px 0; font-size: 11px; border-radius: 8px;">
+              <i class="fa-solid fa-sliders"></i> Edit Details
+            </button>
+            <button type="button" class="btn-ghost" onclick="clearLinkExtractor()" title="Dismiss" style="padding: 6px 10px; font-size: 11px; border-radius: 8px;">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
         </div>
       </div>
     </div>
