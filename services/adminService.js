@@ -4614,7 +4614,7 @@ class AdminService {
         subjectId = u.searchParams.get('id') || u.searchParams.get('subjectId') || '';
         const rawType = decodeURIComponent(u.searchParams.get('type') || '');
         if (rawType.includes('series') || rawType.includes('tv')) hintType = 'series';
-        else if (rawType.includes('movie')) hintType = 'movie';
+        else if (rawType.includes('movie') && !finalUrl.includes('appShare')) hintType = 'movie';
 
         const pathParts = u.pathname.split('/').filter(Boolean);
         const detailIdx = pathParts.findIndex(p => p === 'detail' || p === 'movies' || p === 'series');
@@ -4622,7 +4622,7 @@ class AdminService {
           detailPath = pathParts[detailIdx + 1];
           if (!hintType) {
             if (pathParts[detailIdx] === 'series') hintType = 'series';
-            else if (pathParts[detailIdx] === 'movies') hintType = 'movie';
+            else if (pathParts[detailIdx] === 'movies' && !finalUrl.includes('appShare')) hintType = 'movie';
           }
         }
       } catch (_) {}
@@ -4648,11 +4648,39 @@ class AdminService {
     // Try MovieBox getDetail
     const mbDetail = await movieboxService.getDetail(subjectId, detailPath, { forceRefresh: true }).catch(() => null);
 
-    // Try Media Resolution
-    const media = await movieboxService.resolveMedia(subjectId, detailPath, 0, 0).catch(() => null);
+    // Accurately detect if this item is a TV Series vs Movie
+    // Note: MovieBox app share links inject type=/movie/detail even for K-Dramas & Web Series!
+    let isSeries = hintType === 'series' || mbDetail?.type === 'series' || (mbDetail?.totalEpisodes && mbDetail.totalEpisodes > 1);
+    let totalEpisodesFound = mbDetail?.totalEpisodes || 1;
 
-    // Detect Type
-    const finalType = hintType || (mbDetail?.type) || 'movie';
+    // Probe episode 2 on MovieBox to verify multi-episode series
+    if (!isSeries) {
+      try {
+        const ep2Probe = await movieboxService.resolveMedia(subjectId, detailPath, 1, 2).catch(() => null);
+        if (ep2Probe && ep2Probe.streamUrl) {
+          isSeries = true;
+        }
+      } catch (_) {}
+    }
+
+    if (isSeries) {
+      // Find total available episodes on MovieBox (e.g. 10 episodes)
+      let maxEpFound = 2;
+      for (let ep = 2; ep <= 30; ep++) {
+        const p = await movieboxService.resolveMedia(subjectId, detailPath, 1, ep).catch(() => null);
+        if (p && p.streamUrl) {
+          maxEpFound = ep;
+        } else {
+          break;
+        }
+      }
+      totalEpisodesFound = Math.max(maxEpFound, totalEpisodesFound);
+    }
+
+    const finalType = isSeries ? 'series' : (hintType || mbDetail?.type || 'movie');
+
+    // Try Media Resolution
+    const media = await movieboxService.resolveMedia(subjectId, detailPath, isSeries ? 1 : 0, isSeries ? 1 : 0).catch(() => null);
 
     // Search TMDB for official rich metadata (posters, overview, rating, year)
     let tmdbData = null;
@@ -4691,10 +4719,15 @@ class AdminService {
     } catch (_) {}
 
     // Consolidate final extracted metadata
-    const title = tmdbData?.name || tmdbData?.title || baseTitle;
+    let title = tmdbData?.name || tmdbData?.title || baseTitle;
+    const isHindi = /hindi/i.test(title) || /hindi/i.test(detailPath) || /hindi/i.test(text) || (media?.captions || []).some(c => c.lan === 'hi');
+    if (isHindi && !title.toLowerCase().includes('hindi')) {
+      title = `${title} [Hindi]`;
+    }
+
     const year = (tmdbData?.first_air_date || tmdbData?.release_date || '').split('-')[0] || mbDetail?.year || '2026';
     const rating = textRatingHint || (tmdbData?.vote_average ? tmdbData.vote_average.toFixed(1) : (mbDetail?.rating || '8.2'));
-    const genre = (tmdbData?.genres || []).map(g => g.name).join(', ') || mbDetail?.genre || 'Action, Drama';
+    const genre = (tmdbData?.genres || []).map(g => g.name).join(', ') || mbDetail?.genre || (isSeries ? 'Crime, Drama, Mystery' : 'Action, Drama');
     const description = tmdbData?.overview || mbDetail?.description || 'Watch now on FOBS TV in high definition with multi-audio and subtitles.';
 
     let poster = '';
@@ -4735,20 +4768,32 @@ class AdminService {
     const subtitleLanguages = captions.map(c => c.lanName || c.language || c.lan).filter(Boolean);
 
     // Industry / Category detection
-    const isHindi = /hindi/i.test(title) || captions.some(c => c.lan === 'hi');
     const originCountries = tmdbData?.origin_country || [];
     let industry = 'Hollywood';
-    if (originCountries.includes('IN') || /bollywood|hindi/i.test(title)) industry = 'Bollywood';
-    else if (originCountries.includes('KR') || /korea/i.test(title)) industry = 'Korean';
-    else if (originCountries.includes('TR') || /turk/i.test(title)) industry = 'Turkish';
-    else if (originCountries.includes('JP') || /anime/i.test(genre)) industry = 'Anime';
+    if (originCountries.includes('KR') || /korea/i.test(genre) || /korea/i.test(text) || /[\uAC00-\uD7AF]/.test(tmdbData?.original_name || '')) {
+      industry = 'Korean';
+    } else if (originCountries.includes('JP') || /anime/i.test(genre)) {
+      industry = 'Anime';
+    } else if (originCountries.includes('TR') || /turk/i.test(title)) {
+      industry = 'Turkish';
+    } else if (originCountries.includes('IN') || /bollywood/i.test(title)) {
+      industry = 'Bollywood';
+    } else if (originCountries.includes('US') || originCountries.includes('GB')) {
+      industry = 'Hollywood';
+    } else if (/hindi/i.test(title)) {
+      industry = 'Bollywood';
+    }
 
-    let category = finalType === 'series' ? `${industry} Series` : `${industry} Movies`;
+    let category = finalType === 'series' 
+      ? (industry === 'Korean' ? (isHindi ? 'K-Drama (Hindi Dubbed)' : 'Korean Drama') : `${industry} Series`)
+      : (industry === 'Korean' ? (isHindi ? 'Korean (Hindi Dubbed)' : 'Korean Movies') : `${industry} Movies`);
 
     // Check if already in catalog
     const content = readContent();
     const all = [...(content.movies || []), ...(content.series || [])];
     const alreadyImported = all.some(m => String(m.subjectId) === String(subjectId) || m.id === `mb-m-${subjectId}` || m.id === `mb-s-${subjectId}`);
+
+    const finalEpCount = isSeries ? (totalEpisodesFound || tmdbData?.number_of_episodes || 10) : 1;
 
     return {
       success: true,
@@ -4767,9 +4812,11 @@ class AdminService {
         backdrop,
         cover: backdrop || poster,
         description,
-        duration: tmdbData?.runtime ? `${Math.floor(tmdbData.runtime / 60)}h ${tmdbData.runtime % 60}m` : (finalType === 'series' ? `${mbDetail?.totalEpisodes || 16} Episodes` : '2h 15m'),
+        duration: isSeries ? `${finalEpCount} Episodes` : (tmdbData?.runtime ? `${Math.floor(tmdbData.runtime / 60)}h ${tmdbData.runtime % 60}m` : '2h 15m'),
         hasStream,
-        streamUrl: `/api/moviebox/stream?id=${subjectId}&path=${detailPath}&se=0&ep=0`,
+        streamUrl: isSeries 
+          ? `/api/moviebox/stream?id=${subjectId}&path=${encodeURIComponent(detailPath || '')}&se=1&ep=1`
+          : `/api/moviebox/stream?id=${subjectId}&path=${encodeURIComponent(detailPath || '')}&se=0&ep=0`,
         directStreamUrl: media?.streamUrl || '',
         resolution,
         fileSize: fileSizeStr,
@@ -4786,7 +4833,9 @@ class AdminService {
           format: 'srt'
         })),
         alreadyImported,
-        isHindi
+        isHindi,
+        episodesCount: finalEpCount,
+        totalEpisodes: finalEpCount
       }
     };
   }
