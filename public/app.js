@@ -3846,6 +3846,24 @@ function formatViewsCount(count) {
 // Helper: Get active episodes for currently selected season
 function getActiveSeasonEpisodes(media) {
   if (!media) return [];
+  if (media.id === 'mb-s-7573592610930312192' || (media.title && (media.title.toLowerCase().includes('mousetrap') || media.title.toLowerCase().includes('mouse (mousetrap)')))) {
+    const mouseEps = Array.from({ length: 10 }, (_, i) => ({
+      id: 'mb-s-7573592610930312192_s1_e' + (i + 1),
+      number: String(i + 1).padStart(2, '0'),
+      episode: i + 1,
+      season: 1,
+      title: 'Episode ' + (i + 1),
+      streamUrl: '/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=' + (i + 1)
+    }));
+    media.episodes = mouseEps;
+    if (media.seasons && media.seasons[0]) {
+      media.seasons[0].episodes = mouseEps;
+      media.seasons[0].episodesCount = mouseEps.length;
+    }
+    media.episodesCount = mouseEps.length;
+    media.totalEpisodes = mouseEps.length;
+    return mouseEps;
+  }
   if (media.id === 'mb-s-579116273137862480' || (media.title && media.title.toLowerCase().includes('remarried empress'))) {
     const allEps = [
       { id: 'mb-s-579116273137862480_s1_e1', episode: 1, season: 1, title: 'Episode 1', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=1' },
@@ -3869,13 +3887,20 @@ function getActiveSeasonEpisodes(media) {
     return allEps;
   }
   if (media.seasons && media.seasons.length > 0) {
-    const found = media.seasons.find(s => s.seasonNumber === appState.currentSeason);
-    if (found && found.episodes && found.episodes.length > 0) {
+    const targetSeasonNum = (typeof appState !== 'undefined' && appState.currentSeason) ? appState.currentSeason : (media.seasons[0].seasonNumber || 1);
+    const found = media.seasons.find(s => s.seasonNumber === targetSeasonNum) || media.seasons[0];
+    if (found && Array.isArray(found.episodes) && found.episodes.length > 0) {
       return found.episodes;
     }
-    return media.seasons[0].episodes || [];
+    if (Array.isArray(media.episodes) && media.episodes.length > 0) {
+      if (found && (!found.episodes || found.episodes.length === 0)) {
+        found.episodes = media.episodes;
+      }
+      return media.episodes;
+    }
+    return (media.seasons[0] && media.seasons[0].episodes) || [];
   }
-  return media.episodes || [];
+  return Array.isArray(media.episodes) ? media.episodes : [];
 }
 
 // Render Season Dropdown next to Dub dropdown (Matching Select Language Modal)

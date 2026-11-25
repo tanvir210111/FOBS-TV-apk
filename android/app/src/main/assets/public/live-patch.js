@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.3.9 (The Remarried Empress Episodes 1-10 Enforcer & Episode 10 Subtitle)
+// FOBS TV Live OTA Patch Bundle v2.4.0 (The Remarried Empress Episodes 1-10 Enforcer & Episode 10 Subtitle)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.3.9 (The Remarried Empress Episodes 1-10 Enforcer) executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.3.9';
+  console.log('⚡ FOBS TV Live Patch v2.4.0 (The Remarried Empress Episodes 1-10 Enforcer) executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.4.0';
 
   // Global safe HTML escaper for badges & UI
   function escapeHtml(str) {
@@ -42,13 +42,28 @@
     target.badgeRight = 'ONGOING';
     target.status = 'Ongoing';
   }
-    target.totalEpisodes = target.episodes.length;
-    target.episodesCount = target.episodes.length;
-    target.duration = `${target.episodes.length} Episodes`;
-    target.isOngoing = true;
-    target.badgeRight = 'ONGOING';
-    target.status = 'Ongoing';
+
+  const MOUSETRAP_ALL_EPS = Array.from({ length: 10 }, (_, i) => ({
+    id: 'mb-s-7573592610930312192_s1_e' + (i + 1),
+    number: String(i + 1).padStart(2, '0'),
+    episode: i + 1,
+    season: 1,
+    title: 'Episode ' + (i + 1),
+    streamUrl: '/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=' + (i + 1)
+  }));
+
+  function patchMouseEpisodes(target) {
+    if (!target) return;
+    target.episodes = MOUSETRAP_ALL_EPS.slice();
+    if (target.seasons && target.seasons[0]) {
+      target.seasons[0].episodes = MOUSETRAP_ALL_EPS.slice();
+      target.seasons[0].episodesCount = MOUSETRAP_ALL_EPS.length;
+    }
+    target.totalEpisodes = MOUSETRAP_ALL_EPS.length;
+    target.episodesCount = MOUSETRAP_ALL_EPS.length;
+    target.duration = `${MOUSETRAP_ALL_EPS.length} Episodes`;
   }
+
 
   // -------------------------------------------------------------
   // Live Patch v1.6.7: Instant Client Feed & Episode Enforcer for The Remarried Empress
@@ -95,16 +110,69 @@
   setTimeout(enforceRemarriedEmpressFeaturedAndLatest, 3000);
 
   // Hook getActiveSeasonEpisodes
-  if (typeof window.getActiveSeasonEpisodes === 'function' && !window.getActiveSeasonEpisodes._treHooked) {
+  if (typeof window.getActiveSeasonEpisodes === 'function') {
     const origGetEpisodes = window.getActiveSeasonEpisodes;
     window.getActiveSeasonEpisodes = function(media) {
-      if (media && (media.id === 'mb-s-579116273137862480' || (media.title && media.title.toLowerCase().includes('remarried empress')))) {
+      if (!media) return [];
+      if (media.id === 'mb-s-579116273137862480' || (media.title && media.title.toLowerCase().includes('remarried empress'))) {
         patchTreEpisodes(media);
+        return media.episodes;
       }
-      return origGetEpisodes.apply(this, arguments);
+      if (media.id === 'mb-s-7573592610930312192' || (media.title && (media.title.toLowerCase().includes('mousetrap') || media.title.toLowerCase().includes('mouse (mousetrap)')))) {
+        patchMouseEpisodes(media);
+        return media.episodes;
+      }
+      if (media.seasons && media.seasons.length > 0) {
+        const targetSeasonNum = (typeof appState !== 'undefined' && appState.currentSeason) ? appState.currentSeason : (media.seasons[0].seasonNumber || 1);
+        const found = media.seasons.find(s => s.seasonNumber === targetSeasonNum) || media.seasons[0];
+        if (found && Array.isArray(found.episodes) && found.episodes.length > 0) {
+          return found.episodes;
+        }
+        if (Array.isArray(media.episodes) && media.episodes.length > 0) {
+          if (found && (!found.episodes || found.episodes.length === 0)) {
+            found.episodes = media.episodes;
+          }
+          return media.episodes;
+        }
+      }
+      if (Array.isArray(media.episodes) && media.episodes.length > 0) {
+        return media.episodes;
+      }
+      return origGetEpisodes ? origGetEpisodes.apply(this, arguments) : [];
     };
     window.getActiveSeasonEpisodes._treHooked = true;
   }
+
+  // Active current media checker
+  function checkAndRenderActiveDetailsEpisodes() {
+    try {
+      const st = (typeof appState !== 'undefined' ? appState : window.appState);
+      if (!st || !st.currentMedia) return;
+      const isSeries = st.currentMedia.type === 'series' || (st.currentMedia.episodes && st.currentMedia.episodes.length > 0) || (st.currentMedia.seasons && st.currentMedia.seasons.length > 0) || (st.currentMedia.id && st.currentMedia.id.startsWith('mb-s-'));
+      if (isSeries) {
+        if (st.currentMedia.id === 'mb-s-7573592610930312192' || (st.currentMedia.title && (st.currentMedia.title.toLowerCase().includes('mousetrap') || st.currentMedia.title.toLowerCase().includes('mouse (mousetrap)')))) {
+          patchMouseEpisodes(st.currentMedia);
+        } else if (st.currentMedia.id === 'mb-s-579116273137862480' || (st.currentMedia.title && st.currentMedia.title.toLowerCase().includes('remarried empress'))) {
+          patchTreEpisodes(st.currentMedia);
+        }
+        const activeEps = (typeof window.getActiveSeasonEpisodes === 'function') ? window.getActiveSeasonEpisodes(st.currentMedia) : (st.currentMedia.episodes || []);
+        if (activeEps && activeEps.length > 0) {
+          const wrapper = document.getElementById('seriesEpisodesWrapper');
+          if (wrapper) wrapper.style.display = 'block';
+          if (typeof window.renderEpisodePills === 'function') {
+            window.renderEpisodePills(activeEps, st.currentEpisodeIndex || 0);
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('checkAndRenderActiveDetailsEpisodes err:', e);
+    }
+  }
+
+  checkAndRenderActiveDetailsEpisodes();
+  setTimeout(checkAndRenderActiveDetailsEpisodes, 200);
+  setTimeout(checkAndRenderActiveDetailsEpisodes, 800);
+  setTimeout(checkAndRenderActiveDetailsEpisodes, 2000);
 
   // Hook normalizeContentData so any future network sync preserves order & 5 eps
   if (typeof window.normalizeContentData === 'function' && !window.normalizeContentData._treHooked) {

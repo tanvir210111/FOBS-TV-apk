@@ -24902,7 +24902,7 @@
       "id": "mb-s-7573592610930312192",
       "subjectId": "7573592610930312192",
       "detailPath": "mousetrap-hindi-CXwu23l8t19",
-      "title": "Mousetrap [Hindi]",
+      "title": "Mouse (Mousetrap) [Hindi]",
       "year": "2026",
       "rating": "8.1",
       "imdbRating": "8.1",
@@ -24950,538 +24950,180 @@
       "seasons": [
         {
           "seasonNumber": 1,
-          "title": "Season 1",
+          "season": 1,
           "name": "Season 1",
-          "year": "2026",
+          "title": "Season 1",
           "episodesCount": 10,
           "episodes": [
             {
+              "id": "mb-s-7573592610930312192_s1_e1",
               "number": "01",
               "episode": 1,
               "season": 1,
               "title": "Episode 1",
-              "duration": "45 min",
-              "still": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-              "stillPath": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=1",
-              "servers": [
-                {
-                  "name": "Server 1 (Hindi Dub - Auto-Renewing 480p)",
-                  "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=1",
-                  "quality": "480p",
-                  "audio": "Hindi dub",
-                  "isDirect": true
-                },
-                {
-                  "name": "Server 2 (Direct Fast CDN)",
-                  "url": "https://bcdnxw.hakunaymatata.com/bt/10b0bdab723e9fc7573f465c17f8394a.mp4?sign=331dc1309defbdc93d4e4e774beec184&t=1795630572",
-                  "quality": "480p",
-                  "audio": "Hindi dub",
-                  "isDirect": true
-                }
-              ]
+              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=1"
             },
             {
+              "id": "mb-s-7573592610930312192_s1_e2",
               "number": "02",
               "episode": 2,
               "season": 1,
               "title": "Episode 2",
-              "duration": "45 min",
-              "still": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-              "stillPath": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=2",
-              "servers": [
-                {
-                  "name": "Server 1 (Hindi Dub - Auto-Renewing 480p)",
-                  "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=2",
-                  "quality": "480p",
-                  "audio": "Hindi dub",
-                  "isDirect": true
-                },
-                {
-                  "name": "Server 2 (Auto Failover)",
-                  "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=2",
-                  "quality": "480p",
-                  "audio": "Hindi dub",
-                  "isDirect": true
-                }
-              ]
+              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=2"
             },
             {
+              "id": "mb-s-7573592610930312192_s1_e3",
               "number": "03",
               "episode": 3,
               "season": 1,
               "title": "Episode 3",
-              "duration": "45 min",
-              "still": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-              "stillPath": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=3",
-              "servers": [
-                {
-                  "name": "Server 1 (Hindi Dub - Auto-Renewing 480p)",
-                  "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=3",
-                  "quality": "480p",
-                  "audio": "Hindi dub",
-                  "isDirect": true
-                },
-                {
-                  "name": "Server 2 (Auto Failover)",
-                  "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=3",
-                  "quality": "480p",
-                  "audio": "Hindi dub",
-                  "isDirect": true
-                }
-              ]
+              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=3"
             },
             {
+              "id": "mb-s-7573592610930312192_s1_e4",
               "number": "04",
               "episode": 4,
               "season": 1,
               "title": "Episode 4",
-              "duration": "45 min",
-              "still": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-              "stillPath": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=4",
-              "servers": [
-                {
-                  "name": "Server 1 (Hindi Dub - Auto-Renewing 480p)",
-                  "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=4",
-                  "quality": "480p",
-                  "audio": "Hindi dub",
-                  "isDirect": true
-                },
-                {
-                  "name": "Server 2 (Auto Failover)",
-                  "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=4",
-                  "quality": "480p",
-                  "audio": "Hindi dub",
-                  "isDirect": true
-                }
-              ]
+              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=4"
             },
             {
+              "id": "mb-s-7573592610930312192_s1_e5",
               "number": "05",
               "episode": 5,
               "season": 1,
               "title": "Episode 5",
-              "duration": "45 min",
-              "still": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-              "stillPath": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=5",
-              "servers": [
-                {
-                  "name": "Server 1 (Hindi Dub - Auto-Renewing 480p)",
-                  "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=5",
-                  "quality": "480p",
-                  "audio": "Hindi dub",
-                  "isDirect": true
-                },
-                {
-                  "name": "Server 2 (Auto Failover)",
-                  "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=5",
-                  "quality": "480p",
-                  "audio": "Hindi dub",
-                  "isDirect": true
-                }
-              ]
+              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=5"
             },
             {
+              "id": "mb-s-7573592610930312192_s1_e6",
               "number": "06",
               "episode": 6,
               "season": 1,
               "title": "Episode 6",
-              "duration": "45 min",
-              "still": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-              "stillPath": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=6",
-              "servers": [
-                {
-                  "name": "Server 1 (Hindi Dub - Auto-Renewing 480p)",
-                  "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=6",
-                  "quality": "480p",
-                  "audio": "Hindi dub",
-                  "isDirect": true
-                },
-                {
-                  "name": "Server 2 (Auto Failover)",
-                  "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=6",
-                  "quality": "480p",
-                  "audio": "Hindi dub",
-                  "isDirect": true
-                }
-              ]
+              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=6"
             },
             {
+              "id": "mb-s-7573592610930312192_s1_e7",
               "number": "07",
               "episode": 7,
               "season": 1,
               "title": "Episode 7",
-              "duration": "45 min",
-              "still": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-              "stillPath": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=7",
-              "servers": [
-                {
-                  "name": "Server 1 (Hindi Dub - Auto-Renewing 480p)",
-                  "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=7",
-                  "quality": "480p",
-                  "audio": "Hindi dub",
-                  "isDirect": true
-                },
-                {
-                  "name": "Server 2 (Auto Failover)",
-                  "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=7",
-                  "quality": "480p",
-                  "audio": "Hindi dub",
-                  "isDirect": true
-                }
-              ]
+              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=7"
             },
             {
+              "id": "mb-s-7573592610930312192_s1_e8",
               "number": "08",
               "episode": 8,
               "season": 1,
               "title": "Episode 8",
-              "duration": "45 min",
-              "still": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-              "stillPath": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=8",
-              "servers": [
-                {
-                  "name": "Server 1 (Hindi Dub - Auto-Renewing 480p)",
-                  "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=8",
-                  "quality": "480p",
-                  "audio": "Hindi dub",
-                  "isDirect": true
-                },
-                {
-                  "name": "Server 2 (Auto Failover)",
-                  "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=8",
-                  "quality": "480p",
-                  "audio": "Hindi dub",
-                  "isDirect": true
-                }
-              ]
+              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=8"
             },
             {
+              "id": "mb-s-7573592610930312192_s1_e9",
               "number": "09",
               "episode": 9,
               "season": 1,
               "title": "Episode 9",
-              "duration": "45 min",
-              "still": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-              "stillPath": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=9",
-              "servers": [
-                {
-                  "name": "Server 1 (Hindi Dub - Auto-Renewing 480p)",
-                  "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=9",
-                  "quality": "480p",
-                  "audio": "Hindi dub",
-                  "isDirect": true
-                },
-                {
-                  "name": "Server 2 (Auto Failover)",
-                  "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=9",
-                  "quality": "480p",
-                  "audio": "Hindi dub",
-                  "isDirect": true
-                }
-              ]
+              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=9"
             },
             {
+              "id": "mb-s-7573592610930312192_s1_e10",
               "number": "10",
               "episode": 10,
               "season": 1,
               "title": "Episode 10",
-              "duration": "45 min",
-              "still": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-              "stillPath": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=10",
-              "servers": [
-                {
-                  "name": "Server 1 (Hindi Dub - Auto-Renewing 480p)",
-                  "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=10",
-                  "quality": "480p",
-                  "audio": "Hindi dub",
-                  "isDirect": true
-                },
-                {
-                  "name": "Server 2 (Auto Failover)",
-                  "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=10",
-                  "quality": "480p",
-                  "audio": "Hindi dub",
-                  "isDirect": true
-                }
-              ]
+              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=10"
             }
           ]
         }
       ],
       "episodes": [
         {
+          "id": "mb-s-7573592610930312192_s1_e1",
           "number": "01",
           "episode": 1,
           "season": 1,
           "title": "Episode 1",
-          "duration": "45 min",
-          "still": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-          "stillPath": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=1",
-          "servers": [
-            {
-              "name": "Server 1 (Hindi Dub - Auto-Renewing 480p)",
-              "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=1",
-              "quality": "480p",
-              "audio": "Hindi dub",
-              "isDirect": true
-            },
-            {
-              "name": "Server 2 (Direct Fast CDN)",
-              "url": "https://bcdnxw.hakunaymatata.com/bt/10b0bdab723e9fc7573f465c17f8394a.mp4?sign=331dc1309defbdc93d4e4e774beec184&t=1795630572",
-              "quality": "480p",
-              "audio": "Hindi dub",
-              "isDirect": true
-            }
-          ]
+          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=1"
         },
         {
+          "id": "mb-s-7573592610930312192_s1_e2",
           "number": "02",
           "episode": 2,
           "season": 1,
           "title": "Episode 2",
-          "duration": "45 min",
-          "still": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-          "stillPath": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=2",
-          "servers": [
-            {
-              "name": "Server 1 (Hindi Dub - Auto-Renewing 480p)",
-              "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=2",
-              "quality": "480p",
-              "audio": "Hindi dub",
-              "isDirect": true
-            },
-            {
-              "name": "Server 2 (Auto Failover)",
-              "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=2",
-              "quality": "480p",
-              "audio": "Hindi dub",
-              "isDirect": true
-            }
-          ]
+          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=2"
         },
         {
+          "id": "mb-s-7573592610930312192_s1_e3",
           "number": "03",
           "episode": 3,
           "season": 1,
           "title": "Episode 3",
-          "duration": "45 min",
-          "still": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-          "stillPath": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=3",
-          "servers": [
-            {
-              "name": "Server 1 (Hindi Dub - Auto-Renewing 480p)",
-              "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=3",
-              "quality": "480p",
-              "audio": "Hindi dub",
-              "isDirect": true
-            },
-            {
-              "name": "Server 2 (Auto Failover)",
-              "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=3",
-              "quality": "480p",
-              "audio": "Hindi dub",
-              "isDirect": true
-            }
-          ]
+          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=3"
         },
         {
+          "id": "mb-s-7573592610930312192_s1_e4",
           "number": "04",
           "episode": 4,
           "season": 1,
           "title": "Episode 4",
-          "duration": "45 min",
-          "still": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-          "stillPath": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=4",
-          "servers": [
-            {
-              "name": "Server 1 (Hindi Dub - Auto-Renewing 480p)",
-              "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=4",
-              "quality": "480p",
-              "audio": "Hindi dub",
-              "isDirect": true
-            },
-            {
-              "name": "Server 2 (Auto Failover)",
-              "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=4",
-              "quality": "480p",
-              "audio": "Hindi dub",
-              "isDirect": true
-            }
-          ]
+          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=4"
         },
         {
+          "id": "mb-s-7573592610930312192_s1_e5",
           "number": "05",
           "episode": 5,
           "season": 1,
           "title": "Episode 5",
-          "duration": "45 min",
-          "still": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-          "stillPath": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=5",
-          "servers": [
-            {
-              "name": "Server 1 (Hindi Dub - Auto-Renewing 480p)",
-              "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=5",
-              "quality": "480p",
-              "audio": "Hindi dub",
-              "isDirect": true
-            },
-            {
-              "name": "Server 2 (Auto Failover)",
-              "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=5",
-              "quality": "480p",
-              "audio": "Hindi dub",
-              "isDirect": true
-            }
-          ]
+          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=5"
         },
         {
+          "id": "mb-s-7573592610930312192_s1_e6",
           "number": "06",
           "episode": 6,
           "season": 1,
           "title": "Episode 6",
-          "duration": "45 min",
-          "still": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-          "stillPath": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=6",
-          "servers": [
-            {
-              "name": "Server 1 (Hindi Dub - Auto-Renewing 480p)",
-              "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=6",
-              "quality": "480p",
-              "audio": "Hindi dub",
-              "isDirect": true
-            },
-            {
-              "name": "Server 2 (Auto Failover)",
-              "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=6",
-              "quality": "480p",
-              "audio": "Hindi dub",
-              "isDirect": true
-            }
-          ]
+          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=6"
         },
         {
+          "id": "mb-s-7573592610930312192_s1_e7",
           "number": "07",
           "episode": 7,
           "season": 1,
           "title": "Episode 7",
-          "duration": "45 min",
-          "still": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-          "stillPath": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=7",
-          "servers": [
-            {
-              "name": "Server 1 (Hindi Dub - Auto-Renewing 480p)",
-              "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=7",
-              "quality": "480p",
-              "audio": "Hindi dub",
-              "isDirect": true
-            },
-            {
-              "name": "Server 2 (Auto Failover)",
-              "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=7",
-              "quality": "480p",
-              "audio": "Hindi dub",
-              "isDirect": true
-            }
-          ]
+          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=7"
         },
         {
+          "id": "mb-s-7573592610930312192_s1_e8",
           "number": "08",
           "episode": 8,
           "season": 1,
           "title": "Episode 8",
-          "duration": "45 min",
-          "still": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-          "stillPath": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=8",
-          "servers": [
-            {
-              "name": "Server 1 (Hindi Dub - Auto-Renewing 480p)",
-              "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=8",
-              "quality": "480p",
-              "audio": "Hindi dub",
-              "isDirect": true
-            },
-            {
-              "name": "Server 2 (Auto Failover)",
-              "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=8",
-              "quality": "480p",
-              "audio": "Hindi dub",
-              "isDirect": true
-            }
-          ]
+          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=8"
         },
         {
+          "id": "mb-s-7573592610930312192_s1_e9",
           "number": "09",
           "episode": 9,
           "season": 1,
           "title": "Episode 9",
-          "duration": "45 min",
-          "still": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-          "stillPath": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=9",
-          "servers": [
-            {
-              "name": "Server 1 (Hindi Dub - Auto-Renewing 480p)",
-              "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=9",
-              "quality": "480p",
-              "audio": "Hindi dub",
-              "isDirect": true
-            },
-            {
-              "name": "Server 2 (Auto Failover)",
-              "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=9",
-              "quality": "480p",
-              "audio": "Hindi dub",
-              "isDirect": true
-            }
-          ]
+          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=9"
         },
         {
+          "id": "mb-s-7573592610930312192_s1_e10",
           "number": "10",
           "episode": 10,
           "season": 1,
           "title": "Episode 10",
-          "duration": "45 min",
-          "still": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-          "stillPath": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=10",
-          "servers": [
-            {
-              "name": "Server 1 (Hindi Dub - Auto-Renewing 480p)",
-              "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=10",
-              "quality": "480p",
-              "audio": "Hindi dub",
-              "isDirect": true
-            },
-            {
-              "name": "Server 2 (Auto Failover)",
-              "url": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=10",
-              "quality": "480p",
-              "audio": "Hindi dub",
-              "isDirect": true
-            }
-          ]
+          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=10"
         }
       ],
       "description": "Mousetrap [Hindi] - 10 Episodes streaming in HD on FOBS TV.",
-      "isCustom": true
+      "isCustom": true,
+      "type": "series",
+      "totalEpisodes": 10
     },
     {
       "id": "mb-s-4375838376604435320",
