@@ -2701,7 +2701,7 @@ function renderLinkExtractPreview(item) {
   const isSeries = item.type === 'series';
   const posterUrl = item.poster || 'assets/fobs_logo.png';
   const ratingBadge = `<span class="card-badge-rating"><i class="fa-solid fa-star"></i> ${escapeHtml(item.rating || '8.2')}</span>`;
-  const typeBadge = `<span class="card-badge-top-right"><i class="fa-solid ${isSeries ? 'fa-tv' : 'fa-film'}"></i> ${isSeries ? 'Series' : 'Movie'}</span>`;
+  const typeBadge = `<span class="card-badge-top-right"><i class="fa-solid ${isSeries ? 'fa-tv' : 'fa-film'}"></i> ${isSeries ? ((item.seasonsCount > 1 || (item.seasons && item.seasons.length > 1)) ? `${item.seasonsCount || item.seasons.length} Seasons` : 'Series') : 'Movie'}</span>`;
 
   let audioBadge = '<span class="card-badge-top-left badge-audio-original"><i class="fa-solid fa-headphones"></i> Original Audio</span>';
   if (item.isHindi) {

@@ -2211,14 +2211,16 @@ class AdminService {
             // Planned count can come from TMDb (e.g. 9 or 12 planned)
             existing.plannedMaxEp = Math.max(epCount, existing.releasedMaxEp || 0);
             // CRUCIAL: Do NOT overwrite releasedMaxEp with epCount! Keep what MovieBox actually has released!
-          } else if ((requestedSeasonNum && seNum === requestedSeasonNum) || mbSeasonsList.length === 0) {
-            // Only if MovieBox had zero season data or requested season does not exist in MovieBox yet
-            seasonMap.set(seNum, {
-              se: seNum,
-              title: ts.name || `Season ${seNum}`,
-              releasedMaxEp: epCount,
-              plannedMaxEp: epCount
-            });
+          } else {
+            // Always include valid TMDb seasons unless user specifically filtered by season
+            if (!requestedSeasonNum || requestedSeasonNum === seNum) {
+              seasonMap.set(seNum, {
+                se: seNum,
+                title: ts.name || `Season ${seNum}`,
+                releasedMaxEp: epCount,
+                plannedMaxEp: epCount
+              });
+            }
           }
         }
       }
@@ -2546,8 +2548,38 @@ class AdminService {
             });
           }
         } else {
-          const seNum = seasonMode !== 'all' ? (parseInt(seasonMode, 10) || 1) : 1;
-          targetSeasons = [{ se: seNum, maxEp: episodesCount || (autoDetail ? autoDetail.totalEpisodes : 16) || 16 }];
+          // If autoDetail had no seasons, probe MovieBox for distinct seasons 1..8
+          const probed = [];
+          let s1Stream = null;
+          for (let s = 1; s <= 8; s++) {
+            if (seasonMode !== 'all' && s !== parseInt(seasonMode, 10)) continue;
+            try {
+              const p = await movieboxService.resolveMedia(subjectId, detailPath, s, 1).catch(() => null);
+              if (s === 1) {
+                s1Stream = p?.streamUrl;
+                let mEp = 1;
+                for (let ep = 2; ep <= 30; ep++) {
+                  const epP = await movieboxService.resolveMedia(subjectId, detailPath, 1, ep).catch(() => null);
+                  if (epP && epP.streamUrl) mEp = ep;
+                  else break;
+                }
+                probed.push({ se: 1, maxEp: Math.max(mEp, episodesCount || (autoDetail ? autoDetail.totalEpisodes : 10) || 10) });
+              } else if (p && p.streamUrl && p.streamUrl !== s1Stream) {
+                let mEp = 1;
+                for (let ep = 2; ep <= 30; ep++) {
+                  const epP = await movieboxService.resolveMedia(subjectId, detailPath, s, ep).catch(() => null);
+                  if (epP && epP.streamUrl) mEp = ep;
+                  else break;
+                }
+                probed.push({ se: s, maxEp: mEp });
+              } else {
+                break;
+              }
+            } catch (_) {
+              break;
+            }
+          }
+          targetSeasons = probed.length > 0 ? probed : [{ se: 1, maxEp: episodesCount || 16 }];
         }
 
         for (const sInfo of targetSeasons) {
@@ -4793,7 +4825,102 @@ class AdminService {
     const all = [...(content.movies || []), ...(content.series || [])];
     const alreadyImported = all.some(m => String(m.subjectId) === String(subjectId) || m.id === `mb-m-${subjectId}` || m.id === `mb-s-${subjectId}`);
 
-    const finalEpCount = isSeries ? (totalEpisodesFound || tmdbData?.number_of_episodes || 10) : 1;
+    let detectedSeasons = [];
+    if (finalType === 'series') {
+      const seasonMap = new Map();
+      const s1Count = totalEpisodesFound || 10;
+      seasonMap.set(1, {
+        seasonNumber: 1,
+        title: 'Season 1',
+        episodesCount: s1Count
+      });
+
+      const s1Stream = media?.streamUrl;
+      const maxSeasonsAllowed = tmdbData?.number_of_seasons || tmdbData?.seasons?.filter(s => s.season_number > 0)?.length || 5;
+
+      // Probe seasons 2 through maxSeasonsAllowed on MovieBox (checking distinct stream)
+      for (let s = 2; s <= maxSeasonsAllowed; s++) {
+        try {
+          const sProbe = await movieboxService.resolveMedia(subjectId, detailPath, s, 1).catch(() => null);
+          if (sProbe && sProbe.streamUrl && sProbe.streamUrl !== s1Stream) {
+            let maxEp = 1;
+            for (let ep = 2; ep <= 30; ep++) {
+              const epP = await movieboxService.resolveMedia(subjectId, detailPath, s, ep).catch(() => null);
+              if (epP && epP.streamUrl) maxEp = ep;
+              else break;
+            }
+            seasonMap.set(s, {
+              seasonNumber: s,
+              title: `Season ${s}`,
+              episodesCount: maxEp
+            });
+          } else {
+            // Distinct season stream not found on MovieBox
+            break;
+          }
+        } catch (_) {
+          break;
+        }
+      }
+
+      // Merge TMDb seasons only if they have real episodes
+      if (Array.isArray(tmdbData?.seasons) && tmdbData.seasons.length > 0) {
+        const validTmdbSeasons = tmdbData.seasons.filter(s => s.season_number > 0 && (s.episode_count || 0) > 0);
+        for (const ts of validTmdbSeasons) {
+          const sNum = ts.season_number;
+          const tmdbCount = ts.episode_count || 10;
+          if (seasonMap.has(sNum)) {
+            const existing = seasonMap.get(sNum);
+            if (ts.name) existing.title = ts.name;
+            existing.episodesCount = Math.max(existing.episodesCount, tmdbCount);
+          } else if (sNum <= (seasonMap.size + 1)) {
+            // Also include if adjacent released season
+            seasonMap.set(sNum, {
+              seasonNumber: sNum,
+              title: ts.name || `Season ${sNum}`,
+              episodesCount: tmdbCount
+            });
+          }
+        }
+      }
+
+      // Generate episodes for each season
+      const sortedNums = Array.from(seasonMap.keys()).sort((a, b) => a - b);
+      detectedSeasons = sortedNums.map(sNum => {
+        const sData = seasonMap.get(sNum);
+        const count = Math.max(sData.episodesCount || 10, 1);
+        const eps = [];
+        for (let ep = 1; ep <= count; ep++) {
+          eps.push({
+            id: `mb-s-${subjectId}_s${sNum}_e${ep}`,
+            number: String(ep).padStart(2, '0'),
+            episode: ep,
+            season: sNum,
+            title: `Episode ${ep}`,
+            streamUrl: `/api/moviebox/stream?id=${subjectId}&path=${encodeURIComponent(detailPath || '')}&se=${sNum}&ep=${ep}`
+          });
+        }
+        return {
+          seasonNumber: sNum,
+          season: sNum,
+          title: sData.title || `Season ${sNum}`,
+          name: sData.title || `Season ${sNum}`,
+          year: String(year),
+          episodesCount: eps.length,
+          episodes: eps
+        };
+      });
+    }
+
+    const totalEpsAcrossSeasons = detectedSeasons.length > 0
+      ? detectedSeasons.reduce((acc, s) => acc + s.episodesCount, 0)
+      : (isSeries ? (totalEpisodesFound || 10) : 1);
+
+    const durationDisplay = finalType === 'series'
+      ? (detectedSeasons.length > 1
+          ? `${detectedSeasons.length} Seasons (${totalEpsAcrossSeasons} Episodes)`
+          : `${totalEpsAcrossSeasons} Episodes`)
+      : (tmdbData?.runtime ? `${Math.floor(tmdbData.runtime / 60)}h ${tmdbData.runtime % 60}m` : '2h 15m');
 
     return {
       success: true,
@@ -4812,7 +4939,7 @@ class AdminService {
         backdrop,
         cover: backdrop || poster,
         description,
-        duration: isSeries ? `${finalEpCount} Episodes` : (tmdbData?.runtime ? `${Math.floor(tmdbData.runtime / 60)}h ${tmdbData.runtime % 60}m` : '2h 15m'),
+        duration: durationDisplay,
         hasStream,
         streamUrl: isSeries 
           ? `/api/moviebox/stream?id=${subjectId}&path=${encodeURIComponent(detailPath || '')}&se=1&ep=1`
@@ -4834,8 +4961,10 @@ class AdminService {
         })),
         alreadyImported,
         isHindi,
-        episodesCount: finalEpCount,
-        totalEpisodes: finalEpCount
+        episodesCount: totalEpsAcrossSeasons,
+        totalEpisodes: totalEpsAcrossSeasons,
+        seasonsCount: detectedSeasons.length || 1,
+        seasons: detectedSeasons
       }
     };
   }

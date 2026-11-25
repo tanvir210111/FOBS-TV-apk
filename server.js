@@ -4709,7 +4709,8 @@ app.post('/api/admin/moviebox/quick-import', adminService.authenticate, async (r
         category: item.category || 'Web Series',
         isHindi: !!item.isHindi,
         seasonMode: 'all',
-        isFeatured: !!item.isFeatured
+        isFeatured: !!item.isFeatured,
+        seasons: Array.isArray(item.seasons) && item.seasons.length > 0 ? item.seasons : undefined
       });
       return res.json(result);
     }

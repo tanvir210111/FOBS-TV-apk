@@ -2609,12 +2609,227 @@ async function updateRequestStatus(id, status) {
 
 state.movieboxRawItems = [];
 
+// ============================================================
+// MOVIEBOX DIRECT LINK EXTRACTOR & 1-CLICK IMPORT
+// ============================================================
+let currentExtractedItem = null;
+
+function handleExtractorInput(val) {
+  const clearBtn = document.getElementById('btn-clear-link');
+  if (clearBtn) {
+    clearBtn.style.display = (val && val.trim().length > 0) ? 'block' : 'none';
+  }
+}
+
+function clearLinkExtractor() {
+  const inputEl = document.getElementById('mb-link-input');
+  if (inputEl) inputEl.value = '';
+  const clearBtn = document.getElementById('btn-clear-link');
+  if (clearBtn) clearBtn.style.display = 'none';
+  const container = document.getElementById('link-extract-preview-container');
+  if (container) {
+    container.style.display = 'none';
+    container.innerHTML = '';
+  }
+  currentExtractedItem = null;
+}
+
+async function handleLinkExtract() {
+  const inputEl = document.getElementById('mb-link-input');
+  const rawInput = (inputEl ? inputEl.value : '').trim();
+  if (!rawInput) {
+    showToast('Please enter or paste a MovieBox link or share message', 'warning');
+    return;
+  }
+
+  const btnEl = document.getElementById('btn-extract-link');
+  const container = document.getElementById('link-extract-preview-container');
+  if (!container) return;
+
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Extracting...';
+  }
+
+  container.style.display = 'block';
+  container.innerHTML = `
+    <div class="extractor-loading-state">
+      <i class="fa-solid fa-spinner fa-spin" style="font-size: 26px; color: #00f2fe;"></i>
+      <div>
+        <div style="font-weight: 600; font-size: 14px; color: #f8fafc; margin-bottom: 4px;">Resolving MovieBox Link &amp; Metadata...</div>
+        <div style="font-size: 12px; color: var(--text-muted, #94a3b8);">Testing 1080p CDN stream, fetching TMDB poster &amp; detecting Bangla subtitles...</div>
+      </div>
+    </div>
+  `;
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/moviebox/extract-link`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ link: rawInput })
+    });
+    const data = await res.json();
+    if (!data.success || !data.item) {
+      throw new Error(data.error || 'Failed to extract MovieBox link');
+    }
+
+    currentExtractedItem = data.item;
+    renderLinkExtractPreview(data.item);
+    showToast(`Found: "${data.item.title}" (${data.item.year})`, 'success');
+  } catch (err) {
+    container.innerHTML = `
+      <div class="extractor-error-state">
+        <i class="fa-solid fa-circle-exclamation" style="font-size: 22px; color: #ef4444;"></i>
+        <div>
+          <div style="font-weight: 600; font-size: 13.5px; color: #fca5a5;">Extraction Failed</div>
+          <div style="font-size: 12px; color: var(--text-dim, #94a3b8); margin-top: 2px;">${escapeHtml(err.message || 'Could not resolve MovieBox link.')}</div>
+        </div>
+      </div>
+    `;
+  } finally {
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> Extract &amp; Preview';
+    }
+  }
+}
+
+function renderLinkExtractPreview(item) {
+  const container = document.getElementById('link-extract-preview-container');
+  if (!container) return;
+
+  const isSeries = item.type === 'series';
+  const posterUrl = item.poster || 'assets/fobs_logo.png';
+  const ratingBadge = `<span class="card-badge-rating"><i class="fa-solid fa-star"></i> ${escapeHtml(item.rating || '8.2')}</span>`;
+  const typeBadge = `<span class="card-badge-top-right"><i class="fa-solid ${isSeries ? 'fa-tv' : 'fa-film'}"></i> ${isSeries ? ((item.seasonsCount > 1 || (item.seasons && item.seasons.length > 1)) ? `${item.seasonsCount || item.seasons.length} Seasons` : 'Series') : 'Movie'}</span>`;
+
+  let audioBadge = '<span class="card-badge-top-left badge-audio-original"><i class="fa-solid fa-headphones"></i> Original Audio</span>';
+  if (item.isHindi) {
+    audioBadge = '<span class="card-badge-top-left badge-audio-hindi"><i class="fa-solid fa-volume-high"></i> Hindi Dubbed</span>';
+  } else if (item.hasBanglaSub) {
+    audioBadge = '<span class="card-badge-top-left badge-audio-bangla"><i class="fa-solid fa-closed-captioning"></i> Bangla Sub</span>';
+  }
+
+  const resBadge = item.resolution ? `<span class="card-badge-top-left" style="top: auto; bottom: 8px; left: 8px; background: rgba(0,242,254,0.25); color: #00f2fe; border: 1px solid rgba(0,242,254,0.5);"><i class="fa-solid fa-circle-play"></i> ${escapeHtml(item.resolution)}</span>` : '<span class="card-badge-top-left" style="top: auto; bottom: 8px; left: 8px; background: rgba(0,242,254,0.25); color: #00f2fe; border: 1px solid rgba(0,242,254,0.5);"><i class="fa-solid fa-circle-play"></i> 1080p FHD</span>';
+
+  const subLine = [
+    item.year || '2026',
+    item.industry || item.category || (isSeries ? 'Series' : 'Cinema'),
+    item.fileSize ? `💾 ${item.fileSize}` : ''
+  ].filter(Boolean).join(' • ');
+
+  const importBtnHtml = item.alreadyImported
+    ? `
+      <div class="importer-card-imported-bar">
+        <span class="badge-already-imported"><i class="fa-solid fa-check-double"></i> Already Imported</span>
+        <button type="button" class="btn-primary glow" id="btn-quick-import" onclick="quickImportExtractedItem()" style="padding: 5px 12px; font-size: 11px;">
+          <i class="fa-solid fa-rotate"></i> Re-Import
+        </button>
+      </div>
+    `
+    : `
+      <button type="button" class="btn-primary glow importer-card-btn" id="btn-quick-import" onclick="quickImportExtractedItem()" style="margin-top: 10px;">
+        <i class="fa-solid fa-wand-magic-sparkles"></i> 1-Click Import
+      </button>
+    `;
+
+  container.innerHTML = `
+    <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10px 0;">
+      <div style="font-size: 12px; color: #38bdf8; font-weight: 700; margin-bottom: 12px; display: inline-flex; align-items: center; gap: 7px; background: rgba(0, 242, 254, 0.08); padding: 5px 14px; border-radius: 20px; border: 1px solid rgba(0, 242, 254, 0.25);">
+        <i class="fa-solid fa-circle-check" style="color: #10b981;"></i> Link Extracted (Compact Search-Style Card)
+      </div>
+      <div class="importer-card" style="width: 230px; box-shadow: 0 10px 30px rgba(0,0,0,0.65); border: 1.5px solid rgba(0, 242, 254, 0.45); background: rgba(15, 23, 42, 0.95); position: relative; overflow: hidden;">
+        <div class="importer-card-poster-wrap">
+          <img src="${getOptimizedImageUrl(posterUrl)}" loading="lazy" decoding="async" onerror="this.src='assets/fobs_logo.png'" alt="${escapeHtml(item.title)}">
+          ${audioBadge}
+          ${typeBadge}
+          ${ratingBadge}
+          ${resBadge}
+        </div>
+        <div class="importer-card-info" style="padding: 12px;">
+          <div class="importer-card-title" title="${escapeHtml(item.title)}" style="font-size: 13.5px; font-weight: 700; line-height: 1.25;">${escapeHtml(item.title)}</div>
+          <div class="importer-card-sub" style="font-size: 11px; color: #94a3b8; margin-bottom: 8px;">${escapeHtml(subLine)}</div>
+          ${item.hasBanglaSub ? '<div style="font-size: 10px; color: #4ade80; font-weight: 700; margin-bottom: 8px; display: inline-flex; align-items: center; gap: 4px; background: rgba(34,197,94,0.12); padding: 2px 6px; border-radius: 4px; border: 1px solid rgba(34,197,94,0.3);"><i class="fa-solid fa-closed-captioning"></i> Bangla Subtitle Ready</div>' : ''}
+          ${importBtnHtml}
+          <div style="display: flex; gap: 6px; margin-top: 8px;">
+            <button type="button" class="btn-secondary" onclick="customizeExtractedItem()" style="flex: 1; padding: 6px 0; font-size: 11px; border-radius: 8px;">
+              <i class="fa-solid fa-sliders"></i> Edit Details
+            </button>
+            <button type="button" class="btn-ghost" onclick="clearLinkExtractor()" title="Dismiss" style="padding: 6px 10px; font-size: 11px; border-radius: 8px;">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+async function quickImportExtractedItem() {
+  if (!currentExtractedItem) return;
+  const btn = document.getElementById('btn-quick-import');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Importing to Catalog...';
+  }
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/moviebox/quick-import`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(currentExtractedItem)
+    });
+    const data = await res.json();
+    if (!data.success) {
+      throw new Error(data.error || 'Failed to import item');
+    }
+
+    showToast(`✅ "${currentExtractedItem.title}" successfully imported to FOBS TV!`, 'success', 5000);
+    currentExtractedItem.alreadyImported = true;
+
+    if (btn) {
+      btn.className = 'btn-success glow';
+      btn.innerHTML = '<i class="fa-solid fa-circle-check"></i> Successfully Imported!';
+      btn.disabled = true;
+    }
+
+    // Refresh background state and catalog
+    if (typeof loadMovies === 'function') loadMovies();
+    if (typeof loadSeries === 'function') loadSeries();
+    if (typeof loadDashboardData === 'function') loadDashboardData();
+  } catch (err) {
+    showToast(`Import error: ${err.message}`, 'error', 4500);
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fa-solid fa-bolt-lightning"></i> Retry 1-Click Import';
+    }
+  }
+}
+
+function customizeExtractedItem() {
+  if (!currentExtractedItem) return;
+  openImportModal(currentExtractedItem);
+}
+
 // Live typing search debounce for importer
 let importerSearchDebounceTimer = null;
 let importerSearchSeq = 0;
 function handleImporterSearchInput(val) {
   clearTimeout(importerSearchDebounceTimer);
   const q = (val || '').trim();
+
+  // If user pasted a MovieBox link or share message into the main search box, redirect to Link Extractor!
+  if (/https?:\/\/[^\s]+moviebox|v\.moviebox\.ph|movie-box\.co|moviebox01\.com|rating:\s*[0-9.]+/i.test(q)) {
+    const mbInput = document.getElementById('mb-link-input');
+    if (mbInput) {
+      mbInput.value = q;
+      handleExtractorInput(q);
+      handleLinkExtract();
+      document.querySelector('.link-extractor-card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return;
+    }
+  }
+
   if (q.length >= 3) {
     importerSearchDebounceTimer = setTimeout(() => {
       searchMovieBox();
@@ -2679,6 +2894,18 @@ async function searchMovieBox() {
   if (!query) {
     showToast('Please enter a movie or series title to search', 'warning');
     return;
+  }
+
+  // If query is a direct MovieBox link or share message, redirect to Link Extractor!
+  if (/https?:\/\/[^\s]+moviebox|v\.moviebox\.ph|movie-box\.co|moviebox01\.com|rating:\s*[0-9.]+/i.test(query)) {
+    const mbInput = document.getElementById('mb-link-input');
+    if (mbInput) {
+      mbInput.value = query;
+      handleExtractorInput(query);
+      handleLinkExtract();
+      document.querySelector('.link-extractor-card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return;
+    }
   }
 
   const grid = document.getElementById('importer-results-grid');
@@ -4936,8 +5163,8 @@ function renderOngoingList() {
           <div style="position: relative; width: 62px; height: 88px; margin: 0 auto; border-radius: 8px; overflow: hidden; border: 1.5px solid rgba(0,242,254,0.4); box-shadow: 0 4px 12px rgba(0,0,0,0.6);">
             <img src="${getOptimizedImageUrl(poster)}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.src='assets/fobs_logo.png'">
             
-            <!-- 1. Top Left Badge (Ongoing) -->
-            <span id="prev-bl-${index}" style="position: absolute; top: 3px; left: 3px; background: linear-gradient(135deg, #00f2fe 0%, #0077ff 100%); color: #000; font-size: 7.5px; font-weight: 800; padding: 1px 4px; border-radius: 3px; box-shadow: 0 2px 4px rgba(0,0,0,0.7); max-width: 54px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+            <!-- 1. Top Left Badge (Ongoing - Vibrant Orange) -->
+            <span id="prev-bl-${index}" style="position: absolute; top: 3px; left: 3px; background: linear-gradient(135deg, #ff7a00 0%, #ff3d00 100%); color: #fff; font-size: 7.5px; font-weight: 800; padding: 1px 4px; border-radius: 3px; box-shadow: 0 2px 6px rgba(255,102,0,0.6); max-width: 54px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid rgba(255,255,255,0.3);">
               ${escapeHtml(bLeft)}
             </span>
 
@@ -5020,6 +5247,14 @@ function renderOngoingList() {
   }).join('');
 }
 
+let ongoingAutoSaveTimer = null;
+function triggerOngoingAutoSave() {
+  clearTimeout(ongoingAutoSaveTimer);
+  ongoingAutoSaveTimer = setTimeout(() => {
+    saveOngoingRankings(true);
+  }, 600);
+}
+
 function updateOngoingBadgeValue(index, field, value) {
   if (!state.ongoingItems || !state.ongoingItems[index]) return;
   const val = String(value || '').trim();
@@ -5036,6 +5271,8 @@ function updateOngoingBadgeValue(index, field, value) {
     const el = document.getElementById(`prev-bb-${index}`);
     if (el) el.textContent = val || 'Eps';
   }
+
+  triggerOngoingAutoSave();
 }
 
 function moveOngoingItem(index, dir) {
@@ -5047,6 +5284,7 @@ function moveOngoingItem(index, dir) {
   list[index] = list[targetIdx];
   list[targetIdx] = temp;
   renderOngoingList();
+  triggerOngoingAutoSave();
 }
 
 function removeOngoingItem(index) {
@@ -5059,7 +5297,8 @@ function removeOngoingItem(index) {
 
     list.splice(index, 1);
     renderOngoingList();
-    showToast(`"${title}" removed from Ongoing list only. Series remains safe in app catalog! Click "Save Ongoing Rankings" to apply.`, 'info');
+    triggerOngoingAutoSave();
+    showToast(`"${title}" removed from Ongoing list. Changes auto-saved!`, 'info');
   }
 }
 
@@ -5146,7 +5385,8 @@ function addOngoingItem(id) {
   }
 
   const title = ref ? ref.title : 'Item';
-  showToast(`"${title}" added as #${state.ongoingItems.length} Ongoing! Click "Save Ongoing Rankings" to apply live.`, 'success');
+  triggerOngoingAutoSave();
+  showToast(`"${title}" added as #${state.ongoingItems.length} Ongoing & auto-saved live!`, 'success');
 }
 
 // ============================================================
@@ -5314,9 +5554,9 @@ function renderAddOngoingModalList() {
   }).join('');
 }
 
-async function saveOngoingRankings() {
+async function saveOngoingRankings(silent = false) {
   const btn = document.getElementById('btn-save-ongoing');
-  if (btn) {
+  if (btn && !silent) {
     btn.disabled = true;
     btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
   }
@@ -5329,14 +5569,16 @@ async function saveOngoingRankings() {
     });
     const data = await res.json();
     if (data.success) {
-      showToast('🎉 Ongoing rankings & 3-Badge configs successfully saved & live on FOBS TV!', 'success');
+      if (!silent) {
+        showToast('🎉 Ongoing rankings & 3-Badge configs successfully saved & live on FOBS TV!', 'success');
+      }
     } else {
       showToast(data.error || 'Failed to save ongoing rankings', 'error');
     }
   } catch (err) {
-    showToast(err.message, 'error');
+    if (!silent) showToast(err.message, 'error');
   } finally {
-    if (btn) {
+    if (btn && !silent) {
       btn.disabled = false;
       btn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Save Ongoing Rankings';
     }
