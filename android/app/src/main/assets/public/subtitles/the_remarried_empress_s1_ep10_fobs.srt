@@ -1,3 +1,8 @@
+0
+00:00:00,000 --> 00:00:37,300
+<font color="red"><font face="NikoshLight">অনুবাদেঃ</font></font>
+ <font color="aqua"><font face="Times New Roman">Funds Of Bangla Subtitle</font>
+
 1
 00:00:38,413 --> 00:00:40,666
 দ্য রিম্যারিড এমপ্রেস
