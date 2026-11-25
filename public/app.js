@@ -2418,7 +2418,7 @@ function renderHomeFeeds() {
     return `
       <div class="media-card" onclick='openPlayerById("${isSeries ? 'series' : 'movie'}", "${item.id}")'>
         <div class="card-poster-wrap">
-          <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" ${idx < 6 ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">
+          <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" ${idx < 6 ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
           <span class="card-badge-left">${getCardBadgeLeft(item)}</span>
           ${getCardBadgeRightHtml(item, isSeries ? 'Series' : 'Movie')}
           ${idx < 3 ? `<div class="card-rank-number">${idx + 1}</div>` : ''}
@@ -2441,7 +2441,7 @@ function renderHomeFeeds() {
       return `
         <div class="media-card" onclick='openPlayerById("${isSeries ? 'series' : 'movie'}", "${item.id}")'>
           <div class="card-poster-wrap">
-            <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" ${idx < 6 ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">
+            <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" ${idx < 6 ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
             <span class="card-badge-left">${getCardBadgeLeft(item)}</span>
             ${getCardBadgeRightHtml(item, isSeries ? 'Series' : 'Movie')}
             <div class="card-play-hover">
@@ -2473,7 +2473,7 @@ function renderHomeFeeds() {
         return `
           <div class="media-card" onclick='openPlayerById("${type}", "${item.id}")'>
             <div class="card-poster-wrap">
-              <img src="${getOptimizedPoster(item.poster, 'w342')}" alt="${item.title}" class="card-poster-img" loading="lazy">
+              <img src="${getOptimizedPoster(item.poster, 'w342')}" alt="${item.title}" class="card-poster-img" loading="lazy" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
               <!-- 1. Top Left Badge (Ongoing - Vibrant Orange) -->
               <span class="card-badge-left ongoing-badge" style="background: linear-gradient(135deg, #ff7a00 0%, #ff3d00 100%) !important; color: #ffffff !important; font-weight: 800 !important; box-shadow: 0 2px 8px rgba(255,102,0,0.55); border: 1px solid rgba(255,255,255,0.35);">${escapeHtml(bLeft)}</span>
               <!-- 2. Top Right Badge (Audio / Language) -->
@@ -2537,7 +2537,7 @@ function renderHomeFeeds() {
     homeMoviesContainer.innerHTML = movies.slice(0, 24).map(item => `
       <div class="media-card" onclick='openPlayerById("movie", "${item.id}")'>
         <div class="card-poster-wrap">
-          <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy">
+          <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
           <span class="card-badge-left">${getCardBadgeLeft(item)}</span>
           ${getCardBadgeRightHtml(item, 'Movie')}
           <div class="card-play-hover">
@@ -2558,7 +2558,7 @@ function renderHomeFeeds() {
     homeSeriesContainer.innerHTML = regularSeries.slice(0, 24).map(item => `
       <div class="media-card" onclick='openPlayerById("series", "${item.id}")'>
         <div class="card-poster-wrap">
-          <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy">
+          <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
           <span class="card-badge-left">${getCardBadgeLeft(item)}</span>
           ${getCardBadgeRightHtml(item, 'Series')}
           <div class="card-play-hover">

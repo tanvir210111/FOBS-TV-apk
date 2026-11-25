@@ -9114,20 +9114,25 @@ window.renderDownloadsList = renderDownloadsList;;
             if (ongoingSec) ongoingSec.style.display = 'block';
             ongoingContainer.innerHTML = ongoingItems.map(item => {
               const type = item.type || (item.episodes ? 'series' : 'movie');
-              const epsCount = item.episodes ? `${item.episodes.length} Eps` : (item.duration || '2026');
+              const epsCount = item.episodes ? `${item.episodes.length} Episodes` : (item.duration || '2026');
               const poster = typeof getOptimizedPoster === 'function' ? getOptimizedPoster(item.poster, 'w342') : (item.poster || 'assets/fobs_logo.png');
+              const defaultRight = item.isHindi ? 'Hindi' : (item.dubLanguage || (item.language ? item.language + ' Dub' : 'Original Audio'));
+              const bLeft = item.badgeLeft || 'Ongoing';
+              const bRight = item.badgeRight || defaultRight;
+              const bBottom = item.badgeBottom || epsCount;
               return `
                 <div class="media-card" onclick='openPlayerById("${type}", "${item.id}")'>
                   <div class="card-poster-wrap">
-                    <img src="${poster}" alt="${item.title}" class="card-poster-img" loading="lazy">
-                    <span class="card-badge-left ongoing-badge">Ongoing</span>
-                    <span class="card-badge-right">${item.isHindi ? 'Hindi' : (item.dubLanguage || epsCount)}</span>
+                    <img src="${poster}" alt="${item.title || ''}" class="card-poster-img" loading="lazy" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
+                    <span class="card-badge-left ongoing-badge" style="background: linear-gradient(135deg, #ff7a00 0%, #ff3d00 100%) !important; color: #ffffff !important; font-weight: 800 !important; box-shadow: 0 2px 8px rgba(255,102,0,0.55); border: 1px solid rgba(255,255,255,0.35);">${typeof escapeHtml === 'function' ? escapeHtml(bLeft) : bLeft}</span>
+                    <span class="card-badge-right">${typeof escapeHtml === 'function' ? escapeHtml(bRight) : bRight}</span>
+                    <span class="card-badge-bottom-right">${typeof escapeHtml === 'function' ? escapeHtml(bBottom) : bBottom}</span>
                     <div class="card-play-overlay">
                       <div class="card-play-btn"><i class="fa-solid fa-play"></i></div>
                     </div>
                   </div>
-                  <div class="card-title">${item.title}</div>
-                  <div class="card-meta">⭐ ${item.imdbRating || item.rating || '8.5'} • ${epsCount}</div>
+                  <div class="card-title">${item.title || ''}</div>
+                  <div class="card-meta">⭐ ${item.imdbRating || item.rating || '8.5'} • ${typeof escapeHtml === 'function' ? escapeHtml(bBottom) : bBottom}</div>
                 </div>
               `;
             }).join('');
@@ -9182,20 +9187,25 @@ window.renderDownloadsList = renderDownloadsList;;
               if (countEl) countEl.innerText = `${items.length} Titles`;
               gridEl.innerHTML = items.map(item => {
                 const type = item.type || (item.episodes ? 'series' : 'movie');
-                const epsCount = item.episodes ? `${item.episodes.length} Eps` : (item.duration || '2026');
+                const epsCount = item.episodes ? `${item.episodes.length} Episodes` : (item.duration || '2026');
                 const poster = typeof getOptimizedPoster === 'function' ? getOptimizedPoster(item.poster, 'w342') : (item.poster || 'assets/fobs_logo.png');
+                const defaultRight = item.isHindi ? 'Hindi' : (item.dubLanguage || (item.language ? item.language + ' Dub' : 'Original Audio'));
+                const bLeft = item.badgeLeft || 'Ongoing';
+                const bRight = item.badgeRight || defaultRight;
+                const bBottom = item.badgeBottom || epsCount;
                 return `
                   <div class="media-card" onclick='openPlayerById("${type}", "${item.id}")'>
                     <div class="card-poster-wrap">
-                      <img src="${poster}" alt="${item.title}" class="card-poster-img" loading="lazy">
-                      <span class="card-badge-left ongoing-badge">Ongoing</span>
-                      <span class="card-badge-right">${item.isHindi ? 'Hindi' : (item.dubLanguage || epsCount)}</span>
+                      <img src="${poster}" alt="${item.title || ''}" class="card-poster-img" loading="lazy" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
+                      <span class="card-badge-left ongoing-badge" style="background: linear-gradient(135deg, #ff7a00 0%, #ff3d00 100%) !important; color: #ffffff !important; font-weight: 800 !important; box-shadow: 0 2px 8px rgba(255,102,0,0.55); border: 1px solid rgba(255,255,255,0.35);">${typeof escapeHtml === 'function' ? escapeHtml(bLeft) : bLeft}</span>
+                      <span class="card-badge-right">${typeof escapeHtml === 'function' ? escapeHtml(bRight) : bRight}</span>
+                      <span class="card-badge-bottom-right">${typeof escapeHtml === 'function' ? escapeHtml(bBottom) : bBottom}</span>
                       <div class="card-play-overlay">
                         <div class="card-play-btn"><i class="fa-solid fa-play"></i></div>
                       </div>
                     </div>
-                    <div class="card-title">${item.title}</div>
-                    <div class="card-meta">⭐ ${item.imdbRating || item.rating || '8.5'} • ${epsCount}</div>
+                    <div class="card-title">${item.title || ''}</div>
+                    <div class="card-meta">⭐ ${item.imdbRating || item.rating || '8.5'} • ${typeof escapeHtml === 'function' ? escapeHtml(bBottom) : bBottom}</div>
                   </div>
                 `;
               }).join('');

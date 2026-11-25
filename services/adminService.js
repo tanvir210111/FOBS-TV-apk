@@ -4657,26 +4657,36 @@ class AdminService {
     // Search TMDB for official rich metadata (posters, overview, rating, year)
     let tmdbData = null;
     const tmdbType = finalType === 'series' ? 'tv' : 'movie';
-    const cleanSearchTitle = baseTitle.replace(/\[.*?\]|\(.*?\)/g, '').replace(/[^a-zA-Z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+    const cleanSearchTitle = baseTitle
+      .replace(/\b(hindi|tamil|telugu|kannada|malayalam|bengali|bangla|english|dubbed|dub|cam|camrip|hdcam|hdts|hq|clean|webrip|season\s*\d+|s\d+|ep\s*\d+)\b/gi, '')
+      .replace(/\[.*?\]|\(.*?\)/g, '')
+      .replace(/[^a-zA-Z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
 
     try {
-      const tmdbSearch = await axios.get(`https://api.themoviedb.org/3/search/${tmdbType}`, {
-        params: {
-          api_key: '6e766190399843a3e1d85b68eaa3de69',
-          query: cleanSearchTitle
-        },
-        timeout: 4500
-      });
-      const match = tmdbSearch.data?.results?.[0];
-      if (match) {
-        const details = await axios.get(`https://api.themoviedb.org/3/${tmdbType}/${match.id}`, {
+      const searchQueries = [cleanSearchTitle, baseTitle.split(' ')[0]].filter(Boolean);
+      for (const q of searchQueries) {
+        if (!q || q.length < 2) continue;
+        const tmdbSearch = await axios.get(`https://api.themoviedb.org/3/search/${tmdbType}`, {
           params: {
             api_key: '6e766190399843a3e1d85b68eaa3de69',
-            append_to_response: 'credits'
+            query: q
           },
           timeout: 4500
         });
-        tmdbData = details.data;
+        const match = tmdbSearch.data?.results?.[0];
+        if (match) {
+          const details = await axios.get(`https://api.themoviedb.org/3/${tmdbType}/${match.id}`, {
+            params: {
+              api_key: '6e766190399843a3e1d85b68eaa3de69',
+              append_to_response: 'credits'
+            },
+            timeout: 4500
+          });
+          tmdbData = details.data;
+          break;
+        }
       }
     } catch (_) {}
 
@@ -4690,6 +4700,21 @@ class AdminService {
     let poster = '';
     if (tmdbData?.poster_path) poster = `https://image.tmdb.org/t/p/w500${tmdbData.poster_path}`;
     else if (mbDetail?.poster) poster = mbDetail.poster;
+
+    // Fallback: Check existing catalog for poster with matching title keywords
+    if (!poster) {
+      try {
+        const content = readContent();
+        const allItems = [...(content.movies || []), ...(content.series || [])];
+        const firstWord = (cleanSearchTitle || baseTitle).split(' ')[0].toLowerCase();
+        if (firstWord && firstWord.length > 2) {
+          const existing = allItems.find(it => it.poster && it.title && it.title.toLowerCase().includes(firstWord));
+          if (existing) {
+            poster = existing.poster;
+          }
+        }
+      } catch (_) {}
+    }
 
     let backdrop = '';
     if (tmdbData?.backdrop_path) backdrop = `https://image.tmdb.org/t/p/original${tmdbData.backdrop_path}`;
