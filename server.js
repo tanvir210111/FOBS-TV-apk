@@ -315,32 +315,25 @@ app.use((req, res, next) => {
   const requestedWith = req.headers['x-requested-with'] || '';
   const appParam = req.query.fobs_app || req.query.app;
 
-  // 1. Official PC & Mac Desktop App (Electron sends FOBS-TV-PC-App / Electron / Mac in UA and X-FOBS-Client)
+  // 1. Official PC Desktop App (Electron sends FOBS-TV-PC-App / Electron in UA and X-FOBS-Client: pc-app)
   const isPcApp = ua.includes('FOBS-TV-PC') ||
-                  ua.includes('FOBS-TV-Mac') ||
                   ua.includes('Electron') ||
-                  clientHeader === 'pc-app' ||
-                  clientHeader === 'mac-app';
+                  clientHeader === 'pc-app';
 
-  // 2. Official iOS App (iPhone / iPad / Mac Catalyst)
-  const isIosApp = clientHeader === 'ios-app' ||
-                   ua.includes('FOBS-TV-iOS') ||
-                   (ua.includes('Capacitor') && /iPhone|iPad|iPod/i.test(ua));
-
-  // 3. Official TV Apps (Android TV, Fire TV, Smart TV, Tizen, WebOS, Leanback, AppleTV)
+  // 2. Official TV Apps (Android TV, Fire TV, Smart TV, Tizen, WebOS, Leanback, AppleTV)
   const isTvApp = /Android TV|GoogleTV|Leanback|SmartTV|Tizen|Web0S|BRAVIA|AFT|AppleTV|HbbTV|CrKey/i.test(ua) ||
                   clientHeader === 'tv-app';
 
-  // 4. Official Android Mobile App (Capacitor / Native WebView)
+  // 3. Official Android Mobile App (Capacitor / Native WebView)
   const isMobileApp = requestedWith.includes('fobs') ||
                       clientHeader === 'mobile-app' ||
                       clientHeader === 'android' ||
                       ua.includes('com.fobsmedia.tv');
 
-  // 5. Developer / Admin test bypass (?app=1 or ?app=dev)
+  // 4. Developer / Admin test bypass (?app=1 or ?app=dev)
   const isBypass = (appParam === '1' || appParam === 'dev');
 
-  if (isPcApp || isIosApp || isTvApp || isMobileApp || isBypass) {
+  if (isPcApp || isTvApp || isMobileApp || isBypass) {
     return next();
   }
 
