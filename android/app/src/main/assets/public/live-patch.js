@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.3.6 (The Remarried Empress Ep 9 + FOBS Bangla Sub)
+// FOBS TV Live OTA Patch Bundle v2.3.7 (The Remarried Empress Episodes 1-9 Permanent Enforcer)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.3.6 (The Remarried Empress Ep 9 + FOBS Bangla Sub) executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.3.6';
+  console.log('⚡ FOBS TV Live Patch v2.3.7 (The Remarried Empress Episodes 1-9 Permanent Enforcer) executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.3.7';
 
   // Global safe HTML escaper for badges & UI
   function escapeHtml(str) {
@@ -15,57 +15,32 @@
   }
   window.escapeHtml = escapeHtml;
 
-  const REMARRIED_EP5 = {
-    id: 'mb-s-579116273137862480_s1_e5',
-    episode: 5,
-    season: 1,
-    title: 'Episode 5',
-    streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=5'
-  };
-
-  const REMARRIED_EP6 = {
-    id: 'mb-s-579116273137862480_s1_e6',
-    episode: 6,
-    season: 1,
-    title: 'Episode 6',
-    streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=6'
-  };
-
-  const REMARRIED_EP7 = {
-    id: 'mb-s-579116273137862480_s1_e7',
-    episode: 7,
-    season: 1,
-    title: 'Episode 7',
-    streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=7'
-  };
-
-  const REMARRIED_EP8 = {
-    id: 'mb-s-579116273137862480_s1_e8',
-    episode: 8,
-    season: 1,
-    title: 'Episode 8',
-    streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=8'
-  };
-
-  const REMARRIED_EP9 = {
-    id: 'mb-s-579116273137862480_s1_e9',
-    episode: 9,
-    season: 1,
-    title: 'Episode 9',
-    streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=9'
-  };
+  const REMARRIED_ALL_EPS = [
+    { id: 'mb-s-579116273137862480_s1_e1', episode: 1, season: 1, title: 'Episode 1', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=1' },
+    { id: 'mb-s-579116273137862480_s1_e2', episode: 2, season: 1, title: 'Episode 2', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=2' },
+    { id: 'mb-s-579116273137862480_s1_e3', episode: 3, season: 1, title: 'Episode 3', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=3' },
+    { id: 'mb-s-579116273137862480_s1_e4', episode: 4, season: 1, title: 'Episode 4', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=4' },
+    { id: 'mb-s-579116273137862480_s1_e5', episode: 5, season: 1, title: 'Episode 5', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=5' },
+    { id: 'mb-s-579116273137862480_s1_e6', episode: 6, season: 1, title: 'Episode 6', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=6' },
+    { id: 'mb-s-579116273137862480_s1_e7', episode: 7, season: 1, title: 'Episode 7', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=7' },
+    { id: 'mb-s-579116273137862480_s1_e8', episode: 8, season: 1, title: 'Episode 8', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=8' },
+    { id: 'mb-s-579116273137862480_s1_e9', episode: 9, season: 1, title: 'Episode 9', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=9' }
+  ];
 
   function patchTreEpisodes(target) {
     if (!target) return;
-    target.episodes = (target.episodes || []).filter(e => e.episode !== 5 && e.episode !== 6 && e.episode !== 7 && e.episode !== 8 && e.episode !== 9);
-    target.episodes.push(REMARRIED_EP5, REMARRIED_EP6, REMARRIED_EP7, REMARRIED_EP8, REMARRIED_EP9);
-    target.episodes.sort((a, b) => a.episode - b.episode);
+    target.episodes = REMARRIED_ALL_EPS.slice();
     if (target.seasons && target.seasons[0]) {
-      target.seasons[0].episodes = (target.seasons[0].episodes || []).filter(e => e.episode !== 5 && e.episode !== 6 && e.episode !== 7 && e.episode !== 8 && e.episode !== 9);
-      target.seasons[0].episodes.push(REMARRIED_EP5, REMARRIED_EP6, REMARRIED_EP7, REMARRIED_EP8, REMARRIED_EP9);
-      target.seasons[0].episodes.sort((a, b) => a.episode - b.episode);
-      target.seasons[0].episodesCount = target.seasons[0].episodes.length;
+      target.seasons[0].episodes = REMARRIED_ALL_EPS.slice();
+      target.seasons[0].episodesCount = REMARRIED_ALL_EPS.length;
     }
+    target.totalEpisodes = REMARRIED_ALL_EPS.length;
+    target.episodesCount = REMARRIED_ALL_EPS.length;
+    target.duration = `${REMARRIED_ALL_EPS.length} Episodes`;
+    target.isOngoing = true;
+    target.badgeRight = 'ONGOING';
+    target.status = 'Ongoing';
+  }
     target.totalEpisodes = target.episodes.length;
     target.episodesCount = target.episodes.length;
     target.duration = `${target.episodes.length} Episodes`;

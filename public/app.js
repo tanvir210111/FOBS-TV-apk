@@ -3847,56 +3847,25 @@ function formatViewsCount(count) {
 function getActiveSeasonEpisodes(media) {
   if (!media) return [];
   if (media.id === 'mb-s-579116273137862480' || (media.title && media.title.toLowerCase().includes('remarried empress'))) {
-    const ep5 = {
-      id: 'mb-s-579116273137862480_s1_e5',
-      episode: 5,
-      season: 1,
-      title: 'Episode 5',
-      streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=5'
-    };
-    const ep6 = {
-      id: 'mb-s-579116273137862480_s1_e6',
-      episode: 6,
-      season: 1,
-      title: 'Episode 6',
-      streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=6'
-    };
-    const ep7 = {
-      id: 'mb-s-579116273137862480_s1_e7',
-      episode: 7,
-      season: 1,
-      title: 'Episode 7',
-      streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=7'
-    };
-    const ep8 = {
-      id: 'mb-s-579116273137862480_s1_e8',
-      episode: 8,
-      season: 1,
-      title: 'Episode 8',
-      streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=8'
-    };
-    const ep9 = {
-      id: 'mb-s-579116273137862480_s1_e9',
-      episode: 9,
-      season: 1,
-      title: 'Episode 9',
-      streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=9'
-    };
-    if (!media.episodes || !media.episodes.some(e => e.episode === 5) || !media.episodes.some(e => e.episode === 6) || !media.episodes.some(e => e.episode === 7) || !media.episodes.some(e => e.episode === 8) || !media.episodes.some(e => e.episode === 9)) {
-      media.episodes = (media.episodes || []).filter(e => e.episode !== 5 && e.episode !== 6 && e.episode !== 7 && e.episode !== 8 && e.episode !== 9);
-      media.episodes.push(ep5, ep6, ep7, ep8, ep9);
-      media.episodes.sort((a, b) => a.episode - b.episode);
-      media.episodesCount = media.episodes.length;
-      media.totalEpisodes = media.episodes.length;
-    }
+    const allEps = [
+      { id: 'mb-s-579116273137862480_s1_e1', episode: 1, season: 1, title: 'Episode 1', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=1' },
+      { id: 'mb-s-579116273137862480_s1_e2', episode: 2, season: 1, title: 'Episode 2', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=2' },
+      { id: 'mb-s-579116273137862480_s1_e3', episode: 3, season: 1, title: 'Episode 3', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=3' },
+      { id: 'mb-s-579116273137862480_s1_e4', episode: 4, season: 1, title: 'Episode 4', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=4' },
+      { id: 'mb-s-579116273137862480_s1_e5', episode: 5, season: 1, title: 'Episode 5', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=5' },
+      { id: 'mb-s-579116273137862480_s1_e6', episode: 6, season: 1, title: 'Episode 6', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=6' },
+      { id: 'mb-s-579116273137862480_s1_e7', episode: 7, season: 1, title: 'Episode 7', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=7' },
+      { id: 'mb-s-579116273137862480_s1_e8', episode: 8, season: 1, title: 'Episode 8', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=8' },
+      { id: 'mb-s-579116273137862480_s1_e9', episode: 9, season: 1, title: 'Episode 9', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=9' }
+    ];
+    media.episodes = allEps;
     if (media.seasons && media.seasons[0]) {
-      if (!media.seasons[0].episodes || !media.seasons[0].episodes.some(e => e.episode === 5) || !media.seasons[0].episodes.some(e => e.episode === 6) || !media.seasons[0].episodes.some(e => e.episode === 7) || !media.seasons[0].episodes.some(e => e.episode === 8) || !media.seasons[0].episodes.some(e => e.episode === 9)) {
-        media.seasons[0].episodes = (media.seasons[0].episodes || []).filter(e => e.episode !== 5 && e.episode !== 6 && e.episode !== 7 && e.episode !== 8 && e.episode !== 9);
-        media.seasons[0].episodes.push(ep5, ep6, ep7, ep8, ep9);
-        media.seasons[0].episodes.sort((a, b) => a.episode - b.episode);
-        media.seasons[0].episodesCount = media.seasons[0].episodes.length;
-      }
+      media.seasons[0].episodes = allEps;
+      media.seasons[0].episodesCount = allEps.length;
     }
+    media.episodesCount = allEps.length;
+    media.totalEpisodes = allEps.length;
+    return allEps;
   }
   if (media.seasons && media.seasons.length > 0) {
     const found = media.seasons.find(s => s.seasonNumber === appState.currentSeason);

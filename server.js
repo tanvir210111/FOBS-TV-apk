@@ -1239,50 +1239,22 @@ app.get('/api/content', async (req, res) => {
         tre.addedAt = '2099-01-01T00:00:00.000Z';
         tre.createdAt = '2099-01-01T00:00:00.000Z';
 
-        const ep5 = {
-          id: 'mb-s-579116273137862480_s1_e5',
-          episode: 5,
-          season: 1,
-          title: 'Episode 5',
-          streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=5'
-        };
-        const ep6 = {
-          id: 'mb-s-579116273137862480_s1_e6',
-          episode: 6,
-          season: 1,
-          title: 'Episode 6',
-          streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=6'
-        };
-        const ep7 = {
-          id: 'mb-s-579116273137862480_s1_e7',
-          episode: 7,
-          season: 1,
-          title: 'Episode 7',
-          streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=7'
-        };
-        const ep8 = {
-          id: 'mb-s-579116273137862480_s1_e8',
-          episode: 8,
-          season: 1,
-          title: 'Episode 8',
-          streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=8'
-        };
-        const ep9 = {
-          id: 'mb-s-579116273137862480_s1_e9',
-          episode: 9,
-          season: 1,
-          title: 'Episode 9',
-          streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=9'
-        };
-        tre.episodes = (tre.episodes || []).filter(e => e.episode !== 5 && e.episode !== 6 && e.episode !== 7 && e.episode !== 8 && e.episode !== 9);
-        tre.episodes.push(ep5, ep6, ep7, ep8, ep9);
-        tre.episodes.sort((a, b) => a.episode - b.episode);
+        const ALL_REMARRIED_EPISODES = [
+          { id: 'mb-s-579116273137862480_s1_e1', episode: 1, season: 1, title: 'Episode 1', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=1' },
+          { id: 'mb-s-579116273137862480_s1_e2', episode: 2, season: 1, title: 'Episode 2', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=2' },
+          { id: 'mb-s-579116273137862480_s1_e3', episode: 3, season: 1, title: 'Episode 3', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=3' },
+          { id: 'mb-s-579116273137862480_s1_e4', episode: 4, season: 1, title: 'Episode 4', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=4' },
+          { id: 'mb-s-579116273137862480_s1_e5', episode: 5, season: 1, title: 'Episode 5', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=5' },
+          { id: 'mb-s-579116273137862480_s1_e6', episode: 6, season: 1, title: 'Episode 6', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=6' },
+          { id: 'mb-s-579116273137862480_s1_e7', episode: 7, season: 1, title: 'Episode 7', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=7' },
+          { id: 'mb-s-579116273137862480_s1_e8', episode: 8, season: 1, title: 'Episode 8', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=8' },
+          { id: 'mb-s-579116273137862480_s1_e9', episode: 9, season: 1, title: 'Episode 9', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=9' }
+        ];
+        tre.episodes = ALL_REMARRIED_EPISODES;
 
         if (tre.seasons && tre.seasons[0]) {
-          tre.seasons[0].episodes = (tre.seasons[0].episodes || []).filter(e => e.episode !== 5 && e.episode !== 6 && e.episode !== 7 && e.episode !== 8 && e.episode !== 9);
-          tre.seasons[0].episodes.push(ep5, ep6, ep7, ep8, ep9);
-          tre.seasons[0].episodes.sort((a, b) => a.episode - b.episode);
-          tre.seasons[0].episodesCount = tre.seasons[0].episodes.length;
+          tre.seasons[0].episodes = ALL_REMARRIED_EPISODES;
+          tre.seasons[0].episodesCount = ALL_REMARRIED_EPISODES.length;
         } else {
           tre.seasons = [{
             seasonNumber: 1,
@@ -1290,13 +1262,13 @@ app.get('/api/content', async (req, res) => {
             title: 'Season 1',
             name: 'Season 1',
             year: '2026',
-            episodesCount: tre.episodes.length,
-            episodes: tre.episodes
+            episodesCount: ALL_REMARRIED_EPISODES.length,
+            episodes: ALL_REMARRIED_EPISODES
           }];
         }
-        tre.totalEpisodes = tre.episodes.length;
-        tre.episodesCount = tre.episodes.length;
-        tre.duration = `${tre.episodes.length} Episodes`;
+        tre.totalEpisodes = ALL_REMARRIED_EPISODES.length;
+        tre.episodesCount = ALL_REMARRIED_EPISODES.length;
+        tre.duration = `${ALL_REMARRIED_EPISODES.length} Episodes`;
 
         data.series.unshift(tre);
         data.featured = JSON.parse(JSON.stringify(tre));

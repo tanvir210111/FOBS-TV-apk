@@ -65,8 +65,64 @@
         "title": "Season 1",
         "name": "Season 1",
         "year": "2026",
-        "episodesCount": 1,
+        "episodesCount": 9,
         "episodes": [
+          {
+            "id": "mb-s-579116273137862480_s1_e1",
+            "episode": 1,
+            "season": 1,
+            "title": "Episode 1",
+            "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=1"
+          },
+          {
+            "id": "mb-s-579116273137862480_s1_e2",
+            "episode": 2,
+            "season": 1,
+            "title": "Episode 2",
+            "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=2"
+          },
+          {
+            "id": "mb-s-579116273137862480_s1_e3",
+            "episode": 3,
+            "season": 1,
+            "title": "Episode 3",
+            "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=3"
+          },
+          {
+            "id": "mb-s-579116273137862480_s1_e4",
+            "episode": 4,
+            "season": 1,
+            "title": "Episode 4",
+            "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=4"
+          },
+          {
+            "id": "mb-s-579116273137862480_s1_e5",
+            "episode": 5,
+            "season": 1,
+            "title": "Episode 5",
+            "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=5"
+          },
+          {
+            "id": "mb-s-579116273137862480_s1_e6",
+            "episode": 6,
+            "season": 1,
+            "title": "Episode 6",
+            "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=6"
+          },
+          {
+            "id": "mb-s-579116273137862480_s1_e7",
+            "episode": 7,
+            "season": 1,
+            "title": "Episode 7",
+            "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=7"
+          },
+          {
+            "id": "mb-s-579116273137862480_s1_e8",
+            "episode": 8,
+            "season": 1,
+            "title": "Episode 8",
+            "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=8"
+          },
           {
             "id": "mb-s-579116273137862480_s1_e9",
             "episode": 9,
@@ -83,49 +139,49 @@
         "episode": 1,
         "season": 1,
         "title": "Episode 1",
-        "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/8329f4e56f13409fda70e48ec5e42666.mp4?sign=24df8e01482915d0ccf38a11e554c5c2&t=1795023583"
+        "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=1"
       },
       {
         "id": "mb-s-579116273137862480_s1_e2",
         "episode": 2,
         "season": 1,
         "title": "Episode 2",
-        "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/8b19ee3a3969a03f99909c2a952e6649.mp4?sign=6309f03b45344eb6059feac18f0ca09e&t=1795019429"
+        "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=2"
       },
       {
         "id": "mb-s-579116273137862480_s1_e3",
         "episode": 3,
         "season": 1,
         "title": "Episode 3",
-        "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/cb3ba2a9420ff5add9096f94004b8f2f.mp4?sign=869665296b65536534aca11ff5ca666e&t=1795019066"
+        "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=3"
       },
       {
         "id": "mb-s-579116273137862480_s1_e4",
         "episode": 4,
         "season": 1,
         "title": "Episode 4",
-        "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/019ff07db63628f23161de41d08c8d0e.mp4?sign=f7070af00aace292c5fcc74dfb63957a&t=1795028590"
+        "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=4"
       },
       {
         "id": "mb-s-579116273137862480_s1_e5",
         "episode": 5,
         "season": 1,
         "title": "Episode 5",
-        "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/5ad5f600253aa2cecffddd3fd24898ae.mp4?sign=ce1e91a1096b6996048df1b1a78f8edb&t=1795028362"
+        "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=5"
       },
       {
         "id": "mb-s-579116273137862480_s1_e6",
         "episode": 6,
         "season": 1,
         "title": "Episode 6",
-        "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/2c2bbd1175f60dd72f42ba8dfd751329.mp4?sign=8426f5e48e6dda1a4f27a07600315674&t=1795025620"
+        "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=6"
       },
       {
         "id": "mb-s-579116273137862480_s1_e7",
         "episode": 7,
         "season": 1,
         "title": "Episode 7",
-        "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/fee5df0e8901cb73dd73b10b09ebeb27.mp4?sign=dfe0e07dc0cc829cd23fbe0ca97f516f&t=1795031731"
+        "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=7"
       },
       {
         "id": "mb-s-579116273137862480_s1_e8",
@@ -24582,8 +24638,64 @@
           "title": "Season 1",
           "name": "Season 1",
           "year": "2026",
-          "episodesCount": 1,
+          "episodesCount": 9,
           "episodes": [
+            {
+              "id": "mb-s-579116273137862480_s1_e1",
+              "episode": 1,
+              "season": 1,
+              "title": "Episode 1",
+              "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=1"
+            },
+            {
+              "id": "mb-s-579116273137862480_s1_e2",
+              "episode": 2,
+              "season": 1,
+              "title": "Episode 2",
+              "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=2"
+            },
+            {
+              "id": "mb-s-579116273137862480_s1_e3",
+              "episode": 3,
+              "season": 1,
+              "title": "Episode 3",
+              "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=3"
+            },
+            {
+              "id": "mb-s-579116273137862480_s1_e4",
+              "episode": 4,
+              "season": 1,
+              "title": "Episode 4",
+              "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=4"
+            },
+            {
+              "id": "mb-s-579116273137862480_s1_e5",
+              "episode": 5,
+              "season": 1,
+              "title": "Episode 5",
+              "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=5"
+            },
+            {
+              "id": "mb-s-579116273137862480_s1_e6",
+              "episode": 6,
+              "season": 1,
+              "title": "Episode 6",
+              "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=6"
+            },
+            {
+              "id": "mb-s-579116273137862480_s1_e7",
+              "episode": 7,
+              "season": 1,
+              "title": "Episode 7",
+              "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=7"
+            },
+            {
+              "id": "mb-s-579116273137862480_s1_e8",
+              "episode": 8,
+              "season": 1,
+              "title": "Episode 8",
+              "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=8"
+            },
             {
               "id": "mb-s-579116273137862480_s1_e9",
               "episode": 9,
@@ -24600,49 +24712,49 @@
           "episode": 1,
           "season": 1,
           "title": "Episode 1",
-          "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/8329f4e56f13409fda70e48ec5e42666.mp4?sign=24df8e01482915d0ccf38a11e554c5c2&t=1795023583"
+          "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=1"
         },
         {
           "id": "mb-s-579116273137862480_s1_e2",
           "episode": 2,
           "season": 1,
           "title": "Episode 2",
-          "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/8b19ee3a3969a03f99909c2a952e6649.mp4?sign=6309f03b45344eb6059feac18f0ca09e&t=1795019429"
+          "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=2"
         },
         {
           "id": "mb-s-579116273137862480_s1_e3",
           "episode": 3,
           "season": 1,
           "title": "Episode 3",
-          "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/cb3ba2a9420ff5add9096f94004b8f2f.mp4?sign=869665296b65536534aca11ff5ca666e&t=1795019066"
+          "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=3"
         },
         {
           "id": "mb-s-579116273137862480_s1_e4",
           "episode": 4,
           "season": 1,
           "title": "Episode 4",
-          "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/019ff07db63628f23161de41d08c8d0e.mp4?sign=f7070af00aace292c5fcc74dfb63957a&t=1795028590"
+          "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=4"
         },
         {
           "id": "mb-s-579116273137862480_s1_e5",
           "episode": 5,
           "season": 1,
           "title": "Episode 5",
-          "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/5ad5f600253aa2cecffddd3fd24898ae.mp4?sign=ce1e91a1096b6996048df1b1a78f8edb&t=1795028362"
+          "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=5"
         },
         {
           "id": "mb-s-579116273137862480_s1_e6",
           "episode": 6,
           "season": 1,
           "title": "Episode 6",
-          "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/2c2bbd1175f60dd72f42ba8dfd751329.mp4?sign=8426f5e48e6dda1a4f27a07600315674&t=1795025620"
+          "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=6"
         },
         {
           "id": "mb-s-579116273137862480_s1_e7",
           "episode": 7,
           "season": 1,
           "title": "Episode 7",
-          "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/fee5df0e8901cb73dd73b10b09ebeb27.mp4?sign=dfe0e07dc0cc829cd23fbe0ca97f516f&t=1795031731"
+          "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=7"
         },
         {
           "id": "mb-s-579116273137862480_s1_e8",
