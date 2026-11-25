@@ -467,6 +467,7 @@ function saveContentData(data) {
 function getMovieBoxDetailPath(id) {
   if (!id) return '';
   const sId = String(id).trim();
+  if (sId.includes('7259626723095336576')) return 'dhurandhar-the-revenge-g840HwnahE8';
   if (sId.includes('457510200132752976') || sId.includes('6082553684301335688')) return 'drive-the-pretenders-qtYKtDToNx';
   if (sId.includes('1398752416195038344') || sId.includes('621608156268691750')) return 'final-table-a1G9iGEikF1';
   if (sId.includes('3292762350108954536')) return 'final-table-hindi-OjBf6HXSeV3';
