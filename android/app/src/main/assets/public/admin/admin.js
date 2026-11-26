@@ -167,12 +167,27 @@ function setupNavigation() {
   const sidebarToggle = document.getElementById('sidebar-toggle');
   const sidebarClose = document.getElementById('sidebar-close');
   const sidebar = document.getElementById('sidebar');
+  const sidebarBackdrop = document.getElementById('sidebar-backdrop');
 
-  if (sidebarToggle && sidebar) {
-    sidebarToggle.addEventListener('click', () => sidebar.classList.add('open'));
+  function openSidebarMobile() {
+    if (sidebar) sidebar.classList.add('open');
+    if (sidebarBackdrop) sidebarBackdrop.classList.add('active');
+    document.body.classList.add('sidebar-open-locked');
   }
-  if (sidebarClose && sidebar) {
-    sidebarClose.addEventListener('click', () => sidebar.classList.remove('open'));
+
+  function closeSidebarMobile() {
+    if (sidebar) sidebar.classList.remove('open');
+    if (sidebarBackdrop) sidebarBackdrop.classList.remove('active');
+    document.body.classList.remove('sidebar-open-locked');
+  }
+  window.openSidebarMobile = openSidebarMobile;
+  window.closeSidebarMobile = closeSidebarMobile;
+
+  if (sidebarToggle) {
+    sidebarToggle.addEventListener('click', openSidebarMobile);
+  }
+  if (sidebarClose) {
+    sidebarClose.addEventListener('click', closeSidebarMobile);
   }
 }
 
@@ -183,8 +198,12 @@ function switchAdminTab(tabName) {
   }
 
   // Close mobile sidebar
-  const sidebar = document.getElementById('sidebar');
-  if (sidebar) sidebar.classList.remove('open');
+  if (typeof closeSidebarMobile === 'function') {
+    closeSidebarMobile();
+  } else {
+    const sidebar = document.getElementById('sidebar');
+    if (sidebar) sidebar.classList.remove('open');
+  }
 
   // Update nav highlight
   document.querySelectorAll('.sidebar-nav .nav-item').forEach(el => {
@@ -212,6 +231,7 @@ function switchAdminTab(tabName) {
     'latest-mb': { title: 'Latest MovieBox Add', sub: 'Real-time monitor of latest titles, new ongoing episodes & new dubbing on MovieBox' },
     importer: { title: 'MovieBox 1-Click Importer', sub: 'Import trending titles with auto-renewing streams' },
     curator: { title: 'Top 30 Trending & Ranking Curator', sub: 'Manually sort and rank Top 30 Movies, Series, Anime & Home Screen in FOBS TV' },
+    organize: { title: 'App Layout & Categories', sub: 'Dynamically control, reorder and customize homepage sections and categories' },
     ongoing: { title: 'Ongoing Series & Movies Manager', sub: 'Curate, rank, and organize the official Ongoing section on the FOBS TV homepage' },
     appcontrol: { title: 'v3.2.0 App Control & Remote Config', sub: 'Configure target version, mandatory updates, and server maintenance' }
   };
@@ -258,6 +278,9 @@ function switchAdminTab(tabName) {
       break;
     case 'curator':
       loadTrendingCurator();
+      break;
+    case 'organize':
+      loadHomeLayout();
       break;
     case 'ongoing':
       loadOngoingData();
@@ -5624,4 +5647,186 @@ window.addOngoingItem = addOngoingItem;
 window.searchOngoingCandidates = searchOngoingCandidates;
 window.updateOngoingBadgeValue = updateOngoingBadgeValue;
 window.saveOngoingRankings = saveOngoingRankings;
+
+// ============================================================
+// APP LAYOUT & CATEGORIES ORGANIZER (DYNAMIC HOMEPAGE CONTROL)
+// ============================================================
+let currentHomeLayout = [];
+
+async function loadHomeLayout() {
+  const container = document.getElementById('home-layout-sections-list');
+  if (container) {
+    container.innerHTML = '<div style="padding: 20px; text-align: center; color: #94a3b8;"><i class="fa-solid fa-spinner fa-spin"></i> Loading layout configuration...</div>';
+  }
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/layout`);
+    const data = await res.json();
+    if (data && Array.isArray(data.sections) && data.sections.length > 0) {
+      currentHomeLayout = data.sections;
+    } else {
+      currentHomeLayout = getDefaultHomeLayout();
+    }
+    renderHomeLayoutSections();
+  } catch (err) {
+    currentHomeLayout = getDefaultHomeLayout();
+    renderHomeLayoutSections();
+  }
+}
+
+function getDefaultHomeLayout() {
+  return [
+    { id: 'trending', title: 'Top 30 Trending', type: 'trending', enabled: true, limit: 30 },
+    { id: 'ongoing', title: 'Ongoing Series & Movies', type: 'ongoing', enabled: true, limit: 24 },
+    { id: 'latest', title: 'Latest Added Content', type: 'latest', enabled: true, limit: 36 },
+    { id: 'korean-drama', title: 'K-Drama (Hindi Dubbed)', type: 'category', category: 'K-Drama (Hindi Dubbed)', enabled: true, limit: 24 },
+    { id: 'turkish', title: 'Turkish (Hindi Dubbed)', type: 'turkish', enabled: true, limit: 24 },
+    { id: 'anime', title: 'Anime Series & Movies', type: 'anime', enabled: true, limit: 24 },
+    { id: 'hollywood-movies', title: 'Hollywood Movies', type: 'category', category: 'Hollywood Movies', enabled: true, limit: 24 },
+    { id: 'bollywood-movies', title: 'Bollywood Movies', type: 'category', category: 'Bollywood Movies', enabled: true, limit: 24 },
+    { id: 'series', title: 'Web Series Collection', type: 'series', enabled: true, limit: 24 },
+    { id: 'movies', title: 'Cinema Movies', type: 'movies', enabled: true, limit: 24 }
+  ];
+}
+
+function renderHomeLayoutSections() {
+  const container = document.getElementById('home-layout-sections-list');
+  if (!container) return;
+
+  if (!currentHomeLayout || currentHomeLayout.length === 0) {
+    container.innerHTML = '<div style="padding: 20px; text-align: center; color: #94a3b8;">No layout sections configured. Click "Reset Defaults" above.</div>';
+    return;
+  }
+
+  container.innerHTML = currentHomeLayout.map((sec, idx) => {
+    const isFirst = idx === 0;
+    const isLast = idx === currentHomeLayout.length - 1;
+    const typeLabel = sec.type === 'category' ? `Category: ${sec.category || sec.title}` : `System: ${sec.type.toUpperCase()}`;
+
+    return `
+      <div class="card glass" style="padding: 12px 18px; display: flex; align-items: center; justify-content: space-between; gap: 14px; border: 1px solid ${sec.enabled ? 'rgba(0,242,254,0.25)' : 'rgba(255,255,255,0.08)'}; background: ${sec.enabled ? 'rgba(15, 23, 42, 0.75)' : 'rgba(15, 23, 42, 0.35)'}; opacity: ${sec.enabled ? '1' : '0.65'};">
+        <div style="display: flex; align-items: center; gap: 12px; flex: 1;">
+          <div style="display: flex; flex-direction: column; gap: 4px;">
+            <button type="button" class="btn-icon" style="width: 28px; height: 28px; font-size: 11px;" onclick="moveHomeSection(${idx}, -1)" ${isFirst ? 'disabled style="opacity: 0.3;"' : ''} title="Move Up">
+              <i class="fa-solid fa-arrow-up"></i>
+            </button>
+            <button type="button" class="btn-icon" style="width: 28px; height: 28px; font-size: 11px;" onclick="moveHomeSection(${idx}, 1)" ${isLast ? 'disabled style="opacity: 0.3;"' : ''} title="Move Down">
+              <i class="fa-solid fa-arrow-down"></i>
+            </button>
+          </div>
+          <span style="font-size: 13px; font-weight: 800; color: #00f2fe; width: 24px;">#${idx + 1}</span>
+          <div style="flex: 2;">
+            <input type="text" value="${escapeHtml(sec.title)}" onchange="updateHomeSectionTitle(${idx}, this.value)" style="width: 100%; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.12); color: #fff; padding: 7px 10px; border-radius: 6px; font-size: 13px; font-weight: 600;">
+          </div>
+          <div style="font-size: 12px; color: #94a3b8; background: rgba(255,255,255,0.05); padding: 4px 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.08); white-space: nowrap;">
+            <i class="fa-solid fa-tag" style="margin-right: 4px; color: #38bdf8;"></i> ${escapeHtml(typeLabel)}
+          </div>
+        </div>
+
+        <div style="display: flex; align-items: center; gap: 14px;">
+          <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 12.5px; color: ${sec.enabled ? '#10b981' : '#94a3b8'};">
+            <input type="checkbox" ${sec.enabled ? 'checked' : ''} onchange="toggleHomeSection(${idx})" style="width: 16px; height: 16px; accent-color: #00f2fe; cursor: pointer;">
+            <span>${sec.enabled ? 'Visible on App' : 'Hidden'}</span>
+          </label>
+          <button type="button" class="btn-icon" style="color: #ef4444; width: 32px; height: 32px;" onclick="removeHomeSection(${idx})" title="Remove Section">
+            <i class="fa-solid fa-trash-can"></i>
+          </button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function moveHomeSection(idx, dir) {
+  const target = idx + dir;
+  if (target < 0 || target >= currentHomeLayout.length) return;
+  const temp = currentHomeLayout[idx];
+  currentHomeLayout[idx] = currentHomeLayout[target];
+  currentHomeLayout[target] = temp;
+  renderHomeLayoutSections();
+}
+
+function toggleHomeSection(idx) {
+  if (!currentHomeLayout[idx]) return;
+  currentHomeLayout[idx].enabled = !currentHomeLayout[idx].enabled;
+  renderHomeLayoutSections();
+}
+
+function updateHomeSectionTitle(idx, val) {
+  if (!currentHomeLayout[idx]) return;
+  currentHomeLayout[idx].title = (val || '').trim();
+}
+
+function removeHomeSection(idx) {
+  if (!currentHomeLayout[idx]) return;
+  if (!confirm(`Are you sure you want to remove the section "${currentHomeLayout[idx].title}" from the homepage?`)) return;
+  currentHomeLayout.splice(idx, 1);
+  renderHomeLayoutSections();
+}
+
+function addNewSectionToLayout() {
+  const titleInput = document.getElementById('new-section-title');
+  const catInput = document.getElementById('new-section-category');
+  const filterSelect = document.getElementById('new-section-filter');
+
+  const title = (titleInput ? titleInput.value : '').trim();
+  const category = (catInput ? catInput.value : '').trim();
+  const filter = filterSelect ? filterSelect.value : 'both';
+
+  if (!title) {
+    showToast('Please enter a display title for the new section', 'warning');
+    return;
+  }
+
+  const id = 'sec_' + Date.now();
+  currentHomeLayout.push({
+    id,
+    title,
+    type: 'category',
+    category: category || title,
+    filter,
+    enabled: true,
+    limit: 24
+  });
+
+  if (titleInput) titleInput.value = '';
+  if (catInput) catInput.value = '';
+
+  renderHomeLayoutSections();
+  showToast(`Added "${title}" to layout! Click "Save Layout Live" to publish.`, 'info');
+}
+
+async function saveHomeLayoutFromAdmin() {
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/layout`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sections: currentHomeLayout })
+    });
+    const data = await res.json();
+    if (!data.success) {
+      throw new Error(data.error || 'Failed to save layout');
+    }
+    showToast('🎉 Homepage layout successfully saved and live across all apps!', 'success', 5000);
+  } catch (err) {
+    showToast('Error saving layout: ' + err.message, 'error');
+  }
+}
+
+function resetDefaultHomeLayout() {
+  if (!confirm('Reset homepage layout to default sections order?')) return;
+  currentHomeLayout = getDefaultHomeLayout();
+  renderHomeLayoutSections();
+  showToast('Reset to default sections. Click "Save Layout Live" to publish.', 'info');
+}
+
+window.loadHomeLayout = loadHomeLayout;
+window.renderHomeLayoutSections = renderHomeLayoutSections;
+window.moveHomeSection = moveHomeSection;
+window.toggleHomeSection = toggleHomeSection;
+window.updateHomeSectionTitle = updateHomeSectionTitle;
+window.removeHomeSection = removeHomeSection;
+window.addNewSectionToLayout = addNewSectionToLayout;
+window.saveHomeLayoutFromAdmin = saveHomeLayoutFromAdmin;
+window.resetDefaultHomeLayout = resetDefaultHomeLayout;
 

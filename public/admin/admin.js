@@ -167,12 +167,27 @@ function setupNavigation() {
   const sidebarToggle = document.getElementById('sidebar-toggle');
   const sidebarClose = document.getElementById('sidebar-close');
   const sidebar = document.getElementById('sidebar');
+  const sidebarBackdrop = document.getElementById('sidebar-backdrop');
 
-  if (sidebarToggle && sidebar) {
-    sidebarToggle.addEventListener('click', () => sidebar.classList.add('open'));
+  function openSidebarMobile() {
+    if (sidebar) sidebar.classList.add('open');
+    if (sidebarBackdrop) sidebarBackdrop.classList.add('active');
+    document.body.classList.add('sidebar-open-locked');
   }
-  if (sidebarClose && sidebar) {
-    sidebarClose.addEventListener('click', () => sidebar.classList.remove('open'));
+
+  function closeSidebarMobile() {
+    if (sidebar) sidebar.classList.remove('open');
+    if (sidebarBackdrop) sidebarBackdrop.classList.remove('active');
+    document.body.classList.remove('sidebar-open-locked');
+  }
+  window.openSidebarMobile = openSidebarMobile;
+  window.closeSidebarMobile = closeSidebarMobile;
+
+  if (sidebarToggle) {
+    sidebarToggle.addEventListener('click', openSidebarMobile);
+  }
+  if (sidebarClose) {
+    sidebarClose.addEventListener('click', closeSidebarMobile);
   }
 }
 
@@ -183,8 +198,12 @@ function switchAdminTab(tabName) {
   }
 
   // Close mobile sidebar
-  const sidebar = document.getElementById('sidebar');
-  if (sidebar) sidebar.classList.remove('open');
+  if (typeof closeSidebarMobile === 'function') {
+    closeSidebarMobile();
+  } else {
+    const sidebar = document.getElementById('sidebar');
+    if (sidebar) sidebar.classList.remove('open');
+  }
 
   // Update nav highlight
   document.querySelectorAll('.sidebar-nav .nav-item').forEach(el => {
