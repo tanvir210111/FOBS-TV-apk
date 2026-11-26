@@ -2830,10 +2830,30 @@ function getCuratedItems(category, limit) {
 }
 window.getCuratedItems = getCuratedItems;
 
+function getFobsSpecialIdSetLocal() {
+  const set = new Set();
+  const sp = appState?.content?.fobsSpecial;
+  if (!sp) return set;
+  const list = Array.isArray(sp) ? sp : [...(sp.home || []), ...(sp.movies || []), ...(sp.series || [])];
+  list.forEach(it => {
+    if (it && it.id) set.add(String(it.id));
+    if (it && it.subjectId) set.add(String(it.subjectId));
+  });
+  return set;
+}
+
+function isFobsSpecialItemLocal(it, fobsSet) {
+  if (!it) return false;
+  const set = fobsSet || getFobsSpecialIdSetLocal();
+  if (set.size === 0) return false;
+  return set.has(String(it.id)) || (it.subjectId ? set.has(String(it.subjectId)) : false);
+}
+
 // Recently Added Sorter (Prioritize lastEpisodeAddedAt, updatedAt, then addedAt / createdAt)
 function getRecentlyAddedItems(limit) {
-  const rawMovies = appState.content.movies || [];
-  const rawSeries = appState.content.series || [];
+  const fobsSet = getFobsSpecialIdSetLocal();
+  const rawMovies = (appState.content.movies || []).filter(m => !isFobsSpecialItemLocal(m, fobsSet));
+  const rawSeries = (appState.content.series || []).filter(s => !isFobsSpecialItemLocal(s, fobsSet));
 
   const allItems = [
     ...rawMovies.map((m, idx) => ({ ...m, _mediaType: 'movie', _origIdx: idx })),
@@ -2856,7 +2876,8 @@ function getRecentlyAddedItems(limit) {
 
 // Recently Added Movies (Strictly by upload / addition date, newest first)
 function getRecentlyAddedMovies(limit) {
-  const rawMovies = appState.content.movies || [];
+  const fobsSet = getFobsSpecialIdSetLocal();
+  const rawMovies = (appState.content.movies || []).filter(m => !isFobsSpecialItemLocal(m, fobsSet));
   const items = rawMovies.map((m, idx) => ({ ...m, _origIdx: idx }));
   items.sort((a, b) => {
     const tA = a.lastEpisodeAddedAt || a.updatedAt || a.addedAt || a.createdAt;
@@ -2873,7 +2894,8 @@ function getRecentlyAddedMovies(limit) {
 
 // Recently Added Series (Strictly by upload / addition date, newest first)
 function getRecentlyAddedSeries(limit) {
-  const rawSeries = appState.content.series || [];
+  const fobsSet = getFobsSpecialIdSetLocal();
+  const rawSeries = (appState.content.series || []).filter(s => !isFobsSpecialItemLocal(s, fobsSet));
   const items = rawSeries.map((s, idx) => ({ ...s, _origIdx: idx }));
   items.sort((a, b) => {
     const tA = a.lastEpisodeAddedAt || a.updatedAt || a.addedAt || a.createdAt;
@@ -3477,6 +3499,12 @@ function openSectionDetail(sectionKey, title) {
         items = [...movies, ...series];
       }
     }
+  }
+
+  const isFobsDetail = sectionKey === 'fobs-special' || sectionKey === 'movie-fobs-special' || sectionKey === 'series-fobs-special';
+  if (!isFobsDetail && Array.isArray(items)) {
+    const fobsSet = getFobsSpecialIdSetLocal();
+    items = items.filter(it => !isFobsSpecialItemLocal(it, fobsSet));
   }
 
   // Strictly sort newest releases first by TMDB release date (EXCEPT for recently added / latest sections which preserve upload order)
