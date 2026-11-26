@@ -25204,13 +25204,13 @@
       "id": "mb-s-7573592610930312192",
       "subjectId": "7573592610930312192",
       "detailPath": "mousetrap-hindi-CXwu23l8t19",
-      "title": "Mouse (Mousetrap) [Hindi]",
+      "title": "Mousetrap [Hindi]",
       "year": "2026",
-      "rating": "8.1",
-      "imdbRating": "8.1",
-      "poster": "https://image.tmdb.org/t/p/w500/2mwgHfOyrFrmvozjFoEXHRdfGhv.jpg",
-      "backdrop": "https://image.tmdb.org/t/p/original/3bHz9dYSZ5XDxY0zDaBpYgUOhE2.jpg",
-      "cover": "https://image.tmdb.org/t/p/original/3bHz9dYSZ5XDxY0zDaBpYgUOhE2.jpg",
+      "rating": "6.8",
+      "imdbRating": "6.8",
+      "poster": "https://pbcdnw.aoneroom.com/image/2026/11/17/6fcb64c6c8249a9286b1588abdced106.jpg",
+      "backdrop": "https://pbcdnw.aoneroom.com/image/2026/11/17/6fcb64c6c8249a9286b1588abdced106.jpg",
+      "cover": "https://pbcdnw.aoneroom.com/image/2026/11/17/6fcb64c6c8249a9286b1588abdced106.jpg",
       "duration": "10 Episodes",
       "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=1",
       "servers": [
@@ -25255,7 +25255,7 @@
           "season": 1,
           "name": "Season 1",
           "title": "Season 1",
-          "year": "2021",
+          "year": "2026",
           "episodesCount": 10,
           "episodes": [
             {
@@ -25423,10 +25423,10 @@
           "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=10"
         }
       ],
-      "description": "Mousetrap [Hindi] - 10 Episodes streaming in HD on FOBS TV.",
+      "description": "While hiding from society, a reclusive genius novelist Je Moon-jae falls victim to identity theft — only to be confronted by his doppelganger. 10 Episodes in Hindi Dub.",
       "isCustom": true,
       "type": "series",
-      "totalEpisodes": 20,
+      "totalEpisodes": 10,
       "isHindi": true
     },
     {
