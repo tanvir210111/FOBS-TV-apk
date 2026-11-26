@@ -263,7 +263,7 @@ app.use(compression({
     return compression.filter(req, res);
   }
 }));
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '10mb', extended: true }));
 // Prevent browser caching for admin panel assets so updates are immediate
 app.use((req, res, next) => {
@@ -3848,6 +3848,26 @@ app.post('/api/admin/subtitles/upload', adminService.authenticate, (req, res) =>
     const entry = adminService.uploadCustomSubtitle(req.body || {});
     _contentApiCache = { payload: null, etag: null, timestamp: 0 };
     res.json({ success: true, subtitle: entry });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/subtitles/upload-zip', adminService.authenticate, (req, res) => {
+  try {
+    const result = adminService.uploadCustomSubtitleZip(req.body || {});
+    _contentApiCache = { payload: null, etag: null, timestamp: 0 };
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/subtitles/subsource-import', adminService.authenticate, async (req, res) => {
+  try {
+    const result = await adminService.importSubsourceFromUrl(req.body || {});
+    _contentApiCache = { payload: null, etag: null, timestamp: 0 };
+    res.json(result);
   } catch (err) {
     res.status(400).json({ success: false, error: err.message });
   }

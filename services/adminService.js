@@ -4893,6 +4893,97 @@ class AdminService {
     return { success: true };
   }
 
+  _parseSeasonEpisodeFromName(fileName, fallbackSeason = 1, fallbackEpisode = 0) {
+    const base = String(fileName || '').replace(/\.[^.]+$/, '');
+    const seMatch = base.match(/\bs(?:eason)?\s*0?(\d{1,2})\s*[\._\-\s]*e(?:p|pisode)?\s*0?(\d{1,3})\b/i);
+    if (seMatch) {
+      return { season: parseInt(seMatch[1], 10), episode: parseInt(seMatch[2], 10) };
+    }
+    const xMatch = base.match(/\b(\d{1,2})x0?(\d{1,3})\b/i);
+    if (xMatch) {
+      return { season: parseInt(xMatch[1], 10), episode: parseInt(xMatch[2], 10) };
+    }
+    const epMatch = base.match(/\b(?:episode|ep|e)\s*[\._\-\s]*0?(\d{1,3})\b/i);
+    if (epMatch) {
+      return { season: parseInt(fallbackSeason, 10) || 1, episode: parseInt(epMatch[1], 10) };
+    }
+    const numMatch = base.match(/(?:^|[\s\._\-])0?(\d{1,2})(?:$|[\s\._\-])/);
+    if (numMatch) {
+      return { season: parseInt(fallbackSeason, 10) || 1, episode: parseInt(numMatch[1], 10) };
+    }
+    return { season: parseInt(fallbackSeason, 10) || 0, episode: parseInt(fallbackEpisode, 10) || 0 };
+  }
+
+  uploadCustomSubtitleZip({ itemId, subjectId, defaultSeason = 1, defaultEpisode = 0, label, zipBase64, isSeries = false }) {
+    if (!itemId || !zipBase64) throw new Error('Item ID and ZIP file are required');
+    const cleanBase64 = String(zipBase64).replace(/^data:[^;]+;base64,/, '');
+    const buf = Buffer.from(cleanBase64, 'base64');
+    const subtitleService = require('./subtitleService');
+    const files = subtitleService.extractAllZipSubtitles(buf);
+    if (!files || files.length === 0) {
+      throw new Error('No .srt or .vtt subtitle files found inside the ZIP archive');
+    }
+
+    const uploaded = [];
+    for (const f of files) {
+      let se = 0;
+      let ep = 0;
+      if (isSeries || files.length > 1) {
+        const parsed = this._parseSeasonEpisodeFromName(f.fileName, defaultSeason || 1, defaultEpisode || 1);
+        se = parsed.season;
+        ep = parsed.episode;
+      } else {
+        se = parseInt(defaultSeason, 10) || 0;
+        ep = parseInt(defaultEpisode, 10) || 0;
+      }
+      const entry = this.uploadCustomSubtitle({
+        itemId,
+        subjectId,
+        season: se,
+        episode: ep,
+        label,
+        filename: f.fileName,
+        content: f.text
+      });
+      uploaded.push({ ...entry, sourceFile: f.fileName });
+    }
+    return { success: true, count: uploaded.length, subtitles: uploaded };
+  }
+
+  async importSubsourceFromUrl({ itemId, subjectId, subsourceUrl, label, defaultSeason = 1, defaultEpisode = 0, isSeries = false }) {
+    if (!itemId || !subsourceUrl) throw new Error('Item ID and SubSource URL are required');
+    const subtitleService = require('./subtitleService');
+    const files = await subtitleService.fetchSubsourceBengaliEntries(subsourceUrl);
+    if (!files || files.length === 0) {
+      throw new Error('No Bengali subtitle files could be extracted from that SubSource link');
+    }
+
+    const uploaded = [];
+    for (const f of files) {
+      let se = 0;
+      let ep = 0;
+      if (isSeries || files.length > 1) {
+        const parsed = this._parseSeasonEpisodeFromName(f.fileName, defaultSeason || 1, defaultEpisode || 1);
+        se = parsed.season;
+        ep = parsed.episode;
+      } else {
+        se = parseInt(defaultSeason, 10) || 0;
+        ep = parseInt(defaultEpisode, 10) || 0;
+      }
+      const entry = this.uploadCustomSubtitle({
+        itemId,
+        subjectId,
+        season: se,
+        episode: ep,
+        label: label || 'Bangla (SubSource)',
+        filename: f.fileName,
+        content: f.text
+      });
+      uploaded.push({ ...entry, sourceFile: f.fileName });
+    }
+    return { success: true, count: uploaded.length, subtitles: uploaded };
+  }
+
   saveHomeLayout(sections) {
     if (!Array.isArray(sections)) {
       throw new Error('Sections must be an array');

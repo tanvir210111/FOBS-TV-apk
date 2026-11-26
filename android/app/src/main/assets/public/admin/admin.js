@@ -6023,6 +6023,9 @@ function renderSpecialSectionList(key) {
             </div>
           </div>
           <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+            <button type="button" class="btn-secondary" style="padding: 4px 10px; font-size: 11px; border-color: rgba(56,189,248,0.4); color: #38bdf8;" onclick="openSubsourceImportModal('${escapeHtml(String(it.id))}', '${escapeHtml(String(it.subjectId || ''))}', '${escapeHtml(it.title || '')}', '${it.type}')">
+              <i class="fa-solid fa-link"></i> SubSource
+            </button>
             <button type="button" class="btn-secondary" style="padding: 4px 10px; font-size: 11px; border-color: rgba(34,197,94,0.4); color: #4ade80;" onclick="openCustomSubUploadModal('${escapeHtml(String(it.id))}', '${escapeHtml(String(it.subjectId || ''))}', '${escapeHtml(it.title || '')}', '${it.type}')">
               <i class="fa-solid fa-upload"></i> Upload Sub
             </button>
@@ -6153,6 +6156,7 @@ async function openCustomSubUploadModal(itemId, subjectId, title, type) {
   document.getElementById('csub-item-id').value = itemId;
   document.getElementById('csub-subject-id').value = subjectId || '';
   document.getElementById('csub-item-title').textContent = title || itemId;
+  document.getElementById('csub-is-series').value = type === 'series' ? 'true' : 'false';
   document.getElementById('csub-file').value = '';
   const seriesBox = document.getElementById('csub-series-fields');
   if (seriesBox) seriesBox.style.display = type === 'series' ? 'grid' : 'none';
@@ -6199,29 +6203,48 @@ async function deleteCustomSub(itemId, subId) {
 async function submitCustomSubtitleUpload() {
   const itemId = document.getElementById('csub-item-id').value;
   const subjectId = document.getElementById('csub-subject-id').value;
+  const isSeries = document.getElementById('csub-is-series')?.value === 'true';
   const label = document.getElementById('csub-label').value.trim() || 'Bangla (FOBS Special)';
   const season = parseInt(document.getElementById('csub-season').value, 10) || 0;
   const episode = parseInt(document.getElementById('csub-episode').value, 10) || 0;
   const fileInput = document.getElementById('csub-file');
   const file = fileInput?.files?.[0];
   if (!file) {
-    showToast('Please select a .srt or .vtt subtitle file first', 'warning');
+    showToast('Please select a .srt, .vtt, or .zip subtitle file first', 'warning');
     return;
   }
 
   const btn = document.getElementById('btn-submit-csub');
-  if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Uploading...'; }
+  if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Processing...'; }
 
   try {
-    const content = await file.text();
-    const res = await authFetch(`${API_BASE}/api/admin/subtitles/upload`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ itemId, subjectId, season, episode, label, filename: file.name, content })
-    });
-    const data = await res.json();
-    if (!data.success) throw new Error(data.error || 'Upload failed');
-    showToast(`Subtitle "${label}" uploaded & live in App!`, 'success');
+    const isZip = file.name.toLowerCase().endsWith('.zip');
+    if (isZip) {
+      const zipBase64 = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error('Failed to read ZIP file'));
+        reader.readAsDataURL(file);
+      });
+      const res = await authFetch(`${API_BASE}/api/admin/subtitles/upload-zip`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ itemId, subjectId, defaultSeason: season || 1, defaultEpisode: episode, label, zipBase64, isSeries })
+      });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error || 'ZIP upload failed');
+      showToast(`Extracted & saved ${data.count} subtitle(s) from ZIP!`, 'success');
+    } else {
+      const content = await file.text();
+      const res = await authFetch(`${API_BASE}/api/admin/subtitles/upload`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ itemId, subjectId, season, episode, label, filename: file.name, content })
+      });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error || 'Upload failed');
+      showToast(`Subtitle "${label}" uploaded & live in App!`, 'success');
+    }
     fileInput.value = '';
     await loadCustomSubtitlesList(itemId);
   } catch (err) {
@@ -6230,6 +6253,56 @@ async function submitCustomSubtitleUpload() {
     if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-upload"></i> Upload &amp; Save'; }
   }
 }
+
+function openSubsourceImportModal(itemId, subjectId, title, type) {
+  document.getElementById('ssub-item-id').value = itemId;
+  document.getElementById('ssub-subject-id').value = subjectId || '';
+  document.getElementById('ssub-is-series').value = type === 'series' ? 'true' : 'false';
+  document.getElementById('ssub-item-title').textContent = title || itemId;
+  document.getElementById('ssub-url').value = '';
+  document.getElementById('ssub-result-box').innerHTML = '';
+  openModal('subsource-import-modal');
+}
+
+async function submitSubsourceImport() {
+  const itemId = document.getElementById('ssub-item-id').value;
+  const subjectId = document.getElementById('ssub-subject-id').value;
+  const isSeries = document.getElementById('ssub-is-series').value === 'true';
+  const subsourceUrl = document.getElementById('ssub-url').value.trim();
+  const label = document.getElementById('ssub-label').value.trim() || 'Bangla (SubSource)';
+  const resBox = document.getElementById('ssub-result-box');
+
+  if (!subsourceUrl) {
+    showToast('Please paste a SubSource series or subtitle URL', 'warning');
+    return;
+  }
+
+  const btn = document.getElementById('btn-submit-ssub');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Extracting BSub...'; }
+  if (resBox) resBox.innerHTML = '<span style="color:#38bdf8;">Fetching Bengali subtitles from SubSource &amp; matching episodes...</span>';
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/subtitles/subsource-import`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ itemId, subjectId, subsourceUrl, label, isSeries })
+    });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error || 'Extraction failed');
+    if (resBox) {
+      resBox.innerHTML = `<i class="fa-solid fa-circle-check"></i> Successfully imported <strong>${data.count}</strong> episode subtitle(s) as "${escapeHtml(label)}"!`;
+    }
+    showToast(`Imported ${data.count} BSub track(s) from SubSource!`, 'success');
+  } catch (err) {
+    if (resBox) resBox.innerHTML = `<span style="color:#ef4444;">Error: ${escapeHtml(err.message)}</span>`;
+    showToast('SubSource import failed: ' + err.message, 'error');
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> Extract &amp; Add All Episodes'; }
+  }
+}
+
+window.openSubsourceImportModal = openSubsourceImportModal;
+window.submitSubsourceImport = submitSubsourceImport;
 
 window.loadSpecialSections = loadSpecialSections;
 window.setSpecialViewFilter = setSpecialViewFilter;

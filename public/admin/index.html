@@ -651,15 +651,48 @@
               </div>
             </div>
             <div class="input-group">
-              <label>Choose .SRT or .VTT File</label>
-              <input type="file" id="csub-file" accept=".srt,.vtt,.txt" class="form-input" style="padding: 8px;">
+              <label>Choose .SRT, .VTT, or .ZIP File (Series ZIP auto-matches S01E01..)</label>
+              <input type="file" id="csub-file" accept=".srt,.vtt,.zip,.txt" class="form-input" style="padding: 8px;">
+              <input type="hidden" id="csub-is-series" value="false">
             </div>
-            <div id="csub-existing-list" style="margin-top: 6px; display: flex; flex-direction: column; gap: 6px;"></div>
+            <div id="csub-existing-list" style="margin-top: 6px; display: flex; flex-direction: column; gap: 6px; max-height: 180px; overflow-y: auto;"></div>
           </div>
           <div class="modal-footer" style="padding: 14px 18px; display: flex; justify-content: flex-end; gap: 10px;">
             <button type="button" class="btn-secondary" onclick="closeModal('special-sub-upload-modal')">Close</button>
             <button type="button" class="btn-primary glow" id="btn-submit-csub" onclick="submitCustomSubtitleUpload()">
               <i class="fa-solid fa-upload"></i> Upload &amp; Save
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODAL: SUBSOURCE BSUB EXTRACTOR FOR SERIES / MOVIES -->
+      <div id="subsource-import-modal" class="modal-backdrop">
+        <div class="modal-card glass" style="max-width: 500px;">
+          <div class="modal-header">
+            <h3><i class="fa-solid fa-link" style="color:#38bdf8;"></i> SubSource BSub Auto-Extractor</h3>
+            <button type="button" class="btn-icon" onclick="closeModal('subsource-import-modal')"><i class="fa-solid fa-xmark"></i></button>
+          </div>
+          <div class="modal-body" style="padding: 18px; display: flex; flex-direction: column; gap: 12px;">
+            <input type="hidden" id="ssub-item-id">
+            <input type="hidden" id="ssub-subject-id">
+            <input type="hidden" id="ssub-is-series" value="false">
+            <div style="font-size: 13px; color: #e2e8f0;">Media: <strong id="ssub-item-title" style="color:#00f2fe;"></strong></div>
+            <div class="input-group">
+              <label>SubSource Series / Movie Page Link</label>
+              <input type="url" id="ssub-url" class="form-input" placeholder="https://subsource.net/subtitles/her-private-life">
+              <small style="color:#94a3b8; font-size:11px;">Paste SubSource series or subtitle page link — Bengali subs will be extracted and matched to all episodes automatically!</small>
+            </div>
+            <div class="input-group">
+              <label>Subtitle Display Name (Shown in App Player)</label>
+              <input type="text" id="ssub-label" class="form-input" value="Bangla (SubSource)" placeholder="e.g. Bangla (FOBS Special)">
+            </div>
+            <div id="ssub-result-box" style="font-size:12px; color:#4ade80;"></div>
+          </div>
+          <div class="modal-footer" style="padding: 14px 18px; display: flex; justify-content: flex-end; gap: 10px;">
+            <button type="button" class="btn-secondary" onclick="closeModal('subsource-import-modal')">Close</button>
+            <button type="button" class="btn-primary glow" id="btn-submit-ssub" onclick="submitSubsourceImport()">
+              <i class="fa-solid fa-wand-magic-sparkles"></i> Extract &amp; Add All Episodes
             </button>
           </div>
         </div>
@@ -2629,7 +2662,7 @@
   <div id="toast-container" class="toast-container"></div>
 
   <!-- SCRIPTS -->
-  <script src="/admin/admin.js?v=4.0.6"></script>
+  <script src="/admin/admin.js?v=4.0.7"></script>
 </body>
 
 </html>

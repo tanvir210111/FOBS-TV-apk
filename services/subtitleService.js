@@ -15,6 +15,84 @@ const axios = require('axios');
 const zlib = require('zlib');
 const movieboxService = require('./movieboxService');
 
+function extractAllZipSubtitles(buf) {
+  const results = [];
+  if (!buf || buf.length < 30) return results;
+
+  let cdOffset = -1;
+  for (let i = buf.length - 22; i >= 0; i--) {
+    if (buf.readUInt32LE(i) === 0x06054b50) {
+      cdOffset = buf.readUInt32LE(i + 16);
+      break;
+    }
+  }
+
+  if (cdOffset >= 0 && cdOffset < buf.length) {
+    let cur = cdOffset;
+    while (cur < buf.length - 46 && buf.readUInt32LE(cur) === 0x02014b50) {
+      const compMethod = buf.readUInt16LE(cur + 10);
+      const compSize = buf.readUInt32LE(cur + 20);
+      const nameLen = buf.readUInt16LE(cur + 28);
+      const extraLen = buf.readUInt16LE(cur + 30);
+      const commentLen = buf.readUInt16LE(cur + 32);
+      const localHeaderOffset = buf.readUInt32LE(cur + 42);
+      const fileName = buf.toString('utf8', cur + 46, cur + 46 + nameLen);
+
+      const lower = fileName.toLowerCase();
+      const isSub = !lower.includes('__macosx') && (lower.endsWith('.srt') || lower.endsWith('.vtt'));
+      if (isSub && localHeaderOffset < buf.length - 30 && buf.readUInt32LE(localHeaderOffset) === 0x04034b50) {
+        const lNameLen = buf.readUInt16LE(localHeaderOffset + 26);
+        const lExtraLen = buf.readUInt16LE(localHeaderOffset + 28);
+        const dataOffset = localHeaderOffset + 30 + lNameLen + lExtraLen;
+        const slice = (compSize > 0) ? buf.subarray(dataOffset, dataOffset + compSize) : buf.subarray(dataOffset);
+        let text = '';
+        try {
+          if (compMethod === 8) text = zlib.inflateRawSync(slice).toString('utf8');
+          else if (compMethod === 0) text = slice.toString('utf8');
+        } catch (_) {
+          try { text = zlib.inflateRawSync(buf.subarray(dataOffset)).toString('utf8'); } catch (_) {}
+        }
+        if (text && text.trim().length > 10) {
+          results.push({ fileName: path.basename(fileName), fullPath: fileName, text: text.replace(/^\uFEFF/, '').trim() });
+        }
+      }
+      cur += 46 + nameLen + extraLen + commentLen;
+    }
+  }
+
+  if (results.length > 0) return results;
+
+  // Fallback: Local Header scan
+  let offset = 0;
+  while (offset < buf.length - 30) {
+    if (buf.readUInt32LE(offset) === 0x04034b50) {
+      const compMethod = buf.readUInt16LE(offset + 8);
+      const compSize = buf.readUInt32LE(offset + 18);
+      const nameLen = buf.readUInt16LE(offset + 26);
+      const extraLen = buf.readUInt16LE(offset + 28);
+      const fileName = buf.toString('utf8', offset + 30, offset + 30 + nameLen);
+      const dataOffset = offset + 30 + nameLen + extraLen;
+      const lower = fileName.toLowerCase();
+      const isSub = !lower.includes('__macosx') && (lower.endsWith('.srt') || lower.endsWith('.vtt'));
+      if (isSub && compSize > 0 && dataOffset + compSize <= buf.length) {
+        const slice = buf.subarray(dataOffset, dataOffset + compSize);
+        let text = '';
+        try {
+          if (compMethod === 8) text = zlib.inflateRawSync(slice).toString('utf8');
+          else if (compMethod === 0) text = slice.toString('utf8');
+        } catch (_) {}
+        if (text && text.trim().length > 10) {
+          results.push({ fileName: path.basename(fileName), fullPath: fileName, text: text.replace(/^\uFEFF/, '').trim() });
+        }
+      }
+      offset = dataOffset + Math.max(compSize, 1);
+    } else {
+      offset++;
+    }
+  }
+  return results;
+}
+
 function extractZipSubtitle(buf) {
   if (!buf || buf.length < 30) return null;
 
@@ -1103,6 +1181,116 @@ class SubtitleService {
     }
 
     return cues;
+  }
+
+  extractAllZipSubtitles(buf) {
+    return extractAllZipSubtitles(buf);
+  }
+
+  /**
+   * Extract all Bengali (BSub) subtitle files from a SubSource series/movie/subtitle URL
+   */
+  async fetchSubsourceBengaliEntries(subsourceUrl) {
+    if (!subsourceUrl || typeof subsourceUrl !== 'string') {
+      throw new Error('Valid SubSource URL is required');
+    }
+    const cleanUrl = subsourceUrl.trim();
+    const collected = [];
+
+    const downloadFromSubtitlePage = async (pageUrl) => {
+      const pageRes = await axios.get(pageUrl, {
+        family: 4,
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          'Referer': 'https://subsource.net/'
+        },
+        timeout: 10000
+      });
+      const tokenMatch = String(pageRes.data).match(/download_token[\\"\s:]+([a-f0-9]{32,64})/i);
+      if (!tokenMatch) return [];
+
+      const dlRes = await axios.get(`https://api.subsource.net/v1/subtitle/download/${tokenMatch[1]}`, {
+        family: 4,
+        responseType: 'arraybuffer',
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+          'Referer': 'https://subsource.net/'
+        },
+        timeout: 15000
+      });
+      const rawBuf = Buffer.from(dlRes.data);
+      const zipFiles = extractAllZipSubtitles(rawBuf);
+      if (zipFiles.length > 0) return zipFiles;
+
+      let rawText = '';
+      if (rawBuf.length >= 2 && rawBuf[0] === 0x1f && rawBuf[1] === 0x8b) {
+        rawText = zlib.gunzipSync(rawBuf).toString('utf8');
+      } else {
+        rawText = rawBuf.toString('utf8');
+      }
+      rawText = rawText.replace(/^\uFEFF/, '').trim();
+      if (rawText.includes('-->')) {
+        return [{ fileName: 'subtitle.srt', text: rawText }];
+      }
+      return [];
+    };
+
+    // Case 1: Single subtitle page link (/subtitle/...)
+    if (cleanUrl.includes('/subtitle/')) {
+      const files = await downloadFromSubtitlePage(cleanUrl);
+      collected.push(...files);
+      return collected;
+    }
+
+    // Case 2: Series or Movie page link (/subtitles/<slug> or /subtitles/<slug>/bengali)
+    const slugMatch = cleanUrl.match(/subsource\.net\/subtitles\/([^\/\?#]+)/i);
+    if (!slugMatch) {
+      throw new Error('Could not parse SubSource series/movie slug from URL');
+    }
+    const slug = slugMatch[1];
+
+    const listRes = await axios.get(`https://api.subsource.net/v1/subtitles/${slug}/bengali`, {
+      family: 4,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+        'Referer': 'https://subsource.net/'
+      },
+      timeout: 10000
+    });
+
+    const subsList = listRes.data?.subs || listRes.data?.subtitles || listRes.data?.data || [];
+    if (!Array.isArray(subsList) || subsList.length === 0) {
+      throw new Error('No Bengali (BSub) subtitles found on this SubSource page');
+    }
+
+    // Sort by downloads/popularity, preferring full packs first
+    const sorted = [...subsList].sort((a, b) => {
+      const aName = String(a.releaseName || a.title || '').toLowerCase();
+      const bName = String(b.releaseName || b.title || '').toLowerCase();
+      const aPack = /complete|full|pack|all|s\d+\s*e01-e|e01-e\d+/i.test(aName) ? 1 : 0;
+      const bPack = /complete|full|pack|all|s\d+\s*e01-e|e01-e\d+/i.test(bName) ? 1 : 0;
+      if (aPack !== bPack) return bPack - aPack;
+      return (b.downloads || 0) - (a.downloads || 0);
+    });
+
+    // Try top pack first; if it already contains multiple episodes, return them!
+    // Otherwise gather up to 20 top individual episode entries
+    for (const s of sorted.slice(0, 20)) {
+      if (!s.link) continue;
+      const pageUrl = s.link.startsWith('http') ? s.link : `https://subsource.net/subtitle/${s.link}`;
+      try {
+        const files = await downloadFromSubtitlePage(pageUrl);
+        for (const f of files) {
+          // If filename is generic (e.g. subtitle.srt), inherit releaseName for episode detection
+          const nameHint = (f.fileName === 'subtitle.srt' && s.releaseName) ? `${s.releaseName}.srt` : f.fileName;
+          collected.push({ fileName: nameHint, text: f.text });
+        }
+        // If first pack yielded multiple files (e.g. full season ZIP), we already got the whole season!
+        if (files.length > 1) break;
+      } catch (_) {}
+    }
+
+    return collected;
   }
 }
 
