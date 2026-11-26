@@ -4187,18 +4187,20 @@
             if (state) {
               const fobsTrack = {
                 id: `fobs_special_sub_remarried_ep${ep}`,
-                language: 'FOBS Team Special Sub (বাংলা)',
+                language: 'FOBS BSub',
+                label: 'FOBS BSub',
                 langCode: 'bn',
-                source: 'FOBS Team Special',
+                source: 'FOBS BSub',
                 url: `/subtitles/the_remarried_empress_s1_ep${ep}_fobs.vtt`,
                 format: 'vtt',
                 isFobsSpecial: true
               };
               const enTrack = {
                 id: `local_en_the_remarried_empress_s1_ep${ep}_en`,
-                language: 'English',
+                language: 'ESub',
+                label: 'ESub',
                 langCode: 'en',
-                source: 'Official / ESub',
+                source: 'ESub',
                 url: `/subtitles/the_remarried_empress_s1_ep${ep}_en.vtt`,
                 format: 'vtt'
               };
@@ -4212,6 +4214,25 @@
           const ret = await origSetupSubtitles.apply(this, arguments);
           const state = window.subtitleState;
           if (state && Array.isArray(state.availableTracks) && state.availableTracks.length > 0) {
+            const fobsSet = typeof window.getFobsSpecialIdSet === 'function' ? window.getFobsSpecialIdSet() : new Set();
+            const isFobsItem = fobsSet.has(String(media.id || '')) || (media.subjectId && fobsSet.has(String(media.subjectId))) || state.availableTracks.some(t => t.isFobsSpecial || t.label === 'FOBS BSub');
+            if (isFobsItem) {
+              const fobsTracks = state.availableTracks
+                .filter(t => t.isFobsSpecial || t.label === 'FOBS BSub' || t.source === 'FOBS BSub' || t.source === 'FOBS Team Special' || (t.url && String(t.url).includes('/subtitles/custom_')))
+                .map(t => ({ ...t, label: 'FOBS BSub', language: 'FOBS BSub', source: 'FOBS BSub', langCode: 'bn', isFobsSpecial: true }));
+              const enTrack = state.availableTracks.find(t => (t.langCode === 'en' || /english|^esub$/i.test(t.language || '')) && !t.isAi)
+                || state.availableTracks.find(t => t.langCode === 'en' || /english|^esub$/i.test(t.language || ''));
+              const finalFobsTracks = [...fobsTracks];
+              if (enTrack) finalFobsTracks.push({ ...enTrack, label: 'ESub', language: 'ESub', source: 'ESub', langCode: 'en' });
+              state.availableTracks = finalFobsTracks;
+              if (typeof window.renderSubtitleLists === 'function') window.renderSubtitleLists();
+              const defTrack = finalFobsTracks[0];
+              if (defTrack && typeof window.selectSubtitleTrack === 'function') {
+                window.selectSubtitleTrack(defTrack.id);
+              }
+              return ret;
+            }
+
             const tracks = state.availableTracks;
             const isHumanSub = (t) => !t.isAi && !t.language?.toLowerCase().includes('ai') && !t.source?.toLowerCase().includes('ai');
             const isAiSub = (t) => !!t.isAi || t.language?.toLowerCase().includes('ai') || t.source?.toLowerCase().includes('ai');
@@ -4343,18 +4364,20 @@
           const ep = Math.max(1, parseInt(rawEp, 10) || 1);
           const fobsTrack = {
             id: `fobs_special_sub_remarried_ep${ep}`,
-            language: 'FOBS Team Special Sub (বাংলা)',
+            language: 'FOBS BSub',
+            label: 'FOBS BSub',
             langCode: 'bn',
-            source: 'FOBS Team Special',
+            source: 'FOBS BSub',
             url: `/subtitles/the_remarried_empress_s1_ep${ep}_fobs.vtt`,
             format: 'vtt',
             isFobsSpecial: true
           };
           const enTrack = {
             id: `local_en_the_remarried_empress_s1_ep${ep}_en`,
-            language: 'English',
+            language: 'ESub',
+            label: 'ESub',
             langCode: 'en',
-            source: 'Official / ESub',
+            source: 'ESub',
             url: `/subtitles/the_remarried_empress_s1_ep${ep}_en.vtt`,
             format: 'vtt'
           };
@@ -8741,10 +8764,43 @@ window.renderDownloadsList = renderDownloadsList;;
       };
     }
 
-    // Hook renderCategoryList to place curated Top 30 at the exact top
+    // Helper: Get all FOBS Team Special item IDs so they stay strictly in FOBS Team Special sections only
+    const getFobsSpecialIdSet = () => {
+      const set = new Set();
+      const sp = window.appState?.content?.fobsSpecial;
+      if (!sp) return set;
+      const addList = (arr) => {
+        if (!Array.isArray(arr)) return;
+        arr.forEach(it => {
+          if (it && it.id) set.add(String(it.id));
+          if (it && it.subjectId) set.add(String(it.subjectId));
+        });
+      };
+      if (Array.isArray(sp)) addList(sp);
+      else {
+        addList(sp.home);
+        addList(sp.movies);
+        addList(sp.series);
+      }
+      return set;
+    };
+    window.getFobsSpecialIdSet = getFobsSpecialIdSet;
+
+    const filterOutFobsSpecial = (items) => {
+      if (!Array.isArray(items)) return items;
+      const fobsSet = getFobsSpecialIdSet();
+      if (fobsSet.size === 0) return items;
+      return items.filter(it => it && !fobsSet.has(String(it.id)) && (!it.subjectId || !fobsSet.has(String(it.subjectId))));
+    };
+
+    // Hook renderCategoryList to place curated Top 30 at the exact top & exclude FOBS Special from non-special lists
     if (typeof window.renderCategoryList === 'function') {
       const _origRenderCategoryList = window.renderCategoryList;
       window.renderCategoryList = function(elementId, items, isHero, isSeries) {
+        const isFobsTarget = elementId === 'homeFobsSpecialList' || elementId === 'movieFobsSpecialList' || elementId === 'seriesFobsSpecialList';
+        if (Array.isArray(items) && !isFobsTarget) {
+          items = filterOutFobsSpecial(items);
+        }
         if (Array.isArray(items) && window.curatedTrending) {
           let catKey = null;
           if (elementId === 'trendingList') {

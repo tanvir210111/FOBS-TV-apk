@@ -4714,11 +4714,13 @@ class AdminService {
       }).filter(Boolean);
     };
 
-    const banglaResolved = resolveIds(saved.banglaSubtitle, 'banglaSubtitle', 'Bangla Sub');
+    const fobsIdSet = new Set((saved.fobsSpecial || []).map(String));
+    const banglaResolved = resolveIds(saved.banglaSubtitle, 'banglaSubtitle', 'Bangla Sub')
+      .filter(it => !fobsIdSet.has(String(it.id)));
     const fobsResolved = resolveIds(saved.fobsSpecial, 'fobsSpecial', 'FOBS Special');
 
     return {
-      banglaSubtitleIds: saved.banglaSubtitle,
+      banglaSubtitleIds: (saved.banglaSubtitle || []).filter(id => !fobsIdSet.has(String(id))),
       fobsSpecialIds: saved.fobsSpecial,
       badges: saved.badges,
       banglaSubtitle: {
@@ -4732,6 +4734,19 @@ class AdminService {
         series: fobsResolved.filter(it => it.type === 'series')
       }
     };
+  }
+
+  isFobsSpecialItem(itemId = '', subjectId = '') {
+    try {
+      const saved = this._readSpecialSectionsMap();
+      const set = new Set((saved.fobsSpecial || []).map(String));
+      if (itemId && set.has(String(itemId))) return true;
+      if (subjectId) {
+        const s = String(subjectId).replace(/^mb-[sm]-/, '');
+        if (set.has(s) || set.has(`mb-s-${s}`) || set.has(`mb-m-${s}`)) return true;
+      }
+    } catch (_) { }
+    return false;
   }
 
   saveSpecialSections({ banglaSubtitleIds, fobsSpecialIds, badges }) {

@@ -1550,10 +1550,22 @@ app.get('/api/content', async (req, res) => {
     }
 
     try {
-      data.curatedTrending = adminService.getCuratedTrending();
-      data.ongoing = adminService.getOngoingItems();
-      data.homeSections = adminService.getHomeLayout();
       const special = adminService.getSpecialSections();
+      const fobsIdSet = new Set((special.fobsSpecialIds || []).map(String));
+      const curated = adminService.getCuratedTrending();
+      if (curated && typeof curated === 'object') {
+        for (const k of Object.keys(curated)) {
+          if (Array.isArray(curated[k])) {
+            curated[k] = curated[k].filter(id => !fobsIdSet.has(String(id)));
+          }
+        }
+      }
+      data.curatedTrending = curated;
+      const ongoing = adminService.getOngoingItems();
+      data.ongoing = Array.isArray(ongoing)
+        ? ongoing.filter(it => !fobsIdSet.has(String(it && typeof it === 'object' ? it.id : it)))
+        : ongoing;
+      data.homeSections = adminService.getHomeLayout();
       data.banglaSubtitle = special.banglaSubtitle;
       data.fobsSpecial = special.fobsSpecial;
     } catch (_) { }
@@ -4687,15 +4699,42 @@ app.post('/api/comments/:mediaId/:commentId/like', async (req, res) => {
 // 1. Get default subtitle tracks for active media
 app.get('/api/subtitles', async (req, res) => {
   try {
+    const itemId = req.query.itemId || '';
+    const subjectId = req.query.subjectId || '';
     const customSubs = adminService.getCustomSubtitlesForMedia(
-      req.query.itemId || '',
-      req.query.subjectId || '',
+      itemId,
+      subjectId,
       req.query.season || 0,
       req.query.episode || 0
     );
     const list = await subtitleService.getSubtitles(req.query);
+
+    // Strictly restrict FOBS Team Special items to ONLY "FOBS BSub" and "ESub"
+    if (adminService.isFobsSpecialItem(itemId, subjectId)) {
+      const fobsBSubs = (customSubs || []).map((s, idx) => ({
+        ...s,
+        label: 'FOBS BSub',
+        language: 'FOBS BSub',
+        source: 'FOBS BSub',
+        langCode: 'bn',
+        isDefault: idx === 0,
+        isFobsSpecial: true
+      }));
+      const rawEn = (list || []).find(s => s && (s.langCode === 'en' || /english/i.test(s.language || '')) && !s.isAi)
+        || (list || []).find(s => s && (s.langCode === 'en' || /english/i.test(s.language || '')));
+      const eSub = rawEn ? [{
+        ...rawEn,
+        label: 'ESub',
+        language: 'ESub',
+        source: 'ESub',
+        langCode: 'en',
+        isDefault: fobsBSubs.length === 0
+      }] : [];
+      return res.json({ success: true, subtitles: [...fobsBSubs, ...eSub] });
+    }
+
     const combined = [...customSubs, ...(list || [])];
-    const finalSubs = adminService.applySubtitleOverrides(req.query.itemId || '', req.query.subjectId || '', combined);
+    const finalSubs = adminService.applySubtitleOverrides(itemId, subjectId, combined);
     res.json({ success: true, subtitles: finalSubs });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
