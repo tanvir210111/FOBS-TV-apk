@@ -6168,31 +6168,85 @@ async function openCustomSubUploadModal(itemId, subjectId, title, type) {
     document.getElementById('csub-episode').value = '1';
   }
   openModal('special-sub-upload-modal');
-  await loadCustomSubtitlesList(itemId);
+  await loadCustomSubtitlesList(itemId, subjectId, title, type);
 }
 
-async function loadCustomSubtitlesList(itemId) {
+async function loadCustomSubtitlesList(itemId, subjectId = '', title = '', type = 'series') {
   const listEl = document.getElementById('csub-existing-list');
   if (!listEl) return;
-  listEl.innerHTML = '<div style="font-size:11.5px; color:#94a3b8;">Loading uploaded subtitles...</div>';
+  const sId = subjectId || document.getElementById('csub-subject-id')?.value || '';
+  const mTitle = title || document.getElementById('csub-item-title')?.textContent || '';
+  const isSer = document.getElementById('csub-is-series')?.value === 'true';
+  const se = parseInt(document.getElementById('csub-season')?.value, 10) || 0;
+  const ep = parseInt(document.getElementById('csub-episode')?.value, 10) || 0;
+
+  listEl.innerHTML = '<div style="font-size:11.5px; color:#94a3b8;"><i class="fa-solid fa-spinner fa-spin"></i> Loading all app &amp; uploaded subtitles...</div>';
   try {
-    const res = await authFetch(`${API_BASE}/api/admin/subtitles/${encodeURIComponent(itemId)}`);
+    const res = await authFetch(`${API_BASE}/api/admin/subtitles/${encodeURIComponent(itemId)}/all?subjectId=${encodeURIComponent(sId)}&title=${encodeURIComponent(mTitle)}&season=${se}&episode=${ep}&type=${isSer ? 'series' : 'movie'}`);
     const data = await res.json();
-    const subs = data.subtitles || [];
-    if (subs.length === 0) {
-      listEl.innerHTML = '<div style="font-size:11.5px; color:#64748b;">No manual subtitles uploaded yet.</div>';
-      return;
+    const customSubs = data.customSubs || [];
+    const autoSubs = data.autoSubs || [];
+
+    let html = '<div style="font-size:11.5px; font-weight:700; color:#4ade80; margin:4px 0;">Uploaded / SubSource Subtitles (' + customSubs.length + ')</div>';
+    if (customSubs.length === 0) {
+      html += '<div style="font-size:11px; color:#64748b; margin-bottom:8px;">No manual/SubSource subtitles uploaded yet.</div>';
+    } else {
+      html += customSubs.map((s, idx) => `
+        <div style="display:flex; align-items:center; gap:6px; padding:6px 8px; background:rgba(34,197,94,0.08); border:1px solid rgba(34,197,94,0.22); border-radius:6px; font-size:12px;">
+          <input type="text" id="csub-rename-${idx}" class="form-input" style="flex:1; height:26px; font-size:11.5px; padding:2px 8px;" value="${escapeHtml(s.language)}">
+          <button type="button" class="btn-secondary" style="padding:3px 8px; font-size:10.5px; color:#00f2fe;" onclick="renameSubtitleTrack('${escapeHtml(itemId)}', '${escapeHtml(sId)}', '${escapeHtml(s.id)}', true, document.getElementById('csub-rename-${idx}').value)" title="Save Rename">Save</button>
+          <button type="button" class="btn-icon" style="color:#ef4444; width:26px; height:26px;" onclick="deleteCustomSub('${escapeHtml(itemId)}', '${escapeHtml(s.id)}')" title="Remove (-)"><i class="fa-solid fa-minus"></i></button>
+        </div>
+      `).join('');
     }
-    listEl.innerHTML = subs.map(s => `
-      <div style="display:flex; align-items:center; justify-content:space-between; padding:6px 10px; background:rgba(255,255,255,0.05); border-radius:6px; font-size:12px;">
-        <span><i class="fa-solid fa-closed-captioning" style="color:#22c55e;"></i> <strong>${escapeHtml(s.language)}</strong></span>
-        <button type="button" class="btn-icon" style="color:#ef4444; width:26px; height:26px;" onclick="deleteCustomSub('${escapeHtml(itemId)}', '${escapeHtml(s.id)}')"><i class="fa-solid fa-trash"></i></button>
-      </div>
-    `).join('');
+
+    html += '<div style="font-size:11.5px; font-weight:700; color:#38bdf8; margin:10px 0 4px 0;">App Auto-Fetched Subtitles (' + autoSubs.length + ')</div>';
+    if (autoSubs.length === 0) {
+      html += '<div style="font-size:11px; color:#64748b;">No auto-fetched subtitles found for this media.</div>';
+    } else {
+      html += autoSubs.map((a, idx) => {
+        const tk = a.trackKey || a.id || a.url || '';
+        const isDis = !!a.disabled;
+        return `
+          <div style="display:flex; align-items:center; gap:6px; padding:6px 8px; background:${isDis ? 'rgba(239,68,68,0.08)' : 'rgba(255,255,255,0.05)'}; border:1px solid ${isDis ? 'rgba(239,68,68,0.25)' : 'rgba(255,255,255,0.1)'}; border-radius:6px; font-size:12px; opacity:${isDis ? '0.65' : '1'};">
+            <input type="text" id="asub-rename-${idx}" class="form-input" style="flex:1; height:26px; font-size:11.5px; padding:2px 8px;" value="${escapeHtml(a.language || '')}">
+            <button type="button" class="btn-secondary" style="padding:3px 8px; font-size:10.5px; color:#00f2fe;" onclick="renameSubtitleTrack('${escapeHtml(itemId)}', '${escapeHtml(sId)}', '${escapeHtml(tk)}', false, document.getElementById('asub-rename-${idx}').value)" title="Save Rename">Save</button>
+            <button type="button" class="btn-icon" style="color:${isDis ? '#22c55e' : '#ef4444'}; width:26px; height:26px;" onclick="toggleAutoSubTrack('${escapeHtml(itemId)}', '${escapeHtml(sId)}', '${escapeHtml(tk)}', ${!isDis})" title="${isDis ? 'Enable (+)' : 'Hide (-)'}">
+              <i class="fa-solid ${isDis ? 'fa-plus' : 'fa-minus'}"></i>
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+    listEl.innerHTML = html;
   } catch (e) {
     listEl.innerHTML = '';
   }
 }
+
+async function renameSubtitleTrack(itemId, subjectId, trackKey, isCustom, newName) {
+  if (!newName || !newName.trim()) return;
+  await authFetch(`${API_BASE}/api/admin/subtitles/override`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ itemId, subjectId, trackKey, isCustom, rename: newName.trim() })
+  });
+  showToast(`Renamed subtitle to "${newName.trim()}"!`, 'success');
+  await loadCustomSubtitlesList(itemId, subjectId);
+}
+
+async function toggleAutoSubTrack(itemId, subjectId, trackKey, disabled) {
+  await authFetch(`${API_BASE}/api/admin/subtitles/override`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ itemId, subjectId, trackKey, isCustom: false, disabled })
+  });
+  showToast(disabled ? 'Subtitle hidden from App (-)' : 'Subtitle enabled in App (+)', 'info');
+  await loadCustomSubtitlesList(itemId, subjectId);
+}
+
+window.renameSubtitleTrack = renameSubtitleTrack;
+window.toggleAutoSubTrack = toggleAutoSubTrack;
 
 async function deleteCustomSub(itemId, subId) {
   await authFetch(`${API_BASE}/api/admin/subtitles/${encodeURIComponent(itemId)}/${encodeURIComponent(subId)}`, { method: 'DELETE' });

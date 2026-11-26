@@ -3843,6 +3843,50 @@ app.get('/api/admin/subtitles/subsource-translators', adminService.authenticate,
   }
 });
 
+app.get('/api/admin/subtitles/:itemId/all', adminService.authenticate, async (req, res) => {
+  try {
+    const itemId = req.params.itemId;
+    const { subjectId = '', title = '', season = 0, episode = 0, type = 'series' } = req.query;
+    const customSubs = adminService.getCustomSubtitlesForMedia(itemId, subjectId, season, episode);
+    let autoSubs = [];
+    try {
+      autoSubs = await subtitleService.getSubtitles({ itemId, subjectId, title, season, episode, type });
+    } catch (_) {}
+    const ov = adminService.getSubtitleOverrideForMedia(itemId, subjectId);
+    const disabledSet = new Set(ov.disabledKeys || []);
+    const mappedAuto = (autoSubs || []).map(t => {
+      const k = String(t.id || t.url || '');
+      const isDisabled = disabledSet.has(k) || disabledSet.has(String(t.url || ''));
+      const renamed = ov.renames[k] || ov.renames[String(t.url || '')];
+      return {
+        ...t,
+        trackKey: k,
+        disabled: isDisabled,
+        language: renamed || t.language
+      };
+    });
+    res.json({ success: true, customSubs, autoSubs: mappedAuto });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/subtitles/override', adminService.authenticate, (req, res) => {
+  try {
+    const { itemId, subjectId, trackKey, isCustom, disabled, rename } = req.body || {};
+    if (isCustom && rename) {
+      adminService.renameCustomSubtitle(itemId, trackKey, rename);
+      _contentApiCache = { payload: null, etag: null, timestamp: 0 };
+      return res.json({ success: true });
+    }
+    const result = adminService.saveAppSubtitleOverride({ itemId, subjectId, trackKey, disabled, rename });
+    _contentApiCache = { payload: null, etag: null, timestamp: 0 };
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
 app.get('/api/admin/subtitles/:itemId', adminService.authenticate, (req, res) => {
   try {
     const subs = adminService.getCustomSubtitlesForMedia(req.params.itemId, '', 0, 0);
@@ -4411,7 +4455,9 @@ app.get('/api/subtitles', async (req, res) => {
       req.query.episode || 0
     );
     const list = await subtitleService.getSubtitles(req.query);
-    res.json({ success: true, subtitles: [...customSubs, ...(list || [])] });
+    const combined = [...customSubs, ...(list || [])];
+    const finalSubs = adminService.applySubtitleOverrides(req.query.itemId || '', req.query.subjectId || '', combined);
+    res.json({ success: true, subtitles: finalSubs });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }

@@ -4893,6 +4893,88 @@ class AdminService {
     return { success: true };
   }
 
+  renameCustomSubtitle(itemId, subId, newLabel) {
+    const map = this._readCustomSubtitlesMap();
+    const key = String(itemId);
+    if (Array.isArray(map[key])) {
+      const target = map[key].find(s => s.id === subId);
+      if (target && newLabel) {
+        target.label = String(newLabel).trim();
+        const file = path.join(__dirname, '..', 'data', 'custom_subtitles.local.json');
+        atomicWriteFile(file, JSON.stringify(map, null, 2));
+      }
+    }
+    return { success: true };
+  }
+
+  _readSubtitleOverrides() {
+    const file = path.join(__dirname, '..', 'data', 'subtitle_overrides.local.json');
+    if (fs.existsSync(file)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+        if (parsed && typeof parsed === 'object') return parsed;
+      } catch (_) {}
+    }
+    return {};
+  }
+
+  _saveSubtitleOverrides(map) {
+    const file = path.join(__dirname, '..', 'data', 'subtitle_overrides.local.json');
+    atomicWriteFile(file, JSON.stringify(map, null, 2));
+  }
+
+  getSubtitleOverrideForMedia(itemId = '', subjectId = '') {
+    const map = this._readSubtitleOverrides();
+    const keys = [itemId, subjectId, subjectId ? `mb-s-${String(subjectId).replace(/^mb-[s|m]-/, '')}` : '', subjectId ? `mb-m-${String(subjectId).replace(/^mb-[s|m]-/, '')}` : ''].filter(Boolean);
+    const merged = { disabledKeys: [], renames: {} };
+    for (const k of keys) {
+      const entry = map[String(k)];
+      if (entry) {
+        if (Array.isArray(entry.disabledKeys)) merged.disabledKeys.push(...entry.disabledKeys);
+        if (entry.renames && typeof entry.renames === 'object') Object.assign(merged.renames, entry.renames);
+      }
+    }
+    merged.disabledKeys = [...new Set(merged.disabledKeys)];
+    return merged;
+  }
+
+  saveAppSubtitleOverride({ itemId, subjectId, trackKey, disabled, rename }) {
+    if (!itemId || !trackKey) throw new Error('itemId and trackKey are required');
+    const map = this._readSubtitleOverrides();
+    const key = String(itemId);
+    if (!map[key]) map[key] = { disabledKeys: [], renames: {} };
+    if (!Array.isArray(map[key].disabledKeys)) map[key].disabledKeys = [];
+    if (!map[key].renames || typeof map[key].renames !== 'object') map[key].renames = {};
+
+    if (typeof disabled === 'boolean') {
+      if (disabled) {
+        if (!map[key].disabledKeys.includes(trackKey)) map[key].disabledKeys.push(trackKey);
+      } else {
+        map[key].disabledKeys = map[key].disabledKeys.filter(k => k !== trackKey);
+      }
+    }
+    if (typeof rename === 'string' && rename.trim()) {
+      map[key].renames[trackKey] = rename.trim();
+    }
+    this._saveSubtitleOverrides(map);
+    return { success: true, override: map[key] };
+  }
+
+  applySubtitleOverrides(itemId = '', subjectId = '', tracks = []) {
+    const ov = this.getSubtitleOverrideForMedia(itemId, subjectId);
+    const disabledSet = new Set(ov.disabledKeys);
+    return (tracks || []).filter(t => {
+      const k1 = String(t.id || '');
+      const k2 = String(t.url || '');
+      return !disabledSet.has(k1) && !disabledSet.has(k2);
+    }).map(t => {
+      const k1 = String(t.id || '');
+      const k2 = String(t.url || '');
+      const customName = ov.renames[k1] || ov.renames[k2];
+      return customName ? { ...t, language: customName } : t;
+    });
+  }
+
   _parseSeasonEpisodeFromName(fileName, fallbackSeason = 1, fallbackEpisode = 0) {
     const base = String(fileName || '').replace(/\.[^.]+$/, '');
     const seMatch = base.match(/\bs(?:eason)?\s*0?(\d{1,2})\s*[\._\-\s]*e(?:p|pisode)?\s*0?(\d{1,3})\b/i);
