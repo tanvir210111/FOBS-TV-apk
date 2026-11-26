@@ -4798,6 +4798,13 @@ app.get('/api/admin/moviebox/resolve', adminService.authenticate, async (req, re
 app.post('/api/admin/moviebox/import', adminService.authenticate, async (req, res) => {
   try {
     const result = await adminService.importFromMovieBox(req.body);
+    if (result && result.success) {
+      const itemId = result.item?.id || result.movie?.id || result.series?.id || `${req.body.type === 'series' ? 'mb-s-' : 'mb-m-'}${req.body.subjectId}`;
+      const itemType = req.body.type === 'series' ? 'series' : 'movie';
+      if (req.body.addToBanglaSubtitle) adminService.addItemToSpecialSection('banglaSubtitle', itemId, itemType);
+      if (req.body.addToFobsSpecial) adminService.addItemToSpecialSection('fobsSpecial', itemId, itemType);
+      _contentApiCache = { payload: null, etag: null, timestamp: 0 };
+    }
     res.json(result);
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -4844,6 +4851,12 @@ app.post('/api/admin/moviebox/quick-import', adminService.authenticate, async (r
         isFeatured: !!item.isFeatured,
         seasons: Array.isArray(item.seasons) && item.seasons.length > 0 ? item.seasons : undefined
       });
+      if (result && result.success) {
+        const sid = result.item?.id || result.series?.id || `mb-s-${item.subjectId}`;
+        if (item.addToBanglaSubtitle) adminService.addItemToSpecialSection('banglaSubtitle', sid, 'series');
+        if (item.addToFobsSpecial) adminService.addItemToSpecialSection('fobsSpecial', sid, 'series');
+        _contentApiCache = { payload: null, etag: null, timestamp: 0 };
+      }
       return res.json(result);
     }
 
@@ -4900,6 +4913,9 @@ app.post('/api/admin/moviebox/quick-import', adminService.authenticate, async (r
     };
 
     const saveResult = adminService.saveMovie(movieObj);
+    if (item.addToBanglaSubtitle) adminService.addItemToSpecialSection('banglaSubtitle', movieObj.id, 'movie');
+    if (item.addToFobsSpecial) adminService.addItemToSpecialSection('fobsSpecial', movieObj.id, 'movie');
+    _contentApiCache = { payload: null, etag: null, timestamp: 0 };
     res.json({ success: true, item: movieObj, saveResult });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

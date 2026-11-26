@@ -4761,6 +4761,22 @@ class AdminService {
     return this.getSpecialSections();
   }
 
+  addItemToSpecialSection(sectionKey, itemId, itemType = 'movie') {
+    if (!itemId || (sectionKey !== 'banglaSubtitle' && sectionKey !== 'fobsSpecial')) return null;
+    const current = this.getSpecialSections();
+    const idKey = `${sectionKey}Ids`;
+    const buckets = current[idKey] || { home: [], movies: [], series: [] };
+    const sid = String(itemId);
+    const typeBucket = itemType === 'series' ? 'series' : 'movies';
+
+    if (!buckets.home.includes(sid)) buckets.home.unshift(sid);
+    if (!buckets[typeBucket].includes(sid)) buckets[typeBucket].unshift(sid);
+
+    return this.saveSpecialSections({
+      [idKey]: buckets
+    });
+  }
+
   /**
    * Custom Manual Subtitles Management (Admin Uploaded .srt / .vtt with Custom Name)
    * Saved permanently in data/custom_subtitles.local.json & public/subtitles/

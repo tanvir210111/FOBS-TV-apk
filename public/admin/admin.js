@@ -312,6 +312,7 @@ async function loadDashboardData() {
 
       document.getElementById('badge-movies-count').innerText = data.stats.totalMovies || 0;
       document.getElementById('badge-series-count').innerText = data.stats.totalSeries || 0;
+      if (typeof loadSpecialSections === 'function') loadSpecialSections().catch(() => {});
       document.getElementById('badge-channels-count').innerText = data.stats.totalChannels || 0;
       document.getElementById('badge-requests-count').innerText = data.stats.pendingRequests || 0;
       document.getElementById('badge-users-count').innerText = data.stats.totalUsers || 0;
@@ -2785,6 +2786,16 @@ function renderLinkExtractPreview(item) {
               <i class="fa-solid fa-headphones"></i> Original
             </button>
           </div>
+          <div style="display: flex; flex-direction: column; gap: 6px; margin: 8px 0; background: rgba(255,255,255,0.03); padding: 8px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.08);">
+            <label style="display:flex; align-items:center; justify-content:space-between; font-size:11px; color:#4ade80; cursor:pointer; font-weight:600;">
+              <span><i class="fa-solid fa-closed-captioning"></i> Bangla Subtitle</span>
+              <input type="checkbox" id="ext-toggle-bangla-sub" ${item.addToBanglaSubtitle ? 'checked' : ''} onchange="if(currentExtractedItem) currentExtractedItem.addToBanglaSubtitle = this.checked;" style="accent-color:#22c55e; width:15px; height:15px; cursor:pointer;">
+            </label>
+            <label style="display:flex; align-items:center; justify-content:space-between; font-size:11px; color:#fbbf24; cursor:pointer; font-weight:600;">
+              <span><i class="fa-solid fa-gem"></i> FOBS Team Special</span>
+              <input type="checkbox" id="ext-toggle-fobs-special" ${item.addToFobsSpecial ? 'checked' : ''} onchange="if(currentExtractedItem) currentExtractedItem.addToFobsSpecial = this.checked;" style="accent-color:#f59e0b; width:15px; height:15px; cursor:pointer;">
+            </label>
+          </div>
           ${importBtnHtml}
           <div style="display: flex; gap: 6px; margin-top: 8px;">
             <button type="button" class="btn-secondary" onclick="customizeExtractedItem()" style="flex: 1; padding: 6px 0; font-size: 11px; border-radius: 8px;">
@@ -3546,6 +3557,8 @@ async function openImportModal(item) {
   document.getElementById('imp-category').value = item.category || suggestedCat;
   document.getElementById('imp-ishindi').checked = isHindi;
   document.getElementById('imp-featured').checked = false;
+  if (document.getElementById('imp-add-bangla-sub')) document.getElementById('imp-add-bangla-sub').checked = Boolean(item.hasBanglaSub);
+  if (document.getElementById('imp-add-fobs-special')) document.getElementById('imp-add-fobs-special').checked = false;
   toggleImportType(isSeries ? 'series' : 'movie');
 
   const trackerBox = document.getElementById('imp-ongoing-tracker-box');
@@ -4196,6 +4209,8 @@ async function handleImportSubmit(e) {
     cover: document.getElementById('imp-cover').value.trim(),
     isHindi: document.getElementById('imp-ishindi').checked,
     isFeatured: document.getElementById('imp-featured').checked,
+    addToBanglaSubtitle: document.getElementById('imp-add-bangla-sub')?.checked || false,
+    addToFobsSpecial: document.getElementById('imp-add-fobs-special')?.checked || false,
     addToTrending: document.getElementById('imp-trending')?.checked || false,
     trendingRank: parseInt(document.getElementById('imp-trending-rank')?.value, 10) || 1,
     seasonMode: document.getElementById('imp-season-mode')?.value || 'all',
@@ -5913,6 +5928,8 @@ async function loadSpecialSections() {
   renderSpecialSectionList('banglaSubtitle');
   renderSpecialSectionList('fobsSpecial');
   await ensureSpecialCatalogCache();
+  await searchSpecialCandidate('banglaSubtitle', '', true);
+  await searchSpecialCandidate('fobsSpecial', '', true);
 }
 
 function setSpecialBucketTab(key, bucket) {
@@ -5996,7 +6013,7 @@ function renderSpecialSectionList(key) {
   }).join('');
 }
 
-async function searchSpecialCandidate(key, query) {
+async function searchSpecialCandidate(key, query, showDefault = true) {
   const isBangla = key === 'banglaSubtitle';
   const prefix = isBangla ? 'bangla-sub' : 'fobs-special';
   const bucket = specialSectionsState.activeBucket[key] || 'home';
@@ -6004,18 +6021,19 @@ async function searchSpecialCandidate(key, query) {
   if (!resEl) return;
 
   const q = (query || '').trim().toLowerCase();
-  if (!q) {
+  const catalog = await ensureSpecialCatalogCache();
+  if (!q && !showDefault) {
     resEl.innerHTML = '';
     return;
   }
 
-  const catalog = await ensureSpecialCatalogCache();
   const existingSet = new Set(((specialSectionsState[`${key}Ids`] || {})[bucket] || []).map(String));
   const matches = catalog.filter(it => {
     if (bucket === 'movies' && it.type !== 'movie') return false;
     if (bucket === 'series' && it.type !== 'series') return false;
+    if (!q) return true;
     return (it.title || '').toLowerCase().includes(q);
-  }).slice(0, 12);
+  }).slice(0, 20);
 
   if (matches.length === 0) {
     resEl.innerHTML = `<div style="color: #94a3b8; font-size: 12px; padding: 8px;">No matching ${bucket === 'home' ? 'title' : bucket} found.</div>`;

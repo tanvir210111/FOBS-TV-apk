@@ -560,12 +560,17 @@
             </div>
 
             <div style="margin-bottom: 16px;">
-              <label style="font-size: 12px; color: #94a3b8; display: block; margin-bottom: 6px;">Search Catalog to Add to <strong id="bangla-sub-bucket-label" style="color:#00f2fe;">Homepage</strong>:</label>
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; flex-wrap:wrap; gap:8px;">
+                <label style="font-size: 12px; color: #94a3b8;">Add Existing Movie or Series to <strong id="bangla-sub-bucket-label" style="color:#00f2fe;">Homepage</strong>:</label>
+                <button type="button" class="btn-secondary" style="padding:4px 10px; font-size:11.5px; color:#00f2fe; border-color:rgba(0,242,254,0.35);" onclick="searchSpecialCandidate('banglaSubtitle', document.getElementById('bangla-sub-picker-input').value, true)">
+                  <i class="fa-solid fa-plus"></i> Browse Existing Movies / Series
+                </button>
+              </div>
               <div class="toolbar-search" style="max-width: 100%; width: 100%;">
                 <i class="fa-solid fa-magnifying-glass"></i>
-                <input type="text" id="bangla-sub-picker-input" placeholder="Type title to add..." oninput="searchSpecialCandidate('banglaSubtitle', this.value)">
+                <input type="text" id="bangla-sub-picker-input" placeholder="Search existing movies or series to add..." oninput="searchSpecialCandidate('banglaSubtitle', this.value, true)">
               </div>
-              <div id="bangla-sub-picker-results" style="margin-top: 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; max-height: 260px; overflow-y: auto;"></div>
+              <div id="bangla-sub-picker-results" style="margin-top: 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; max-height: 280px; overflow-y: auto;"></div>
             </div>
             <h4 style="font-size: 13px; color: #e2e8f0; margin-bottom: 10px;">Active Items (<span id="bangla-sub-active-total">0</span>)</h4>
             <div id="bangla-sub-items-list" style="display: flex; flex-direction: column; gap: 10px;"></div>
@@ -602,12 +607,17 @@
             </div>
 
             <div style="margin-bottom: 16px;">
-              <label style="font-size: 12px; color: #94a3b8; display: block; margin-bottom: 6px;">Search Catalog to Add to <strong id="fobs-special-bucket-label" style="color:#f59e0b;">Homepage</strong>:</label>
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; flex-wrap:wrap; gap:8px;">
+                <label style="font-size: 12px; color: #94a3b8;">Add Existing Movie or Series to <strong id="fobs-special-bucket-label" style="color:#f59e0b;">Homepage</strong>:</label>
+                <button type="button" class="btn-secondary" style="padding:4px 10px; font-size:11.5px; color:#fbbf24; border-color:rgba(245,158,11,0.35);" onclick="searchSpecialCandidate('fobsSpecial', document.getElementById('fobs-special-picker-input').value, true)">
+                  <i class="fa-solid fa-plus"></i> Browse Existing Movies / Series
+                </button>
+              </div>
               <div class="toolbar-search" style="max-width: 100%; width: 100%;">
                 <i class="fa-solid fa-magnifying-glass"></i>
-                <input type="text" id="fobs-special-picker-input" placeholder="Type title to add..." oninput="searchSpecialCandidate('fobsSpecial', this.value)">
+                <input type="text" id="fobs-special-picker-input" placeholder="Search existing movies or series to add..." oninput="searchSpecialCandidate('fobsSpecial', this.value, true)">
               </div>
-              <div id="fobs-special-picker-results" style="margin-top: 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; max-height: 260px; overflow-y: auto;"></div>
+              <div id="fobs-special-picker-results" style="margin-top: 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; max-height: 280px; overflow-y: auto;"></div>
             </div>
             <h4 style="font-size: 13px; color: #e2e8f0; margin-bottom: 10px;">Active Items (<span id="fobs-special-active-total">0</span>)</h4>
             <div id="fobs-special-items-list" style="display: flex; flex-direction: column; gap: 10px;"></div>
@@ -2420,6 +2430,27 @@
           </label>
         </div>
 
+        <div class="form-row" style="margin-top: 10px;">
+          <label class="toggle-control"
+            style="background: rgba(34,197,94,0.08); padding: 12px 16px; border-radius: 10px; border: 1px solid rgba(34,197,94,0.25); flex: 1;">
+            <input type="checkbox" id="imp-add-bangla-sub">
+            <span class="toggle-slider"></span>
+            <div>
+              <strong style="color: #4ade80; font-size: 13.5px; display: block;">Add to Bangla Subtitle</strong>
+              <small style="color: #94a3b8; font-size: 12px;">Show in Homepage &amp; Movies/Series Bangla Sub</small>
+            </div>
+          </label>
+          <label class="toggle-control"
+            style="background: rgba(245,158,11,0.08); padding: 12px 16px; border-radius: 10px; border: 1px solid rgba(245,158,11,0.25); flex: 1;">
+            <input type="checkbox" id="imp-add-fobs-special">
+            <span class="toggle-slider"></span>
+            <div>
+              <strong style="color: #fbbf24; font-size: 13.5px; display: block;">Add to FOBS Team Special</strong>
+              <small style="color: #94a3b8; font-size: 12px;">Show in Homepage &amp; Movies/Series Special</small>
+            </div>
+          </label>
+        </div>
+
         <div class="form-row" style="margin-top: 10px; align-items: center; gap: 12px;">
           <label class="toggle-control"
             style="background: rgba(255,255,255,0.04); padding: 12px 16px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); flex: 1.2;">
@@ -2598,7 +2629,7 @@
   <div id="toast-container" class="toast-container"></div>
 
   <!-- SCRIPTS -->
-  <script src="/admin/admin.js?v=4.0.2"></script>
+  <script src="/admin/admin.js?v=4.0.3"></script>
 </body>
 
 </html>
