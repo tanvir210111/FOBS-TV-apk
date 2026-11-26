@@ -2698,7 +2698,8 @@ function renderHomeFeeds() {
         const listEl = listId ? document.getElementById(listId) : null;
         const sectionEl = listEl ? listEl.closest('.content-section') : null;
         if (sectionEl) {
-          if (sec.enabled === false) {
+          const isEmptySpecial = (sec.id === 'bangla-subtitle' || sec.id === 'fobs-special') && listEl && listEl.children.length === 0;
+          if (sec.enabled === false || isEmptySpecial) {
             sectionEl.style.display = 'none';
           } else {
             sectionEl.style.display = 'block';

@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.4.0 (The Remarried Empress Episodes 1-10 Enforcer & Episode 10 Subtitle)
+// FOBS TV Live OTA Patch Bundle v2.5.0 (Bangla Subtitle & FOBS Team Special + Fast Image Proxy + Episode Enforcer)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.4.0 (The Remarried Empress Episodes 1-10 Enforcer) executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.4.0';
+  console.log('⚡ FOBS TV Live Patch v2.5.0 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.5.0';
 
   // Global safe HTML escaper for badges & UI
   function escapeHtml(str) {
@@ -9166,5 +9166,161 @@ window.renderDownloadsList = renderDownloadsList;;
     console.warn('Ongoing engine hook error:', ongErr);
   }
 
-  console.log('✅ FOBS TV Live Patch v2.3.4 active: Ongoing Section, Admin Ongoing Manager & Player Badges.');
+  // ============================================================
+  // OTA v2.5.0: Bangla Subtitle & FOBS Team Special (Home, Movies, Series) + Fast Image Proxy
+  // ============================================================
+  try {
+    (function () {
+      // 1. Fast Image Proxy Patch for installed APKs
+      if (typeof window.getOptimizedPoster === 'function') {
+        const origGetOpt = window.getOptimizedPoster;
+        window.getOptimizedPoster = function (url, size) {
+          if (!url || typeof url !== 'string') return 'assets/fobs_logo.png';
+          if (url.includes('image.tmdb.org/t/p/')) {
+            const targetSize = size === 'original' ? 'w780' : (size || 'w185');
+            return url.replace(/\/t\/p\/(?:w\d+|original)\//, `/t/p/${targetSize}/`);
+          }
+          if (url.includes('pbcdnw.aoneroom.com') || url.includes('macdn.aoneroom.com')) {
+            const base = typeof API_BASE_URL !== 'undefined' ? API_BASE_URL : 'https://fobstv.duckdns.org';
+            return `${base}/api/proxy/image?url=${encodeURIComponent(url)}`;
+          }
+          return origGetOpt(url, size);
+        };
+      }
+
+      const buildSpecialCardHtml = (item) => {
+        const type = item.type || (item.episodes ? 'series' : 'movie');
+        const poster = typeof window.getOptimizedPoster === 'function' ? window.getOptimizedPoster(item.poster, 'w342') : (item.poster || 'assets/fobs_logo.png');
+        const bLeft = item.badgeLeft || '';
+        const bRight = item.badgeRight || (item.isHindi ? 'Hindi' : (item.dubLanguage || 'Original'));
+        const epsCount = item.episodes ? `${item.episodes.length} Episodes` : (item.duration || item.year || '2026');
+        const bBottom = item.badgeBottom || epsCount;
+        return `
+          <div class="media-card" onclick='openPlayerById("${type}", "${item.id}")'>
+            <div class="card-poster-wrap">
+              <img src="${poster}" alt="${escapeHtml(item.title || '')}" class="card-poster-img" loading="lazy" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
+              ${bLeft ? `<span class="card-badge-left">${escapeHtml(bLeft)}</span>` : ''}
+              <span class="card-badge-right">${escapeHtml(bRight)}</span>
+              <span class="card-badge-bottom-right">${escapeHtml(bBottom)}</span>
+              <div class="card-play-overlay"><div class="card-play-btn"><i class="fa-solid fa-play"></i></div></div>
+            </div>
+            <div class="card-title">${escapeHtml(item.title || '')}</div>
+            <div class="card-meta">⭐ ${escapeHtml(String(item.imdbRating || item.rating || '8.5'))} • ${escapeHtml(bBottom)}</div>
+          </div>
+        `;
+      };
+
+      const ensureSectionAfter = (anchorSelector, sectionId, listId, titleHtml, detailKey, detailTitle) => {
+        let sec = document.getElementById(sectionId);
+        if (!sec) {
+          const anchorEl = document.querySelector(anchorSelector);
+          const anchorSec = anchorEl ? (anchorEl.classList.contains('content-section') ? anchorEl : anchorEl.closest('.content-section')) : null;
+          if (!anchorSec) return null;
+          sec = document.createElement('div');
+          sec.className = 'content-section';
+          sec.id = sectionId;
+          sec.style.display = 'none';
+          sec.innerHTML = `
+            <div class="section-header">
+              <h2 class="section-title">${titleHtml}</h2>
+              <span class="section-more" onclick="openSectionDetail('${detailKey}', '${detailTitle}')">All <i class="fa-solid fa-chevron-right"></i></span>
+            </div>
+            <div class="horizontal-scroll" id="${listId}"></div>
+          `;
+          anchorSec.insertAdjacentElement('afterend', sec);
+        }
+        return sec;
+      };
+
+      const renderOtaSpecialSections = () => {
+        if (typeof appState === 'undefined' || !appState.content) return;
+        const c = appState.content;
+        const getList = (obj, bucket, filterType) => {
+          if (!obj) return [];
+          const raw = Array.isArray(obj) ? obj : (Array.isArray(obj[bucket]) ? obj[bucket] : []);
+          if (!filterType) return raw;
+          return raw.filter(it => (it.type || (it.episodes ? 'series' : 'movie')) === filterType);
+        };
+
+        const renderTarget = (anchorSel, secId, listId, titleHtml, detailKey, detailTitle, items) => {
+          const sec = ensureSectionAfter(anchorSel, secId, listId, titleHtml, detailKey, detailTitle);
+          const listEl = document.getElementById(listId);
+          if (!sec || !listEl) return;
+          if (items && items.length > 0) {
+            sec.style.display = 'block';
+            if (listEl.dataset.otaCount !== String(items.length) || listEl.children.length === 0) {
+              listEl.innerHTML = items.map(buildSpecialCardHtml).join('');
+              listEl.dataset.otaCount = String(items.length);
+            }
+          } else {
+            sec.style.display = 'none';
+          }
+        };
+
+        // Homepage (order: Ongoing -> Bangla Subtitle -> FOBS Team Special)
+        const homeSp = getList(c.fobsSpecial, 'home');
+        const homeBn = getList(c.banglaSubtitle, 'home');
+        renderTarget('#ongoingSection, #ongoingList', 'homeFobsSpecialSection', 'homeFobsSpecialList', '<i class="fa-solid fa-gem" style="color: #f59e0b; margin-right: 6px;"></i> FOBS Team Special', 'fobs-special', 'FOBS Team Special', homeSp);
+        renderTarget('#ongoingSection, #ongoingList', 'homeBanglaSubSection', 'homeBanglaSubList', '<i class="fa-solid fa-closed-captioning" style="color: #22c55e; margin-right: 6px;"></i> Bangla Subtitle', 'bangla-subtitle', 'Bangla Subtitle', homeBn);
+
+        // Movies Tab (below Recently Added)
+        const movSp = getList(c.fobsSpecial, 'movies', 'movie');
+        const movBn = getList(c.banglaSubtitle, 'movies', 'movie');
+        renderTarget('#movieRecentList', 'movieFobsSpecialSection', 'movieFobsSpecialList', '<i class="fa-solid fa-gem" style="color: #f59e0b; margin-right: 6px;"></i> FOBS Team Special', 'movie-fobs-special', 'FOBS Team Special Movies', movSp);
+        renderTarget('#movieRecentList', 'movieBanglaSubSection', 'movieBanglaSubList', '<i class="fa-solid fa-closed-captioning" style="color: #22c55e; margin-right: 6px;"></i> Bangla Subtitle', 'movie-bangla-sub', 'Bangla Subtitle Movies', movBn);
+
+        // Series Tab (below Recently Added)
+        const serSp = getList(c.fobsSpecial, 'series', 'series');
+        const serBn = getList(c.banglaSubtitle, 'series', 'series');
+        renderTarget('#seriesRecentList', 'seriesFobsSpecialSection', 'seriesFobsSpecialList', '<i class="fa-solid fa-gem" style="color: #f59e0b; margin-right: 6px;"></i> FOBS Team Special', 'series-fobs-special', 'FOBS Team Special Series', serSp);
+        renderTarget('#seriesRecentList', 'seriesBanglaSubSection', 'seriesBanglaSubList', '<i class="fa-solid fa-closed-captioning" style="color: #22c55e; margin-right: 6px;"></i> Bangla Subtitle', 'series-bangla-sub', 'Bangla Subtitle Series', serBn);
+      };
+
+      // Hook openSectionDetail for All > button on the 6 new sections
+      if (typeof window.openSectionDetail === 'function') {
+        const prevOpenDetail = window.openSectionDetail;
+        window.openSectionDetail = function (sectionKey, title) {
+          const specialKeys = ['bangla-subtitle', 'fobs-special', 'movie-bangla-sub', 'movie-fobs-special', 'series-bangla-sub', 'series-fobs-special'];
+          if (specialKeys.includes(sectionKey) && typeof appState !== 'undefined' && appState.content) {
+            const c = appState.content;
+            const getL = (obj, b, ft) => {
+              const r = Array.isArray(obj) ? obj : (Array.isArray(obj?.[b]) ? obj[b] : []);
+              return ft ? r.filter(x => (x.type || (x.episodes ? 'series' : 'movie')) === ft) : r;
+            };
+            let items = [];
+            if (sectionKey === 'bangla-subtitle') items = getL(c.banglaSubtitle, 'home');
+            else if (sectionKey === 'fobs-special') items = getL(c.fobsSpecial, 'home');
+            else if (sectionKey === 'movie-bangla-sub') items = getL(c.banglaSubtitle, 'movies', 'movie');
+            else if (sectionKey === 'movie-fobs-special') items = getL(c.fobsSpecial, 'movies', 'movie');
+            else if (sectionKey === 'series-bangla-sub') items = getL(c.banglaSubtitle, 'series', 'series');
+            else if (sectionKey === 'series-fobs-special') items = getL(c.fobsSpecial, 'series', 'series');
+
+            const view = document.getElementById('sectionDetailView');
+            const titleEl = document.getElementById('sectionDetailTitle');
+            const countEl = document.getElementById('sectionDetailCount');
+            const gridEl = document.getElementById('sectionDetailGrid');
+            if (view && gridEl) {
+              if (appState.activeTab !== 'sectionDetail') appState.previousTabBeforeSection = appState.activeTab || 'home';
+              appState.activeTab = 'sectionDetail';
+              if (titleEl) titleEl.innerText = title || 'All Titles';
+              if (countEl) countEl.innerText = `${items.length} Titles`;
+              gridEl.innerHTML = items.map(buildSpecialCardHtml).join('');
+              document.querySelectorAll('.tab-view').forEach(t => t.classList.remove('active'));
+              view.classList.add('active');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+              return;
+            }
+          }
+          return prevOpenDetail.apply(this, arguments);
+        };
+      }
+
+      setInterval(renderOtaSpecialSections, 1500);
+      setTimeout(renderOtaSpecialSections, 500);
+    })();
+  } catch (spErr) {
+    console.warn('Special sections OTA hook error:', spErr);
+  }
+
+  console.log('✅ FOBS TV Live Patch v2.5.0 active: Bangla Subtitle, FOBS Team Special, Fast Image Proxy & Ongoing.');
 })();
