@@ -645,6 +645,7 @@ class MovieBoxService {
     }
 
     const domains = [BASE_URL, BACKUP_URL_1, BACKUP_URL_2];
+    let d = null;
     for (const domain of domains) {
       try {
         let url = `${domain}/wefeed-h5-bff/web/subject/detail?subjectId=${cleanId}`;
@@ -655,10 +656,39 @@ class MovieBoxService {
           httpsAgent: cleanAgent,
           timeout: 6500
         });
-        const d = res.data?.data;
-        if (!d || !d.subject) continue;
+        if (res.data?.data?.subject) {
+          d = res.data.data;
+          break;
+        }
+      } catch (err) {}
+    }
 
-        const sub = d.subject;
+    // Modern MovieBox endpoint fallback (e.g. moviebox01.com /wefeed-h5api-bff/detail)
+    if (!d && detailPath) {
+      try {
+        const mb01Url = `https://moviebox01.com/wefeed-h5api-bff/detail?detailPath=${encodeURIComponent(detailPath)}`;
+        const res01 = await axios.get(mb01Url, {
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+            'X-Source': 'hola',
+            'X-No-High-Risk-Restrict': '1',
+            'Referer': `https://moviebox01.com/detail/${detailPath}`
+          },
+          httpsAgent: cleanAgent,
+          timeout: 7000
+        });
+        if (res01.data?.data?.subject) {
+          d = res01.data.data;
+        }
+      } catch (err01) {}
+    }
+
+    if (!d || !d.subject) {
+      return null;
+    }
+
+    try {
+      const sub = d.subject;
         const isSeries = sub.subjectType === 2;
         const seasons = d.resource?.seasons || [];
 
@@ -791,9 +821,8 @@ class MovieBoxService {
 
         return detailObj;
       } catch (err) {
-        // Try fallback
+        return null;
       }
-    }
     return null;
   }
 
@@ -805,6 +834,7 @@ class MovieBoxService {
     const cleanId = String(subjectId).replace(/^mb-[s|m]-/, '');
     const activeDomain = await this.discoverDomain();
     const candidateDomains = [
+      'https://moviebox01.com',
       'https://h5.aoneroom.com',
       'https://movie-box.co',
       'https://h5-api.aoneroom.com',
@@ -815,9 +845,12 @@ class MovieBoxService {
 
     const fetchDomain = async (domain) => {
       const playUrl = `${domain}/wefeed-h5api-bff/subject/play?subjectId=${cleanId}&se=${season}&ep=${episode}&detailPath=${encodeURIComponent(detailPath || '')}`;
-      const referer = detailPath ? `${domain}/spa/videoPlayPage/movies/${detailPath}` : `${domain}/`;
+      const referer = detailPath ? `${domain}/detail/${detailPath}` : `${domain}/`;
+      const reqHeaders = generateAuthHeaders(domain, referer);
+      reqHeaders['X-Source'] = 'hola';
+      reqHeaders['X-No-High-Risk-Restrict'] = '1';
       const res = await axios.get(playUrl, {
-        headers: generateAuthHeaders(domain, referer),
+        headers: reqHeaders,
         httpsAgent: cleanAgent,
         timeout: 6500
       });

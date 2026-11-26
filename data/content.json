@@ -33758,7 +33758,7 @@
       "createdAt": "2026-11-17T16:42:59.799Z",
       "releaseDate": "2019-10-25",
       "originalReleaseDate": "2019-01-01",
-      "badgeLeft": "Ongoing",
+      "badgeLeft": "",
       "badgeRight": "Original Audio + Bangla Subtitle",
       "views": 1250,
       "seasons": [
@@ -34065,7 +34065,7 @@
       "type": "series",
       "genre": "Drama",
       "isHindi": false,
-      "isOngoing": true,
+      "isOngoing": false,
       "releasedEpisodesCount": 16,
       "plannedEpisodesCount": 32,
       "status": "Ongoing",
@@ -184242,7 +184242,7 @@
       "category": "Hollywood (Dubbed) Series",
       "industry": "Hollywood",
       "country": "United States",
-      "badgeLeft": "Ongoing",
+      "badgeLeft": "",
       "badgeRight": "English Dub",
       "poster": "https://image.tmdb.org/t/p/w500/xK27l5uwaVyZSlENWnmLlWwDQNS.jpg",
       "backdrop": "https://image.tmdb.org/t/p/original/uoXXbN2PrOxH6UKyP7kYwmGpAAP.jpg",
@@ -184292,7 +184292,7 @@
           "photo": "https://image.tmdb.org/t/p/w185/m1u1jCvYeaqbzJijlavj2wKXIK2.jpg"
         }
       ],
-      "isOngoing": true,
+      "isOngoing": false,
       "seasonsCount": 1,
       "description": "With a bounty on his head, Vision must confront his nature and resist Ultron's influence to survive.",
       "genre": "Sci-Fi & Fantasy, Drama",

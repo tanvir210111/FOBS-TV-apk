@@ -2240,9 +2240,7 @@ class AdminService {
         totalReleasedEps += (s.releasedMaxEp || 0);
         totalPlannedEps += (s.plannedMaxEp || 0);
       }
-      isOngoing = (totalReleasedEps < totalPlannedEps) ||
-        (tmdbData?.status === 'Returning Series') ||
-        (tmdbData?.in_production === true);
+      isOngoing = Boolean(payload?.isOngoing) || (totalPlannedEps > 0 && totalReleasedEps > 0 && totalReleasedEps < totalPlannedEps && (totalPlannedEps - totalReleasedEps >= 1));
 
       const sortedSeasons = Array.from(seasonMap.values()).sort((a, b) => a.se - b.se);
 
@@ -4411,50 +4409,7 @@ class AdminService {
       } catch (_) {}
     }
 
-    // Auto-seed with detected ongoing items from content
-    const content = readContent();
-    const seedItems = [];
-    const tre = (content.series || []).find(s => s.id === 'mb-s-579116273137862480' || (s.title && s.title.toLowerCase().includes('remarried empress')));
-    if (tre) {
-      seedItems.push({
-        id: tre.id,
-        badgeLeft: 'Ongoing',
-        badgeRight: 'Original Audio',
-        badgeBottom: tre.episodes ? `${tre.episodes.length} Episodes` : '7 Episodes'
-      });
-    }
-
-    (content.series || []).forEach(s => {
-      if (s.isOngoing || (s.badgeRight && s.badgeRight.toLowerCase().includes('ongoing')) || (s.status && s.status.toLowerCase().includes('ongoing'))) {
-        if (!seedItems.some(x => x.id === s.id)) {
-          seedItems.push({
-            id: s.id,
-            badgeLeft: 'Ongoing',
-            badgeRight: s.isHindi ? 'Hindi' : (s.dubLanguage || 'Original Audio'),
-            badgeBottom: s.episodes ? `${s.episodes.length} Episodes` : 'Series'
-          });
-        }
-      }
-    });
-
-    (content.movies || []).forEach(m => {
-      if (m.isOngoing || (m.badgeRight && m.badgeRight.toLowerCase().includes('ongoing'))) {
-        if (!seedItems.some(x => x.id === m.id)) {
-          seedItems.push({
-            id: m.id,
-            badgeLeft: 'Ongoing',
-            badgeRight: m.isHindi ? 'Hindi' : (m.dubLanguage || 'Original Audio'),
-            badgeBottom: m.duration || 'Full Movie'
-          });
-        }
-      }
-    });
-
-    try {
-      fs.writeFileSync(ongoingFile, JSON.stringify(seedItems, null, 2), 'utf8');
-    } catch (_) {}
-
-    return seedItems;
+    return [];
   }
 
   saveOngoingRankings(items) {
@@ -4828,18 +4783,45 @@ class AdminService {
     let detectedSeasons = [];
     if (finalType === 'series') {
       const seasonMap = new Map();
-      const s1Count = totalEpisodesFound || 10;
-      seasonMap.set(1, {
-        seasonNumber: 1,
-        title: 'Season 1',
-        episodesCount: s1Count
-      });
+
+      // 1. Primary: Seed from MovieBox native resource seasons if available
+      if (Array.isArray(mbDetail?.seasons) && mbDetail.seasons.length > 0) {
+        for (const mbs of mbDetail.seasons) {
+          const sNum = parseInt(mbs.se, 10) || 1;
+          let maxEp = parseInt(mbs.maxEp, 10) || 0;
+          if (mbs.allEp) {
+            const sc = mbs.allEp.split(',').filter(Boolean).length;
+            if (sc > maxEp) maxEp = sc;
+          }
+          if (Array.isArray(mbs.resolutions)) {
+            for (const r of mbs.resolutions) {
+              if (r.epNum && r.epNum > maxEp) maxEp = r.epNum;
+            }
+          }
+          if (maxEp < 1) maxEp = totalEpisodesFound || 10;
+          seasonMap.set(sNum, {
+            seasonNumber: sNum,
+            title: `Season ${sNum}`,
+            episodesCount: maxEp
+          });
+        }
+      }
+
+      if (seasonMap.size === 0) {
+        const s1Count = totalEpisodesFound || 10;
+        seasonMap.set(1, {
+          seasonNumber: 1,
+          title: 'Season 1',
+          episodesCount: s1Count
+        });
+      }
 
       const s1Stream = media?.streamUrl;
       const maxSeasonsAllowed = tmdbData?.number_of_seasons || tmdbData?.seasons?.filter(s => s.season_number > 0)?.length || 5;
 
       // Probe seasons 2 through maxSeasonsAllowed on MovieBox (checking distinct stream)
       for (let s = 2; s <= maxSeasonsAllowed; s++) {
+        if (seasonMap.has(s) && seasonMap.get(s).episodesCount > 1) continue;
         try {
           const sProbe = await movieboxService.resolveMedia(subjectId, detailPath, s, 1).catch(() => null);
           if (sProbe && sProbe.streamUrl && sProbe.streamUrl !== s1Stream) {

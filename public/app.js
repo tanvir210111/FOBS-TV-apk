@@ -3846,42 +3846,6 @@ function formatViewsCount(count) {
 // Helper: Get active episodes for currently selected season
 function getActiveSeasonEpisodes(media) {
   if (!media) return [];
-  if (media.id === 'mb-s-7573592610930312192' || (media.title && (media.title.toLowerCase().includes('mousetrap') || media.title.toLowerCase().includes('mouse (mousetrap)')))) {
-    const mouseEps = Array.from({ length: 20 }, (_, i) => ({
-      id: 'mb-s-7573592610930312192_s1_e' + (i + 1),
-      number: String(i + 1).padStart(2, '0'),
-      episode: i + 1,
-      season: 1,
-      title: 'Episode ' + (i + 1),
-      streamUrl: '/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=' + (i + 1)
-    }));
-    media.episodes = mouseEps;
-    if (media.seasons && media.seasons[0]) {
-      media.seasons[0].episodes = mouseEps;
-      media.seasons[0].episodesCount = mouseEps.length;
-    }
-    media.episodesCount = mouseEps.length;
-    media.totalEpisodes = mouseEps.length;
-    return mouseEps;
-  }
-  if (media.id === 'mb-s-1919791573009582696' || (media.title && media.title.toLowerCase().includes('firefly wedding'))) {
-    const ffEps = Array.from({ length: 12 }, (_, i) => ({
-      id: 'mb-s-1919791573009582696_s1_e' + (i + 1),
-      number: String(i + 1).padStart(2, '0'),
-      episode: i + 1,
-      season: 1,
-      title: 'Episode ' + (i + 1),
-      streamUrl: '/api/moviebox/stream?id=1919791573009582696&path=&se=1&ep=' + (i + 1)
-    }));
-    media.episodes = ffEps;
-    if (media.seasons && media.seasons[0]) {
-      media.seasons[0].episodes = ffEps;
-      media.seasons[0].episodesCount = ffEps.length;
-    }
-    media.episodesCount = ffEps.length;
-    media.totalEpisodes = ffEps.length;
-    return ffEps;
-  }
   if (media.id === 'mb-s-579116273137862480' || (media.title && media.title.toLowerCase().includes('remarried empress'))) {
     const allEps = [
       { id: 'mb-s-579116273137862480_s1_e1', episode: 1, season: 1, title: 'Episode 1', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=1' },
@@ -3904,20 +3868,60 @@ function getActiveSeasonEpisodes(media) {
     media.totalEpisodes = allEps.length;
     return allEps;
   }
+
+  const isSeries = media.type === 'series' || (media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-')) || (media.episodes && media.episodes.length > 0);
+  const targetSeasonNum = (typeof appState !== 'undefined' && appState.currentSeason) ? appState.currentSeason : (media.seasons && media.seasons[0] ? (media.seasons[0].seasonNumber || media.seasons[0].season || 1) : 1);
+
   if (media.seasons && media.seasons.length > 0) {
-    const targetSeasonNum = (typeof appState !== 'undefined' && appState.currentSeason) ? appState.currentSeason : (media.seasons[0].seasonNumber || media.seasons[0].season || 1);
     const found = media.seasons.find(s => (s.seasonNumber ?? s.season) === targetSeasonNum) || media.seasons[0];
     if (found && Array.isArray(found.episodes) && found.episodes.length > 0) {
       return found.episodes;
     }
-    if (Array.isArray(media.episodes) && media.episodes.length > 0) {
-      if (found && (!found.episodes || found.episodes.length === 0)) {
-        found.episodes = media.episodes;
-      }
+    if (targetSeasonNum === 1 && Array.isArray(media.episodes) && media.episodes.length > 0) {
+      if (found) found.episodes = media.episodes;
       return media.episodes;
     }
-    return (media.seasons[0] && media.seasons[0].episodes) || [];
+    // Dynamic generator for this season if episodes array was omitted or empty
+    const count = Math.max(found?.episodesCount || found?.releasedEpisodesCount || found?.maxEp || media.episodesCount || media.totalEpisodes || 10, 1);
+    const sId = media.subjectId || (media.id && String(media.id).replace(/^mb-[s|m]-/, '')) || media.id;
+    const dPath = media.detailPath || '';
+    const generated = Array.from({ length: count }, (_, i) => ({
+      id: `${media.id}_s${targetSeasonNum}_e${i + 1}`,
+      number: String(i + 1).padStart(2, '0'),
+      episode: i + 1,
+      season: targetSeasonNum,
+      title: `Episode ${i + 1}`,
+      streamUrl: `/api/moviebox/stream?id=${encodeURIComponent(sId)}&path=${encodeURIComponent(dPath)}&se=${targetSeasonNum}&ep=${i + 1}`
+    }));
+    if (found) found.episodes = generated;
+    if (targetSeasonNum === 1 && (!media.episodes || media.episodes.length === 0)) media.episodes = generated;
+    return generated;
   }
+
+  if (isSeries) {
+    const count = Math.max(media.episodesCount || media.totalEpisodes || (media.episodes ? media.episodes.length : 10), 1);
+    const sId = media.subjectId || (media.id && String(media.id).replace(/^mb-[s|m]-/, '')) || media.id;
+    const dPath = media.detailPath || '';
+    const generated = Array.from({ length: count }, (_, i) => ({
+      id: `${media.id}_s1_e${i + 1}`,
+      number: String(i + 1).padStart(2, '0'),
+      episode: i + 1,
+      season: 1,
+      title: `Episode ${i + 1}`,
+      streamUrl: `/api/moviebox/stream?id=${encodeURIComponent(sId)}&path=${encodeURIComponent(dPath)}&se=1&ep=${i + 1}`
+    }));
+    media.episodes = generated;
+    media.seasons = [{
+      seasonNumber: 1,
+      season: 1,
+      name: 'Season 1',
+      title: 'Season 1',
+      episodesCount: count,
+      episodes: generated
+    }];
+    return generated;
+  }
+
   return Array.isArray(media.episodes) ? media.episodes : [];
 }
 
@@ -4052,7 +4056,8 @@ function getActiveEpisodeStream(ep, audioTrack) {
   const m = appState.currentMedia;
   const isMovie = m?.type === 'movie' || (!m?.seasons && !m?.episodes);
   const epNum = isMovie ? 0 : (ep?.episode ?? ep?.episodeNumber ?? parseInt(ep?.number, 10) ?? 1);
-  const seNum = isMovie ? 0 : (ep?.season ?? appState.currentSeason ?? 1);
+  const activeSeasonNum = (typeof appState !== 'undefined' && appState.currentSeason) ? appState.currentSeason : (ep?.season || 1);
+  const seNum = isMovie ? 0 : activeSeasonNum;
 
   // Preserve user-selected quality if explicit, otherwise default to 480p SD
   const targetQ = appState.userExplicitQuality
@@ -4457,12 +4462,11 @@ function openPlayer(media, episodeIndex = null, resumeSeekTime = null) {
 
   // Set Clean Title: only one "[Hindi]" or "[Fan Dubbed]" tag
   const isItemOngoing = Boolean(
-    media.isOngoing ||
+    media.isOngoing === true ||
     (Array.isArray(appState.content?.ongoing) && appState.content.ongoing.some(o => o.id === media.id)) ||
     media.badgeRight === 'ONGOING' ||
     media.badgeLeft === 'Ongoing' ||
-    media.status === 'Ongoing' ||
-    (media.title && media.title.toLowerCase().includes('remarried empress'))
+    media.status === 'Ongoing'
   );
   const ongoingTag = isItemOngoing && !media.title.toLowerCase().includes('ongoing') ? ' [Ongoing]' : '';
   const titleText = `${formatCleanMediaTitle(media.title, media.dubLanguage)}${ongoingTag}`;
@@ -12248,11 +12252,12 @@ function renderAudioTrackOptions(media) {
   });
 
   let tracks = [];
+  const audiosArr = Array.isArray(media.audioTracks) ? media.audioTracks : (Array.isArray(media.audios) ? media.audios : []);
   if (pairedItem || hasMultiAudioServers || hasEpMultiServers) {
     // Both versions exist! Show both options so user can switch seamlessly!
     tracks = ['Hindi dub', 'Original audio'];
-  } else if (Array.isArray(media.audioTracks) && media.audioTracks.length > 1) {
-    tracks = media.audioTracks.map(t => /hindi/i.test(t) ? 'Hindi dub' : (/orig/i.test(t) ? 'Original audio' : t));
+  } else if (audiosArr.length > 1) {
+    tracks = audiosArr.map(t => /hindi/i.test(t) ? 'Hindi dub' : (/orig/i.test(t) ? 'Original audio' : t));
   } else {
     // ONLY ONE VERSION EXISTS! Show ONLY the real available language so users aren't misled!
     tracks = isHindiCurrent ? ['Hindi dub'] : ['Original audio'];
@@ -12263,7 +12268,9 @@ function renderAudioTrackOptions(media) {
 
   // Default track selection: always respect current media's language first!
   const isMediaHindi = isHindiCurrent || /hindi/i.test(media.dubLanguage || '') || /hindi/i.test(media.selectedAudio || '');
-  if (isMediaHindi && tracks.includes('Hindi dub')) {
+  if (isHindiCurrent) {
+    appState.currentAudioTrack = 'Hindi dub';
+  } else if (isMediaHindi && tracks.includes('Hindi dub')) {
     appState.currentAudioTrack = 'Hindi dub';
   } else if (!isMediaHindi && tracks.includes('Original audio')) {
     appState.currentAudioTrack = 'Original audio';

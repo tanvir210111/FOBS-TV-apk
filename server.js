@@ -1276,20 +1276,56 @@ app.get('/api/content', async (req, res) => {
       }
     }
 
-    // Optimization: Deduplicate episodes in series.seasons & strip redundant servers arrays (cuts 19MB to 6MB)
+    // Optimization: Streamline episodes across series seasons without deleting multi-season episodes
     if (Array.isArray(data.series)) {
       data.series.forEach(s => {
-        if (s.seasons && Array.isArray(s.episodes) && s.episodes.length > 0) {
+        if (Array.isArray(s.seasons) && s.seasons.length > 0) {
           s.seasons = s.seasons.map(sea => {
-            const { episodes, ...rest } = sea;
-            return { ...rest, episodesCount: (episodes ? episodes.length : s.episodes.length) };
+            const sNum = sea.seasonNumber || sea.season || 1;
+            let eps = Array.isArray(sea.episodes) && sea.episodes.length > 0 ? sea.episodes : [];
+            // If season has no episodes but s has episodes and it's season 1
+            if (eps.length === 0 && sNum === 1 && Array.isArray(s.episodes) && s.episodes.length > 0) {
+              eps = s.episodes;
+            }
+            if (eps.length === 0) {
+              const count = Math.max(sea.episodesCount || 0, sNum === 1 ? (s.episodesCount || 0) : 0, 10);
+              const sId = s.subjectId || String(s.id).replace(/^mb-[s|m]-/, '');
+              const dPath = s.detailPath || s.movieBoxDetailPath || '';
+              eps = Array.from({ length: count }, (_, i) => ({
+                id: `${s.id}_s${sNum}_e${i + 1}`,
+                number: String(i + 1).padStart(2, '0'),
+                episode: i + 1,
+                season: sNum,
+                title: `Episode ${i + 1}`,
+                streamUrl: `/api/moviebox/stream?id=${encodeURIComponent(sId)}&path=${encodeURIComponent(dPath)}&se=${sNum}&ep=${i + 1}`
+              }));
+            }
+            const cleanEps = eps.map(ep => ({
+              id: ep.id || `s_${s.id}_s${sNum}_e${ep.episode || ep.episodeNumber || 1}`,
+              episode: ep.episode || ep.episodeNumber || 1,
+              season: sNum,
+              title: ep.title || `Episode ${ep.episode || ep.episodeNumber || 1}`,
+              streamUrl: ep.streamUrl || `/api/moviebox/stream?id=${encodeURIComponent(s.subjectId || String(s.id).replace(/^mb-[s|m]-/, ''))}&path=${encodeURIComponent(s.detailPath || '')}&se=${sNum}&ep=${ep.episode || ep.episodeNumber || 1}`
+            }));
+            return {
+              ...sea,
+              seasonNumber: sNum,
+              season: sNum,
+              episodesCount: cleanEps.length || sea.episodesCount || 0,
+              episodes: cleanEps
+            };
           });
-        }
-        if (Array.isArray(s.episodes)) {
-          s.episodes = s.episodes.map(ep => {
-            const { servers, directStreamUrl, ...rest } = ep;
-            return rest;
-          });
+          if (s.seasons[0] && Array.isArray(s.seasons[0].episodes) && s.seasons[0].episodes.length > 0) {
+            s.episodes = s.seasons[0].episodes;
+          }
+        } else if (Array.isArray(s.episodes)) {
+          s.episodes = s.episodes.map(ep => ({
+            id: ep.id || `s_${s.id}_s1_e${ep.episode || ep.episodeNumber || 1}`,
+            episode: ep.episode || ep.episodeNumber || 1,
+            season: 1,
+            title: ep.title || `Episode ${ep.episode || ep.episodeNumber || 1}`,
+            streamUrl: ep.streamUrl || ''
+          }));
         }
       });
     }
@@ -1587,10 +1623,23 @@ app.get('/api/moviebox/stream', async (req, res) => {
         media = await movieboxResolvingMap.get(mediaCacheKey);
       } else {
         const resolveTask = (async () => {
-          let m = await movieboxService.resolveMedia(cleanId, resolvedPath || '', seNum, epNum);
-          if (!m || !m.streamUrl || isMovieBoxUrlExpired(m.streamUrl)) {
-            if (epNum > 0) {
-              m = await movieboxService.resolveMedia(cleanId, resolvedPath || '', 0, epNum);
+          let reqSe = seNum;
+          let reqEp = epNum;
+          // If a TV series was requested with se=0 & ep=0, auto-correct to Season 1 Episode 1
+          if (reqSe === 0 && reqEp === 0) {
+            try {
+              const cData = getContentData();
+              const isSer = (cData.series || []).some(x => String(x.subjectId) === cleanId || String(x.id).includes(cleanId));
+              if (isSer) {
+                reqSe = 1;
+                reqEp = 1;
+              }
+            } catch (_) {}
+          }
+          let m = await movieboxService.resolveMedia(cleanId, resolvedPath || '', reqSe, reqEp);
+          if ((!m || !m.streamUrl || isMovieBoxUrlExpired(m.streamUrl)) && reqSe === 0) {
+            if (reqEp > 0) {
+              m = await movieboxService.resolveMedia(cleanId, resolvedPath || '', 0, reqEp);
             } else {
               m = await movieboxService.resolveMedia(cleanId, resolvedPath || '', 0, 0);
             }
@@ -1663,7 +1712,7 @@ app.get('/api/moviebox/stream', async (req, res) => {
               const bestMatch = searchItems.find(it => {
                 const itHindi = (it.title || '').toLowerCase().includes('hindi') || !!it.isHindi;
                 return isHindiItem ? itHindi : !itHindi;
-              }) || searchItems[0];
+              }) || (!isHindiItem ? searchItems[0] : null);
 
               if (bestMatch && (bestMatch.id || bestMatch.subjectId)) {
                 const newSid = String(bestMatch.id || bestMatch.subjectId);
