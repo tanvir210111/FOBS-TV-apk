@@ -135,6 +135,16 @@
           <span>Ongoing Tracker</span>
           <span id="badge-ongoing-count" class="badge-pill live" style="background: rgba(0, 242, 254, 0.2); color: #00f2fe; border-color: rgba(0, 242, 254, 0.4); margin-left: auto;">0</span>
         </a>
+        <a href="#bangla-subtitle" class="nav-item" data-tab="bangla-subtitle">
+          <i class="fa-solid fa-closed-captioning" style="color: #22c55e;"></i>
+          <span>Bangla Subtitle</span>
+          <span id="badge-bangla-sub-count" class="badge-count" style="background: rgba(34, 197, 94, 0.2); color: #4ade80;">0</span>
+        </a>
+        <a href="#fobs-special" class="nav-item" data-tab="fobs-special">
+          <i class="fa-solid fa-gem" style="color: #f59e0b;"></i>
+          <span>FOBS Team Special</span>
+          <span id="badge-fobs-special-count" class="badge-count" style="background: rgba(245, 158, 11, 0.2); color: #fbbf24;">0</span>
+        </a>
         <a href="#appcontrol" class="nav-item" data-tab="appcontrol">
           <i class="fa-solid fa-sliders" style="color: #8b5cf6;"></i>
           <span>App Control &amp; APK</span>
@@ -517,6 +527,64 @@
             <div id="home-layout-sections-list" style="display: flex; flex-direction: column; gap: 12px;">
               <!-- Rendered via JS -->
             </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: BANGLA SUBTITLE MANAGER -->
+      <section id="tab-bangla-subtitle" class="tab-content">
+        <div class="card glass" style="margin-bottom: 18px;">
+          <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+            <div>
+              <h3><i class="fa-solid fa-closed-captioning" style="color: #22c55e;"></i> Bangla Subtitle Category Manager</h3>
+              <p style="font-size: 12.5px; color: var(--text-muted); margin-top: 4px;">
+                Appears right below <strong>Ongoing</strong> on Homepage, and below <strong>Recently Added</strong> in Movies &amp; Series tabs.
+              </p>
+            </div>
+            <button class="btn-primary glow" id="btn-save-bangla-sub" onclick="saveSpecialSection('banglaSubtitle')">
+              <i class="fa-solid fa-floppy-disk"></i> Save Bangla Subtitle Live
+            </button>
+          </div>
+          <div class="card-body">
+            <div style="margin-bottom: 16px;">
+              <label style="font-size: 12px; color: #94a3b8; display: block; margin-bottom: 6px;">Search Catalog to Add Movie or Series:</label>
+              <div class="toolbar-search" style="max-width: 100%; width: 100%;">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="text" id="bangla-sub-picker-input" placeholder="Type movie or series title to add..." oninput="searchSpecialCandidate('banglaSubtitle', this.value)">
+              </div>
+              <div id="bangla-sub-picker-results" style="margin-top: 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; max-height: 260px; overflow-y: auto;"></div>
+            </div>
+            <h4 style="font-size: 13px; color: #e2e8f0; margin-bottom: 10px;">Active Items in Bangla Subtitle (<span id="bangla-sub-active-total">0</span>)</h4>
+            <div id="bangla-sub-items-list" style="display: flex; flex-direction: column; gap: 10px;"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: FOBS TEAM SPECIAL MANAGER -->
+      <section id="tab-fobs-special" class="tab-content">
+        <div class="card glass" style="margin-bottom: 18px;">
+          <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+            <div>
+              <h3><i class="fa-solid fa-gem" style="color: #f59e0b;"></i> FOBS Team Special Category Manager</h3>
+              <p style="font-size: 12.5px; color: var(--text-muted); margin-top: 4px;">
+                Appears right below <strong>Bangla Subtitle</strong> (under Ongoing) on Homepage, and in Movies &amp; Series tabs.
+              </p>
+            </div>
+            <button class="btn-primary glow" id="btn-save-fobs-special" onclick="saveSpecialSection('fobsSpecial')">
+              <i class="fa-solid fa-floppy-disk"></i> Save FOBS Special Live
+            </button>
+          </div>
+          <div class="card-body">
+            <div style="margin-bottom: 16px;">
+              <label style="font-size: 12px; color: #94a3b8; display: block; margin-bottom: 6px;">Search Catalog to Add Movie or Series:</label>
+              <div class="toolbar-search" style="max-width: 100%; width: 100%;">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="text" id="fobs-special-picker-input" placeholder="Type movie or series title to add..." oninput="searchSpecialCandidate('fobsSpecial', this.value)">
+              </div>
+              <div id="fobs-special-picker-results" style="margin-top: 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; max-height: 260px; overflow-y: auto;"></div>
+            </div>
+            <h4 style="font-size: 13px; color: #e2e8f0; margin-bottom: 10px;">Active Items in FOBS Team Special (<span id="fobs-special-active-total">0</span>)</h4>
+            <div id="fobs-special-items-list" style="display: flex; flex-direction: column; gap: 10px;"></div>
           </div>
         </div>
       </section>

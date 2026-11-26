@@ -1336,6 +1336,9 @@ app.get('/api/content', async (req, res) => {
       data.curatedTrending = adminService.getCuratedTrending();
       data.ongoing = adminService.getOngoingItems();
       data.homeSections = adminService.getHomeLayout();
+      const special = adminService.getSpecialSections();
+      data.banglaSubtitle = special.banglaSubtitle;
+      data.fobsSpecial = special.fobsSpecial;
     } catch (_) {}
 
     const jsonString = JSON.stringify(data);
@@ -3804,6 +3807,27 @@ app.post('/api/admin/layout', adminService.authenticate, (req, res) => {
     const result = adminService.saveHomeLayout(sections);
     _contentApiCache = { payload: null, etag: null, timestamp: 0 };
     res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Special Sections: Bangla Subtitle & FOBS Team Special
+app.get('/api/admin/special-sections', adminService.authenticate, (req, res) => {
+  try {
+    const data = adminService.getSpecialSections();
+    res.json({ success: true, ...data });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/special-sections', adminService.authenticate, (req, res) => {
+  try {
+    const { banglaSubtitleIds, fobsSpecialIds } = req.body || {};
+    const result = adminService.saveSpecialSections({ banglaSubtitleIds, fobsSpecialIds });
+    _contentApiCache = { payload: null, etag: null, timestamp: 0 };
+    res.json({ success: true, ...result });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }

@@ -2495,6 +2495,21 @@ function renderHomeFeeds() {
     }
   }
 
+  // 1.6 Bangla Subtitle & FOBS Team Special (Right below Ongoing on Homepage)
+  const renderHomeSpecialRow = (containerId, sectionId, items) => {
+    const el = document.getElementById(containerId);
+    const secEl = document.getElementById(sectionId) || (el ? el.closest('.content-section') : null);
+    if (!el) return;
+    if (Array.isArray(items) && items.length > 0) {
+      if (secEl) secEl.style.display = 'block';
+      el.innerHTML = items.map(it => it.type === 'series' ? renderSeriesCardItem(it) : renderMovieCardItem(it)).join('');
+    } else if (secEl) {
+      secEl.style.display = 'none';
+    }
+  };
+  renderHomeSpecialRow('homeBanglaSubList', 'homeBanglaSubSection', appState.content.banglaSubtitle || []);
+  renderHomeSpecialRow('homeFobsSpecialList', 'homeFobsSpecialSection', appState.content.fobsSpecial || []);
+
   // 2. Coming Soon (Shows only if upcoming items exist in data)
   const upcomingContainer = document.getElementById('upcomingList');
   const upcomingSection = upcomingContainer ? upcomingContainer.closest('.content-section') : null;
@@ -2663,6 +2678,8 @@ function renderHomeFeeds() {
         let listId = '';
         if (sec.type === 'trending') listId = 'trendingList';
         else if (sec.type === 'ongoing') listId = 'ongoingList';
+        else if (sec.type === 'bangla-subtitle' || sec.id === 'bangla-subtitle') listId = 'homeBanglaSubList';
+        else if (sec.type === 'fobs-special' || sec.id === 'fobs-special') listId = 'homeFobsSpecialList';
         else if (sec.type === 'latest') listId = 'latestList';
         else if (sec.type === 'turkish') listId = 'homeTurkishList';
         else if (sec.type === 'anime') listId = 'homeAnimeList';
@@ -3030,6 +3047,25 @@ function renderAllMovies() {
   // B. Recently Added (Strictly sorted by upload / addition date, newest first)
   renderCategoryList('movieRecentList', getRecentlyAddedMovies());
 
+  // B.1 Bangla Subtitle & FOBS Team Special (Movies)
+  const movieBanglaSub = (appState.content.banglaSubtitle || []).filter(it => it.type === 'movie');
+  const movieBanglaSec = document.getElementById('movieBanglaSubSection');
+  if (movieBanglaSub.length > 0) {
+    if (movieBanglaSec) movieBanglaSec.style.display = 'block';
+    renderCategoryList('movieBanglaSubList', movieBanglaSub);
+  } else if (movieBanglaSec) {
+    movieBanglaSec.style.display = 'none';
+  }
+
+  const movieFobsSpecial = (appState.content.fobsSpecial || []).filter(it => it.type === 'movie');
+  const movieSpecialSec = document.getElementById('movieFobsSpecialSection');
+  if (movieFobsSpecial.length > 0) {
+    if (movieSpecialSec) movieSpecialSec.style.display = 'block';
+    renderCategoryList('movieFobsSpecialList', movieFobsSpecial);
+  } else if (movieSpecialSec) {
+    movieSpecialSec.style.display = 'none';
+  }
+
   // C. Bollywood
   const bollywoodMovies = movies.filter(isBollywood);
   renderCategoryList('movieBollywoodList', sortByReleaseDateDesc(bollywoodMovies));
@@ -3247,6 +3283,32 @@ function openSectionDetail(sectionKey, title) {
 
     case 'ongoing':
       items = appState.content.ongoing || [];
+      break;
+
+    case 'bangla-subtitle':
+      items = appState.content.banglaSubtitle || [];
+      break;
+
+    case 'fobs-special':
+      items = appState.content.fobsSpecial || [];
+      break;
+
+    case 'movie-bangla-sub':
+      items = (appState.content.banglaSubtitle || []).filter(it => it.type === 'movie');
+      break;
+
+    case 'movie-fobs-special':
+      items = (appState.content.fobsSpecial || []).filter(it => it.type === 'movie');
+      break;
+
+    case 'series-bangla-sub':
+      items = (appState.content.banglaSubtitle || []).filter(it => it.type === 'series');
+      isOnlySeries = true;
+      break;
+
+    case 'series-fobs-special':
+      items = (appState.content.fobsSpecial || []).filter(it => it.type === 'series');
+      isOnlySeries = true;
       break;
 
     case 'upcoming':
@@ -3484,6 +3546,25 @@ function renderAllSeries() {
 
   // B. Recently Added (Strictly sorted by upload / addition date, newest first)
   renderCategoryList('seriesRecentList', getRecentlyAddedSeries(), false, true);
+
+  // B.1 Bangla Subtitle & FOBS Team Special (Series)
+  const seriesBanglaSub = (appState.content.banglaSubtitle || []).filter(it => it.type === 'series');
+  const seriesBanglaSec = document.getElementById('seriesBanglaSubSection');
+  if (seriesBanglaSub.length > 0) {
+    if (seriesBanglaSec) seriesBanglaSec.style.display = 'block';
+    renderCategoryList('seriesBanglaSubList', seriesBanglaSub, false, true);
+  } else if (seriesBanglaSec) {
+    seriesBanglaSec.style.display = 'none';
+  }
+
+  const seriesFobsSpecial = (appState.content.fobsSpecial || []).filter(it => it.type === 'series');
+  const seriesSpecialSec = document.getElementById('seriesFobsSpecialSection');
+  if (seriesFobsSpecial.length > 0) {
+    if (seriesSpecialSec) seriesSpecialSec.style.display = 'block';
+    renderCategoryList('seriesFobsSpecialList', seriesFobsSpecial, false, true);
+  } else if (seriesSpecialSec) {
+    seriesSpecialSec.style.display = 'none';
+  }
 
   // C. Bollywood Series
   const bollywoodSeries = series.filter(isBollywood);

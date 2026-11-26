@@ -2,6 +2,28 @@
 <html lang="en">
 
 <head>
+  <script>
+    (function() {
+      // Allow ONLY genuine official PC app (Electron), Smart TV, or Android APK
+      var ua = navigator.userAgent || '';
+      var isRealApp = Boolean(window.AndroidApp || window.AndroidBridge || window.Capacitor) ||
+                      Boolean(window.process && window.process.type) ||
+                      ua.indexOf('FOBS-TV-PC') !== -1 ||
+                      ua.indexOf('Electron') !== -1 ||
+                      /Android TV|GoogleTV|Leanback|SmartTV|Tizen|Web0S|BRAVIA|AFT|AppleTV/i.test(ua) ||
+                      location.search.indexOf('app=1') !== -1 ||
+                      location.search.indexOf('app=dev') !== -1;
+
+      if (!isRealApp && location.pathname !== '/download' && !location.pathname.startsWith('/admin')) {
+        try {
+          localStorage.removeItem('fobs_app');
+          document.cookie = 'fobs_app=; Path=/; Expires=Thu, 01 Jan 1970 00:00:01 GMT;';
+        } catch(_) {}
+        // Standard external web browser detected: redirect immediately to official download portal
+        window.location.replace('/download');
+      }
+    })();
+  </script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#020c1c" id="themeColorMeta">
@@ -233,6 +255,40 @@
           </div>
         </div>
 
+        <!-- Section: Ongoing Series & Movies -->
+        <div class="content-section" id="ongoingSection">
+          <div class="section-header">
+            <h2 class="section-title"><i class="fa-solid fa-clock-rotate-left" style="color: #00f2fe; margin-right: 6px;"></i> Ongoing</h2>
+            <span class="section-more" onclick="openSectionDetail('ongoing', 'Ongoing')">All <i
+                class="fa-solid fa-chevron-right"></i></span>
+          </div>
+          <div class="horizontal-scroll" id="ongoingList">
+            <!-- Populated via JS -->
+          </div>
+        </div>
+
+        <!-- Section: Bangla Subtitle -->
+        <div class="content-section" id="homeBanglaSubSection" style="display: none;">
+          <div class="section-header">
+            <h2 class="section-title"><i class="fa-solid fa-closed-captioning" style="color: #22c55e; margin-right: 6px;"></i> Bangla Subtitle</h2>
+            <span class="section-more" onclick="openSectionDetail('bangla-subtitle', 'Bangla Subtitle')">All <i class="fa-solid fa-chevron-right"></i></span>
+          </div>
+          <div class="horizontal-scroll" id="homeBanglaSubList">
+            <!-- Populated via JS -->
+          </div>
+        </div>
+
+        <!-- Section: FOBS Team Special -->
+        <div class="content-section" id="homeFobsSpecialSection" style="display: none;">
+          <div class="section-header">
+            <h2 class="section-title"><i class="fa-solid fa-gem" style="color: #f59e0b; margin-right: 6px;"></i> FOBS Team Special</h2>
+            <span class="section-more" onclick="openSectionDetail('fobs-special', 'FOBS Team Special')">All <i class="fa-solid fa-chevron-right"></i></span>
+          </div>
+          <div class="horizontal-scroll" id="homeFobsSpecialList">
+            <!-- Populated via JS -->
+          </div>
+        </div>
+
         <!-- Section: Coming Soon (Matching Screenshot 2) -->
         <div class="content-section">
           <div class="section-header">
@@ -355,6 +411,28 @@
             <span class="section-more" onclick="openSectionDetail('movie-recent', 'Recently Added Movies')">All <i class="fa-solid fa-chevron-right"></i></span>
           </div>
           <div class="horizontal-scroll" id="movieRecentList">
+            <!-- Populated via JS -->
+          </div>
+        </div>
+
+        <!-- Section: Bangla Subtitle (Movies) -->
+        <div class="content-section" id="movieBanglaSubSection" style="display: none;">
+          <div class="section-header">
+            <h2 class="section-title"><i class="fa-solid fa-closed-captioning" style="color: #22c55e; margin-right: 6px;"></i> Bangla Subtitle</h2>
+            <span class="section-more" onclick="openSectionDetail('movie-bangla-sub', 'Bangla Subtitle Movies')">All <i class="fa-solid fa-chevron-right"></i></span>
+          </div>
+          <div class="horizontal-scroll" id="movieBanglaSubList">
+            <!-- Populated via JS -->
+          </div>
+        </div>
+
+        <!-- Section: FOBS Team Special (Movies) -->
+        <div class="content-section" id="movieFobsSpecialSection" style="display: none;">
+          <div class="section-header">
+            <h2 class="section-title"><i class="fa-solid fa-gem" style="color: #f59e0b; margin-right: 6px;"></i> FOBS Team Special</h2>
+            <span class="section-more" onclick="openSectionDetail('movie-fobs-special', 'FOBS Team Special Movies')">All <i class="fa-solid fa-chevron-right"></i></span>
+          </div>
+          <div class="horizontal-scroll" id="movieFobsSpecialList">
             <!-- Populated via JS -->
           </div>
         </div>
@@ -513,6 +591,28 @@
             <span class="section-more" onclick="openSectionDetail('series-recent', 'Recently Added Series')">All <i class="fa-solid fa-chevron-right"></i></span>
           </div>
           <div class="horizontal-scroll" id="seriesRecentList">
+            <!-- Populated via JS -->
+          </div>
+        </div>
+
+        <!-- Section: Bangla Subtitle (Series) -->
+        <div class="content-section" id="seriesBanglaSubSection" style="display: none;">
+          <div class="section-header">
+            <h2 class="section-title"><i class="fa-solid fa-closed-captioning" style="color: #22c55e; margin-right: 6px;"></i> Bangla Subtitle</h2>
+            <span class="section-more" onclick="openSectionDetail('series-bangla-sub', 'Bangla Subtitle Series')">All <i class="fa-solid fa-chevron-right"></i></span>
+          </div>
+          <div class="horizontal-scroll" id="seriesBanglaSubList">
+            <!-- Populated via JS -->
+          </div>
+        </div>
+
+        <!-- Section: FOBS Team Special (Series) -->
+        <div class="content-section" id="seriesFobsSpecialSection" style="display: none;">
+          <div class="section-header">
+            <h2 class="section-title"><i class="fa-solid fa-gem" style="color: #f59e0b; margin-right: 6px;"></i> FOBS Team Special</h2>
+            <span class="section-more" onclick="openSectionDetail('series-fobs-special', 'FOBS Team Special Series')">All <i class="fa-solid fa-chevron-right"></i></span>
+          </div>
+          <div class="horizontal-scroll" id="seriesFobsSpecialList">
             <!-- Populated via JS -->
           </div>
         </div>
@@ -1515,6 +1615,10 @@
           <button class="action-strip-btn report-btn" id="btnReportIssue" onclick="openReportModal()" title="Report problem with video">
             <i class="fa-solid fa-triangle-exclamation" style="color: #ff4757;"></i>
             <span>Report</span>
+          </button>
+          <button class="action-strip-btn auto-sync-btn" id="btnSubAutoSync" onclick="autoSyncSubtitlesToVideo()" title="Auto Sync Subtitles to Video Runtime" style="background: rgba(0, 242, 254, 0.08); border-color: rgba(0, 242, 254, 0.25);">
+            <i class="fa-solid fa-bolt" style="color: #00f2fe;"></i>
+            <span style="color: #00f2fe; font-weight: 600;">Auto Sync</span>
           </button>
         </div>
 
@@ -3347,8 +3451,16 @@
               <span style="font-size: 13.5px; color: #f1f5f9;">💬 সাবটাইটেল সমস্যা / সাবটাইটেল নেই</span>
             </label>
             <label class="report-option-item" style="display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.04); padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); cursor: pointer;">
+              <input type="radio" name="reportReason" value="Subtitle Auto-Sync Issue / সাবটাইটেল অটো সিঙ্ক মিলছে না" style="accent-color: #ff4757;">
+              <span style="font-size: 13.5px; color: #f1f5f9;">⚡ অটো সিঙ্ক করার পরও সাবটাইটেল মিলছে না</span>
+            </label>
+            <label class="report-option-item" style="display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.04); padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); cursor: pointer;">
               <input type="radio" name="reportReason" value="Extreme Buffering / Slow loading" style="accent-color: #ff4757;">
               <span style="font-size: 13.5px; color: #f1f5f9;">⏳ অতিরিক্ত বাফারিং / লোড হতে দেরি</span>
+            </label>
+            <label class="report-option-item" style="display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.04); padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); cursor: pointer;">
+              <input type="radio" name="reportReason" value="Mismatch Video / Wrong Video / ভুল ভিডিও" style="accent-color: #ff4757;">
+              <span style="font-size: 13.5px; color: #f1f5f9;">🔀 ভুল ভিডিও / Mismatch Video (ভিন্ন মুভি চলছে)</span>
             </label>
             <label class="report-option-item" style="display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.04); padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); cursor: pointer;">
               <input type="radio" name="reportReason" value="Other" style="accent-color: #ff4757;">

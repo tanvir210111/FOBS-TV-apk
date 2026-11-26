@@ -4569,28 +4569,110 @@ class AdminService {
    */
   getHomeLayout() {
     const layoutFile = path.join(__dirname, '..', 'data', 'layout.local.json');
+    let layout = null;
     if (fs.existsSync(layoutFile)) {
       try {
         const parsed = JSON.parse(fs.readFileSync(layoutFile, 'utf8'));
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) layout = parsed;
       } catch (_) {}
     }
-    const content = readContent();
-    if (Array.isArray(content.homeSections) && content.homeSections.length > 0) {
-      return content.homeSections;
+    if (!layout) {
+      const content = readContent();
+      if (Array.isArray(content.homeSections) && content.homeSections.length > 0) {
+        layout = content.homeSections;
+      }
     }
-    return [
-      { id: 'trending', title: 'Top 30 Trending', type: 'trending', enabled: true, limit: 30 },
-      { id: 'ongoing', title: 'Ongoing Series & Movies', type: 'ongoing', enabled: true, limit: 24 },
-      { id: 'latest', title: 'Latest Added Content', type: 'latest', enabled: true, limit: 36 },
-      { id: 'korean-drama', title: 'K-Drama (Hindi Dubbed)', type: 'category', category: 'K-Drama (Hindi Dubbed)', enabled: true, limit: 24 },
-      { id: 'turkish', title: 'Turkish (Hindi Dubbed)', type: 'turkish', enabled: true, limit: 24 },
-      { id: 'anime', title: 'Anime Series & Movies', type: 'anime', enabled: true, limit: 24 },
-      { id: 'hollywood-movies', title: 'Hollywood Movies', type: 'category', category: 'Hollywood Movies', enabled: true, limit: 24 },
-      { id: 'bollywood-movies', title: 'Bollywood Movies', type: 'category', category: 'Bollywood Movies', enabled: true, limit: 24 },
-      { id: 'series', title: 'Web Series Collection', type: 'series', enabled: true, limit: 24 },
-      { id: 'movies', title: 'Cinema Movies', type: 'movies', enabled: true, limit: 24 }
+    if (!layout) {
+      layout = [
+        { id: 'trending', title: 'Top 30 Trending', type: 'trending', enabled: true, limit: 30 },
+        { id: 'ongoing', title: 'Ongoing Series & Movies', type: 'ongoing', enabled: true, limit: 24 },
+        { id: 'bangla-subtitle', title: 'Bangla Subtitle', type: 'bangla-subtitle', enabled: true, limit: 24 },
+        { id: 'fobs-special', title: 'FOBS Team Special', type: 'fobs-special', enabled: true, limit: 24 },
+        { id: 'latest', title: 'Latest Added Content', type: 'latest', enabled: true, limit: 36 },
+        { id: 'korean-drama', title: 'K-Drama (Hindi Dubbed)', type: 'category', category: 'K-Drama (Hindi Dubbed)', enabled: true, limit: 24 },
+        { id: 'turkish', title: 'Turkish (Hindi Dubbed)', type: 'turkish', enabled: true, limit: 24 },
+        { id: 'anime', title: 'Anime Series & Movies', type: 'anime', enabled: true, limit: 24 },
+        { id: 'hollywood-movies', title: 'Hollywood Movies', type: 'category', category: 'Hollywood Movies', enabled: true, limit: 24 },
+        { id: 'bollywood-movies', title: 'Bollywood Movies', type: 'category', category: 'Bollywood Movies', enabled: true, limit: 24 },
+        { id: 'series', title: 'Web Series Collection', type: 'series', enabled: true, limit: 24 },
+        { id: 'movies', title: 'Cinema Movies', type: 'movies', enabled: true, limit: 24 }
+      ];
+    } else {
+      // Ensure bangla-subtitle & fobs-special exist right below ongoing if not yet present
+      const hasBangla = layout.some(s => s.id === 'bangla-subtitle' || s.type === 'bangla-subtitle');
+      const hasSpecial = layout.some(s => s.id === 'fobs-special' || s.type === 'fobs-special');
+      if (!hasBangla || !hasSpecial) {
+        const ongoingIdx = layout.findIndex(s => s.type === 'ongoing' || s.id === 'ongoing');
+        let insertAt = ongoingIdx >= 0 ? ongoingIdx + 1 : 2;
+        if (!hasBangla) {
+          layout.splice(insertAt, 0, { id: 'bangla-subtitle', title: 'Bangla Subtitle', type: 'bangla-subtitle', enabled: true, limit: 24 });
+          insertAt++;
+        }
+        if (!hasSpecial) {
+          layout.splice(insertAt, 0, { id: 'fobs-special', title: 'FOBS Team Special', type: 'fobs-special', enabled: true, limit: 24 });
+        }
+      }
+    }
+    return layout;
+  }
+
+  /**
+   * Special Curated Sections: Bangla Subtitle & FOBS Team Special
+   * Stored permanently in data/special_sections.local.json (git-immune)
+   */
+  getSpecialSections() {
+    const specialFile = path.join(__dirname, '..', 'data', 'special_sections.local.json');
+    const content = readContent();
+    const allItems = [
+      ...(content.movies || []).map(m => ({ ...m, type: 'movie' })),
+      ...(content.series || []).map(s => ({ ...s, type: 'series' }))
     ];
+    const itemMap = new Map(allItems.map(it => [String(it.id), it]));
+
+    let saved = { banglaSubtitle: [], fobsSpecial: [] };
+    let fileExists = false;
+    if (fs.existsSync(specialFile)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(specialFile, 'utf8'));
+        if (parsed && typeof parsed === 'object') {
+          saved.banglaSubtitle = Array.isArray(parsed.banglaSubtitle) ? parsed.banglaSubtitle : [];
+          saved.fobsSpecial = Array.isArray(parsed.fobsSpecial) ? parsed.fobsSpecial : [];
+          fileExists = true;
+        }
+      } catch (_) {}
+    }
+
+    // Auto-seed Bangla Subtitle on very first run if file doesn't exist yet
+    if (!fileExists) {
+      saved.banglaSubtitle = allItems
+        .filter(it => it.hasBanglaSub || (it.title || '').toLowerCase().includes('bangla') || (it.id === 'mb-s-579116273137862480'))
+        .slice(0, 20)
+        .map(it => String(it.id));
+      try {
+        atomicWriteFile(specialFile, JSON.stringify(saved, null, 2));
+      } catch (_) {}
+    }
+
+    const resolveIds = (ids) => ids.map(id => itemMap.get(String(id))).filter(Boolean);
+
+    return {
+      banglaSubtitleIds: saved.banglaSubtitle,
+      fobsSpecialIds: saved.fobsSpecial,
+      banglaSubtitle: resolveIds(saved.banglaSubtitle),
+      fobsSpecial: resolveIds(saved.fobsSpecial)
+    };
+  }
+
+  saveSpecialSections({ banglaSubtitleIds, fobsSpecialIds }) {
+    const specialFile = path.join(__dirname, '..', 'data', 'special_sections.local.json');
+    const current = this.getSpecialSections();
+    const next = {
+      banglaSubtitle: Array.isArray(banglaSubtitleIds) ? [...new Set(banglaSubtitleIds.map(String))] : current.banglaSubtitleIds,
+      fobsSpecial: Array.isArray(fobsSpecialIds) ? [...new Set(fobsSpecialIds.map(String))] : current.fobsSpecialIds,
+      updatedAt: new Date().toISOString()
+    };
+    atomicWriteFile(specialFile, JSON.stringify(next, null, 2));
+    return this.getSpecialSections();
   }
 
   saveHomeLayout(sections) {

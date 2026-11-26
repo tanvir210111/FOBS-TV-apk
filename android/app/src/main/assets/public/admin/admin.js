@@ -282,6 +282,10 @@ function switchAdminTab(tabName) {
     case 'organize':
       loadHomeLayout();
       break;
+    case 'bangla-subtitle':
+    case 'fobs-special':
+      loadSpecialSections();
+      break;
     case 'ongoing':
       loadOngoingData();
       break;
@@ -5854,4 +5858,187 @@ window.removeHomeSection = removeHomeSection;
 window.addNewSectionToLayout = addNewSectionToLayout;
 window.saveHomeLayoutFromAdmin = saveHomeLayoutFromAdmin;
 window.resetDefaultHomeLayout = resetDefaultHomeLayout;
+
+// ============================================================
+// SPECIAL SECTIONS MANAGER: BANGLA SUBTITLE & FOBS TEAM SPECIAL
+// ============================================================
+let specialSectionsState = {
+  banglaSubtitleIds: [],
+  fobsSpecialIds: [],
+  banglaSubtitle: [],
+  fobsSpecial: [],
+  allCatalogCache: null
+};
+
+async function ensureSpecialCatalogCache() {
+  if (Array.isArray(specialSectionsState.allCatalogCache) && specialSectionsState.allCatalogCache.length > 0) {
+    return specialSectionsState.allCatalogCache;
+  }
+  try {
+    const [mRes, sRes] = await Promise.all([
+      authFetch(`${API_BASE}/api/admin/movies`),
+      authFetch(`${API_BASE}/api/admin/series`)
+    ]);
+    const mData = await mRes.json();
+    const sData = await sRes.json();
+    const movies = (mData.movies || []).map(m => ({ ...m, type: 'movie' }));
+    const series = (sData.series || []).map(s => ({ ...s, type: 'series' }));
+    specialSectionsState.allCatalogCache = [...series, ...movies];
+  } catch (e) {
+    specialSectionsState.allCatalogCache = [];
+  }
+  return specialSectionsState.allCatalogCache;
+}
+
+async function loadSpecialSections() {
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/special-sections`);
+    const data = await res.json();
+    if (data && data.success) {
+      specialSectionsState.banglaSubtitleIds = data.banglaSubtitleIds || [];
+      specialSectionsState.fobsSpecialIds = data.fobsSpecialIds || [];
+      specialSectionsState.banglaSubtitle = data.banglaSubtitle || [];
+      specialSectionsState.fobsSpecial = data.fobsSpecial || [];
+    }
+  } catch (err) {
+    showToast('Failed to load special sections: ' + err.message, 'error');
+  }
+  renderSpecialSectionList('banglaSubtitle');
+  renderSpecialSectionList('fobsSpecial');
+  await ensureSpecialCatalogCache();
+}
+
+function renderSpecialSectionList(key) {
+  const isBangla = key === 'banglaSubtitle';
+  const listEl = document.getElementById(isBangla ? 'bangla-sub-items-list' : 'fobs-special-items-list');
+  const totalEl = document.getElementById(isBangla ? 'bangla-sub-active-total' : 'fobs-special-active-total');
+  const badgeEl = document.getElementById(isBangla ? 'badge-bangla-sub-count' : 'badge-fobs-special-count');
+  const items = specialSectionsState[key] || [];
+
+  if (totalEl) totalEl.textContent = items.length;
+  if (badgeEl) badgeEl.textContent = items.length;
+  if (!listEl) return;
+
+  if (items.length === 0) {
+    listEl.innerHTML = '<div style="padding: 18px; text-align: center; color: #94a3b8; background: rgba(255,255,255,0.03); border-radius: 10px;">No items added yet. Use the search box above to add movies or series.</div>';
+    return;
+  }
+
+  listEl.innerHTML = items.map((it, idx) => `
+    <div class="card glass" style="padding: 10px 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid rgba(255,255,255,0.08);">
+      <div style="display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1;">
+        <span style="font-weight: 800; color: #00f2fe; width: 24px;">#${idx + 1}</span>
+        <img src="${getOptimizedImageUrl(it.poster || 'assets/fobs_logo.png')}" style="width: 38px; height: 54px; object-fit: cover; border-radius: 6px;" onerror="this.src='assets/fobs_logo.png'">
+        <div style="min-width: 0;">
+          <div style="font-weight: 700; font-size: 13.5px; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(it.title || 'Untitled')}</div>
+          <div style="font-size: 11.5px; color: #94a3b8;">${it.type === 'series' ? '📺 Series' : '🎬 Movie'} &bull; ${escapeHtml(it.year || '')}</div>
+        </div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+        <button type="button" class="btn-icon" onclick="moveSpecialItem('${key}', ${idx}, -1)" ${idx === 0 ? 'disabled style="opacity:0.3;"' : ''} title="Move Up"><i class="fa-solid fa-arrow-up"></i></button>
+        <button type="button" class="btn-icon" onclick="moveSpecialItem('${key}', ${idx}, 1)" ${idx === items.length - 1 ? 'disabled style="opacity:0.3;"' : ''} title="Move Down"><i class="fa-solid fa-arrow-down"></i></button>
+        <button type="button" class="btn-icon" style="color: #ef4444;" onclick="removeSpecialItem('${key}', '${escapeHtml(String(it.id))}')" title="Remove"><i class="fa-solid fa-trash-can"></i></button>
+      </div>
+    </div>
+  `).join('');
+}
+
+async function searchSpecialCandidate(key, query) {
+  const isBangla = key === 'banglaSubtitle';
+  const resEl = document.getElementById(isBangla ? 'bangla-sub-picker-results' : 'fobs-special-picker-results');
+  if (!resEl) return;
+
+  const q = (query || '').trim().toLowerCase();
+  if (!q) {
+    resEl.innerHTML = '';
+    return;
+  }
+
+  const catalog = await ensureSpecialCatalogCache();
+  const existingSet = new Set((specialSectionsState[`${key}Ids`] || []).map(String));
+  const matches = catalog.filter(it => (it.title || '').toLowerCase().includes(q)).slice(0, 12);
+
+  if (matches.length === 0) {
+    resEl.innerHTML = '<div style="color: #94a3b8; font-size: 12px; padding: 8px;">No matching movie or series found.</div>';
+    return;
+  }
+
+  resEl.innerHTML = matches.map(it => {
+    const isAdded = existingSet.has(String(it.id));
+    return `
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; background: rgba(15,23,42,0.85); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px;">
+        <div style="display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1;">
+          <img src="${getOptimizedImageUrl(it.poster || 'assets/fobs_logo.png')}" style="width: 30px; height: 42px; object-fit: cover; border-radius: 4px;" onerror="this.src='assets/fobs_logo.png'">
+          <div style="min-width: 0;">
+            <div style="font-size: 12px; font-weight: 600; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(it.title)}</div>
+            <div style="font-size: 10.5px; color: #94a3b8;">${it.type === 'series' ? 'Series' : 'Movie'} • ${escapeHtml(it.year || '')}</div>
+          </div>
+        </div>
+        <button type="button" class="${isAdded ? 'btn-ghost' : 'btn-primary'}" style="padding: 4px 10px; font-size: 11px; flex-shrink: 0;" ${isAdded ? 'disabled' : ''} onclick="addSpecialItem('${key}', '${escapeHtml(String(it.id))}')">
+          ${isAdded ? 'Added' : '+ Add'}
+        </button>
+      </div>
+    `;
+  }).join('');
+}
+
+async function addSpecialItem(key, itemId) {
+  const catalog = await ensureSpecialCatalogCache();
+  const item = catalog.find(it => String(it.id) === String(itemId));
+  if (!item) return;
+
+  const idKey = `${key}Ids`;
+  if (!specialSectionsState[idKey].includes(String(itemId))) {
+    specialSectionsState[idKey].unshift(String(itemId));
+    specialSectionsState[key].unshift(item);
+  }
+  renderSpecialSectionList(key);
+  const input = document.getElementById(key === 'banglaSubtitle' ? 'bangla-sub-picker-input' : 'fobs-special-picker-input');
+  if (input) searchSpecialCandidate(key, input.value);
+  await saveSpecialSection(key, true);
+}
+
+async function removeSpecialItem(key, itemId) {
+  const idKey = `${key}Ids`;
+  specialSectionsState[idKey] = specialSectionsState[idKey].filter(id => String(id) !== String(itemId));
+  specialSectionsState[key] = specialSectionsState[key].filter(it => String(it.id) !== String(itemId));
+  renderSpecialSectionList(key);
+  await saveSpecialSection(key, true);
+}
+
+async function moveSpecialItem(key, idx, dir) {
+  const target = idx + dir;
+  const list = specialSectionsState[key];
+  const idList = specialSectionsState[`${key}Ids`];
+  if (target < 0 || target >= list.length) return;
+  [list[idx], list[target]] = [list[target], list[idx]];
+  [idList[idx], idList[target]] = [idList[target], idList[idx]];
+  renderSpecialSectionList(key);
+}
+
+async function saveSpecialSection(key, silent = false) {
+  try {
+    const payload = key === 'banglaSubtitle'
+      ? { banglaSubtitleIds: specialSectionsState.banglaSubtitleIds }
+      : { fobsSpecialIds: specialSectionsState.fobsSpecialIds };
+    const res = await authFetch(`${API_BASE}/api/admin/special-sections`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error || 'Save failed');
+    if (!silent) showToast('Saved permanently & synced live with App!', 'success');
+  } catch (err) {
+    showToast('Error saving section: ' + err.message, 'error');
+  }
+}
+
+window.loadSpecialSections = loadSpecialSections;
+window.searchSpecialCandidate = searchSpecialCandidate;
+window.addSpecialItem = addSpecialItem;
+window.removeSpecialItem = removeSpecialItem;
+window.moveSpecialItem = moveSpecialItem;
+window.saveSpecialSection = saveSpecialSection;
+
 
