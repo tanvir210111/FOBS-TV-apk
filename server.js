@@ -3824,10 +3824,39 @@ app.get('/api/admin/special-sections', adminService.authenticate, (req, res) => 
 
 app.post('/api/admin/special-sections', adminService.authenticate, (req, res) => {
   try {
-    const { banglaSubtitleIds, fobsSpecialIds } = req.body || {};
-    const result = adminService.saveSpecialSections({ banglaSubtitleIds, fobsSpecialIds });
+    const { banglaSubtitleIds, fobsSpecialIds, badges } = req.body || {};
+    const result = adminService.saveSpecialSections({ banglaSubtitleIds, fobsSpecialIds, badges });
     _contentApiCache = { payload: null, etag: null, timestamp: 0 };
     res.json({ success: true, ...result });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Admin Custom Subtitle Upload & Management
+app.get('/api/admin/subtitles/:itemId', adminService.authenticate, (req, res) => {
+  try {
+    const subs = adminService.getCustomSubtitlesForMedia(req.params.itemId, '', 0, 0);
+    res.json({ success: true, subtitles: subs });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/subtitles/upload', adminService.authenticate, (req, res) => {
+  try {
+    const entry = adminService.uploadCustomSubtitle(req.body || {});
+    _contentApiCache = { payload: null, etag: null, timestamp: 0 };
+    res.json({ success: true, subtitle: entry });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.delete('/api/admin/subtitles/:itemId/:subId', adminService.authenticate, (req, res) => {
+  try {
+    const result = adminService.deleteCustomSubtitle(req.params.itemId, req.params.subId);
+    res.json(result);
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -4346,8 +4375,14 @@ app.post('/api/comments/:mediaId/:commentId/like', async (req, res) => {
 // 1. Get default subtitle tracks for active media
 app.get('/api/subtitles', async (req, res) => {
   try {
+    const customSubs = adminService.getCustomSubtitlesForMedia(
+      req.query.itemId || '',
+      req.query.subjectId || '',
+      req.query.season || 0,
+      req.query.episode || 0
+    );
     const list = await subtitleService.getSubtitles(req.query);
-    res.json({ success: true, subtitles: list });
+    res.json({ success: true, subtitles: [...customSubs, ...(list || [])] });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }

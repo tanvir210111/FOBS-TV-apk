@@ -4618,6 +4618,7 @@ class AdminService {
 
   /**
    * Special Curated Sections: Bangla Subtitle & FOBS Team Special
+   * Each has 3 independent tabs: home, movies, series + editable badges
    * Stored permanently in data/special_sections.local.json (git-immune)
    */
   getSpecialSections() {
@@ -4629,15 +4630,47 @@ class AdminService {
     ];
     const itemMap = new Map(allItems.map(it => [String(it.id), it]));
 
-    let saved = { banglaSubtitle: [], fobsSpecial: [] };
+    let saved = {
+      banglaSubtitle: { home: [], movies: [], series: [] },
+      fobsSpecial: { home: [], movies: [], series: [] },
+      badges: { banglaSubtitle: {}, fobsSpecial: {} }
+    };
     let fileExists = false;
     let hasAdminUpdated = false;
+    let needsSave = false;
+
+    const normalizeBuckets = (rawVal) => {
+      if (Array.isArray(rawVal)) {
+        needsSave = true;
+        const ids = rawVal.map(String);
+        return {
+          home: ids,
+          movies: ids.filter(id => itemMap.get(id)?.type === 'movie'),
+          series: ids.filter(id => itemMap.get(id)?.type === 'series')
+        };
+      }
+      if (rawVal && typeof rawVal === 'object') {
+        return {
+          home: Array.isArray(rawVal.home) ? rawVal.home.map(String) : [],
+          movies: Array.isArray(rawVal.movies) ? rawVal.movies.map(String) : [],
+          series: Array.isArray(rawVal.series) ? rawVal.series.map(String) : []
+        };
+      }
+      return { home: [], movies: [], series: [] };
+    };
+
     if (fs.existsSync(specialFile)) {
       try {
         const parsed = JSON.parse(fs.readFileSync(specialFile, 'utf8'));
         if (parsed && typeof parsed === 'object') {
-          saved.banglaSubtitle = Array.isArray(parsed.banglaSubtitle) ? parsed.banglaSubtitle : [];
-          saved.fobsSpecial = Array.isArray(parsed.fobsSpecial) ? parsed.fobsSpecial : [];
+          saved.banglaSubtitle = normalizeBuckets(parsed.banglaSubtitle);
+          saved.fobsSpecial = normalizeBuckets(parsed.fobsSpecial);
+          saved.badges = (parsed.badges && typeof parsed.badges === 'object')
+            ? {
+                banglaSubtitle: parsed.badges.banglaSubtitle || {},
+                fobsSpecial: parsed.badges.fobsSpecial || {}
+              }
+            : { banglaSubtitle: {}, fobsSpecial: {} };
           hasAdminUpdated = Boolean(parsed.updatedAt);
           fileExists = true;
         }
@@ -4645,43 +4678,209 @@ class AdminService {
     }
 
     // Auto-seed Bangla Subtitle & FOBS Team Special if not yet customized by admin
-    if (!fileExists || (!hasAdminUpdated && (saved.banglaSubtitle.length === 0 || saved.fobsSpecial.length === 0))) {
-      if (saved.banglaSubtitle.length === 0) {
-        saved.banglaSubtitle = allItems
+    if (!fileExists || (!hasAdminUpdated && (saved.banglaSubtitle.home.length === 0 || saved.fobsSpecial.home.length === 0))) {
+      if (saved.banglaSubtitle.home.length === 0) {
+        const seeded = allItems
           .filter(it => it.hasBanglaSub || (it.title || '').toLowerCase().includes('bangla') || (it.id === 'mb-s-579116273137862480'))
-          .slice(0, 20)
-          .map(it => String(it.id));
+          .slice(0, 20);
+        saved.banglaSubtitle = {
+          home: seeded.map(it => String(it.id)),
+          movies: seeded.filter(it => it.type === 'movie').map(it => String(it.id)),
+          series: seeded.filter(it => it.type === 'series').map(it => String(it.id))
+        };
+        needsSave = true;
       }
-      if (saved.fobsSpecial.length === 0) {
-        saved.fobsSpecial = allItems
-          .slice(0, 10)
-          .map(it => String(it.id));
+      if (saved.fobsSpecial.home.length === 0) {
+        const seededSp = allItems.slice(0, 10);
+        saved.fobsSpecial = {
+          home: seededSp.map(it => String(it.id)),
+          movies: seededSp.filter(it => it.type === 'movie').map(it => String(it.id)),
+          series: seededSp.filter(it => it.type === 'series').map(it => String(it.id))
+        };
+        needsSave = true;
       }
+    }
+
+    if (needsSave) {
       try {
         atomicWriteFile(specialFile, JSON.stringify(saved, null, 2));
       } catch (_) { }
     }
 
-    const resolveIds = (ids) => ids.map(id => itemMap.get(String(id))).filter(Boolean);
+    const resolveBucket = (ids, sectionKey, defaultBadge) => {
+      const badgeMap = saved.badges[sectionKey] || {};
+      return ids.map(id => {
+        const it = itemMap.get(String(id));
+        if (!it) return null;
+        const customBadge = badgeMap[String(id)];
+        return {
+          ...it,
+          badgeLeft: customBadge !== undefined && customBadge !== '' ? customBadge : (it.badgeLeft || defaultBadge)
+        };
+      }).filter(Boolean);
+    };
 
     return {
       banglaSubtitleIds: saved.banglaSubtitle,
       fobsSpecialIds: saved.fobsSpecial,
-      banglaSubtitle: resolveIds(saved.banglaSubtitle),
-      fobsSpecial: resolveIds(saved.fobsSpecial)
+      badges: saved.badges,
+      banglaSubtitle: {
+        home: resolveBucket(saved.banglaSubtitle.home, 'banglaSubtitle', 'Bangla Sub'),
+        movies: resolveBucket(saved.banglaSubtitle.movies, 'banglaSubtitle', 'Bangla Sub'),
+        series: resolveBucket(saved.banglaSubtitle.series, 'banglaSubtitle', 'Bangla Sub')
+      },
+      fobsSpecial: {
+        home: resolveBucket(saved.fobsSpecial.home, 'fobsSpecial', 'FOBS Special'),
+        movies: resolveBucket(saved.fobsSpecial.movies, 'fobsSpecial', 'FOBS Special'),
+        series: resolveBucket(saved.fobsSpecial.series, 'fobsSpecial', 'FOBS Special')
+      }
     };
   }
 
-  saveSpecialSections({ banglaSubtitleIds, fobsSpecialIds }) {
+  saveSpecialSections({ banglaSubtitleIds, fobsSpecialIds, badges }) {
     const specialFile = path.join(__dirname, '..', 'data', 'special_sections.local.json');
     const current = this.getSpecialSections();
+    const cleanBucket = (b, fallback) => {
+      if (!b || typeof b !== 'object') return fallback;
+      return {
+        home: Array.isArray(b.home) ? [...new Set(b.home.map(String))] : fallback.home,
+        movies: Array.isArray(b.movies) ? [...new Set(b.movies.map(String))] : fallback.movies,
+        series: Array.isArray(b.series) ? [...new Set(b.series.map(String))] : fallback.series
+      };
+    };
     const next = {
-      banglaSubtitle: Array.isArray(banglaSubtitleIds) ? [...new Set(banglaSubtitleIds.map(String))] : current.banglaSubtitleIds,
-      fobsSpecial: Array.isArray(fobsSpecialIds) ? [...new Set(fobsSpecialIds.map(String))] : current.fobsSpecialIds,
+      banglaSubtitle: cleanBucket(banglaSubtitleIds, current.banglaSubtitleIds),
+      fobsSpecial: cleanBucket(fobsSpecialIds, current.fobsSpecialIds),
+      badges: badges && typeof badges === 'object' ? {
+        banglaSubtitle: { ...(current.badges?.banglaSubtitle || {}), ...(badges.banglaSubtitle || {}) },
+        fobsSpecial: { ...(current.badges?.fobsSpecial || {}), ...(badges.fobsSpecial || {}) }
+      } : current.badges,
       updatedAt: new Date().toISOString()
     };
     atomicWriteFile(specialFile, JSON.stringify(next, null, 2));
     return this.getSpecialSections();
+  }
+
+  /**
+   * Custom Manual Subtitles Management (Admin Uploaded .srt / .vtt with Custom Name)
+   * Saved permanently in data/custom_subtitles.local.json & public/subtitles/
+   */
+  _readCustomSubtitlesMap() {
+    const file = path.join(__dirname, '..', 'data', 'custom_subtitles.local.json');
+    if (fs.existsSync(file)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+        if (parsed && typeof parsed === 'object') return parsed;
+      } catch (_) { }
+    }
+    return {};
+  }
+
+  uploadCustomSubtitle({ itemId, subjectId, season = 0, episode = 0, label, filename, content }) {
+    if (!itemId || !content) throw new Error('Item ID and subtitle content are required');
+    const cleanLabel = (label || 'Bangla (FOBS Admin)').trim();
+    const ext = (filename || '').toLowerCase().endsWith('.vtt') ? 'vtt' : 'srt';
+    const se = parseInt(season, 10) || 0;
+    const ep = parseInt(episode, 10) || 0;
+
+    const subDir = path.join(__dirname, '..', 'public', 'subtitles');
+    if (!fs.existsSync(subDir)) fs.mkdirSync(subDir, { recursive: true });
+
+    const safeId = String(itemId).replace(/[^a-zA-Z0-9_-]/g, '_');
+    const outName = `custom_${safeId}_s${se}_e${ep}_${Date.now()}.${ext}`;
+    const outPath = path.join(subDir, outName);
+    fs.writeFileSync(outPath, String(content), 'utf8');
+
+    const map = this._readCustomSubtitlesMap();
+    const key = String(itemId);
+    if (!Array.isArray(map[key])) map[key] = [];
+    const entry = {
+      id: `csub_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      itemId: key,
+      subjectId: subjectId ? String(subjectId) : '',
+      season: se,
+      episode: ep,
+      label: cleanLabel,
+      url: `/subtitles/${outName}`,
+      format: ext,
+      uploadedAt: new Date().toISOString()
+    };
+    map[key].unshift(entry);
+
+    const file = path.join(__dirname, '..', 'data', 'custom_subtitles.local.json');
+    atomicWriteFile(file, JSON.stringify(map, null, 2));
+
+    // Also mark item hasBanglaSub = true in content
+    try {
+      const cData = readContent();
+      const target = [...(cData.movies || []), ...(cData.series || [])].find(x => String(x.id) === key);
+      if (target) {
+        target.hasBanglaSub = true;
+        writeContent(cData);
+      }
+    } catch (_) { }
+
+    return entry;
+  }
+
+  getCustomSubtitlesForMedia(itemId = '', subjectId = '', season = 0, episode = 0) {
+    const map = this._readCustomSubtitlesMap();
+    const se = parseInt(season, 10) || 0;
+    const ep = parseInt(episode, 10) || 0;
+    const candidates = [];
+
+    const keysToCheck = new Set();
+    if (itemId) keysToCheck.add(String(itemId));
+    if (subjectId) {
+      const cleanSId = String(subjectId).replace(/^mb-[s|m]-/, '');
+      keysToCheck.add(cleanSId);
+      keysToCheck.add(`mb-m-${cleanSId}`);
+      keysToCheck.add(`mb-s-${cleanSId}`);
+    }
+
+    for (const k of keysToCheck) {
+      if (Array.isArray(map[k])) {
+        candidates.push(...map[k]);
+      }
+    }
+
+    // Also scan by subjectId property if needed
+    if (subjectId && candidates.length === 0) {
+      const cleanSId = String(subjectId).replace(/^mb-[s|m]-/, '');
+      for (const arr of Object.values(map)) {
+        if (!Array.isArray(arr)) continue;
+        for (const sub of arr) {
+          if (sub.subjectId && String(sub.subjectId).replace(/^mb-[s|m]-/, '') === cleanSId) {
+            candidates.push(sub);
+          }
+        }
+      }
+    }
+
+    return candidates.filter(sub => {
+      if (se === 0 && ep === 0) return true;
+      return (sub.season === 0 && sub.episode === 0) || (sub.season === se && sub.episode === ep);
+    }).map(sub => ({
+      id: sub.id,
+      language: sub.label,
+      langCode: 'bn',
+      isCustom: true,
+      isFobsSpecial: true,
+      source: 'FOBS Official Upload',
+      url: sub.url,
+      format: sub.format || 'srt'
+    }));
+  }
+
+  deleteCustomSubtitle(itemId, subId) {
+    const map = this._readCustomSubtitlesMap();
+    const key = String(itemId);
+    if (Array.isArray(map[key])) {
+      map[key] = map[key].filter(s => s.id !== subId);
+      const file = path.join(__dirname, '..', 'data', 'custom_subtitles.local.json');
+      atomicWriteFile(file, JSON.stringify(map, null, 2));
+    }
+    return { success: true };
   }
 
   saveHomeLayout(sections) {

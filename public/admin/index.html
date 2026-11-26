@@ -538,7 +538,7 @@
             <div>
               <h3><i class="fa-solid fa-closed-captioning" style="color: #22c55e;"></i> Bangla Subtitle Category Manager</h3>
               <p style="font-size: 12.5px; color: var(--text-muted); margin-top: 4px;">
-                Appears right below <strong>Ongoing</strong> on Homepage, and below <strong>Recently Added</strong> in Movies &amp; Series tabs.
+                Manage <strong>Homepage</strong>, <strong>Movies</strong>, and <strong>Series</strong> separately. Edit card badges &amp; upload custom subtitles with custom display names.
               </p>
             </div>
             <button class="btn-primary glow" id="btn-save-bangla-sub" onclick="saveSpecialSection('banglaSubtitle')">
@@ -546,15 +546,28 @@
             </button>
           </div>
           <div class="card-body">
+            <!-- 3 Sub-Tabs: Homepage | Movies | Series -->
+            <div style="display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap;">
+              <button type="button" class="btn-tab active" id="bangla-sub-tab-home" onclick="setSpecialBucketTab('banglaSubtitle', 'home')">
+                <i class="fa-solid fa-house"></i> Homepage (<span id="bangla-sub-count-home">0</span>)
+              </button>
+              <button type="button" class="btn-tab" id="bangla-sub-tab-movies" onclick="setSpecialBucketTab('banglaSubtitle', 'movies')">
+                <i class="fa-solid fa-film"></i> Movies (<span id="bangla-sub-count-movies">0</span>)
+              </button>
+              <button type="button" class="btn-tab" id="bangla-sub-tab-series" onclick="setSpecialBucketTab('banglaSubtitle', 'series')">
+                <i class="fa-solid fa-tv"></i> Series (<span id="bangla-sub-count-series">0</span>)
+              </button>
+            </div>
+
             <div style="margin-bottom: 16px;">
-              <label style="font-size: 12px; color: #94a3b8; display: block; margin-bottom: 6px;">Search Catalog to Add Movie or Series:</label>
+              <label style="font-size: 12px; color: #94a3b8; display: block; margin-bottom: 6px;">Search Catalog to Add to <strong id="bangla-sub-bucket-label" style="color:#00f2fe;">Homepage</strong>:</label>
               <div class="toolbar-search" style="max-width: 100%; width: 100%;">
                 <i class="fa-solid fa-magnifying-glass"></i>
-                <input type="text" id="bangla-sub-picker-input" placeholder="Type movie or series title to add..." oninput="searchSpecialCandidate('banglaSubtitle', this.value)">
+                <input type="text" id="bangla-sub-picker-input" placeholder="Type title to add..." oninput="searchSpecialCandidate('banglaSubtitle', this.value)">
               </div>
               <div id="bangla-sub-picker-results" style="margin-top: 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; max-height: 260px; overflow-y: auto;"></div>
             </div>
-            <h4 style="font-size: 13px; color: #e2e8f0; margin-bottom: 10px;">Active Items in Bangla Subtitle (<span id="bangla-sub-active-total">0</span>)</h4>
+            <h4 style="font-size: 13px; color: #e2e8f0; margin-bottom: 10px;">Active Items (<span id="bangla-sub-active-total">0</span>)</h4>
             <div id="bangla-sub-items-list" style="display: flex; flex-direction: column; gap: 10px;"></div>
           </div>
         </div>
@@ -567,7 +580,7 @@
             <div>
               <h3><i class="fa-solid fa-gem" style="color: #f59e0b;"></i> FOBS Team Special Category Manager</h3>
               <p style="font-size: 12.5px; color: var(--text-muted); margin-top: 4px;">
-                Appears right below <strong>Bangla Subtitle</strong> (under Ongoing) on Homepage, and in Movies &amp; Series tabs.
+                Manage <strong>Homepage</strong>, <strong>Movies</strong>, and <strong>Series</strong> separately with editable card badges.
               </p>
             </div>
             <button class="btn-primary glow" id="btn-save-fobs-special" onclick="saveSpecialSection('fobsSpecial')">
@@ -575,19 +588,72 @@
             </button>
           </div>
           <div class="card-body">
+            <!-- 3 Sub-Tabs: Homepage | Movies | Series -->
+            <div style="display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap;">
+              <button type="button" class="btn-tab active" id="fobs-special-tab-home" onclick="setSpecialBucketTab('fobsSpecial', 'home')">
+                <i class="fa-solid fa-house"></i> Homepage (<span id="fobs-special-count-home">0</span>)
+              </button>
+              <button type="button" class="btn-tab" id="fobs-special-tab-movies" onclick="setSpecialBucketTab('fobsSpecial', 'movies')">
+                <i class="fa-solid fa-film"></i> Movies (<span id="fobs-special-count-movies">0</span>)
+              </button>
+              <button type="button" class="btn-tab" id="fobs-special-tab-series" onclick="setSpecialBucketTab('fobsSpecial', 'series')">
+                <i class="fa-solid fa-tv"></i> Series (<span id="fobs-special-count-series">0</span>)
+              </button>
+            </div>
+
             <div style="margin-bottom: 16px;">
-              <label style="font-size: 12px; color: #94a3b8; display: block; margin-bottom: 6px;">Search Catalog to Add Movie or Series:</label>
+              <label style="font-size: 12px; color: #94a3b8; display: block; margin-bottom: 6px;">Search Catalog to Add to <strong id="fobs-special-bucket-label" style="color:#f59e0b;">Homepage</strong>:</label>
               <div class="toolbar-search" style="max-width: 100%; width: 100%;">
                 <i class="fa-solid fa-magnifying-glass"></i>
-                <input type="text" id="fobs-special-picker-input" placeholder="Type movie or series title to add..." oninput="searchSpecialCandidate('fobsSpecial', this.value)">
+                <input type="text" id="fobs-special-picker-input" placeholder="Type title to add..." oninput="searchSpecialCandidate('fobsSpecial', this.value)">
               </div>
               <div id="fobs-special-picker-results" style="margin-top: 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; max-height: 260px; overflow-y: auto;"></div>
             </div>
-            <h4 style="font-size: 13px; color: #e2e8f0; margin-bottom: 10px;">Active Items in FOBS Team Special (<span id="fobs-special-active-total">0</span>)</h4>
+            <h4 style="font-size: 13px; color: #e2e8f0; margin-bottom: 10px;">Active Items (<span id="fobs-special-active-total">0</span>)</h4>
             <div id="fobs-special-items-list" style="display: flex; flex-direction: column; gap: 10px;"></div>
           </div>
         </div>
       </section>
+
+      <!-- MODAL: MANUAL SUBTITLE UPLOAD WITH CUSTOM NAME -->
+      <div id="special-sub-upload-modal" class="modal-backdrop">
+        <div class="modal-card glass" style="max-width: 480px;">
+          <div class="modal-header">
+            <h3><i class="fa-solid fa-closed-captioning" style="color:#22c55e;"></i> Upload Subtitle File</h3>
+            <button type="button" class="btn-icon" onclick="closeModal('special-sub-upload-modal')"><i class="fa-solid fa-xmark"></i></button>
+          </div>
+          <div class="modal-body" style="padding: 18px; display: flex; flex-direction: column; gap: 12px;">
+            <input type="hidden" id="csub-item-id">
+            <input type="hidden" id="csub-subject-id">
+            <div style="font-size: 13px; color: #e2e8f0;">Media: <strong id="csub-item-title" style="color:#00f2fe;"></strong></div>
+            <div class="input-group">
+              <label>Subtitle Display Name (Shown in App Player)</label>
+              <input type="text" id="csub-label" class="form-input" placeholder="e.g. Bangla (FOBS Special) / বাংলা সাবটাইটেল" value="Bangla (FOBS Special)">
+            </div>
+            <div id="csub-series-fields" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+              <div class="input-group">
+                <label>Season (0 = All)</label>
+                <input type="number" id="csub-season" class="form-input" value="1" min="0">
+              </div>
+              <div class="input-group">
+                <label>Episode (0 = All)</label>
+                <input type="number" id="csub-episode" class="form-input" value="1" min="0">
+              </div>
+            </div>
+            <div class="input-group">
+              <label>Choose .SRT or .VTT File</label>
+              <input type="file" id="csub-file" accept=".srt,.vtt,.txt" class="form-input" style="padding: 8px;">
+            </div>
+            <div id="csub-existing-list" style="margin-top: 6px; display: flex; flex-direction: column; gap: 6px;"></div>
+          </div>
+          <div class="modal-footer" style="padding: 14px 18px; display: flex; justify-content: flex-end; gap: 10px;">
+            <button type="button" class="btn-secondary" onclick="closeModal('special-sub-upload-modal')">Close</button>
+            <button type="button" class="btn-primary glow" id="btn-submit-csub" onclick="submitCustomSubtitleUpload()">
+              <i class="fa-solid fa-upload"></i> Upload &amp; Save
+            </button>
+          </div>
+        </div>
+      </div>
 
       <!-- TAB 4: LIVE TV CHANNELS -->
       <section id="tab-livetv" class="tab-content">
@@ -2532,7 +2598,7 @@
   <div id="toast-container" class="toast-container"></div>
 
   <!-- SCRIPTS -->
-  <script src="/admin/admin.js?v=4.0.0"></script>
+  <script src="/admin/admin.js?v=4.0.1"></script>
 </body>
 
 </html>

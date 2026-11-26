@@ -5861,12 +5861,15 @@ window.resetDefaultHomeLayout = resetDefaultHomeLayout;
 
 // ============================================================
 // SPECIAL SECTIONS MANAGER: BANGLA SUBTITLE & FOBS TEAM SPECIAL
+// (3 Tabs: Homepage / Movies / Series + Editable Badges + Subtitle Upload)
 // ============================================================
 let specialSectionsState = {
-  banglaSubtitleIds: [],
-  fobsSpecialIds: [],
-  banglaSubtitle: [],
-  fobsSpecial: [],
+  banglaSubtitleIds: { home: [], movies: [], series: [] },
+  fobsSpecialIds: { home: [], movies: [], series: [] },
+  banglaSubtitle: { home: [], movies: [], series: [] },
+  fobsSpecial: { home: [], movies: [], series: [] },
+  badges: { banglaSubtitle: {}, fobsSpecial: {} },
+  activeBucket: { banglaSubtitle: 'home', fobsSpecial: 'home' },
   allCatalogCache: null
 };
 
@@ -5895,10 +5898,11 @@ async function loadSpecialSections() {
     const res = await authFetch(`${API_BASE}/api/admin/special-sections`);
     const data = await res.json();
     if (data && data.success) {
-      specialSectionsState.banglaSubtitleIds = data.banglaSubtitleIds || [];
-      specialSectionsState.fobsSpecialIds = data.fobsSpecialIds || [];
-      specialSectionsState.banglaSubtitle = data.banglaSubtitle || [];
-      specialSectionsState.fobsSpecial = data.fobsSpecial || [];
+      specialSectionsState.banglaSubtitleIds = data.banglaSubtitleIds || { home: [], movies: [], series: [] };
+      specialSectionsState.fobsSpecialIds = data.fobsSpecialIds || { home: [], movies: [], series: [] };
+      specialSectionsState.banglaSubtitle = data.banglaSubtitle || { home: [], movies: [], series: [] };
+      specialSectionsState.fobsSpecial = data.fobsSpecial || { home: [], movies: [], series: [] };
+      specialSectionsState.badges = data.badges || { banglaSubtitle: {}, fobsSpecial: {} };
     }
   } catch (err) {
     showToast('Failed to load special sections: ' + err.message, 'error');
@@ -5908,44 +5912,92 @@ async function loadSpecialSections() {
   await ensureSpecialCatalogCache();
 }
 
+function setSpecialBucketTab(key, bucket) {
+  specialSectionsState.activeBucket[key] = bucket;
+  const prefix = key === 'banglaSubtitle' ? 'bangla-sub' : 'fobs-special';
+  ['home', 'movies', 'series'].forEach(b => {
+    const btn = document.getElementById(`${prefix}-tab-${b}`);
+    if (btn) btn.classList.toggle('active', b === bucket);
+  });
+  const labelEl = document.getElementById(`${prefix}-bucket-label`);
+  if (labelEl) {
+    labelEl.textContent = bucket === 'home' ? 'Homepage' : (bucket === 'movies' ? 'Movies' : 'Series');
+  }
+  const input = document.getElementById(`${prefix}-picker-input`);
+  if (input) searchSpecialCandidate(key, input.value);
+  renderSpecialSectionList(key);
+}
+
+function updateSpecialItemBadge(key, itemId, val) {
+  if (!specialSectionsState.badges[key]) specialSectionsState.badges[key] = {};
+  specialSectionsState.badges[key][String(itemId)] = val;
+}
+
 function renderSpecialSectionList(key) {
   const isBangla = key === 'banglaSubtitle';
-  const listEl = document.getElementById(isBangla ? 'bangla-sub-items-list' : 'fobs-special-items-list');
-  const totalEl = document.getElementById(isBangla ? 'bangla-sub-active-total' : 'fobs-special-active-total');
+  const prefix = isBangla ? 'bangla-sub' : 'fobs-special';
+  const bucket = specialSectionsState.activeBucket[key] || 'home';
+  const listEl = document.getElementById(`${prefix}-items-list`);
+  const totalEl = document.getElementById(`${prefix}-active-total`);
   const badgeEl = document.getElementById(isBangla ? 'badge-bangla-sub-count' : 'badge-fobs-special-count');
-  const items = specialSectionsState[key] || [];
+
+  const bucketMap = specialSectionsState[key] || { home: [], movies: [], series: [] };
+  const items = bucketMap[bucket] || [];
+
+  // Update per-tab counts
+  ['home', 'movies', 'series'].forEach(b => {
+    const cEl = document.getElementById(`${prefix}-count-${b}`);
+    if (cEl) cEl.textContent = (bucketMap[b] || []).length;
+  });
 
   if (totalEl) totalEl.textContent = items.length;
-  if (badgeEl) badgeEl.textContent = items.length;
+  if (badgeEl) badgeEl.textContent = (bucketMap.home || []).length;
   if (!listEl) return;
 
   if (items.length === 0) {
-    listEl.innerHTML = '<div style="padding: 18px; text-align: center; color: #94a3b8; background: rgba(255,255,255,0.03); border-radius: 10px;">No items added yet. Use the search box above to add movies or series.</div>';
+    listEl.innerHTML = `<div style="padding: 18px; text-align: center; color: #94a3b8; background: rgba(255,255,255,0.03); border-radius: 10px;">No items in ${bucket.toUpperCase()} tab. Search above to add.</div>`;
     return;
   }
 
-  listEl.innerHTML = items.map((it, idx) => `
-    <div class="card glass" style="padding: 10px 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid rgba(255,255,255,0.08);">
-      <div style="display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1;">
-        <span style="font-weight: 800; color: #00f2fe; width: 24px;">#${idx + 1}</span>
-        <img src="${getOptimizedImageUrl(it.poster || 'assets/fobs_logo.png')}" style="width: 38px; height: 54px; object-fit: cover; border-radius: 6px;" onerror="this.src='assets/fobs_logo.png'">
-        <div style="min-width: 0;">
-          <div style="font-weight: 700; font-size: 13.5px; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(it.title || 'Untitled')}</div>
-          <div style="font-size: 11.5px; color: #94a3b8;">${it.type === 'series' ? '📺 Series' : '🎬 Movie'} &bull; ${escapeHtml(it.year || '')}</div>
+  const badgeMap = specialSectionsState.badges[key] || {};
+  const defaultBadge = isBangla ? 'Bangla Sub' : 'FOBS Special';
+
+  listEl.innerHTML = items.map((it, idx) => {
+    const currentBadge = badgeMap[String(it.id)] !== undefined ? badgeMap[String(it.id)] : (it.badgeLeft || defaultBadge);
+    return `
+      <div class="card glass" style="padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; border: 1px solid rgba(255,255,255,0.08);">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+          <div style="display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1;">
+            <span style="font-weight: 800; color: #00f2fe; width: 24px;">#${idx + 1}</span>
+            <img src="${getOptimizedImageUrl(it.poster || 'assets/fobs_logo.png')}" style="width: 38px; height: 54px; object-fit: cover; border-radius: 6px;" onerror="this.src='assets/fobs_logo.png'">
+            <div style="min-width: 0;">
+              <div style="font-weight: 700; font-size: 13.5px; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(it.title || 'Untitled')}</div>
+              <div style="font-size: 11.5px; color: #94a3b8;">${it.type === 'series' ? '📺 Series' : '🎬 Movie'} &bull; ${escapeHtml(it.year || '')}</div>
+            </div>
+          </div>
+          <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+            <button type="button" class="btn-secondary" style="padding: 4px 10px; font-size: 11px; border-color: rgba(34,197,94,0.4); color: #4ade80;" onclick="openCustomSubUploadModal('${escapeHtml(String(it.id))}', '${escapeHtml(String(it.subjectId || ''))}', '${escapeHtml(it.title || '')}', '${it.type}')">
+              <i class="fa-solid fa-upload"></i> Upload Sub
+            </button>
+            <button type="button" class="btn-icon" onclick="moveSpecialItem('${key}', ${idx}, -1)" ${idx === 0 ? 'disabled style="opacity:0.3;"' : ''} title="Move Up"><i class="fa-solid fa-arrow-up"></i></button>
+            <button type="button" class="btn-icon" onclick="moveSpecialItem('${key}', ${idx}, 1)" ${idx === items.length - 1 ? 'disabled style="opacity:0.3;"' : ''} title="Move Down"><i class="fa-solid fa-arrow-down"></i></button>
+            <button type="button" class="btn-icon" style="color: #ef4444;" onclick="removeSpecialItem('${key}', '${escapeHtml(String(it.id))}')" title="Remove"><i class="fa-solid fa-trash-can"></i></button>
+          </div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <span style="font-size: 11px; color: #94a3b8; white-space: nowrap;"><i class="fa-solid fa-tag" style="color:#00f2fe;"></i> Card Badge:</span>
+          <input type="text" class="form-input" style="padding: 3px 8px; font-size: 11.5px; height: 26px; max-width: 240px;" value="${escapeHtml(currentBadge)}" placeholder="${defaultBadge}" oninput="updateSpecialItemBadge('${key}', '${escapeHtml(String(it.id))}', this.value)">
         </div>
       </div>
-      <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
-        <button type="button" class="btn-icon" onclick="moveSpecialItem('${key}', ${idx}, -1)" ${idx === 0 ? 'disabled style="opacity:0.3;"' : ''} title="Move Up"><i class="fa-solid fa-arrow-up"></i></button>
-        <button type="button" class="btn-icon" onclick="moveSpecialItem('${key}', ${idx}, 1)" ${idx === items.length - 1 ? 'disabled style="opacity:0.3;"' : ''} title="Move Down"><i class="fa-solid fa-arrow-down"></i></button>
-        <button type="button" class="btn-icon" style="color: #ef4444;" onclick="removeSpecialItem('${key}', '${escapeHtml(String(it.id))}')" title="Remove"><i class="fa-solid fa-trash-can"></i></button>
-      </div>
-    </div>
-  `).join('');
+    `;
+  }).join('');
 }
 
 async function searchSpecialCandidate(key, query) {
   const isBangla = key === 'banglaSubtitle';
-  const resEl = document.getElementById(isBangla ? 'bangla-sub-picker-results' : 'fobs-special-picker-results');
+  const prefix = isBangla ? 'bangla-sub' : 'fobs-special';
+  const bucket = specialSectionsState.activeBucket[key] || 'home';
+  const resEl = document.getElementById(`${prefix}-picker-results`);
   if (!resEl) return;
 
   const q = (query || '').trim().toLowerCase();
@@ -5955,11 +6007,15 @@ async function searchSpecialCandidate(key, query) {
   }
 
   const catalog = await ensureSpecialCatalogCache();
-  const existingSet = new Set((specialSectionsState[`${key}Ids`] || []).map(String));
-  const matches = catalog.filter(it => (it.title || '').toLowerCase().includes(q)).slice(0, 12);
+  const existingSet = new Set(((specialSectionsState[`${key}Ids`] || {})[bucket] || []).map(String));
+  const matches = catalog.filter(it => {
+    if (bucket === 'movies' && it.type !== 'movie') return false;
+    if (bucket === 'series' && it.type !== 'series') return false;
+    return (it.title || '').toLowerCase().includes(q);
+  }).slice(0, 12);
 
   if (matches.length === 0) {
-    resEl.innerHTML = '<div style="color: #94a3b8; font-size: 12px; padding: 8px;">No matching movie or series found.</div>';
+    resEl.innerHTML = `<div style="color: #94a3b8; font-size: 12px; padding: 8px;">No matching ${bucket === 'home' ? 'title' : bucket} found.</div>`;
     return;
   }
 
@@ -5987,30 +6043,37 @@ async function addSpecialItem(key, itemId) {
   const item = catalog.find(it => String(it.id) === String(itemId));
   if (!item) return;
 
+  const bucket = specialSectionsState.activeBucket[key] || 'home';
   const idKey = `${key}Ids`;
-  if (!specialSectionsState[idKey].includes(String(itemId))) {
-    specialSectionsState[idKey].unshift(String(itemId));
-    specialSectionsState[key].unshift(item);
+  if (!specialSectionsState[idKey][bucket]) specialSectionsState[idKey][bucket] = [];
+  if (!specialSectionsState[key][bucket]) specialSectionsState[key][bucket] = [];
+
+  if (!specialSectionsState[idKey][bucket].includes(String(itemId))) {
+    specialSectionsState[idKey][bucket].unshift(String(itemId));
+    specialSectionsState[key][bucket].unshift(item);
   }
   renderSpecialSectionList(key);
-  const input = document.getElementById(key === 'banglaSubtitle' ? 'bangla-sub-picker-input' : 'fobs-special-picker-input');
+  const prefix = key === 'banglaSubtitle' ? 'bangla-sub' : 'fobs-special';
+  const input = document.getElementById(`${prefix}-picker-input`);
   if (input) searchSpecialCandidate(key, input.value);
   await saveSpecialSection(key, true);
 }
 
 async function removeSpecialItem(key, itemId) {
+  const bucket = specialSectionsState.activeBucket[key] || 'home';
   const idKey = `${key}Ids`;
-  specialSectionsState[idKey] = specialSectionsState[idKey].filter(id => String(id) !== String(itemId));
-  specialSectionsState[key] = specialSectionsState[key].filter(it => String(it.id) !== String(itemId));
+  specialSectionsState[idKey][bucket] = (specialSectionsState[idKey][bucket] || []).filter(id => String(id) !== String(itemId));
+  specialSectionsState[key][bucket] = (specialSectionsState[key][bucket] || []).filter(it => String(it.id) !== String(itemId));
   renderSpecialSectionList(key);
   await saveSpecialSection(key, true);
 }
 
 async function moveSpecialItem(key, idx, dir) {
+  const bucket = specialSectionsState.activeBucket[key] || 'home';
+  const list = specialSectionsState[key][bucket];
+  const idList = specialSectionsState[`${key}Ids`][bucket];
   const target = idx + dir;
-  const list = specialSectionsState[key];
-  const idList = specialSectionsState[`${key}Ids`];
-  if (target < 0 || target >= list.length) return;
+  if (!list || target < 0 || target >= list.length) return;
   [list[idx], list[target]] = [list[target], list[idx]];
   [idList[idx], idList[target]] = [idList[target], idList[idx]];
   renderSpecialSectionList(key);
@@ -6019,8 +6082,8 @@ async function moveSpecialItem(key, idx, dir) {
 async function saveSpecialSection(key, silent = false) {
   try {
     const payload = key === 'banglaSubtitle'
-      ? { banglaSubtitleIds: specialSectionsState.banglaSubtitleIds }
-      : { fobsSpecialIds: specialSectionsState.fobsSpecialIds };
+      ? { banglaSubtitleIds: specialSectionsState.banglaSubtitleIds, badges: specialSectionsState.badges }
+      : { fobsSpecialIds: specialSectionsState.fobsSpecialIds, badges: specialSectionsState.badges };
     const res = await authFetch(`${API_BASE}/api/admin/special-sections`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -6034,11 +6097,98 @@ async function saveSpecialSection(key, silent = false) {
   }
 }
 
+async function openCustomSubUploadModal(itemId, subjectId, title, type) {
+  document.getElementById('csub-item-id').value = itemId;
+  document.getElementById('csub-subject-id').value = subjectId || '';
+  document.getElementById('csub-item-title').textContent = title || itemId;
+  document.getElementById('csub-file').value = '';
+  const seriesBox = document.getElementById('csub-series-fields');
+  if (seriesBox) seriesBox.style.display = type === 'series' ? 'grid' : 'none';
+  if (type !== 'series') {
+    document.getElementById('csub-season').value = '0';
+    document.getElementById('csub-episode').value = '0';
+  } else {
+    document.getElementById('csub-season').value = '1';
+    document.getElementById('csub-episode').value = '1';
+  }
+  openModal('special-sub-upload-modal');
+  await loadCustomSubtitlesList(itemId);
+}
+
+async function loadCustomSubtitlesList(itemId) {
+  const listEl = document.getElementById('csub-existing-list');
+  if (!listEl) return;
+  listEl.innerHTML = '<div style="font-size:11.5px; color:#94a3b8;">Loading uploaded subtitles...</div>';
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/subtitles/${encodeURIComponent(itemId)}`);
+    const data = await res.json();
+    const subs = data.subtitles || [];
+    if (subs.length === 0) {
+      listEl.innerHTML = '<div style="font-size:11.5px; color:#64748b;">No manual subtitles uploaded yet.</div>';
+      return;
+    }
+    listEl.innerHTML = subs.map(s => `
+      <div style="display:flex; align-items:center; justify-content:space-between; padding:6px 10px; background:rgba(255,255,255,0.05); border-radius:6px; font-size:12px;">
+        <span><i class="fa-solid fa-closed-captioning" style="color:#22c55e;"></i> <strong>${escapeHtml(s.language)}</strong></span>
+        <button type="button" class="btn-icon" style="color:#ef4444; width:26px; height:26px;" onclick="deleteCustomSub('${escapeHtml(itemId)}', '${escapeHtml(s.id)}')"><i class="fa-solid fa-trash"></i></button>
+      </div>
+    `).join('');
+  } catch (e) {
+    listEl.innerHTML = '';
+  }
+}
+
+async function deleteCustomSub(itemId, subId) {
+  await authFetch(`${API_BASE}/api/admin/subtitles/${encodeURIComponent(itemId)}/${encodeURIComponent(subId)}`, { method: 'DELETE' });
+  await loadCustomSubtitlesList(itemId);
+  showToast('Subtitle removed', 'info');
+}
+
+async function submitCustomSubtitleUpload() {
+  const itemId = document.getElementById('csub-item-id').value;
+  const subjectId = document.getElementById('csub-subject-id').value;
+  const label = document.getElementById('csub-label').value.trim() || 'Bangla (FOBS Special)';
+  const season = parseInt(document.getElementById('csub-season').value, 10) || 0;
+  const episode = parseInt(document.getElementById('csub-episode').value, 10) || 0;
+  const fileInput = document.getElementById('csub-file');
+  const file = fileInput?.files?.[0];
+  if (!file) {
+    showToast('Please select a .srt or .vtt subtitle file first', 'warning');
+    return;
+  }
+
+  const btn = document.getElementById('btn-submit-csub');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Uploading...'; }
+
+  try {
+    const content = await file.text();
+    const res = await authFetch(`${API_BASE}/api/admin/subtitles/upload`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ itemId, subjectId, season, episode, label, filename: file.name, content })
+    });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error || 'Upload failed');
+    showToast(`Subtitle "${label}" uploaded & live in App!`, 'success');
+    fileInput.value = '';
+    await loadCustomSubtitlesList(itemId);
+  } catch (err) {
+    showToast('Upload error: ' + err.message, 'error');
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-upload"></i> Upload &amp; Save'; }
+  }
+}
+
 window.loadSpecialSections = loadSpecialSections;
+window.setSpecialBucketTab = setSpecialBucketTab;
+window.updateSpecialItemBadge = updateSpecialItemBadge;
 window.searchSpecialCandidate = searchSpecialCandidate;
 window.addSpecialItem = addSpecialItem;
 window.removeSpecialItem = removeSpecialItem;
 window.moveSpecialItem = moveSpecialItem;
 window.saveSpecialSection = saveSpecialSection;
+window.openCustomSubUploadModal = openCustomSubUploadModal;
+window.deleteCustomSub = deleteCustomSub;
+window.submitCustomSubtitleUpload = submitCustomSubtitleUpload;
 
 

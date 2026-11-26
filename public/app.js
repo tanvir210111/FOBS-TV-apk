@@ -2507,8 +2507,9 @@ function renderHomeFeeds() {
       secEl.style.display = 'none';
     }
   };
-  renderHomeSpecialRow('homeBanglaSubList', 'homeBanglaSubSection', appState.content.banglaSubtitle || []);
-  renderHomeSpecialRow('homeFobsSpecialList', 'homeFobsSpecialSection', appState.content.fobsSpecial || []);
+  const getSpList = (secObj, key) => Array.isArray(secObj) ? secObj : (Array.isArray(secObj?.[key]) ? secObj[key] : []);
+  renderHomeSpecialRow('homeBanglaSubList', 'homeBanglaSubSection', getSpList(appState.content.banglaSubtitle, 'home'));
+  renderHomeSpecialRow('homeFobsSpecialList', 'homeFobsSpecialSection', getSpList(appState.content.fobsSpecial, 'home'));
 
   // 2. Coming Soon (Shows only if upcoming items exist in data)
   const upcomingContainer = document.getElementById('upcomingList');
@@ -3048,7 +3049,8 @@ function renderAllMovies() {
   renderCategoryList('movieRecentList', getRecentlyAddedMovies());
 
   // B.1 Bangla Subtitle & FOBS Team Special (Movies)
-  const movieBanglaSub = (appState.content.banglaSubtitle || []).filter(it => it.type === 'movie');
+  const spBanglaM = appState.content.banglaSubtitle;
+  const movieBanglaSub = Array.isArray(spBanglaM) ? spBanglaM.filter(it => it.type === 'movie') : (spBanglaM?.movies || []);
   const movieBanglaSec = document.getElementById('movieBanglaSubSection');
   if (movieBanglaSub.length > 0) {
     if (movieBanglaSec) movieBanglaSec.style.display = 'block';
@@ -3057,7 +3059,8 @@ function renderAllMovies() {
     movieBanglaSec.style.display = 'none';
   }
 
-  const movieFobsSpecial = (appState.content.fobsSpecial || []).filter(it => it.type === 'movie');
+  const spFobsM = appState.content.fobsSpecial;
+  const movieFobsSpecial = Array.isArray(spFobsM) ? spFobsM.filter(it => it.type === 'movie') : (spFobsM?.movies || []);
   const movieSpecialSec = document.getElementById('movieFobsSpecialSection');
   if (movieFobsSpecial.length > 0) {
     if (movieSpecialSec) movieSpecialSec.style.display = 'block';
@@ -3286,28 +3289,28 @@ function openSectionDetail(sectionKey, title) {
       break;
 
     case 'bangla-subtitle':
-      items = appState.content.banglaSubtitle || [];
+      items = Array.isArray(appState.content.banglaSubtitle) ? appState.content.banglaSubtitle : (appState.content.banglaSubtitle?.home || []);
       break;
 
     case 'fobs-special':
-      items = appState.content.fobsSpecial || [];
+      items = Array.isArray(appState.content.fobsSpecial) ? appState.content.fobsSpecial : (appState.content.fobsSpecial?.home || []);
       break;
 
     case 'movie-bangla-sub':
-      items = (appState.content.banglaSubtitle || []).filter(it => it.type === 'movie');
+      items = Array.isArray(appState.content.banglaSubtitle) ? appState.content.banglaSubtitle.filter(it => it.type === 'movie') : (appState.content.banglaSubtitle?.movies || []);
       break;
 
     case 'movie-fobs-special':
-      items = (appState.content.fobsSpecial || []).filter(it => it.type === 'movie');
+      items = Array.isArray(appState.content.fobsSpecial) ? appState.content.fobsSpecial.filter(it => it.type === 'movie') : (appState.content.fobsSpecial?.movies || []);
       break;
 
     case 'series-bangla-sub':
-      items = (appState.content.banglaSubtitle || []).filter(it => it.type === 'series');
+      items = Array.isArray(appState.content.banglaSubtitle) ? appState.content.banglaSubtitle.filter(it => it.type === 'series') : (appState.content.banglaSubtitle?.series || []);
       isOnlySeries = true;
       break;
 
     case 'series-fobs-special':
-      items = (appState.content.fobsSpecial || []).filter(it => it.type === 'series');
+      items = Array.isArray(appState.content.fobsSpecial) ? appState.content.fobsSpecial.filter(it => it.type === 'series') : (appState.content.fobsSpecial?.series || []);
       isOnlySeries = true;
       break;
 
@@ -3548,7 +3551,8 @@ function renderAllSeries() {
   renderCategoryList('seriesRecentList', getRecentlyAddedSeries(), false, true);
 
   // B.1 Bangla Subtitle & FOBS Team Special (Series)
-  const seriesBanglaSub = (appState.content.banglaSubtitle || []).filter(it => it.type === 'series');
+  const spBanglaS = appState.content.banglaSubtitle;
+  const seriesBanglaSub = Array.isArray(spBanglaS) ? spBanglaS.filter(it => it.type === 'series') : (spBanglaS?.series || []);
   const seriesBanglaSec = document.getElementById('seriesBanglaSubSection');
   if (seriesBanglaSub.length > 0) {
     if (seriesBanglaSec) seriesBanglaSec.style.display = 'block';
@@ -3557,7 +3561,8 @@ function renderAllSeries() {
     seriesBanglaSec.style.display = 'none';
   }
 
-  const seriesFobsSpecial = (appState.content.fobsSpecial || []).filter(it => it.type === 'series');
+  const spFobsS = appState.content.fobsSpecial;
+  const seriesFobsSpecial = Array.isArray(spFobsS) ? spFobsS.filter(it => it.type === 'series') : (spFobsS?.series || []);
   const seriesSpecialSec = document.getElementById('seriesFobsSpecialSection');
   if (seriesFobsSpecial.length > 0) {
     if (seriesSpecialSec) seriesSpecialSec.style.display = 'block';
@@ -6933,14 +6938,14 @@ async function setupSubtitlesForMedia(media) {
   try {
     const subjectId = media.subjectId || media.mbSubjectId || (media.id || '').replace(/^mb-[s|m]-/, '');
     const detailPath = media.detailPath || media.mbDetailPath || appState.currentMedia?.detailPath || '';
-    const res = await fetch(`${API_BASE_URL}/api/subtitles?title=${encodeURIComponent(cleanTitle)}&year=${media.year || ''}&subjectId=${encodeURIComponent(subjectId)}&detailPath=${encodeURIComponent(detailPath)}&season=${season}&episode=${ep}&type=${isSeries ? 'series' : 'movie'}`);
+    const res = await fetch(`${API_BASE_URL}/api/subtitles?itemId=${encodeURIComponent(media.id || '')}&title=${encodeURIComponent(cleanTitle)}&year=${media.year || ''}&subjectId=${encodeURIComponent(subjectId)}&detailPath=${encodeURIComponent(detailPath)}&season=${season}&episode=${ep}&type=${isSeries ? 'series' : 'movie'}`);
     if (subtitleState._loadToken !== loadToken) return;
     const data = await res.json();
     if (subtitleState._loadToken !== loadToken) return;
     if (data && data.success && Array.isArray(data.subtitles)) {
       data.subtitles.forEach(sub => {
-        // User requested: ONLY English and Bangla (both Human & AI options)
-        if (sub.langCode !== 'en' && sub.langCode !== 'bn') return;
+        // Allow English, Bangla, and Admin Custom Uploaded Subtitles
+        if (!sub.isCustom && sub.langCode !== 'en' && sub.langCode !== 'bn') return;
         if (!tracks.some(t => t.id === sub.id || t.url === sub.url)) {
           tracks.push(sub);
         }
