@@ -2490,7 +2490,7 @@ function renderHomeFeeds() {
               </div>
             </div>
             <div class="card-title">${item.title}</div>
-            <div class="card-meta">⭐ ${item.imdbRating || item.rating || '8.5'} • ${escapeHtml(bBottom)}</div>
+            <div class="card-meta">⭐ ${item.imdbRating || item.rating || '8.5'} • ${item.year || '2026'}</div>
           </div>
         `;
       }).join('');

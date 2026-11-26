@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.5.0 (Bangla Subtitle & FOBS Team Special + Fast Image Proxy + Episode Enforcer)
+// FOBS TV Live OTA Patch Bundle v2.5.1 (Bangla Subtitle & FOBS Team Special + Poster Bottom Badge + Fast Image Proxy)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.5.0 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.5.0';
+  console.log('⚡ FOBS TV Live Patch v2.5.1 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.5.1';
 
   // Global safe HTML escaper for badges & UI
   function escapeHtml(str) {
@@ -9071,7 +9071,7 @@ window.renderDownloadsList = renderDownloadsList;;
                     </div>
                   </div>
                   <div class="card-title">${item.title || ''}</div>
-                  <div class="card-meta">⭐ ${item.imdbRating || item.rating || '8.5'} • ${typeof escapeHtml === 'function' ? escapeHtml(bBottom) : bBottom}</div>
+                  <div class="card-meta">⭐ ${item.imdbRating || item.rating || '8.5'} • ${item.year || '2026'}</div>
                 </div>
               `;
             }).join('');
@@ -9144,7 +9144,7 @@ window.renderDownloadsList = renderDownloadsList;;
                       </div>
                     </div>
                     <div class="card-title">${item.title || ''}</div>
-                    <div class="card-meta">⭐ ${item.imdbRating || item.rating || '8.5'} • ${typeof escapeHtml === 'function' ? escapeHtml(bBottom) : bBottom}</div>
+                    <div class="card-meta">⭐ ${item.imdbRating || item.rating || '8.5'} • ${item.year || '2026'}</div>
                   </div>
                 `;
               }).join('');
@@ -9171,6 +9171,18 @@ window.renderDownloadsList = renderDownloadsList;;
   // ============================================================
   try {
     (function () {
+      // 0. Ensure .card-badge-bottom-right & .card-poster-wrap positioning in older APKs
+      if (!document.getElementById('fobs-ota-badge-css')) {
+        const st = document.createElement('style');
+        st.id = 'fobs-ota-badge-css';
+        st.textContent = `
+          .card-poster-wrap { position: relative !important; }
+          .card-badge-bottom-right { position: absolute !important; bottom: 6px !important; right: 6px !important; background: rgba(15,23,42,0.9) !important; border: 1px solid rgba(0,242,254,0.45) !important; color: #00f2fe !important; font-size: 9px !important; font-weight: 700 !important; padding: 1px 6px !important; border-radius: 4px !important; z-index: 2 !important; }
+          .card-badge-bottom-right:empty { display: none !important; }
+        `;
+        document.head.appendChild(st);
+      }
+
       // 1. Fast Image Proxy Patch for installed APKs
       if (typeof window.getOptimizedPoster === 'function') {
         const origGetOpt = window.getOptimizedPoster;
@@ -9205,7 +9217,7 @@ window.renderDownloadsList = renderDownloadsList;;
               <div class="card-play-overlay"><div class="card-play-btn"><i class="fa-solid fa-play"></i></div></div>
             </div>
             <div class="card-title">${escapeHtml(item.title || '')}</div>
-            <div class="card-meta">⭐ ${escapeHtml(String(item.imdbRating || item.rating || '8.5'))} • ${escapeHtml(bBottom)}</div>
+            <div class="card-meta">⭐ ${escapeHtml(String(item.imdbRating || item.rating || '8.5'))} • ${escapeHtml(String(item.year || '2026'))}</div>
           </div>
         `;
       };
