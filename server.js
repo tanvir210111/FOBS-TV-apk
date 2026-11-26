@@ -3182,9 +3182,6 @@ async function streamMediaDirect(req, res, inputTargetUrl, mbContext = null) {
           rangeEnd = parseInt(m[2], 10);
           if (m[3] !== '*') {
             rangeTotal = parseInt(m[3], 10);
-            if (!cachedMeta && !isNaN(rangeTotal) && rangeTotal > 0) {
-              fs.writeFile(metaFilePath, JSON.stringify({ totalLength: rangeTotal, contentType }), () => { });
-            }
           }
         }
       } else if (range) {
@@ -3211,9 +3208,6 @@ async function streamMediaDirect(req, res, inputTargetUrl, mbContext = null) {
 
     // Upstream returned 200 (e.g. Google usercontent which ignores Range header)
     const totalLength = parseInt(response.headers['content-length'], 10);
-    if (!isNaN(totalLength) && !cachedMeta) {
-      fs.writeFile(metaFilePath, JSON.stringify({ totalLength, contentType }), () => { });
-    }
 
     if (range && !isNaN(totalLength)) {
       const parts = range.replace(/bytes=/, '').split('-');
