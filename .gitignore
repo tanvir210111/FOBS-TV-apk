@@ -22,6 +22,7 @@ android/app/src/main/assets/public/download/
 *.jpg
 *.mkv
 data/stream_cache/
+data/image_cache/
 data/subtitles/
 scratch/
 

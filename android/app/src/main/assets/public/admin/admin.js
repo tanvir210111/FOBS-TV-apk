@@ -3254,7 +3254,10 @@ function isItemAlreadyImported(item) {
 
 function getOptimizedImageUrl(url) {
   if (!url) return 'assets/fobs_logo.png';
-  if (url.includes('pbcdnw.aoneroom.com')) {
+  if (url.includes('image.tmdb.org/t/p/')) {
+    return url.replace(/\/t\/p\/(?:w\d+|original)\//, '/t/p/w342/');
+  }
+  if (url.includes('pbcdnw.aoneroom.com') || url.includes('macdn.aoneroom.com')) {
     return `/api/proxy/image?url=${encodeURIComponent(url)}`;
   }
   return url;

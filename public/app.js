@@ -2300,7 +2300,12 @@ function setupPlayerSwipeToClose() {
 function getOptimizedPoster(url, size = 'w185') {
   if (!url || typeof url !== 'string') return 'assets/fobs_logo.png';
   if (url.includes('image.tmdb.org/t/p/')) {
-    return url.replace(/\/t\/p\/(?:w\d+|original)\//, `/t/p/${size}/`);
+    const targetSize = size === 'original' ? 'w780' : size;
+    return url.replace(/\/t\/p\/(?:w\d+|original)\//, `/t/p/${targetSize}/`);
+  }
+  if (url.includes('pbcdnw.aoneroom.com') || url.includes('macdn.aoneroom.com')) {
+    const base = typeof API_BASE_URL !== 'undefined' ? API_BASE_URL : '';
+    return `${base}/api/proxy/image?url=${encodeURIComponent(url)}`;
   }
   return url;
 }
