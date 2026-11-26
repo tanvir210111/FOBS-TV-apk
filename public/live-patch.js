@@ -8767,7 +8767,8 @@ window.renderDownloadsList = renderDownloadsList;;
     // Helper: Get all FOBS Team Special item IDs so they stay strictly in FOBS Team Special sections only
     const getFobsSpecialIdSet = () => {
       const set = new Set();
-      const sp = window.appState?.content?.fobsSpecial;
+      const st = (typeof appState !== 'undefined' ? appState : window.appState);
+      const sp = st?.content?.fobsSpecial;
       if (!sp) return set;
       const addList = (arr) => {
         if (!Array.isArray(arr)) return;
@@ -8810,6 +8811,11 @@ window.renderDownloadsList = renderDownloadsList;;
         if (typeof window.renderHomeFeeds === 'function') window.renderHomeFeeds();
       } catch (_) { }
     }, 150);
+    setTimeout(() => {
+      try {
+        if (typeof window.renderHomeFeeds === 'function') window.renderHomeFeeds();
+      } catch (_) { }
+    }, 1200);
 
     // Hook renderCategoryList to place curated Top 30 at the exact top & exclude FOBS Special from non-special lists
     if (typeof window.renderCategoryList === 'function') {
