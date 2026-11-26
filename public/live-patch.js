@@ -8793,6 +8793,24 @@ window.renderDownloadsList = renderDownloadsList;;
       return items.filter(it => it && !fobsSet.has(String(it.id)) && (!it.subjectId || !fobsSet.has(String(it.subjectId))));
     };
 
+    // Wrap getRecentlyAddedItems / Movies / Series OTA so Android APK excludes FOBS Team Special from Latest & Recently Added
+    ['getRecentlyAddedItems', 'getRecentlyAddedMovies', 'getRecentlyAddedSeries'].forEach(fnName => {
+      if (typeof window[fnName] === 'function' && !window[fnName]._fobsFiltered) {
+        const origFn = window[fnName];
+        window[fnName] = function (limit) {
+          const all = origFn.call(this);
+          const filtered = filterOutFobsSpecial(all);
+          return typeof limit === 'number' ? filtered.slice(0, limit) : filtered;
+        };
+        window[fnName]._fobsFiltered = true;
+      }
+    });
+    setTimeout(() => {
+      try {
+        if (typeof window.renderHomeFeeds === 'function') window.renderHomeFeeds();
+      } catch (_) { }
+    }, 150);
+
     // Hook renderCategoryList to place curated Top 30 at the exact top & exclude FOBS Special from non-special lists
     if (typeof window.renderCategoryList === 'function') {
       const _origRenderCategoryList = window.renderCategoryList;
