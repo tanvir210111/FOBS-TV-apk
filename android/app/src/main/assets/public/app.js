@@ -2657,6 +2657,8 @@ function renderHomeFeeds() {
   if (Array.isArray(appState.content?.homeSections) && appState.content.homeSections.length > 0) {
     const homeTab = document.getElementById('homeTab') || document.querySelector('.main-tab-content');
     if (homeTab) {
+      homeTab.querySelectorAll('.dynamic-custom-section').forEach(el => el.remove());
+
       appState.content.homeSections.forEach(sec => {
         let listId = '';
         if (sec.type === 'trending') listId = 'trendingList';
@@ -2682,6 +2684,40 @@ function renderHomeFeeds() {
               titleEl.textContent = sec.title;
             }
             homeTab.appendChild(sectionEl);
+          }
+        } else if (sec.enabled !== false && sec.type === 'category') {
+          const keyword = (sec.category || sec.title || '').trim().toLowerCase();
+          if (keyword) {
+            const filterType = sec.filter || 'both';
+            let pool = [];
+            if (filterType === 'movies' || filterType === 'both') {
+              pool = pool.concat((appState.content.movies || []).map(m => ({ ...m, _isMovie: true })));
+            }
+            if (filterType === 'series' || filterType === 'both') {
+              pool = pool.concat((appState.content.series || []).map(s => ({ ...s, _isMovie: false })));
+            }
+            const matched = pool.filter(it => {
+              const cat = (it.category || '').toLowerCase();
+              const ind = (it.industry || '').toLowerCase();
+              const gen = (it.genre || '').toLowerCase();
+              const tit = (it.title || '').toLowerCase();
+              return cat.includes(keyword) || ind.includes(keyword) || gen.includes(keyword) || tit.includes(keyword);
+            }).slice(0, sec.limit || 24);
+
+            if (matched.length > 0) {
+              const dynSec = document.createElement('section');
+              dynSec.className = 'content-section dynamic-custom-section';
+              dynSec.setAttribute('data-dyn-sec', sec.id);
+              dynSec.innerHTML = `
+                <div class="section-header">
+                  <h2 class="section-title">${sec.title}</h2>
+                </div>
+                <div class="horizontal-scroll-grid">
+                  ${matched.map(it => it._isMovie ? renderMovieCardItem(it) : renderSeriesCardItem(it)).join('')}
+                </div>
+              `;
+              homeTab.appendChild(dynSec);
+            }
           }
         }
       });

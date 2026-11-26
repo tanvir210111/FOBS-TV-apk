@@ -21,7 +21,7 @@
     rel="stylesheet">
   <!-- FontAwesome 6 Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="/admin/style.css?v=3.4.0">
+  <link rel="stylesheet" href="/admin/style.css?v=3.5.0">
 </head>
 
 <body>
@@ -86,86 +86,85 @@
       </div>
 
       <nav class="sidebar-nav">
-        <div class="nav-section-label">MAIN CONTROL</div>
+        <div class="nav-section-label">DASHBOARD</div>
         <a href="#overview" class="nav-item active" data-tab="overview">
-          <i class="fa-solid fa-gauge-high"></i>
-          <span>Overview</span>
+          <i class="fa-solid fa-gauge-high" style="color: #38bdf8;"></i>
+          <span>Dashboard Overview</span>
         </a>
+
+        <div class="nav-section-label">CONTENT &amp; CATALOG</div>
         <a href="#importer" class="nav-item highlight-cyan" data-tab="importer">
           <i class="fa-solid fa-bolt-lightning" style="color: #00f2fe;"></i>
-          <span>Link Extractor &amp; Importer</span>
+          <span>Link Extractor</span>
           <span class="badge-pill live" style="background: rgba(0, 242, 254, 0.2); color: #00f2fe; border-color: rgba(0, 242, 254, 0.4); margin-left: auto;">1-Click</span>
         </a>
         <a href="#movies" class="nav-item" data-tab="movies">
-          <i class="fa-solid fa-film"></i>
-          <span>Movies Management</span>
+          <i class="fa-solid fa-film" style="color: #a855f7;"></i>
+          <span>Movies Manager</span>
           <span id="badge-movies-count" class="badge-count">0</span>
         </a>
         <a href="#series" class="nav-item" data-tab="series">
-          <i class="fa-solid fa-tv"></i>
-          <span>Series &amp; Multi-Season</span>
+          <i class="fa-solid fa-tv" style="color: #ec4899;"></i>
+          <span>Series &amp; Seasons</span>
           <span id="badge-series-count" class="badge-count">0</span>
         </a>
+        <a href="#livetv" class="nav-item" data-tab="livetv">
+          <i class="fa-solid fa-tower-broadcast" style="color: #10b981;"></i>
+          <span>Live TV Hub</span>
+          <span id="badge-channels-count" class="badge-count">0</span>
+        </a>
+        <a href="#latest-mb" class="nav-item highlight-cyan" data-tab="latest-mb">
+          <i class="fa-solid fa-cloud-arrow-down" style="color: #06b6d4;"></i>
+          <span>MovieBox Latest Feed</span>
+          <span id="badge-latest-mb-count" class="badge-pill live" style="margin-left:auto; display:none;">New</span>
+        </a>
+
+        <div class="nav-section-label">DYNAMIC APP CONTROL</div>
         <a href="#organize" class="nav-item highlight-cyan" data-tab="organize">
           <i class="fa-solid fa-shapes" style="color: #38bdf8;"></i>
-          <span>App Layout &amp; Categories</span>
+          <span>App Layout Builder</span>
           <span class="badge-pill live" style="background: rgba(56, 189, 248, 0.2); color: #38bdf8; border-color: rgba(56, 189, 248, 0.4); margin-left: auto;">Dynamic</span>
         </a>
         <a href="#curator" class="nav-item" data-tab="curator">
           <i class="fa-solid fa-fire-flame-curved" style="color: #f97316;"></i>
           <span>Trending Curator</span>
-          <span class="badge-pill live"
-            style="background: rgba(249, 115, 22, 0.2); color: #fb923c; border-color: rgba(249, 115, 22, 0.4); margin-left: auto;">Top
-            30</span>
+          <span class="badge-pill live" style="background: rgba(249, 115, 22, 0.2); color: #fb923c; border-color: rgba(249, 115, 22, 0.4); margin-left: auto;">Top 30</span>
         </a>
         <a href="#ongoing" class="nav-item" data-tab="ongoing">
           <i class="fa-solid fa-clock-rotate-left" style="color: #00f2fe;"></i>
-          <span>Ongoing Manager</span>
-          <span id="badge-ongoing-count" class="badge-pill live"
-            style="background: rgba(0, 242, 254, 0.2); color: #00f2fe; border-color: rgba(0, 242, 254, 0.4); margin-left: auto;">0</span>
+          <span>Ongoing Tracker</span>
+          <span id="badge-ongoing-count" class="badge-pill live" style="background: rgba(0, 242, 254, 0.2); color: #00f2fe; border-color: rgba(0, 242, 254, 0.4); margin-left: auto;">0</span>
         </a>
-        <a href="#livetv" class="nav-item" data-tab="livetv">
-          <i class="fa-solid fa-tower-broadcast"></i>
-          <span>Live Channels</span>
-          <span id="badge-channels-count" class="badge-count">0</span>
+        <a href="#appcontrol" class="nav-item" data-tab="appcontrol">
+          <i class="fa-solid fa-sliders" style="color: #8b5cf6;"></i>
+          <span>App Control &amp; APK</span>
         </a>
 
-        <div class="nav-section-label">ENGAGEMENT &amp; FEEDBACK</div>
-        <a href="#reports" class="nav-item highlight-red" data-tab="reports">
-          <i class="fa-solid fa-triangle-exclamation"></i>
-          <span>Video Reports</span>
-          <span id="badge-reports-count" class="badge-count alert">0</span>
+        <div class="nav-section-label">COMMUNITY &amp; SUPPORT</div>
+        <a href="#users" class="nav-item highlight-cyan" data-tab="users">
+          <i class="fa-solid fa-users" style="color: #14b8a6;"></i>
+          <span>App Audience</span>
+          <span id="badge-users-count" class="badge-count highlight">0</span>
         </a>
         <a href="#announcements" class="nav-item highlight-pink" data-tab="announcements">
-          <i class="fa-solid fa-bullhorn"></i>
+          <i class="fa-solid fa-bullhorn" style="color: #f43f5e;"></i>
           <span>Popup Notices</span>
           <span id="badge-popup-active" class="badge-pill live">Active</span>
         </a>
-        <a href="#comments" class="nav-item" data-tab="comments">
-          <i class="fa-solid fa-comments"></i>
-          <span>User Comments</span>
-          <span id="badge-comments-count" class="badge-count">0</span>
-        </a>
         <a href="#requests" class="nav-item" data-tab="requests">
-          <i class="fa-solid fa-inbox"></i>
+          <i class="fa-solid fa-inbox" style="color: #eab308;"></i>
           <span>User Requests</span>
           <span id="badge-requests-count" class="badge-count alert">0</span>
         </a>
-
-        <div class="nav-section-label">SYSTEM &amp; CONTROL</div>
-        <a href="#users" class="nav-item highlight-cyan" data-tab="users">
-          <i class="fa-solid fa-users"></i>
-          <span>v3.2.0 App Audience</span>
-          <span id="badge-users-count" class="badge-count highlight">0</span>
+        <a href="#reports" class="nav-item highlight-red" data-tab="reports">
+          <i class="fa-solid fa-triangle-exclamation" style="color: #ef4444;"></i>
+          <span>Video Reports</span>
+          <span id="badge-reports-count" class="badge-count alert">0</span>
         </a>
-        <a href="#latest-mb" class="nav-item highlight-cyan" data-tab="latest-mb">
-          <i class="fa-solid fa-bolt-lightning"></i>
-          <span>Latest MovieBox Add</span>
-          <span id="badge-latest-mb-count" class="badge-pill live" style="margin-left:auto; display:none;">New</span>
-        </a>
-        <a href="#appcontrol" class="nav-item" data-tab="appcontrol">
-          <i class="fa-solid fa-sliders"></i>
-          <span>v3.2.0 App Control</span>
+        <a href="#comments" class="nav-item" data-tab="comments">
+          <i class="fa-solid fa-comments" style="color: #64748b;"></i>
+          <span>User Comments</span>
+          <span id="badge-comments-count" class="badge-count">0</span>
         </a>
       </nav>
 
@@ -2465,7 +2464,7 @@
   <div id="toast-container" class="toast-container"></div>
 
   <!-- SCRIPTS -->
-  <script src="/admin/admin.js?v=3.9.9"></script>
+  <script src="/admin/admin.js?v=4.0.0"></script>
 </body>
 
 </html>

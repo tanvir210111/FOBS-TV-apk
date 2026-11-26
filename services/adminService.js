@@ -2240,7 +2240,7 @@ class AdminService {
         totalReleasedEps += (s.releasedMaxEp || 0);
         totalPlannedEps += (s.plannedMaxEp || 0);
       }
-      isOngoing = Boolean(payload?.isOngoing) || (totalPlannedEps > 0 && totalReleasedEps > 0 && totalReleasedEps < totalPlannedEps && (totalPlannedEps - totalReleasedEps >= 1));
+      isOngoing = (totalPlannedEps > 0 && totalReleasedEps > 0 && totalReleasedEps < totalPlannedEps && (totalPlannedEps - totalReleasedEps >= 1));
 
       const sortedSeasons = Array.from(seasonMap.values()).sort((a, b) => a.se - b.se);
 

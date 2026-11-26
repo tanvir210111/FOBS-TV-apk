@@ -3557,13 +3557,18 @@ async function openImportModal(item) {
   // Query unified Auto-Detect Engine
   try {
     let d = null;
+    let autoErr = '';
     try {
       const autoRes = await authFetch(`${API_BASE}/api/admin/auto-detect?q=${encodeURIComponent(item.title || '')}&subjectId=${encodeURIComponent(sId)}&detailPath=${encodeURIComponent(dPath)}&type=${isSeries ? 'series' : 'movie'}`);
       const autoData = await autoRes.json();
       if (autoData && autoData.success && autoData.data) {
         d = autoData.data;
+      } else if (autoData && autoData.error) {
+        autoErr = autoData.error;
       }
-    } catch (_) {}
+    } catch (e) {
+      autoErr = e.message;
+    }
 
     // Fallback directly to moviebox detail if auto-detect didn't return
     if (!d) {
@@ -3572,8 +3577,26 @@ async function openImportModal(item) {
         const res = await data.json();
         if (res && res.success && res.detail) {
           d = res.detail;
+          // Ensure totalEpisodes & releasedEpisodesCount are properly derived from seasons
+          if (Array.isArray(d.seasons) && d.seasons.length > 0) {
+            let calcTotal = 0;
+            d.seasons.forEach(s => {
+              const epC = Math.max(parseInt(s.maxEp, 10) || 0, s.allEp ? s.allEp.split(',').filter(Boolean).length : 0, s.episodesCount || 0, s.episodes?.length || 0);
+              calcTotal += epC;
+            });
+            if (calcTotal > 0) {
+              d.releasedEpisodesCount = calcTotal;
+              d.totalEpisodes = calcTotal;
+            }
+          }
         }
-      } catch (_) {}
+      } catch (e) {
+        if (!autoErr) autoErr = e.message;
+      }
+    }
+
+    if (!d && autoErr) {
+      showToast(`Auto-detect warning: ${autoErr}`, 'warning');
     }
 
     if (d) {
