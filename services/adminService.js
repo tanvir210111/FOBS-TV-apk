@@ -4533,9 +4533,16 @@ class AdminService {
   }
 
   /**
-   * App Layout & Category Dynamic Configuration
+   * App Layout & Category Dynamic Configuration (Saved permanently in layout.local.json)
    */
   getHomeLayout() {
+    const layoutFile = path.join(__dirname, '..', 'data', 'layout.local.json');
+    if (fs.existsSync(layoutFile)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(layoutFile, 'utf8'));
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      } catch (_) {}
+    }
     const content = readContent();
     if (Array.isArray(content.homeSections) && content.homeSections.length > 0) {
       return content.homeSections;
@@ -4558,6 +4565,10 @@ class AdminService {
     if (!Array.isArray(sections)) {
       throw new Error('Sections must be an array');
     }
+    const layoutFile = path.join(__dirname, '..', 'data', 'layout.local.json');
+    try {
+      atomicWriteFile(layoutFile, JSON.stringify(sections, null, 2));
+    } catch (_) {}
     const content = readContent();
     content.homeSections = sections;
     writeContent(content);
