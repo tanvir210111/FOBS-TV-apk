@@ -5895,16 +5895,24 @@ async function ensureSpecialCatalogCache() {
   if (Array.isArray(specialSectionsState.allCatalogCache) && specialSectionsState.allCatalogCache.length > 0) {
     return specialSectionsState.allCatalogCache;
   }
+  if (Array.isArray(state.movies) && state.movies.length > 0 && Array.isArray(state.series) && state.series.length > 0) {
+    specialSectionsState.allCatalogCache = [
+      ...state.series.map(s => ({ ...s, type: 'series' })),
+      ...state.movies.map(m => ({ ...m, type: 'movie' }))
+    ];
+    return specialSectionsState.allCatalogCache;
+  }
   try {
-    const [mRes, sRes] = await Promise.all([
-      authFetch(`${API_BASE}/api/admin/movies`),
-      authFetch(`${API_BASE}/api/admin/series`)
-    ]);
-    const mData = await mRes.json();
-    const sData = await sRes.json();
-    const movies = (mData.movies || []).map(m => ({ ...m, type: 'movie' }));
-    const series = (sData.series || []).map(s => ({ ...s, type: 'series' }));
-    specialSectionsState.allCatalogCache = [...series, ...movies];
+    const res = await authFetch(`${API_BASE}/api/admin/content`);
+    const data = await res.json();
+    const mList = data.movies || (data.data && data.data.movies) || [];
+    const sList = data.series || (data.data && data.data.series) || [];
+    state.movies = mList;
+    state.series = sList;
+    specialSectionsState.allCatalogCache = [
+      ...sList.map(s => ({ ...s, type: 'series' })),
+      ...mList.map(m => ({ ...m, type: 'movie' }))
+    ];
   } catch (e) {
     specialSectionsState.allCatalogCache = [];
   }
