@@ -4738,8 +4738,11 @@ class AdminService {
 
   isFobsSpecialItem(itemId = '', subjectId = '') {
     try {
-      const saved = this._readSpecialSectionsMap();
-      const set = new Set((saved.fobsSpecial || []).map(String));
+      const specialFile = path.join(__dirname, '..', 'data', 'special_sections.local.json');
+      if (!fs.existsSync(specialFile)) return false;
+      const parsed = JSON.parse(fs.readFileSync(specialFile, 'utf8'));
+      const list = Array.isArray(parsed.fobsSpecial) ? parsed.fobsSpecial : (Array.isArray(parsed.fobsSpecialIds) ? parsed.fobsSpecialIds : []);
+      const set = new Set(list.map(x => String(x && typeof x === 'object' ? x.id : x)));
       if (itemId && set.has(String(itemId))) return true;
       if (subjectId) {
         const s = String(subjectId).replace(/^mb-[sm]-/, '');
