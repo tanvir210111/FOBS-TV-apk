@@ -4618,7 +4618,7 @@ class AdminService {
 
   /**
    * Special Curated Sections: Bangla Subtitle & FOBS Team Special
-   * Each has 3 independent tabs: home, movies, series + editable badges
+   * Unified list in Admin -> Auto-splits into Homepage (All), Movies Tab, Series Tab!
    * Stored permanently in data/special_sections.local.json (git-immune)
    */
   getSpecialSections() {
@@ -4631,40 +4631,36 @@ class AdminService {
     const itemMap = new Map(allItems.map(it => [String(it.id), it]));
 
     let saved = {
-      banglaSubtitle: { home: [], movies: [], series: [] },
-      fobsSpecial: { home: [], movies: [], series: [] },
+      banglaSubtitle: [],
+      fobsSpecial: [],
       badges: { banglaSubtitle: {}, fobsSpecial: {} }
     };
     let fileExists = false;
     let hasAdminUpdated = false;
     let needsSave = false;
 
-    const normalizeBuckets = (rawVal) => {
+    const normalizeList = (rawVal) => {
       if (Array.isArray(rawVal)) {
-        needsSave = true;
-        const ids = rawVal.map(String);
-        return {
-          home: ids,
-          movies: ids.filter(id => itemMap.get(id)?.type === 'movie'),
-          series: ids.filter(id => itemMap.get(id)?.type === 'series')
-        };
+        return [...new Set(rawVal.map(String))];
       }
       if (rawVal && typeof rawVal === 'object') {
-        return {
-          home: Array.isArray(rawVal.home) ? rawVal.home.map(String) : [],
-          movies: Array.isArray(rawVal.movies) ? rawVal.movies.map(String) : [],
-          series: Array.isArray(rawVal.series) ? rawVal.series.map(String) : []
-        };
+        needsSave = true;
+        const combined = [
+          ...(Array.isArray(rawVal.home) ? rawVal.home : []),
+          ...(Array.isArray(rawVal.movies) ? rawVal.movies : []),
+          ...(Array.isArray(rawVal.series) ? rawVal.series : [])
+        ];
+        return [...new Set(combined.map(String))];
       }
-      return { home: [], movies: [], series: [] };
+      return [];
     };
 
     if (fs.existsSync(specialFile)) {
       try {
         const parsed = JSON.parse(fs.readFileSync(specialFile, 'utf8'));
         if (parsed && typeof parsed === 'object') {
-          saved.banglaSubtitle = normalizeBuckets(parsed.banglaSubtitle);
-          saved.fobsSpecial = normalizeBuckets(parsed.fobsSpecial);
+          saved.banglaSubtitle = normalizeList(parsed.banglaSubtitle);
+          saved.fobsSpecial = normalizeList(parsed.fobsSpecial);
           saved.badges = (parsed.badges && typeof parsed.badges === 'object')
             ? {
                 banglaSubtitle: parsed.badges.banglaSubtitle || {},
@@ -4678,25 +4674,18 @@ class AdminService {
     }
 
     // Auto-seed Bangla Subtitle & FOBS Team Special if not yet customized by admin
-    if (!fileExists || (!hasAdminUpdated && (saved.banglaSubtitle.home.length === 0 || saved.fobsSpecial.home.length === 0))) {
-      if (saved.banglaSubtitle.home.length === 0) {
-        const seeded = allItems
+    if (!fileExists || (!hasAdminUpdated && (saved.banglaSubtitle.length === 0 || saved.fobsSpecial.length === 0))) {
+      if (saved.banglaSubtitle.length === 0) {
+        saved.banglaSubtitle = allItems
           .filter(it => it.hasBanglaSub || (it.title || '').toLowerCase().includes('bangla') || (it.id === 'mb-s-579116273137862480'))
-          .slice(0, 20);
-        saved.banglaSubtitle = {
-          home: seeded.map(it => String(it.id)),
-          movies: seeded.filter(it => it.type === 'movie').map(it => String(it.id)),
-          series: seeded.filter(it => it.type === 'series').map(it => String(it.id))
-        };
+          .slice(0, 20)
+          .map(it => String(it.id));
         needsSave = true;
       }
-      if (saved.fobsSpecial.home.length === 0) {
-        const seededSp = allItems.slice(0, 10);
-        saved.fobsSpecial = {
-          home: seededSp.map(it => String(it.id)),
-          movies: seededSp.filter(it => it.type === 'movie').map(it => String(it.id)),
-          series: seededSp.filter(it => it.type === 'series').map(it => String(it.id))
-        };
+      if (saved.fobsSpecial.length === 0) {
+        saved.fobsSpecial = allItems
+          .slice(0, 10)
+          .map(it => String(it.id));
         needsSave = true;
       }
     }
@@ -4707,7 +4696,7 @@ class AdminService {
       } catch (_) { }
     }
 
-    const resolveBucket = (ids, sectionKey, defaultBadge) => {
+    const resolveIds = (ids, sectionKey, defaultBadge) => {
       const badgeMap = saved.badges[sectionKey] || {};
       return ids.map(id => {
         const it = itemMap.get(String(id));
@@ -4720,19 +4709,22 @@ class AdminService {
       }).filter(Boolean);
     };
 
+    const banglaResolved = resolveIds(saved.banglaSubtitle, 'banglaSubtitle', 'Bangla Sub');
+    const fobsResolved = resolveIds(saved.fobsSpecial, 'fobsSpecial', 'FOBS Special');
+
     return {
       banglaSubtitleIds: saved.banglaSubtitle,
       fobsSpecialIds: saved.fobsSpecial,
       badges: saved.badges,
       banglaSubtitle: {
-        home: resolveBucket(saved.banglaSubtitle.home, 'banglaSubtitle', 'Bangla Sub'),
-        movies: resolveBucket(saved.banglaSubtitle.movies, 'banglaSubtitle', 'Bangla Sub'),
-        series: resolveBucket(saved.banglaSubtitle.series, 'banglaSubtitle', 'Bangla Sub')
+        home: banglaResolved,
+        movies: banglaResolved.filter(it => it.type === 'movie'),
+        series: banglaResolved.filter(it => it.type === 'series')
       },
       fobsSpecial: {
-        home: resolveBucket(saved.fobsSpecial.home, 'fobsSpecial', 'FOBS Special'),
-        movies: resolveBucket(saved.fobsSpecial.movies, 'fobsSpecial', 'FOBS Special'),
-        series: resolveBucket(saved.fobsSpecial.series, 'fobsSpecial', 'FOBS Special')
+        home: fobsResolved,
+        movies: fobsResolved.filter(it => it.type === 'movie'),
+        series: fobsResolved.filter(it => it.type === 'series')
       }
     };
   }
@@ -4740,17 +4732,16 @@ class AdminService {
   saveSpecialSections({ banglaSubtitleIds, fobsSpecialIds, badges }) {
     const specialFile = path.join(__dirname, '..', 'data', 'special_sections.local.json');
     const current = this.getSpecialSections();
-    const cleanBucket = (b, fallback) => {
-      if (!b || typeof b !== 'object') return fallback;
-      return {
-        home: Array.isArray(b.home) ? [...new Set(b.home.map(String))] : fallback.home,
-        movies: Array.isArray(b.movies) ? [...new Set(b.movies.map(String))] : fallback.movies,
-        series: Array.isArray(b.series) ? [...new Set(b.series.map(String))] : fallback.series
-      };
+    const toList = (val, fallback) => {
+      if (Array.isArray(val)) return [...new Set(val.map(String))];
+      if (val && typeof val === 'object') {
+        return [...new Set([...(val.home || []), ...(val.movies || []), ...(val.series || [])].map(String))];
+      }
+      return fallback;
     };
     const next = {
-      banglaSubtitle: cleanBucket(banglaSubtitleIds, current.banglaSubtitleIds),
-      fobsSpecial: cleanBucket(fobsSpecialIds, current.fobsSpecialIds),
+      banglaSubtitle: toList(banglaSubtitleIds, current.banglaSubtitleIds),
+      fobsSpecial: toList(fobsSpecialIds, current.fobsSpecialIds),
       badges: badges && typeof badges === 'object' ? {
         banglaSubtitle: { ...(current.badges?.banglaSubtitle || {}), ...(badges.banglaSubtitle || {}) },
         fobsSpecial: { ...(current.badges?.fobsSpecial || {}), ...(badges.fobsSpecial || {}) }
@@ -4761,19 +4752,17 @@ class AdminService {
     return this.getSpecialSections();
   }
 
-  addItemToSpecialSection(sectionKey, itemId, itemType = 'movie') {
+  addItemToSpecialSection(sectionKey, itemId) {
     if (!itemId || (sectionKey !== 'banglaSubtitle' && sectionKey !== 'fobsSpecial')) return null;
     const current = this.getSpecialSections();
     const idKey = `${sectionKey}Ids`;
-    const buckets = current[idKey] || { home: [], movies: [], series: [] };
+    const list = Array.isArray(current[idKey]) ? [...current[idKey]] : [];
     const sid = String(itemId);
-    const typeBucket = itemType === 'series' ? 'series' : 'movies';
 
-    if (!buckets.home.includes(sid)) buckets.home.unshift(sid);
-    if (!buckets[typeBucket].includes(sid)) buckets[typeBucket].unshift(sid);
+    if (!list.includes(sid)) list.unshift(sid);
 
     return this.saveSpecialSections({
-      [idKey]: buckets
+      [idKey]: list
     });
   }
 

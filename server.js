@@ -35,7 +35,7 @@ const streamFirstChunkCache = new Map(); // cleanUrlHash -> { buffer, contentTyp
 const STREAM_CACHE_FILE = path.join(__dirname, 'data', 'moviebox_stream_cache.json');
 const STREAM_CACHE_DIR = path.join(__dirname, 'data', 'stream_cache');
 if (!fs.existsSync(STREAM_CACHE_DIR)) {
-  try { fs.mkdirSync(STREAM_CACHE_DIR, { recursive: true }); } catch (_) {}
+  try { fs.mkdirSync(STREAM_CACHE_DIR, { recursive: true }); } catch (_) { }
 }
 
 function extractMovieBoxExpiry(urlStr) {
@@ -56,9 +56,9 @@ function extractMovieBoxExpiry(urlStr) {
         const decoded = Buffer.from(policyParam, 'base64').toString('utf8');
         const match = decoded.match(/"EpochTime":\s*(\d+)/);
         if (match) return parseInt(match[1], 10) * 1000;
-      } catch (_) {}
+      } catch (_) { }
     }
-  } catch (_) {}
+  } catch (_) { }
   return null;
 }
 
@@ -89,7 +89,7 @@ function getValidCachedMovieBoxMedia(cacheKey) {
           return diskEntry.data;
         }
       }
-    } catch (_) {}
+    } catch (_) { }
     return null;
   }
   if (Date.now() - cachedEntry.timestamp >= 25 * 60 * 1000) {
@@ -113,7 +113,7 @@ function setValidCachedMovieBoxMedia(cacheKey, media) {
         movieboxService._saveDiskCache();
       }
     }
-  } catch (_) {}
+  } catch (_) { }
 }
 
 function getFirstChunkFromCache(cleanUrlHash) {
@@ -138,7 +138,7 @@ function getFirstChunkFromCache(cleanUrlHash) {
       streamFirstChunkCache.set(cleanUrlHash, entry);
       return entry;
     }
-  } catch (_) {}
+  } catch (_) { }
   return null;
 }
 
@@ -157,9 +157,9 @@ function saveFirstChunkToCache(cleanUrlHash, buffer, contentType, totalLength) {
   try {
     const chunkPath = path.join(STREAM_CACHE_DIR, `${cleanUrlHash}_first.bin`);
     const chunkMetaPath = path.join(STREAM_CACHE_DIR, `${cleanUrlHash}_first.json`);
-    fs.writeFile(chunkPath, buffer, () => {});
-    fs.writeFile(chunkMetaPath, JSON.stringify({ contentType: entry.contentType, totalLength: entry.totalLength }), () => {});
-  } catch (_) {}
+    fs.writeFile(chunkPath, buffer, () => { });
+    fs.writeFile(chunkMetaPath, JSON.stringify({ contentType: entry.contentType, totalLength: entry.totalLength }), () => { });
+  } catch (_) { }
 }
 
 async function prewarmStreamFirstChunk(url, referer = 'https://movieboxapp.in/') {
@@ -198,7 +198,7 @@ async function prewarmStreamFirstChunk(url, referer = 'https://movieboxapp.in/')
       const cType = res.headers['content-type'] || 'video/mp4';
       saveFirstChunkToCache(cleanHash, buffer, cType, totalLen);
     }
-  } catch (_) {}
+  } catch (_) { }
 }
 
 function selectResolutionMatch(qualities, requestedQ) {
@@ -206,9 +206,9 @@ function selectResolutionMatch(qualities, requestedQ) {
   const qNum = parseInt(requestedQ, 10) || 0;
   if (qNum <= 0) {
     return qualities.find(q => parseInt(q.resolution, 10) === 480)
-        || qualities.find(q => parseInt(q.resolution, 10) === 360)
-        || qualities.find(q => parseInt(q.resolution, 10) === 720)
-        || qualities[0];
+      || qualities.find(q => parseInt(q.resolution, 10) === 360)
+      || qualities.find(q => parseInt(q.resolution, 10) === 720)
+      || qualities[0];
   }
 
   // 1. Exact resolution match
@@ -317,18 +317,18 @@ app.use((req, res, next) => {
 
   // 1. Official PC Desktop App (Electron sends FOBS-TV-PC-App / Electron in UA and X-FOBS-Client: pc-app)
   const isPcApp = ua.includes('FOBS-TV-PC') ||
-                  ua.includes('Electron') ||
-                  clientHeader === 'pc-app';
+    ua.includes('Electron') ||
+    clientHeader === 'pc-app';
 
   // 2. Official TV Apps (Android TV, Fire TV, Smart TV, Tizen, WebOS, Leanback, AppleTV)
   const isTvApp = /Android TV|GoogleTV|Leanback|SmartTV|Tizen|Web0S|BRAVIA|AFT|AppleTV|HbbTV|CrKey/i.test(ua) ||
-                  clientHeader === 'tv-app';
+    clientHeader === 'tv-app';
 
   // 3. Official Android Mobile App (Capacitor / Native WebView)
   const isMobileApp = requestedWith.includes('fobs') ||
-                      clientHeader === 'mobile-app' ||
-                      clientHeader === 'android' ||
-                      ua.includes('com.fobsmedia.tv');
+    clientHeader === 'mobile-app' ||
+    clientHeader === 'android' ||
+    ua.includes('com.fobsmedia.tv');
 
   // 4. Developer / Admin test bypass (?app=1 or ?app=dev)
   const isBypass = (appParam === '1' || appParam === 'dev');
@@ -616,7 +616,7 @@ function getMovieBoxDetailPath(id) {
       const foundMovie = (data.movies || []).find(m => String(m.subjectId) === sId || String(m.id) === sId);
       if (foundMovie && foundMovie.detailPath) return foundMovie.detailPath;
     }
-  } catch (_) {}
+  } catch (_) { }
 
   return '';
 }
@@ -774,7 +774,7 @@ async function resolveStreamUrl(rawUrl) {
           try {
             const { execSync } = require('child_process');
             html = execSync(`curl -s -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" -e "https://hindidrama.net/" "${luluUrl}"`).toString();
-          } catch (e2) {}
+          } catch (e2) { }
         }
         if (html) {
           const match = html.match(/eval\(function\(p,a,c,k,e,d\)[\s\S]*?\}\('([\s\S]*?)',(\d+),(\d+),'([\s\S]*?)'\.split\('\|'\)/);
@@ -1011,7 +1011,7 @@ async function resolveStreamUrl(rawUrl) {
                   }
                 }
               }
-            } catch (e) {}
+            } catch (e) { }
           }
         }
       } catch (err) {
@@ -1040,7 +1040,7 @@ async function resolveStreamUrl(rawUrl) {
           let seNum = 0;
           let epNum = 0;
 
-          const matchedMovie = (content.movies || []).find(m => 
+          const matchedMovie = (content.movies || []).find(m =>
             m.directStreamUrl === rawUrl || (m.servers || []).some(s => s.url === rawUrl)
           );
           if (matchedMovie) {
@@ -1102,13 +1102,13 @@ function prewarmEpisodeStreams() {
         if (s.episodes) {
           s.episodes.forEach(ep => {
             if (ep.streamUrl && ep.streamUrl.includes('vcloud.you')) {
-              resolveStreamUrl(ep.streamUrl).catch(() => {});
+              resolveStreamUrl(ep.streamUrl).catch(() => { });
             }
           });
         }
       });
     }
-  } catch (e) {}
+  } catch (e) { }
 }
 setTimeout(prewarmEpisodeStreams, 1500);
 
@@ -1140,7 +1140,7 @@ app.get('/api/content', async (req, res) => {
           appVersion: req.headers['x-app-version'] || req.query.appVersion || ''
         });
       }
-    } catch(e) {}
+    } catch (e) { }
 
     res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
 
@@ -1205,10 +1205,10 @@ app.get('/api/content', async (req, res) => {
       data.featured = (data.series && data.series[0]) || (data.movies && data.movies[0]);
     }
     if (data.featured) {
-      const isSer = data.featured.type === 'series' || 
-                    (data.featured.id && data.featured.id.startsWith('mb-s-')) || 
-                    (data.featured.seasons && data.featured.seasons.length > 0) || 
-                    (data.featured.episodes && data.featured.episodes.length > 0);
+      const isSer = data.featured.type === 'series' ||
+        (data.featured.id && data.featured.id.startsWith('mb-s-')) ||
+        (data.featured.seasons && data.featured.seasons.length > 0) ||
+        (data.featured.episodes && data.featured.episodes.length > 0);
       data.featured.type = isSer ? 'series' : 'movie';
       if (isSer && (!data.featured.episodes || data.featured.episodes.length === 0) && data.featured.seasons && data.featured.seasons[0] && data.featured.seasons[0].episodes) {
         data.featured.episodes = data.featured.seasons[0].episodes;
@@ -1224,7 +1224,7 @@ app.get('/api/content', async (req, res) => {
         if (bdChannels && bdChannels.length > 0) {
           data.liveTv = bdChannels;
         }
-      } catch (e) {}
+      } catch (e) { }
     }
     if (data.liveTv) data.liveTv.forEach(t => t.type = 'liveTv');
 
@@ -1339,14 +1339,14 @@ app.get('/api/content', async (req, res) => {
       const special = adminService.getSpecialSections();
       data.banglaSubtitle = special.banglaSubtitle;
       data.fobsSpecial = special.fobsSpecial;
-    } catch (_) {}
+    } catch (_) { }
 
     const jsonString = JSON.stringify(data);
     const hash = crypto.createHash('md5').update(jsonString).digest('hex');
     let gzipBuffer = null;
     try {
       gzipBuffer = zlib.gzipSync(Buffer.from(jsonString, 'utf8'), { level: 6 });
-    } catch (_) {}
+    } catch (_) { }
 
     _contentApiCache = {
       payload: jsonString,
@@ -1491,7 +1491,7 @@ app.get('/api/moviebox/stream', async (req, res) => {
         if (autoD && autoD.detailPath) {
           resolvedPath = autoD.detailPath;
         }
-      } catch (e) {}
+      } catch (e) { }
     }
     if (!resolvedPath) {
       // Golden Boy (Yalı Çapkını) - Turkish series
@@ -1617,7 +1617,7 @@ app.get('/api/moviebox/stream', async (req, res) => {
             if (!resolvedPath) resolvedPath = foundS.detailPath || foundS.movieBoxDetailPath || '';
           }
         }
-      } catch (_) {}
+      } catch (_) { }
     }
 
     const requestedQ = parseInt(req.query.q || req.query.quality || '0', 10);
@@ -1640,7 +1640,7 @@ app.get('/api/moviebox/stream', async (req, res) => {
                 reqSe = 1;
                 reqEp = 1;
               }
-            } catch (_) {}
+            } catch (_) { }
           }
           let m = await movieboxService.resolveMedia(cleanId, resolvedPath || '', reqSe, reqEp);
           if ((!m || !m.streamUrl || isMovieBoxUrlExpired(m.streamUrl)) && reqSe === 0) {
@@ -1707,7 +1707,7 @@ app.get('/api/moviebox/stream', async (req, res) => {
       try {
         const content = getContentData();
         const catalogItem = (content.movies || []).find(m => String(m.subjectId) === String(cleanId) || String(m.id).includes(cleanId))
-                         || (content.series || []).find(s => String(s.subjectId) === String(cleanId) || String(s.id).includes(cleanId));
+          || (content.series || []).find(s => String(s.subjectId) === String(cleanId) || String(s.id).includes(cleanId));
         if (catalogItem && catalogItem.title) {
           const rawT = catalogItem.title;
           const searchQ = rawT.replace(/\[.*?\]|\(.*?\)/g, '').replace(/\b(s\d+|season\s*\d+|part\s*\d+)\b/gi, '').trim();
@@ -1951,7 +1951,7 @@ app.get('/api/moviebox/episodes-info', async (req, res) => {
               };
             }
           }
-        } catch (_) {}
+        } catch (_) { }
 
         // Episode-specific dynamic quality with distinct sizes per episode
         return {
@@ -2021,7 +2021,7 @@ app.get('/api/app-update', (req, res) => {
     fallbackUrl: 'https://fobstv.duckdns.org/download',
     fileSize: '7.4 MB'
   };
-    res.json(data.appUpdate || defaultUpdate);
+  res.json(data.appUpdate || defaultUpdate);
 });
 
 // API: Configure app update info dynamically
@@ -2141,7 +2141,7 @@ function pipeResilientStream(req, res, initialResponse, fetchUrl, requestHeaders
     try {
       const combined = Buffer.concat(firstChunkChunks);
       saveFirstChunkToCache(cleanUrlHash, combined, contentType || 'video/mp4', totalLen);
-    } catch (_) {}
+    } catch (_) { }
   }
 
   const onClientClose = () => {
@@ -2154,7 +2154,7 @@ function pipeResilientStream(req, res, initialResponse, fetchUrl, requestHeaders
       if (currentResponse && currentResponse.socket && typeof currentResponse.socket.destroy === 'function') {
         currentResponse.socket.destroy();
       }
-    } catch (_) {}
+    } catch (_) { }
   };
 
   req.on('close', onClientClose);
@@ -2180,7 +2180,7 @@ function pipeResilientStream(req, res, initialResponse, fetchUrl, requestHeaders
     upstream.on('error', (err) => {
       console.warn(`[ResilientStream] Upstream socket error after ${bytesTransferred} bytes: ${err.message}`);
       saveFirstChunk();
-      try { upstream.destroy(); } catch (_) {}
+      try { upstream.destroy(); } catch (_) { }
       if (!isClientClosed && !res.writableEnded && !res.destroyed) {
         attemptResume();
       }
@@ -2299,14 +2299,14 @@ async function streamMediaDirect(req, res, inputTargetUrl, mbContext = null) {
   req.setTimeout(3600000);
   res.setTimeout(3600000);
   if (req.socket) {
-    try { req.socket.setTimeout(3600000); } catch(e) {}
-    try { req.socket.setNoDelay(true); } catch(e) {}
-    try { req.socket.setKeepAlive(true, 10000); } catch(e) {}
+    try { req.socket.setTimeout(3600000); } catch (e) { }
+    try { req.socket.setNoDelay(true); } catch (e) { }
+    try { req.socket.setKeepAlive(true, 10000); } catch (e) { }
   }
   if (res.socket) {
-    try { res.socket.setTimeout(3600000); } catch(e) {}
-    try { res.socket.setNoDelay(true); } catch(e) {}
-    try { res.socket.setKeepAlive(true, 10000); } catch(e) {}
+    try { res.socket.setTimeout(3600000); } catch (e) { }
+    try { res.socket.setNoDelay(true); } catch (e) { }
+    try { res.socket.setKeepAlive(true, 10000); } catch (e) { }
   }
 
   let targetUrl = inputTargetUrl || req.query.url;
@@ -2331,10 +2331,10 @@ async function streamMediaDirect(req, res, inputTargetUrl, mbContext = null) {
   res.setHeader('Cache-Control', 'public, max-age=86400, no-transform');
 
   if (req.socket && typeof req.socket.setNoDelay === 'function') {
-    try { req.socket.setNoDelay(true); } catch(e) {}
+    try { req.socket.setNoDelay(true); } catch (e) { }
   }
   if (res.socket && typeof res.socket.setNoDelay === 'function') {
-    try { res.socket.setNoDelay(true); } catch(e) {}
+    try { res.socket.setNoDelay(true); } catch (e) { }
   }
 
   if (req.method === 'OPTIONS') {
@@ -2409,20 +2409,20 @@ async function streamMediaDirect(req, res, inputTargetUrl, mbContext = null) {
 
   // Live FFmpeg Remuxer: Handles seek to timestamp t, fixes EAC3, and remuxes to fragmented MP4
   const isKoyebOrTelegram = (
-    targetUrl.includes('koyeb.app') || 
-    targetUrl.includes('filetolink') || 
+    targetUrl.includes('koyeb.app') ||
+    targetUrl.includes('filetolink') ||
     targetUrl.includes('royalfiletolink')
   );
 
   const isDirectFastCdn = (
     isKoyebOrTelegram ||
     targetUrl.includes('/api/moviebox/stream') ||
-    targetUrl.includes('hakunaymatata') || 
-    targetUrl.includes('bcdnxw') || 
-    targetUrl.includes('haildrop') || 
-    targetUrl.includes('fogtwist') || 
-    targetUrl.includes('sunburst') || 
-    targetUrl.includes('stormshade') || 
+    targetUrl.includes('hakunaymatata') ||
+    targetUrl.includes('bcdnxw') ||
+    targetUrl.includes('haildrop') ||
+    targetUrl.includes('fogtwist') ||
+    targetUrl.includes('sunburst') ||
+    targetUrl.includes('stormshade') ||
     targetUrl.includes('kmdl.eu.org') ||
     resolvedUrl.includes('hakunaymatata') ||
     resolvedUrl.includes('bcdnxw') ||
@@ -2434,14 +2434,14 @@ async function streamMediaDirect(req, res, inputTargetUrl, mbContext = null) {
 
   // Fast CDNs support native HTTP byte-range streaming without FFmpeg
   const isMkvOrEac3 = !isDirectFastCdn && (
-    targetUrl.includes('vcloud.you') || 
-    targetUrl.includes('fast-dl') || 
-    targetUrl.includes('.mkv') || 
-    targetUrl.includes('.m3u8') || 
-    targetUrl.includes('hindidrama.net') || 
-    targetUrl.includes('luluvido') || 
-    targetUrl.includes('upbolt') || 
-    targetUrl.includes('it2k1jyiil2q') || 
+    targetUrl.includes('vcloud.you') ||
+    targetUrl.includes('fast-dl') ||
+    targetUrl.includes('.mkv') ||
+    targetUrl.includes('.m3u8') ||
+    targetUrl.includes('hindidrama.net') ||
+    targetUrl.includes('luluvido') ||
+    targetUrl.includes('upbolt') ||
+    targetUrl.includes('it2k1jyiil2q') ||
     ((targetUrl.includes('.mkv') || targetUrl.includes('matroska')) && req.query.audio !== undefined && parseInt(req.query.audio, 10) > 0)
   );
 
@@ -2466,12 +2466,12 @@ async function streamMediaDirect(req, res, inputTargetUrl, mbContext = null) {
     } else if (resolvedUrl.includes('krico443jez.com') || targetUrl.includes('irada438esc.com') || targetUrl.includes('hdfriday')) {
       refererHeader = 'Referer: https://irada438esc.com/\r\n';
     } else if (
-      resolvedUrl.includes('hakunaymatata') || 
-      resolvedUrl.includes('bcdnxw') || 
-      resolvedUrl.includes('haildrop') || 
-      resolvedUrl.includes('fogtwist') || 
-      resolvedUrl.includes('sunburst') || 
-      resolvedUrl.includes('stormshade') || 
+      resolvedUrl.includes('hakunaymatata') ||
+      resolvedUrl.includes('bcdnxw') ||
+      resolvedUrl.includes('haildrop') ||
+      resolvedUrl.includes('fogtwist') ||
+      resolvedUrl.includes('sunburst') ||
+      resolvedUrl.includes('stormshade') ||
       targetUrl.includes('moviebox')
     ) {
       refererHeader = 'Referer: https://movieboxapp.in/\r\n';
@@ -2513,7 +2513,7 @@ async function streamMediaDirect(req, res, inputTargetUrl, mbContext = null) {
     ff.stdout.pipe(res);
 
     req.on('close', () => {
-      try { ff.kill(); } catch (e) {}
+      try { ff.kill(); } catch (e) { }
     });
 
     ff.on('error', (err) => {
@@ -2533,7 +2533,7 @@ async function streamMediaDirect(req, res, inputTargetUrl, mbContext = null) {
   if (fs.existsSync(metaFilePath)) {
     try {
       cachedMeta = JSON.parse(fs.readFileSync(metaFilePath, 'utf-8'));
-    } catch (e) {}
+    } catch (e) { }
   }
 
   // Fast path: if complete video is already saved on local disk, serve immediately!
@@ -2586,12 +2586,12 @@ async function streamMediaDirect(req, res, inputTargetUrl, mbContext = null) {
   } else if (resolvedUrl.includes('krico443jez.com') || (targetUrl && (targetUrl.includes('irada438esc.com') || targetUrl.includes('hdfriday')))) {
     requestHeaders['Referer'] = 'https://irada438esc.com/';
   } else if (
-    resolvedUrl.includes('hakunaymatata') || 
-    resolvedUrl.includes('bcdnxw') || 
-    resolvedUrl.includes('haildrop') || 
-    resolvedUrl.includes('fogtwist') || 
-    resolvedUrl.includes('sunburst') || 
-    resolvedUrl.includes('stormshade') || 
+    resolvedUrl.includes('hakunaymatata') ||
+    resolvedUrl.includes('bcdnxw') ||
+    resolvedUrl.includes('haildrop') ||
+    resolvedUrl.includes('fogtwist') ||
+    resolvedUrl.includes('sunburst') ||
+    resolvedUrl.includes('stormshade') ||
     (targetUrl && targetUrl.includes('moviebox'))
   ) {
     requestHeaders['Referer'] = 'https://movieboxapp.in/';
@@ -2869,7 +2869,7 @@ async function streamMediaDirect(req, res, inputTargetUrl, mbContext = null) {
             responseType: 'stream',
             maxRedirects: 5,
             timeout: 0, // No arbitrary stream abort timeout for smooth continuous streaming and download
-        validateStatus: (status) => (status >= 200 && status < 400) || status === 416
+            validateStatus: (status) => (status >= 200 && status < 400) || status === 416
           });
         } else {
           throw initialErr;
@@ -2892,7 +2892,7 @@ async function streamMediaDirect(req, res, inputTargetUrl, mbContext = null) {
         'Content-Range': response.headers['content-range'] || 'bytes */*',
         'Content-Length': '0'
       });
-      try { response.data.destroy(); } catch (e) {}
+      try { response.data.destroy(); } catch (e) { }
       return res.end();
     }
 
@@ -2906,7 +2906,7 @@ async function streamMediaDirect(req, res, inputTargetUrl, mbContext = null) {
         'Accept-Ranges': 'bytes',
         'Content-Length': totalLen
       });
-      try { response.data.destroy(); } catch (e) {}
+      try { response.data.destroy(); } catch (e) { }
       return res.end();
     }
 
@@ -2938,7 +2938,7 @@ async function streamMediaDirect(req, res, inputTargetUrl, mbContext = null) {
           if (m[3] !== '*') {
             rangeTotal = parseInt(m[3], 10);
             if (!cachedMeta && !isNaN(rangeTotal) && rangeTotal > 0) {
-              fs.writeFile(metaFilePath, JSON.stringify({ totalLength: rangeTotal, contentType }), () => {});
+              fs.writeFile(metaFilePath, JSON.stringify({ totalLength: rangeTotal, contentType }), () => { });
             }
           }
         }
@@ -2967,7 +2967,7 @@ async function streamMediaDirect(req, res, inputTargetUrl, mbContext = null) {
     // Upstream returned 200 (e.g. Google usercontent which ignores Range header)
     const totalLength = parseInt(response.headers['content-length'], 10);
     if (!isNaN(totalLength) && !cachedMeta) {
-      fs.writeFile(metaFilePath, JSON.stringify({ totalLength, contentType }), () => {});
+      fs.writeFile(metaFilePath, JSON.stringify({ totalLength, contentType }), () => { });
     }
 
     if (range && !isNaN(totalLength)) {
@@ -3047,11 +3047,11 @@ async function streamMediaDirect(req, res, inputTargetUrl, mbContext = null) {
     console.error('Stream proxy error:', error.message);
     if (!res.headersSent) {
       if (
-        resolvedUrl.includes('hakunaymatata') || 
-        resolvedUrl.includes('bcdnxw') || 
-        resolvedUrl.includes('haildrop') || 
-        resolvedUrl.includes('fogtwist') || 
-        resolvedUrl.includes('sunburst') || 
+        resolvedUrl.includes('hakunaymatata') ||
+        resolvedUrl.includes('bcdnxw') ||
+        resolvedUrl.includes('haildrop') ||
+        resolvedUrl.includes('fogtwist') ||
+        resolvedUrl.includes('sunburst') ||
         resolvedUrl.includes('stormshade')
       ) {
         res.status(502).json({ error: 'Upstream CDN error', message: error.message });
@@ -3096,7 +3096,7 @@ app.get('/api/live-patch/check', (req, res) => {
       const match = firstLine.match(/v(\d+\.\d+\.\d+)/);
       if (match) ver = match[1];
     }
-  } catch (e) {}
+  } catch (e) { }
   const clientVer = req.query.v || '0';
   const hasUpdate = livePatchConfig.enabled && clientVer !== ver;
   res.json({
@@ -3121,7 +3121,7 @@ app.get('/api/download', async (req, res) => {
   req.setTimeout(3600000); // 1 hour download timeout
   res.setTimeout(3600000);
   if (req.socket && typeof req.socket.setTimeout === 'function') {
-    try { req.socket.setTimeout(3600000); } catch(e) {}
+    try { req.socket.setTimeout(3600000); } catch (e) { }
   }
 
   let targetUrl = req.query.url || req.query.streamUrl;
@@ -3167,7 +3167,7 @@ app.get('/api/download', async (req, res) => {
       const urlQ = parseInt(urlObj.searchParams.get('q') || urlObj.searchParams.get('quality') || '0', 10);
       if (urlQ > 0 && reqQ === 0) reqQ = urlQ;
       targetUrl = null;
-    } catch(e) {}
+    } catch (e) { }
   }
 
   const filename = req.query.title ? `${req.query.title.replace(/[^a-zA-Z0-9_\-\u0980-\u09FF]/g, '_')}.mp4` : 'video.mp4';
@@ -3204,7 +3204,7 @@ app.get('/api/download', async (req, res) => {
             if (!resolvedPath) resolvedPath = foundS.detailPath || foundS.movieBoxDetailPath || '';
           }
         }
-      } catch (_) {}
+      } catch (_) { }
     }
 
     mbParams = { id: cleanId, detailPath: resolvedPath, se: explicitSe, ep: explicitEp, targetRes };
@@ -3255,7 +3255,7 @@ app.get('/api/download', async (req, res) => {
             }
           }
         }
-      } catch (_) {}
+      } catch (_) { }
     }
 
     if (media) {
@@ -3265,13 +3265,13 @@ app.get('/api/download', async (req, res) => {
         let matchedQ = null;
         if (targetRes <= 480) {
           matchedQ = sortedDesc.find(q => parseInt(q.resolution, 10) === 480)
-                  || sortedDesc.find(q => parseInt(q.resolution, 10) === 360)
-                  || sortedDesc[sortedDesc.length - 1];
+            || sortedDesc.find(q => parseInt(q.resolution, 10) === 360)
+            || sortedDesc[sortedDesc.length - 1];
         } else {
           matchedQ = sortedDesc.find(q => parseInt(q.resolution, 10) === targetRes)
-                  || sortedDesc.find(q => Math.abs(parseInt(q.resolution, 10) - targetRes) <= 120)
-                  || sortedDesc.find(q => parseInt(q.resolution, 10) <= targetRes)
-                  || sortedDesc[0];
+            || sortedDesc.find(q => Math.abs(parseInt(q.resolution, 10) - targetRes) <= 120)
+            || sortedDesc.find(q => parseInt(q.resolution, 10) <= targetRes)
+            || sortedDesc[0];
         }
         if (matchedQ && matchedQ.resolution) actualDeliveredResolution = matchedQ.resolution;
         resolvedUrl = matchedQ?.url || media.streamUrl;
@@ -3289,7 +3289,7 @@ app.get('/api/download', async (req, res) => {
       try {
         const urlObj = new URL(resolvedUrl, 'https://fobstv.duckdns.org');
         resolvedUrl = decodeURIComponent(urlObj.searchParams.get('url') || resolvedUrl);
-      } catch(e) {}
+      } catch (e) { }
     }
   }
 
@@ -3305,14 +3305,14 @@ app.get('/api/download', async (req, res) => {
   }
   const isMbStream = (
     (resolvedUrl && (
-      resolvedUrl.includes('hakunaymatata') || 
-      resolvedUrl.includes('bcdnxw') || 
-      resolvedUrl.includes('haildrop') || 
-      resolvedUrl.includes('fogtwist') || 
-      resolvedUrl.includes('sunburst') || 
+      resolvedUrl.includes('hakunaymatata') ||
+      resolvedUrl.includes('bcdnxw') ||
+      resolvedUrl.includes('haildrop') ||
+      resolvedUrl.includes('fogtwist') ||
+      resolvedUrl.includes('sunburst') ||
       resolvedUrl.includes('stormshade') ||
       resolvedUrl.includes('moviebox')
-    )) || 
+    )) ||
     (typeof targetUrl === 'string' && targetUrl.includes('moviebox')) ||
     (mbParams && mbParams.id)
   );
@@ -3332,10 +3332,10 @@ app.get('/api/download', async (req, res) => {
   res.setHeader('Cache-Control', 'no-cache, no-transform');
 
   if (req.socket && typeof req.socket.setNoDelay === 'function') {
-    try { req.socket.setNoDelay(true); } catch(e) {}
+    try { req.socket.setNoDelay(true); } catch (e) { }
   }
   if (res.socket && typeof res.socket.setNoDelay === 'function') {
-    try { res.socket.setNoDelay(true); } catch(e) {}
+    try { res.socket.setNoDelay(true); } catch (e) { }
   }
 
   let downloadFetchUrl = resolvedUrl;
@@ -3355,12 +3355,12 @@ app.get('/api/download', async (req, res) => {
     } catch (initialErr) {
       const isMb = (
         (targetUrl && targetUrl.includes('/api/moviebox/stream')) ||
-        downloadFetchUrl.includes('hakunaymatata') || 
-        downloadFetchUrl.includes('bcdnxw') || 
-        downloadFetchUrl.includes('haildrop') || 
-        downloadFetchUrl.includes('fogtwist') || 
-        downloadFetchUrl.includes('sunburst') || 
-        downloadFetchUrl.includes('stormshade') || 
+        downloadFetchUrl.includes('hakunaymatata') ||
+        downloadFetchUrl.includes('bcdnxw') ||
+        downloadFetchUrl.includes('haildrop') ||
+        downloadFetchUrl.includes('fogtwist') ||
+        downloadFetchUrl.includes('sunburst') ||
+        downloadFetchUrl.includes('stormshade') ||
         (targetUrl && targetUrl.includes('moviebox'))
       );
       if (isMb) {
@@ -3371,14 +3371,14 @@ app.get('/api/download', async (req, res) => {
             if (freshMedia) {
               if (mbParams.targetRes > 0 && Array.isArray(freshMedia.qualities) && freshMedia.qualities.length > 0) {
                 const matchedQ = freshMedia.qualities.find(q => parseInt(q.resolution, 10) === mbParams.targetRes)
-                              || freshMedia.qualities.find(q => parseInt(q.resolution, 10) <= mbParams.targetRes)
-                              || freshMedia.qualities[freshMedia.qualities.length - 1];
+                  || freshMedia.qualities.find(q => parseInt(q.resolution, 10) <= mbParams.targetRes)
+                  || freshMedia.qualities[freshMedia.qualities.length - 1];
                 freshUrl = matchedQ?.url || freshMedia.streamUrl;
               } else if (freshMedia.streamUrl) {
                 freshUrl = freshMedia.streamUrl;
               }
             }
-          } catch(e) {}
+          } catch (e) { }
         }
         if (!freshUrl) {
           movieboxService.invalidateCache();
@@ -3411,7 +3411,7 @@ app.get('/api/download', async (req, res) => {
         'Content-Length': '0',
         'Access-Control-Allow-Origin': '*'
       });
-      try { response.data.destroy(); } catch (e) {}
+      try { response.data.destroy(); } catch (e) { }
       return res.end();
     }
 
@@ -3437,7 +3437,7 @@ app.get('/api/download', async (req, res) => {
         if (response && response.socket && typeof response.socket.destroy === 'function') {
           response.socket.destroy();
         }
-      } catch (e) {}
+      } catch (e) { }
     };
 
     response.data.on('error', cleanup);
@@ -3455,9 +3455,9 @@ app.get('/api/download', async (req, res) => {
           if (typeof res.socket.setNoDelay === 'function') res.socket.setNoDelay(true);
           if (typeof res.socket.setRecvBufferSize === 'function') res.socket.setRecvBufferSize(4194304);
           if (typeof res.socket.setSendBufferSize === 'function') res.socket.setSendBufferSize(4194304);
-        } catch (_) {}
+        } catch (_) { }
       }
-    } catch (e) {}
+    } catch (e) { }
 
     if (response.status === 206 || response.headers['content-range']) {
       res.status(206);
@@ -3570,7 +3570,7 @@ app.get('/api/tmdb-details', async (req, res) => {
     }
 
     // Fetch credits & details
-    const detailsEndpoint = isTv 
+    const detailsEndpoint = isTv
       ? `https://api.themoviedb.org/3/tv/${match.id}`
       : `https://api.themoviedb.org/3/movie/${match.id}`;
 
@@ -4107,7 +4107,7 @@ app.get('/api/notifications', (req, res) => {
       if (result && Array.isArray(result.notifications) && result.notifications.length > 0) {
         list = result.notifications;
       }
-    } catch (e) {}
+    } catch (e) { }
 
     if (!list || list.length === 0) {
       list = dbService.getSystemNotifications();
@@ -4238,7 +4238,7 @@ app.get('/api/bookings/:id', async (req, res) => {
 app.post('/api/bookings/:id/increment', async (req, res) => {
   try {
     let { userId, name, title } = req.body || {};
-    
+
     // Check Authorization Bearer token if provided
     const authHeader = req.headers.authorization;
     if (authHeader && authHeader.startsWith('Bearer ')) {
@@ -4248,7 +4248,7 @@ app.post('/api/bookings/:id/increment', async (req, res) => {
           userId = userId || decoded.googleId;
           name = name || decoded.name;
         }
-      } catch (e) {}
+      } catch (e) { }
     }
 
     const bookings = await dbService.recordMediaBooking(req.params.id, {
@@ -4280,7 +4280,7 @@ app.get('/api/trailer', async (req, res) => {
       const vidRes = await axios.get(`https://api.themoviedb.org/3/${mediaType}/${first.id}/videos?api_key=${TMDB_API_KEY}`, { timeout: 3500 }).catch(() => null);
       const videos = vidRes && vidRes.data && vidRes.data.results ? vidRes.data.results : [];
       const trailer = videos.find(v => v.site === 'YouTube' && (v.type === 'Trailer' || v.type === 'Teaser')) || videos.find(v => v.site === 'YouTube');
-      
+
       if (trailer && trailer.key) {
         return res.json({
           success: true,
@@ -4336,7 +4336,7 @@ app.post('/api/comments/:mediaId', async (req, res) => {
           userName = decoded.name || userName;
           userAvatar = decoded.picture || userAvatar;
         }
-      } catch (e) {}
+      } catch (e) { }
     }
 
     if ((!text || !text.trim()) && !imageUrl) {
@@ -4454,7 +4454,7 @@ app.get('/api/subtitles/download', async (req, res) => {
         if (isBn) {
           // Prefer local verified -> SubSource -> AI
           const bnSub = subList.find(s => s.langCode === 'bn' && !s.isAi)
-                     || subList.find(s => s.langCode === 'bn');
+            || subList.find(s => s.langCode === 'bn');
           if (bnSub) {
             const r = await subtitleService.downloadSubtitle(bnSub.downloadUrl || bnSub.url);
             if (r && r.vtt && r.vtt.trim().length > 20) {
@@ -4465,7 +4465,7 @@ app.get('/api/subtitles/download', async (req, res) => {
           // If still no Bangla subtitle, auto-translate available English subtitle to Bangla!
           if (!subVtt || subVtt.trim().length < 20) {
             const enSub = subList.find(s => s.langCode === 'en' && !s.isAi)
-                       || subList.find(s => s.langCode === 'en');
+              || subList.find(s => s.langCode === 'en');
             if (enSub) {
               const enUrl = enSub.downloadUrl || enSub.url;
               subVtt = await subtitleService.getOrTranslateToBangla(enUrl, `ai_${title || 'sub'}_s${season || 0}_e${episode || 0}`, { subjectId, detailPath, season, episode, title });
@@ -4474,7 +4474,7 @@ app.get('/api/subtitles/download', async (req, res) => {
         } else {
           // English
           const enSub = subList.find(s => s.langCode === 'en' && !s.isAi)
-                     || subList.find(s => s.langCode === 'en');
+            || subList.find(s => s.langCode === 'en');
           if (enSub) {
             const r = await subtitleService.downloadSubtitle(enSub.downloadUrl || enSub.url);
             if (r && r.vtt && r.vtt.trim().length > 20) {
@@ -4559,7 +4559,7 @@ app.get('/api/subtitles/generate', (req, res) => {
 });
 
 app.post('/api/moviebox/sync', async (req, res) => {
-  syncService.runMovieBoxSync().catch(() => {});
+  syncService.runMovieBoxSync().catch(() => { });
   res.json({ success: true, message: 'MovieBox hourly sync initiated' });
 });
 
@@ -4640,11 +4640,11 @@ app.post('/api/app-ping', async (req, res) => {
         email: userEmail,
         name: userName,
         appVersion
-      }).catch(() => {});
+      }).catch(() => { });
     }
 
     res.json({ success: true, viewerId: vId });
-  } catch(e) {
+  } catch (e) {
     res.json({ success: true });
   }
 });
@@ -4776,7 +4776,7 @@ app.get('/api/admin/moviebox/detail', adminService.authenticate, async (req, res
     const sId = subjectId || id;
     const dPath = path || detailPath || '';
     if (!sId) return res.status(400).json({ success: false, error: 'subjectId is required' });
-    try { movieboxService.invalidateCache(sId); } catch (_) {}
+    try { movieboxService.invalidateCache(sId); } catch (_) { }
     const detail = await movieboxService.getDetail(sId, dPath, { forceRefresh: true });
     if (!detail) return res.status(404).json({ success: false, error: 'Detail not found on MovieBox' });
     res.json({ success: true, detail });
@@ -4970,7 +4970,7 @@ app.get('/api/proxy/image', async (req, res) => {
       imageProxyCache.set(rawUrl, { buffer, contentType: meta.contentType || 'image/jpeg' });
       return sendCached(buffer, meta.contentType);
     }
-  } catch (_) {}
+  } catch (_) { }
 
   try {
     let fetchPromise = imageProxyInFlight.get(rawUrl);
@@ -4995,7 +4995,7 @@ app.get('/api/proxy/image', async (req, res) => {
           if (!fs.existsSync(IMAGE_CACHE_DIR)) fs.mkdirSync(IMAGE_CACHE_DIR, { recursive: true });
           fs.writeFileSync(diskBin, buffer);
           fs.writeFileSync(diskMeta, JSON.stringify({ contentType }));
-        } catch (_) {}
+        } catch (_) { }
         return { buffer, contentType };
       })();
       imageProxyInFlight.set(rawUrl, fetchPromise);
@@ -5192,7 +5192,7 @@ app.get('/api/admin/comments', adminService.authenticate, async (req, res) => {
   try {
     const limit = parseInt(req.query.limit, 10) || 150;
     const comments = await dbService.getAllMediaComments(limit);
-    
+
     // Attach media titles for convenient admin display
     const content = adminService.readContent();
     const mediaMap = new Map();
@@ -5332,7 +5332,7 @@ app.post('/api/admin/series/:id/sync-new-episodes', adminService.authenticate, a
   try {
     let episodes = req.body?.episodes;
     if (!episodes && typeof req.body === 'string') {
-      try { episodes = JSON.parse(req.body).episodes || JSON.parse(req.body); } catch (_) {}
+      try { episodes = JSON.parse(req.body).episodes || JSON.parse(req.body); } catch (_) { }
     }
     if (!episodes && Array.isArray(req.body)) {
       episodes = req.body;
@@ -5424,7 +5424,7 @@ app.all('/api/deploy', (req, res) => {
       return;
     }
     console.log('✅ Deploy output:\n', stdout);
-    try { movieboxService.invalidateCache(); subtitleService.cache.clear(); } catch (_) {}
+    try { movieboxService.invalidateCache(); subtitleService.cache.clear(); } catch (_) { }
     res.json({ success: true, message: 'Deploy completed successfully', stdout, stderr });
     setTimeout(() => {
       exec('pm2 restart fobs-tv || pm2 reload fobs-tv');
@@ -5466,7 +5466,7 @@ if (isPrimaryWorker) setTimeout(async () => {
     for (const f of feeds) {
       try {
         await adminService.getMovieBoxRecent(f, false);
-      } catch (_) {}
+      } catch (_) { }
     }
     console.log('[MovieBox Feeds] ✓ All regional & dubbed feeds cached and ready.');
   } catch (e) {
