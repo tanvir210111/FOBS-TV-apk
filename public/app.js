@@ -3224,6 +3224,28 @@ function renderDynamicSeriesSections(series) {
 function renderCategoryList(containerId, items, isRanked = false, isSeries = false) {
   const container = document.getElementById(containerId);
   if (!container) return;
+  if (Array.isArray(items) && items.length > 0) {
+    const isFobsTarget = containerId === 'homeFobsSpecialList' || containerId === 'movieFobsSpecialList' || containerId === 'seriesFobsSpecialList';
+    let fobsSet = null;
+    if (!isFobsTarget && appState?.content?.fobsSpecial) {
+      fobsSet = new Set();
+      const sp = appState.content.fobsSpecial;
+      const list = Array.isArray(sp) ? sp : [...(sp.home || []), ...(sp.movies || []), ...(sp.series || [])];
+      list.forEach(it => {
+        if (it && it.id) fobsSet.add(String(it.id));
+        if (it && it.subjectId) fobsSet.add(String(it.subjectId));
+      });
+    }
+    const seen = new Set();
+    items = items.filter(it => {
+      if (!it || !it.id) return false;
+      const sid = String(it.id);
+      if (seen.has(sid)) return false;
+      seen.add(sid);
+      if (fobsSet && (fobsSet.has(sid) || (it.subjectId && fobsSet.has(String(it.subjectId))))) return false;
+      return true;
+    });
+  }
   if (items && items.length > 0) {
     container.innerHTML = items.map((item, idx) =>
       isSeries ? renderSeriesCardItem(item, isRanked && idx < 5 ? idx + 1 : null) : renderMovieCardItem(item, isRanked && idx < 5 ? idx + 1 : null)
