@@ -6260,8 +6260,37 @@ function openSubsourceImportModal(itemId, subjectId, title, type) {
   document.getElementById('ssub-is-series').value = type === 'series' ? 'true' : 'false';
   document.getElementById('ssub-item-title').textContent = title || itemId;
   document.getElementById('ssub-url').value = '';
+  if (document.getElementById('ssub-translator')) document.getElementById('ssub-translator').value = '';
+  if (document.getElementById('ssub-translator-chips')) document.getElementById('ssub-translator-chips').innerHTML = '';
   document.getElementById('ssub-result-box').innerHTML = '';
   openModal('subsource-import-modal');
+}
+
+async function loadSubsourceTranslators() {
+  const url = document.getElementById('ssub-url')?.value.trim();
+  const chipsEl = document.getElementById('ssub-translator-chips');
+  if (!url) {
+    showToast('Please paste a SubSource link first', 'warning');
+    return;
+  }
+  if (chipsEl) chipsEl.innerHTML = '<span style="font-size:11px; color:#38bdf8;"><i class="fa-solid fa-spinner fa-spin"></i> Checking translators...</span>';
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/subtitles/subsource-translators?url=${encodeURIComponent(url)}`);
+    const data = await res.json();
+    const list = data.translators || [];
+    if (!chipsEl) return;
+    if (list.length === 0) {
+      chipsEl.innerHTML = '<span style="font-size:11px; color:#94a3b8;">No translator metadata found.</span>';
+      return;
+    }
+    chipsEl.innerHTML = list.map(t => `
+      <button type="button" class="btn-tab" style="padding:3px 9px; font-size:11px;" onclick="document.getElementById('ssub-translator').value='${escapeHtml(t.name)}'">
+        <i class="fa-solid fa-user-pen"></i> ${escapeHtml(t.name)} (${t.count})
+      </button>
+    `).join('');
+  } catch (e) {
+    if (chipsEl) chipsEl.innerHTML = '';
+  }
 }
 
 async function submitSubsourceImport() {
@@ -6269,6 +6298,7 @@ async function submitSubsourceImport() {
   const subjectId = document.getElementById('ssub-subject-id').value;
   const isSeries = document.getElementById('ssub-is-series').value === 'true';
   const subsourceUrl = document.getElementById('ssub-url').value.trim();
+  const translator = document.getElementById('ssub-translator')?.value.trim() || '';
   const label = document.getElementById('ssub-label').value.trim() || 'Bangla (SubSource)';
   const resBox = document.getElementById('ssub-result-box');
 
@@ -6285,12 +6315,12 @@ async function submitSubsourceImport() {
     const res = await authFetch(`${API_BASE}/api/admin/subtitles/subsource-import`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ itemId, subjectId, subsourceUrl, label, isSeries })
+      body: JSON.stringify({ itemId, subjectId, subsourceUrl, translator, label, isSeries })
     });
     const data = await res.json();
     if (!data.success) throw new Error(data.error || 'Extraction failed');
     if (resBox) {
-      resBox.innerHTML = `<i class="fa-solid fa-circle-check"></i> Successfully imported <strong>${data.count}</strong> episode subtitle(s) as "${escapeHtml(label)}"!`;
+      resBox.innerHTML = `<i class="fa-solid fa-circle-check"></i> Successfully imported <strong>${data.count}</strong> unique episode subtitle(s) as "${escapeHtml(label)}"!`;
     }
     showToast(`Imported ${data.count} BSub track(s) from SubSource!`, 'success');
   } catch (err) {
@@ -6302,6 +6332,7 @@ async function submitSubsourceImport() {
 }
 
 window.openSubsourceImportModal = openSubsourceImportModal;
+window.loadSubsourceTranslators = loadSubsourceTranslators;
 window.submitSubsourceImport = submitSubsourceImport;
 
 window.loadSpecialSections = loadSpecialSections;

@@ -680,8 +680,18 @@
             <div style="font-size: 13px; color: #e2e8f0;">Media: <strong id="ssub-item-title" style="color:#00f2fe;"></strong></div>
             <div class="input-group">
               <label>SubSource Series / Movie Page Link</label>
-              <input type="url" id="ssub-url" class="form-input" placeholder="https://subsource.net/subtitles/her-private-life">
+              <div style="display:flex; gap:8px;">
+                <input type="url" id="ssub-url" class="form-input" style="flex:1;" placeholder="https://subsource.net/subtitles/black-out-2024/season-1">
+                <button type="button" class="btn-secondary" style="white-space:nowrap; font-size:11.5px; padding:0 12px;" onclick="loadSubsourceTranslators()">
+                  <i class="fa-solid fa-users"></i> Find Translators
+                </button>
+              </div>
               <small style="color:#94a3b8; font-size:11px;">Paste SubSource series or subtitle page link — Bengali subs will be extracted and matched to all episodes automatically!</small>
+            </div>
+            <div class="input-group">
+              <label>Translator / Author Name (অনুবাদকের নাম - Optional)</label>
+              <input type="text" id="ssub-translator" class="form-input" placeholder="e.g. Shanto_Kumar_Das (leave blank for best match)">
+              <div id="ssub-translator-chips" style="display:flex; flex-wrap:wrap; gap:6px; margin-top:6px;"></div>
             </div>
             <div class="input-group">
               <label>Subtitle Display Name (Shown in App Player)</label>
@@ -2662,7 +2672,7 @@
   <div id="toast-container" class="toast-container"></div>
 
   <!-- SCRIPTS -->
-  <script src="/admin/admin.js?v=4.0.7"></script>
+  <script src="/admin/admin.js?v=4.0.8"></script>
 </body>
 
 </html>

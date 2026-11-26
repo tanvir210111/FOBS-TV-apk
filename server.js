@@ -3863,6 +3863,15 @@ app.post('/api/admin/subtitles/upload-zip', adminService.authenticate, (req, res
   }
 });
 
+app.get('/api/admin/subtitles/subsource-translators', adminService.authenticate, async (req, res) => {
+  try {
+    const translators = await subtitleService.listSubsourceTranslators(req.query.url || '');
+    res.json({ success: true, translators });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
 app.post('/api/admin/subtitles/subsource-import', adminService.authenticate, async (req, res) => {
   try {
     const result = await adminService.importSubsourceFromUrl(req.body || {});

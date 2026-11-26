@@ -4950,14 +4950,16 @@ class AdminService {
     return { success: true, count: uploaded.length, subtitles: uploaded };
   }
 
-  async importSubsourceFromUrl({ itemId, subjectId, subsourceUrl, label, defaultSeason = 1, defaultEpisode = 0, isSeries = false }) {
+  async importSubsourceFromUrl({ itemId, subjectId, subsourceUrl, translator = '', label, defaultSeason = 1, defaultEpisode = 0, isSeries = false }) {
     if (!itemId || !subsourceUrl) throw new Error('Item ID and SubSource URL are required');
     const subtitleService = require('./subtitleService');
-    const files = await subtitleService.fetchSubsourceBengaliEntries(subsourceUrl);
+    const files = await subtitleService.fetchSubsourceBengaliEntries(subsourceUrl, translator);
     if (!files || files.length === 0) {
       throw new Error('No Bengali subtitle files could be extracted from that SubSource link');
     }
 
+    // Deduplicate by (season, episode) so each episode gets at most 1 subtitle file
+    const seenEpKeys = new Set();
     const uploaded = [];
     for (const f of files) {
       let se = 0;
@@ -4966,6 +4968,9 @@ class AdminService {
         const parsed = this._parseSeasonEpisodeFromName(f.fileName, defaultSeason || 1, defaultEpisode || 1);
         se = parsed.season;
         ep = parsed.episode;
+        const epKey = `s${se}_e${ep}`;
+        if (seenEpKeys.has(epKey)) continue;
+        seenEpKeys.add(epKey);
       } else {
         se = parseInt(defaultSeason, 10) || 0;
         ep = parseInt(defaultEpisode, 10) || 0;

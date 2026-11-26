@@ -1188,9 +1188,37 @@ class SubtitleService {
   }
 
   /**
-   * Extract all Bengali (BSub) subtitle files from a SubSource series/movie/subtitle URL
+   * List available Bengali translators (uploader_displayname) from a SubSource URL
    */
-  async fetchSubsourceBengaliEntries(subsourceUrl) {
+  async listSubsourceTranslators(subsourceUrl) {
+    if (!subsourceUrl || typeof subsourceUrl !== 'string') return [];
+    const slugMatch = subsourceUrl.trim().match(/subsource\.net\/subtitles\/([^\/\?#]+)/i);
+    if (!slugMatch) return [];
+    const slug = slugMatch[1];
+
+    const res = await axios.get(`https://api.subsource.net/v1/subtitles/${slug}/bengali`, {
+      family: 4,
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36', 'Referer': 'https://subsource.net/' },
+      timeout: 10000
+    });
+    const subsList = res.data?.subs || res.data?.subtitles || res.data?.data || [];
+    if (!Array.isArray(subsList)) return [];
+
+    const counts = new Map();
+    for (const s of subsList) {
+      const name = (s.uploader_displayname || 'Unknown').trim();
+      counts.set(name, (counts.get(name) || 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count);
+  }
+
+  /**
+   * Extract all Bengali (BSub) subtitle files from a SubSource series/movie/subtitle URL
+   * Supports optional translatorFilter (uploader_displayname / release_info) and deduplicates episodes!
+   */
+  async fetchSubsourceBengaliEntries(subsourceUrl, translatorFilter = '') {
     if (!subsourceUrl || typeof subsourceUrl !== 'string') {
       throw new Error('Valid SubSource URL is required');
     }
@@ -1242,7 +1270,7 @@ class SubtitleService {
       return collected;
     }
 
-    // Case 2: Series or Movie page link (/subtitles/<slug> or /subtitles/<slug>/bengali)
+    // Case 2: Series or Movie page link (/subtitles/<slug> or /subtitles/<slug>/season-1)
     const slugMatch = cleanUrl.match(/subsource\.net\/subtitles\/([^\/\?#]+)/i);
     if (!slugMatch) {
       throw new Error('Could not parse SubSource series/movie slug from URL');
@@ -1258,34 +1286,66 @@ class SubtitleService {
       timeout: 10000
     });
 
-    const subsList = listRes.data?.subs || listRes.data?.subtitles || listRes.data?.data || [];
+    let subsList = listRes.data?.subs || listRes.data?.subtitles || listRes.data?.data || [];
     if (!Array.isArray(subsList) || subsList.length === 0) {
       throw new Error('No Bengali (BSub) subtitles found on this SubSource page');
     }
 
-    // Sort by downloads/popularity, preferring full packs first
+    // Filter by requested translator (অনুবাদক) if specified!
+    const tFilter = (translatorFilter || '').trim().toLowerCase();
+    if (tFilter) {
+      const filtered = subsList.filter(s => {
+        const hay = `${s.uploader_displayname || ''} ${s.release_info || ''} ${s.caption || ''}`.toLowerCase();
+        return hay.includes(tFilter);
+      });
+      if (filtered.length === 0) {
+        const available = [...new Set(subsList.map(s => s.uploader_displayname).filter(Boolean))].slice(0, 8).join(', ');
+        throw new Error(`Translator "${translatorFilter}" not found. Available: ${available || 'None'}`);
+      }
+      subsList = filtered;
+    }
+
+    // Sort: prefer packs first, then keep same translator grouped together
     const sorted = [...subsList].sort((a, b) => {
-      const aName = String(a.releaseName || a.title || '').toLowerCase();
-      const bName = String(b.releaseName || b.title || '').toLowerCase();
+      const aName = String(a.release_info || a.releaseName || '').toLowerCase();
+      const bName = String(b.release_info || b.releaseName || '').toLowerCase();
       const aPack = /complete|full|pack|all|s\d+\s*e01-e|e01-e\d+/i.test(aName) ? 1 : 0;
       const bPack = /complete|full|pack|all|s\d+\s*e01-e|e01-e\d+/i.test(bName) ? 1 : 0;
       if (aPack !== bPack) return bPack - aPack;
       return (b.downloads || 0) - (a.downloads || 0);
     });
 
-    // Try top pack first; if it already contains multiple episodes, return them!
-    // Otherwise gather up to 20 top individual episode entries
-    for (const s of sorted.slice(0, 20)) {
+    // If no translatorFilter was provided and there is no pack, pick the single translator with the most uploads
+    let targetEntries = sorted;
+    if (!tFilter && sorted.length > 1) {
+      const topIsPack = /complete|full|pack|all|s\d+\s*e01-e|e01-e\d+/i.test(String(sorted[0].release_info || ''));
+      if (!topIsPack) {
+        const counts = new Map();
+        for (const s of sorted) {
+          const u = s.uploader_displayname || '';
+          if (u) counts.set(u, (counts.get(u) || 0) + 1);
+        }
+        let bestUploader = '';
+        let bestCount = 0;
+        for (const [u, c] of counts.entries()) {
+          if (c > bestCount) { bestUploader = u; bestCount = c; }
+        }
+        if (bestUploader && bestCount > 1) {
+          targetEntries = sorted.filter(s => s.uploader_displayname === bestUploader);
+        }
+      }
+    }
+
+    for (const s of targetEntries.slice(0, 60)) {
       if (!s.link) continue;
       const pageUrl = s.link.startsWith('http') ? s.link : `https://subsource.net/subtitle/${s.link}`;
       try {
         const files = await downloadFromSubtitlePage(pageUrl);
         for (const f of files) {
-          // If filename is generic (e.g. subtitle.srt), inherit releaseName for episode detection
-          const nameHint = (f.fileName === 'subtitle.srt' && s.releaseName) ? `${s.releaseName}.srt` : f.fileName;
-          collected.push({ fileName: nameHint, text: f.text });
+          const relHint = s.release_info || s.releaseName || '';
+          const nameHint = (f.fileName === 'subtitle.srt' && relHint) ? `${relHint}.srt` : f.fileName;
+          collected.push({ fileName: nameHint, text: f.text, uploader: s.uploader_displayname || '' });
         }
-        // If first pack yielded multiple files (e.g. full season ZIP), we already got the whole season!
         if (files.length > 1) break;
       } catch (_) {}
     }
