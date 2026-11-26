@@ -1652,11 +1652,17 @@ class AdminService {
           const isHQ = /\bhindi\b/i.test(q);
           const res = await movieboxService.search(q);
           if (Array.isArray(res) && isHQ) {
-            return res.map(item => ({
-              ...item,
-              isHindi: item.isHindi !== undefined ? item.isHindi : true,
-              audioTag: item.audioTag || 'Hindi Dubbed'
-            }));
+            return res.map(item => {
+              const tLower = (item.title || '').toLowerCase();
+              const dLower = (item.detailPath || '').toLowerCase();
+              const hasHindiDub = Array.isArray(item.dubs) && item.dubs.some(d => /hindi/i.test(d.lanName || d.language || d.name || ''));
+              const actuallyHindi = item.isHindi === true || tLower.includes('hindi') || dLower.includes('hindi') || hasHindiDub;
+              return {
+                ...item,
+                isHindi: actuallyHindi,
+                audioTag: actuallyHindi ? 'Hindi Dubbed' : (item.audioTag || 'Original Audio')
+              };
+            });
           }
           return res;
         })
@@ -4080,7 +4086,15 @@ class AdminService {
    */
   getAppSettings() {
     const content = readContent();
-    const appUpdate = content.appUpdate || {
+    let localSettings = {};
+    const settingsFile = path.join(__dirname, '..', 'data', 'app_settings.local.json');
+    if (fs.existsSync(settingsFile)) {
+      try {
+        localSettings = JSON.parse(fs.readFileSync(settingsFile, 'utf8')) || {};
+      } catch (_) {}
+    }
+
+    const appUpdate = localSettings.appUpdate || content.appUpdate || {
       enabled: true,
       latestVersionCode: 17,
       latestVersionName: "3.2.0",
@@ -4099,7 +4113,7 @@ class AdminService {
       fileSize: "7.75 MB"
     };
 
-    const settings = content.settings || {
+    const settings = localSettings.settings || content.settings || {
       appName: 'FOBS TV',
       appTagline: 'Infinite Entertainment Stream',
       marqueeNotice: '🔥 Welcome to FOBS TV! Watch Movies, Series & Live TV in HD without buffering.',
@@ -4147,6 +4161,15 @@ class AdminService {
         content.settings.maintenanceMode = content.settings.maintenanceMode === 'true';
       }
     }
+
+    const settingsFile = path.join(__dirname, '..', 'data', 'app_settings.local.json');
+    try {
+      atomicWriteFile(settingsFile, JSON.stringify({
+        appUpdate: content.appUpdate,
+        settings: content.settings,
+        updatedAt: new Date().toISOString()
+      }, null, 2));
+    } catch (_) {}
 
     writeContent(content);
     return { success: true, appUpdate: content.appUpdate, settings: content.settings };
@@ -4287,10 +4310,12 @@ class AdminService {
    * Top 30 Curated Trending & Ranking System
    */
   getCuratedTrending() {
+    const localCuratorFile = path.join(__dirname, '..', 'data', 'curated_trending.local.json');
     const curatorFile = path.join(__dirname, '..', 'data', 'curated_trending.json');
-    if (fs.existsSync(curatorFile)) {
+    const targetReadFile = fs.existsSync(localCuratorFile) ? localCuratorFile : curatorFile;
+    if (fs.existsSync(targetReadFile)) {
       try {
-        const raw = fs.readFileSync(curatorFile, 'utf8');
+        const raw = fs.readFileSync(targetReadFile, 'utf8');
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object') {
           return {
@@ -4361,7 +4386,10 @@ class AdminService {
       updatedAt: new Date().toISOString()
     };
 
-    fs.writeFileSync(curatorFile, JSON.stringify(sanitized, null, 2), 'utf8');
+    const localCuratorFile = path.join(__dirname, '..', 'data', 'curated_trending.local.json');
+    const jsonStr = JSON.stringify(sanitized, null, 2);
+    try { atomicWriteFile(localCuratorFile, jsonStr); } catch (_) {}
+    fs.writeFileSync(curatorFile, jsonStr, 'utf8');
     return { success: true, rankings: sanitized, message: '🎉 Top 30 Trending rankings successfully saved!' };
   }
 
@@ -4683,32 +4711,18 @@ class AdminService {
     const mbDetail = await movieboxService.getDetail(subjectId, detailPath, { forceRefresh: true }).catch(() => null);
 
     // Accurately detect if this item is a TV Series vs Movie
-    // Note: MovieBox app share links inject type=/movie/detail even for K-Dramas & Web Series!
     let isSeries = hintType === 'series' || mbDetail?.type === 'series' || (mbDetail?.totalEpisodes && mbDetail.totalEpisodes > 1);
     let totalEpisodesFound = mbDetail?.totalEpisodes || 1;
 
-    // Probe episode 2 on MovieBox to verify multi-episode series
-    if (!isSeries) {
+    // Only probe episode 2 if mbDetail did not confirm series/movie type
+    if (!isSeries && (!mbDetail || !mbDetail.seasons || mbDetail.seasons.length === 0)) {
       try {
         const ep2Probe = await movieboxService.resolveMedia(subjectId, detailPath, 1, 2).catch(() => null);
         if (ep2Probe && ep2Probe.streamUrl) {
           isSeries = true;
+          totalEpisodesFound = Math.max(totalEpisodesFound, 2);
         }
       } catch (_) {}
-    }
-
-    if (isSeries) {
-      // Find total available episodes on MovieBox (e.g. 10 episodes)
-      let maxEpFound = 2;
-      for (let ep = 2; ep <= 30; ep++) {
-        const p = await movieboxService.resolveMedia(subjectId, detailPath, 1, ep).catch(() => null);
-        if (p && p.streamUrl) {
-          maxEpFound = ep;
-        } else {
-          break;
-        }
-      }
-      totalEpisodesFound = Math.max(maxEpFound, totalEpisodesFound);
     }
 
     const finalType = isSeries ? 'series' : (hintType || mbDetail?.type || 'movie');
@@ -4753,8 +4767,8 @@ class AdminService {
     } catch (_) {}
 
     // Consolidate final extracted metadata
-    let title = tmdbData?.name || tmdbData?.title || baseTitle;
-    const isHindi = /hindi/i.test(title) || /hindi/i.test(detailPath) || /hindi/i.test(text) || (media?.captions || []).some(c => c.lan === 'hi');
+    let title = tmdbData?.name || tmdbData?.title || mbDetail?.title || baseTitle;
+    const isHindi = Boolean(mbDetail?.isHindi) || /hindi/i.test(mbDetail?.title || '') || /hindi/i.test(detailPath) || /hindi/i.test(text);
     if (isHindi && !title.toLowerCase().includes('hindi')) {
       title = `${title} [Hindi]`;
     }
@@ -4801,26 +4815,25 @@ class AdminService {
     const hasBanglaSub = captions.some(c => c.lan === 'bn' || (c.language && c.language.includes('বাংলা')));
     const subtitleLanguages = captions.map(c => c.lanName || c.language || c.lan).filter(Boolean);
 
-    // Industry / Category detection
-    const originCountries = tmdbData?.origin_country || [];
-    let industry = 'Hollywood';
-    if (originCountries.includes('KR') || /korea/i.test(genre) || /korea/i.test(text) || /[\uAC00-\uD7AF]/.test(tmdbData?.original_name || '')) {
-      industry = 'Korean';
-    } else if (originCountries.includes('JP') || /anime/i.test(genre)) {
-      industry = 'Anime';
-    } else if (originCountries.includes('TR') || /turk/i.test(title)) {
-      industry = 'Turkish';
-    } else if (originCountries.includes('IN') || /bollywood/i.test(title)) {
-      industry = 'Bollywood';
-    } else if (originCountries.includes('US') || originCountries.includes('GB')) {
-      industry = 'Hollywood';
-    } else if (/hindi/i.test(title)) {
-      industry = 'Bollywood';
-    }
+    // Industry / Category detection (Unified with autoDetectMedia)
+    const origLang = (tmdbData?.original_language || '').toLowerCase().trim();
+    const originCountries = Array.isArray(tmdbData?.origin_country) ? tmdbData.origin_country : [];
+    const prodCountries = (tmdbData?.production_countries || []).map(p => p.name || p.iso_3166_1 || '');
+    const primaryCountry = originCountries[0] || (prodCountries[0] || '');
+    const isBanglaDubbed = /bangla|bengali/i.test(title) || /bangla|bengali/i.test(text);
 
-    let category = finalType === 'series' 
-      ? (industry === 'Korean' ? (isHindi ? 'K-Drama (Hindi Dubbed)' : 'Korean Drama') : `${industry} Series`)
-      : (industry === 'Korean' ? (isHindi ? 'Korean (Hindi Dubbed)' : 'Korean Movies') : `${industry} Movies`);
+    const industry = mbDetail?.industry && mbDetail.industry !== 'Hollywood'
+      ? mbDetail.industry
+      : this.detectIndustry({
+          title,
+          countryName: prodCountries.join(' '),
+          genre: `${genre} ${description}`,
+          isBangla: isBanglaDubbed,
+          lang: origLang,
+          originCountry: primaryCountry
+        });
+
+    const category = this.detectCategory(industry, finalType, isHindi, isBanglaDubbed);
 
     // Check if already in catalog
     const content = readContent();
@@ -4863,32 +4876,19 @@ class AdminService {
         });
       }
 
-      const s1Stream = media?.streamUrl;
-      const maxSeasonsAllowed = tmdbData?.number_of_seasons || tmdbData?.seasons?.filter(s => s.season_number > 0)?.length || 5;
-
-      // Probe seasons 2 through maxSeasonsAllowed on MovieBox (checking distinct stream)
-      for (let s = 2; s <= maxSeasonsAllowed; s++) {
-        if (seasonMap.has(s) && seasonMap.get(s).episodesCount > 1) continue;
-        try {
-          const sProbe = await movieboxService.resolveMedia(subjectId, detailPath, s, 1).catch(() => null);
-          if (sProbe && sProbe.streamUrl && sProbe.streamUrl !== s1Stream) {
-            let maxEp = 1;
-            for (let ep = 2; ep <= 30; ep++) {
-              const epP = await movieboxService.resolveMedia(subjectId, detailPath, s, ep).catch(() => null);
-              if (epP && epP.streamUrl) maxEp = ep;
-              else break;
-            }
+      // Probe season 1..maxSeasonsAllowed ONLY for episode 1 if mbDetail didn't already list them
+      const maxSeasonsAllowed = Math.min(tmdbData?.number_of_seasons || tmdbData?.seasons?.filter(s => s.season_number > 0)?.length || 5, 10);
+      if (seasonMap.size <= 1 && maxSeasonsAllowed > 1) {
+        for (let s = 2; s <= maxSeasonsAllowed; s++) {
+          if (seasonMap.has(s)) continue;
+          const tmdbSea = Array.isArray(tmdbData?.seasons) ? tmdbData.seasons.find(ts => ts.season_number === s && (ts.episode_count || 0) > 0) : null;
+          if (tmdbSea) {
             seasonMap.set(s, {
               seasonNumber: s,
-              title: `Season ${s}`,
-              episodesCount: maxEp
+              title: tmdbSea.name || `Season ${s}`,
+              episodesCount: tmdbSea.episode_count || 10
             });
-          } else {
-            // Distinct season stream not found on MovieBox
-            break;
           }
-        } catch (_) {
-          break;
         }
       }
 

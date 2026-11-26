@@ -12925,25 +12925,28 @@ function handleSearch(customQuery = null) {
     .filter(t => t.length > 0);
 
 
-  // Instant Prefix & Relevance Ranker (e.g. typing 'j' ranks all titles starting with 'J' first in A-Z order)
+  // Instant Prefix & Relevance Ranker (supports Unicode + multi-word tokens + normalized matching)
   const getSearchRank = (item, q, normQ) => {
     const rawTitle = (item.title || '').toLowerCase().trim();
     const origTitle = (item.originalTitle || '').toLowerCase().trim();
     const normTitle = normalize(rawTitle);
 
     // Rank 1: Title starts directly with query (e.g. "j" -> "Jailer", "Jawan")
-    if (rawTitle.startsWith(q) || normTitle.startsWith(normQ)) return 100;
+    if (rawTitle.startsWith(q) || (normQ.length > 0 && normTitle.startsWith(normQ))) return 100;
 
     // Rank 2: Word inside title starts with query
     const words = rawTitle.split(/[\s\-:\_]+/);
     if (words.some(w => w.startsWith(q))) return 80;
 
     // Rank 3: Title contains query
-    if (rawTitle.includes(q) || normTitle.includes(normQ)) return 60;
+    if (rawTitle.includes(q) || (normQ.length > 0 && normTitle.includes(normQ))) return 60;
 
-    // Rank 4: Genre, cast, language, description
-    const meta = `${origTitle} ${item.genre || ''} ${item.language || ''} ${item.cast || ''}`.toLowerCase();
-    if (meta.includes(q) || normalize(meta).includes(normQ)) return 40;
+    // Rank 4: Multi-word token match across title, industry, genre, language, cast
+    const meta = `${rawTitle} ${origTitle} ${item.industry || ''} ${item.category || ''} ${item.genre || ''} ${item.language || ''} ${item.cast || ''} ${item.year || ''}`.toLowerCase();
+    if (queryTokens.length > 1 && queryTokens.every(tok => meta.includes(tok))) return 50;
+
+    // Rank 5: Single query in metadata
+    if (meta.includes(q) || (normQ.length > 0 && normalize(meta).includes(normQ))) return 40;
 
     return 0;
   };

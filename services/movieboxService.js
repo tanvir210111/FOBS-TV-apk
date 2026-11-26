@@ -1041,17 +1041,6 @@ class MovieBoxService {
       this.detailPathMap.delete(cleanId);
     } else {
       let cached = this.cache.get(cacheKey);
-      if (!cached) {
-        try {
-          if (fs.existsSync(STREAM_CACHE_FILE)) {
-            const raw = JSON.parse(fs.readFileSync(STREAM_CACHE_FILE, 'utf8'));
-            if (raw[cacheKey] && raw[cacheKey].expireAt > Date.now()) {
-              this.cache.set(cacheKey, raw[cacheKey]);
-              cached = raw[cacheKey];
-            }
-          }
-        } catch (_) { }
-      }
       if (cached && cached.expireAt > Date.now()) {
         if (isMovieBoxUrlExpired(cached.data?.streamUrl)) {
           this.cache.delete(cacheKey);
@@ -1111,15 +1100,7 @@ class MovieBoxService {
           }
         }
 
-        // Season/Episode Permutation Fallbacks:
-        if (!result && seNum === 1 && epNum > 0) {
-          try {
-            result = await Promise.any([
-              this._fetchPlayStream(cleanId, activeDetailPath, 0, epNum - 1),
-              this._fetchDownload(cleanId, activeDetailPath, 0, epNum - 1)
-            ]);
-          } catch (_) { }
-        }
+        // Safe Season/Episode Fallbacks (only when season=0 or movie fallback; NEVER play wrong episode/season!):
         if (!result && seNum === 0 && epNum > 0) {
           try {
             result = await Promise.any([
@@ -1133,14 +1114,6 @@ class MovieBoxService {
             result = await Promise.any([
               this._fetchPlayStream(cleanId, activeDetailPath, 1, 1),
               this._fetchDownload(cleanId, activeDetailPath, 1, 1)
-            ]);
-          } catch (_) { }
-        }
-        if (!result && seNum > 1 && epNum > 0) {
-          try {
-            result = await Promise.any([
-              this._fetchPlayStream(cleanId, activeDetailPath, 1, epNum),
-              this._fetchDownload(cleanId, activeDetailPath, 1, epNum)
             ]);
           } catch (_) { }
         }
