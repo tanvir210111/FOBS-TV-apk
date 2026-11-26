@@ -2815,6 +2815,98 @@ body.sidebar-open-locked {
   .table-responsive {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
+    max-width: 100%;
+  }
+
+  /* Comprehensive Mobile Admin Responsiveness Fixes */
+  .announcements-grid,
+  .dashboard-split-grid,
+  .app-control-grid,
+  .importer-preview-grid {
+    grid-template-columns: 1fr !important;
+    gap: 14px !important;
+  }
+  .glass-card,
+  .panel-card,
+  .card {
+    padding: 14px 12px !important;
+    border-radius: 12px !important;
+    max-width: 100% !important;
+  }
+  .server-action-tile {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+    padding: 12px !important;
+  }
+  .server-action-tile button,
+  .server-action-tile .btn-primary,
+  .server-action-tile .btn-secondary {
+    width: 100% !important;
+    justify-content: center !important;
+  }
+  .episodes-studio-layout {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  .seasons-panel {
+    padding-right: 0 !important;
+  }
+  .seasons-nav-list {
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    padding-bottom: 6px !important;
+  }
+  .season-nav-item {
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+  }
+  .toolbar-search,
+  .toolbar-search input,
+  .filter-bar,
+  .sub-tabs,
+  .pagination-bar,
+  .section-header-bar {
+    flex-wrap: wrap !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+  .filter-bar > *,
+  .table-toolbar > * {
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+  #bangla-sub-picker-results,
+  #fobs-special-picker-results {
+    grid-template-columns: 1fr !important;
+  }
+  .modal-card.modal-lg,
+  .modal-card.modal-xl {
+    width: 96vw !important;
+    max-width: 96vw !important;
+    max-height: 92dvh !important;
+    overflow-y: auto !important;
+  }
+  .action-btns,
+  .td-actions {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    gap: 6px !important;
+  }
+  .login-card {
+    width: 94vw !important;
+    max-width: 94vw !important;
+    padding: 24px 18px !important;
+  }
+}
+
+@media (max-width: 480px) {
+  .metrics-grid {
+    grid-template-columns: 1fr !important;
+  }
+  #csub-series-fields {
+    grid-template-columns: 1fr !important;
   }
 }
 
