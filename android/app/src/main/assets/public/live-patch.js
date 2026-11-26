@@ -4614,51 +4614,24 @@
         border-color: #00f2fe !important;
       }
 
-      /* Clean 320x50 Banner Ad Slots for All Apps (Mobile, PC & TV) */
-      .fobs-ad-slot {
-        display: flex !important;
-        flex-direction: column !important;
-        align-items: center !important;
-        justify-content: center !important;
-        margin: 12px auto !important;
-        width: 100% !important;
-        position: relative !important;
+      /* Ads Completely Disabled (Mobile, PC & TV) */
+      .fobs-ad-slot,
+      .fobs-ad-header,
+      .fobs-ad-badge,
+      .fobs-ad-frame-wrapper,
+      .fobs-ad-320x50,
+      .fobs-ad-iframe,
+      .fobs-ad-card {
+        display: none !important;
+        height: 0 !important;
+        width: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: none !important;
+        outline: none !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
       }
-      .fobs-ad-header {
-        display: flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        margin-bottom: 5px !important;
-        width: 100% !important;
-      }
-      .fobs-ad-badge {
-        font-size: 9px !important;
-        font-weight: 700 !important;
-        letter-spacing: 0.8px !important;
-        text-transform: uppercase !important;
-        color: #64748b !important;
-        background: rgba(255, 255, 255, 0.04) !important;
-        border: 1px solid rgba(255, 255, 255, 0.08) !important;
-        padding: 2px 7px !important;
-        border-radius: 4px !important;
-      }
-      .fobs-ad-frame-wrapper {
-        background: rgba(15, 20, 30, 0.4) !important;
-        border: 1px solid rgba(255, 255, 255, 0.08) !important;
-        border-radius: 8px !important;
-        display: flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        overflow: hidden !important;
-        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3) !important;
-        width: 320px !important;
-        height: 50px !important;
-        min-width: 320px !important;
-        min-height: 50px !important;
-      }
-      .fobs-ad-320x50 { width: 320px !important; height: 50px !important; min-width: 320px !important; min-height: 50px !important; }
-      .fobs-ad-iframe { border: none !important; outline: none !important; display: block !important; width: 320px !important; height: 50px !important; }
-      .fobs-ad-card { display: flex !important; flex-direction: column !important; align-items: center !important; justify-content: center !important; padding: 6px 0 !important; width: 100% !important; }
 
       /* Previous Episode Button & Landscape Portrait Return Pill */
       .ls-prev-ep-btn {
@@ -6843,145 +6816,35 @@ window.renderDownloadsList = renderDownloadsList;;
       showToast('সাবটাইটেল পাওয়া যায়নি');
     };
 
-    // 25. Adsterra Clean 320x50 Banner Ads Engine (For All Apps: Mobile, PC & TV)
-    function injectAdsterraBanners() {
+    // 25. Ads Completely Removed (Mobile, PC & TV)
+    function removeAllAds() {
       try {
-        const adUrl = 'https://fobstv.duckdns.org/ads/banner-320x50.html';
-        const makeFrame = () => `
-          <div class="fobs-ad-header"><span class="fobs-ad-badge"><i class="fa-solid fa-rectangle-ad"></i> SPONSORED</span></div>
-          <div class="fobs-ad-frame-wrapper fobs-ad-320x50">
-            <iframe class="fobs-ad-iframe" src="${adUrl}" width="320" height="50" frameborder="0" scrolling="no" loading="lazy" tabindex="-1"></iframe>
-          </div>
-        `;
-
-        // 1. Details Ad Slot (320x50)
-        let detailsSlot = document.getElementById('fobsAdDetailsSlot');
-        if (!detailsSlot) {
-          const commContainer = document.querySelector('.floating-community-container');
-          if (commContainer && commContainer.parentNode) {
-            detailsSlot = document.createElement('div');
-            detailsSlot.className = 'fobs-ad-slot fobs-ad-details';
-            detailsSlot.id = 'fobsAdDetailsSlot';
-            commContainer.parentNode.insertBefore(detailsSlot, commContainer);
-          }
-        }
-        if (detailsSlot && (!detailsSlot.querySelector('iframe') || detailsSlot.querySelector('iframe').src.includes('300x250') || detailsSlot.querySelector('iframe').hasAttribute('sandbox'))) {
-          detailsSlot.innerHTML = makeFrame();
-        }
-
-        // 2. Home Feed Ad Slot (320x50)
-        let homeSlot = document.getElementById('fobsAdHomeSlot');
-        if (!homeSlot) {
-          const trendingSec = document.querySelector('#trendingList')?.closest('.content-section');
-          if (trendingSec && trendingSec.parentNode) {
-            homeSlot = document.createElement('div');
-            homeSlot.className = 'fobs-ad-slot fobs-ad-home';
-            homeSlot.id = 'fobsAdHomeSlot';
-            trendingSec.parentNode.insertBefore(homeSlot, trendingSec.nextSibling);
-          }
-        }
-        if (homeSlot && (!homeSlot.querySelector('iframe') || homeSlot.querySelector('iframe').src.includes('300x250') || homeSlot.querySelector('iframe').hasAttribute('sandbox'))) {
-          homeSlot.innerHTML = `<div class="fobs-ad-card">${makeFrame()}</div>`;
-        }
-
-        // 3. Movie Tab Ad Slot (320x50)
-        let movieSlot = document.getElementById('fobsAdMovieSlot');
-        if (!movieSlot) {
-          const movieSec = document.querySelector('#movieTrendingList')?.closest('.content-section');
-          if (movieSec && movieSec.parentNode) {
-            movieSlot = document.createElement('div');
-            movieSlot.className = 'fobs-ad-slot fobs-ad-movie';
-            movieSlot.id = 'fobsAdMovieSlot';
-            movieSec.parentNode.insertBefore(movieSlot, movieSec.nextSibling);
-          }
-        }
-        if (movieSlot && (!movieSlot.querySelector('iframe') || movieSlot.querySelector('iframe').hasAttribute('sandbox'))) {
-          movieSlot.innerHTML = `<div class="fobs-ad-card">${makeFrame()}</div>`;
-        }
-
-        // 4. Series Tab Ad Slot (320x50)
-        let seriesSlot = document.getElementById('fobsAdSeriesSlot');
-        if (!seriesSlot) {
-          const seriesSec = document.querySelector('#seriesTrendingList')?.closest('.content-section');
-          if (seriesSec && seriesSec.parentNode) {
-            seriesSlot = document.createElement('div');
-            seriesSlot.className = 'fobs-ad-slot fobs-ad-series';
-            seriesSlot.id = 'fobsAdSeriesSlot';
-            seriesSec.parentNode.insertBefore(seriesSlot, seriesSec.nextSibling);
-          }
-        }
-        if (seriesSlot && (!seriesSlot.querySelector('iframe') || seriesSlot.querySelector('iframe').hasAttribute('sandbox'))) {
-          seriesSlot.innerHTML = `<div class="fobs-ad-card">${makeFrame()}</div>`;
-        }
-
-        // 5. Live TV Tab Ad Slot (320x50)
-        let liveTvSlot = document.getElementById('fobsAdLiveTvSlot');
-        if (!liveTvSlot) {
-          const catBar = document.getElementById('liveTvCategoryBar');
-          if (catBar && catBar.parentNode) {
-            liveTvSlot = document.createElement('div');
-            liveTvSlot.className = 'fobs-ad-slot fobs-ad-livetv';
-            liveTvSlot.id = 'fobsAdLiveTvSlot';
-            liveTvSlot.style.cssText = 'margin: 8px auto 14px;';
-            catBar.parentNode.insertBefore(liveTvSlot, catBar.nextSibling);
-          }
-        }
-        if (liveTvSlot && (!liveTvSlot.querySelector('iframe') || liveTvSlot.querySelector('iframe').hasAttribute('sandbox'))) {
-          liveTvSlot.innerHTML = makeFrame();
-        }
-
-        // 6. Anime Tab Ad Slot (320x50)
-        let animeSlot = document.getElementById('fobsAdAnimeSlot');
-        if (!animeSlot) {
-          const animeSec = document.querySelector('#animeTrendingList')?.closest('.content-section');
-          if (animeSec && animeSec.parentNode) {
-            animeSlot = document.createElement('div');
-            animeSlot.className = 'fobs-ad-slot fobs-ad-anime';
-            animeSlot.id = 'fobsAdAnimeSlot';
-            animeSec.parentNode.insertBefore(animeSlot, animeSec.nextSibling);
-          }
-        }
-        if (animeSlot && (!animeSlot.querySelector('iframe') || animeSlot.querySelector('iframe').hasAttribute('sandbox'))) {
-          animeSlot.innerHTML = `<div class="fobs-ad-card">${makeFrame()}</div>`;
-        }
-
-        // 7. Me Page Ad Slot (320x50)
-        let meSlot = document.getElementById('fobsAdMeSlot');
-        if (!meSlot) {
-          const meFooter = document.querySelector('.mb-official-footer');
-          if (meFooter && meFooter.parentNode) {
-            meSlot = document.createElement('div');
-            meSlot.className = 'fobs-ad-slot fobs-ad-me';
-            meSlot.id = 'fobsAdMeSlot';
-            meFooter.parentNode.insertBefore(meSlot, meFooter);
-          }
-        }
-        if (meSlot && (!meSlot.querySelector('iframe') || meSlot.querySelector('iframe').hasAttribute('sandbox'))) {
-          meSlot.innerHTML = makeFrame();
-        }
+        const slots = document.querySelectorAll('.fobs-ad-slot, [id^="fobsAd"], .fobs-ad-card, .fobs-ad-frame-wrapper, .fobs-ad-header');
+        slots.forEach(el => {
+          try { el.remove(); } catch (_) {}
+        });
       } catch (_) {}
     }
+    removeAllAds();
+    setTimeout(removeAllAds, 300);
+    setTimeout(removeAllAds, 1500);
 
-    setTimeout(injectAdsterraBanners, 400);
-    setTimeout(injectAdsterraBanners, 1800);
-
-    // Also inject when opening player overlay or switching tabs
-    if (typeof window.openPlayer === 'function' && !window.openPlayer._adSlotHooked) {
-      const origOpenPlayerForAds = window.openPlayer;
+    if (typeof window.openPlayer === 'function' && !window.openPlayer._adCleanHooked) {
+      const origOpenPlayerForClean = window.openPlayer;
       window.openPlayer = function(m, ep, t) {
-        origOpenPlayerForAds(m, ep, t);
-        setTimeout(injectAdsterraBanners, 300);
+        origOpenPlayerForClean(m, ep, t);
+        setTimeout(removeAllAds, 100);
       };
-      window.openPlayer._adSlotHooked = true;
+      window.openPlayer._adCleanHooked = true;
     }
 
-    if (typeof window.switchMainTab === 'function' && !window.switchMainTab._adSlotHooked) {
-      const origSwitchMainTab = window.switchMainTab;
+    if (typeof window.switchMainTab === 'function' && !window.switchMainTab._adCleanHooked) {
+      const origSwitchMainTabForClean = window.switchMainTab;
       window.switchMainTab = function(tab) {
-        origSwitchMainTab(tab);
-        setTimeout(injectAdsterraBanners, 200);
+        origSwitchMainTabForClean(tab);
+        setTimeout(removeAllAds, 100);
       };
-      window.switchMainTab._adSlotHooked = true;
+      window.switchMainTab._adCleanHooked = true;
     }
 
   } catch (_) {}

@@ -12420,77 +12420,24 @@ body::-webkit-scrollbar-thumb {
 }
 
 /* ============================================================ */
-/* FOBS TV CLEAN AD SLOTS (ADSTERRA 300x250 & 320x50)           */
+/* FOBS TV ADS COMPLETELY DISABLED (MOBILE, PC & TV)            */
 /* ============================================================ */
-.fobs-ad-slot {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  margin: 14px auto;
-  width: 100%;
-  max-width: 100%;
-  position: relative;
-  contain: layout;
-}
-
-.fobs-ad-header {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 6px;
-  width: 100%;
-}
-
-.fobs-ad-badge {
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.8px;
-  text-transform: uppercase;
-  color: #64748b;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  padding: 2px 7px;
-  border-radius: 4px;
-}
-
-.fobs-ad-frame-wrapper {
-  background: rgba(15, 20, 30, 0.4);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
-  width: 320px;
-  height: 50px;
-  min-width: 320px;
-  min-height: 50px;
-}
-
-.fobs-ad-320x50 {
-  width: 320px;
-  height: 50px;
-  min-width: 320px;
-  min-height: 50px;
-}
-
-.fobs-ad-iframe {
-  border: none;
-  outline: none;
-  display: block;
-  width: 320px;
-  height: 50px;
-}
-
+.fobs-ad-slot,
+.fobs-ad-header,
+.fobs-ad-badge,
+.fobs-ad-frame-wrapper,
+.fobs-ad-320x50,
+.fobs-ad-iframe,
 .fobs-ad-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 6px 0;
-  width: 100%;
+  display: none !important;
+  height: 0 !important;
+  width: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  outline: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
 }
 
 /* ============================================================
