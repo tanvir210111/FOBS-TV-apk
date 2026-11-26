@@ -3834,6 +3834,15 @@ app.post('/api/admin/special-sections', adminService.authenticate, (req, res) =>
 });
 
 // Admin Custom Subtitle Upload & Management
+app.get('/api/admin/subtitles/subsource-translators', adminService.authenticate, async (req, res) => {
+  try {
+    const translators = await subtitleService.listSubsourceTranslators(req.query.url || '');
+    res.json({ success: true, translators });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
 app.get('/api/admin/subtitles/:itemId', adminService.authenticate, (req, res) => {
   try {
     const subs = adminService.getCustomSubtitlesForMedia(req.params.itemId, '', 0, 0);
@@ -3858,15 +3867,6 @@ app.post('/api/admin/subtitles/upload-zip', adminService.authenticate, (req, res
     const result = adminService.uploadCustomSubtitleZip(req.body || {});
     _contentApiCache = { payload: null, etag: null, timestamp: 0 };
     res.json(result);
-  } catch (err) {
-    res.status(400).json({ success: false, error: err.message });
-  }
-});
-
-app.get('/api/admin/subtitles/subsource-translators', adminService.authenticate, async (req, res) => {
-  try {
-    const translators = await subtitleService.listSubsourceTranslators(req.query.url || '');
-    res.json({ success: true, translators });
   } catch (err) {
     res.status(400).json({ success: false, error: err.message });
   }
