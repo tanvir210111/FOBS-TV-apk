@@ -3608,8 +3608,10 @@ async function openImportModal(item) {
       toggleImportType(finalType);
 
       state.isImportOngoing = !!d.isOngoing;
-      state.importReleasedEps = Math.max(d.releasedEpisodesCount || d.totalEpisodes || 0, 1);
-      state.importPlannedEps = Math.max(d.plannedEpisodesCount || 0, state.importReleasedEps, 1);
+      state.importPlannedEps = Math.max(d.plannedEpisodesCount || 0, d.totalEpisodes || 0, d.releasedEpisodesCount || 0, 1);
+      state.importReleasedEps = d.isOngoing
+        ? Math.max(d.releasedEpisodesCount || d.totalEpisodes || 0, 1)
+        : Math.max(d.releasedEpisodesCount || 0, d.totalEpisodes || 0, state.importPlannedEps, 1);
 
       const trackerBox = document.getElementById('imp-ongoing-tracker-box');
       const relCountEl = document.getElementById('imp-ongoing-released-count');

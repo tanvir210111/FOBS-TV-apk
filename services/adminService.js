@@ -2208,9 +2208,13 @@ class AdminService {
           if (seasonMap.has(seNum)) {
             const existing = seasonMap.get(seNum);
             if (ts.name) existing.title = ts.name;
-            // Planned count can come from TMDb (e.g. 9 or 12 planned)
+            // Planned count can come from TMDb (e.g. 9 or 12 or 16 planned)
             existing.plannedMaxEp = Math.max(epCount, existing.releasedMaxEp || 0);
-            // CRUCIAL: Do NOT overwrite releasedMaxEp with epCount! Keep what MovieBox actually has released!
+            // If series is already Ended/Completed on TMDb and MovieBox returned fallback 1, use TMDb's full epCount!
+            const isTmdbEnded = tmdbData?.status === 'Ended' || tmdbData?.status === 'Canceled' || (ts.air_date && new Date(ts.air_date).getFullYear() < new Date().getFullYear());
+            if (isTmdbEnded && existing.releasedMaxEp <= 1 && epCount > 1) {
+              existing.releasedMaxEp = epCount;
+            }
           } else {
             // Always include valid TMDb seasons unless user specifically filtered by season
             if (!requestedSeasonNum || requestedSeasonNum === seNum) {
