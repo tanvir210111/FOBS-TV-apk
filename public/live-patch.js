@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.5.1 (Bangla Subtitle & FOBS Team Special + Poster Bottom Badge + Fast Image Proxy)
+// FOBS TV Live OTA Patch Bundle v2.5.2 (Bangla Subtitle & FOBS Team Special + Poster Bottom Badge + Fast Image Proxy)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.5.1 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.5.1';
+  console.log('⚡ FOBS TV Live Patch v2.5.2 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.5.2';
 
   // Global safe HTML escaper for badges & UI
   function escapeHtml(str) {
