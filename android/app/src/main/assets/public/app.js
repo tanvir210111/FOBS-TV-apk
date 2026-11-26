@@ -3882,7 +3882,10 @@ function getActiveSeasonEpisodes(media) {
       return media.episodes;
     }
     // Dynamic generator for this season if episodes array was omitted or empty
-    const count = Math.max(found?.episodesCount || found?.releasedEpisodesCount || found?.maxEp || media.episodesCount || media.totalEpisodes || 10, 1);
+    const count = found?.episodesCount || found?.releasedEpisodesCount || found?.maxEp || (targetSeasonNum === 1 ? (media.episodesCount || media.totalEpisodes || (media.episodes ? media.episodes.length : 0)) : 0);
+    if (!count || count <= 0) {
+      return (targetSeasonNum === 1 && Array.isArray(media.episodes)) ? media.episodes : [];
+    }
     const sId = media.subjectId || (media.id && String(media.id).replace(/^mb-[s|m]-/, '')) || media.id;
     const dPath = media.detailPath || '';
     const generated = Array.from({ length: count }, (_, i) => ({
@@ -3899,7 +3902,10 @@ function getActiveSeasonEpisodes(media) {
   }
 
   if (isSeries) {
-    const count = Math.max(media.episodesCount || media.totalEpisodes || (media.episodes ? media.episodes.length : 10), 1);
+    const count = media.episodesCount || media.totalEpisodes || (media.episodes ? media.episodes.length : 0);
+    if (!count || count <= 0) {
+      return Array.isArray(media.episodes) ? media.episodes : [];
+    }
     const sId = media.subjectId || (media.id && String(media.id).replace(/^mb-[s|m]-/, '')) || media.id;
     const dPath = media.detailPath || '';
     const generated = Array.from({ length: count }, (_, i) => ({

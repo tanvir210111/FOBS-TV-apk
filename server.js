@@ -1288,17 +1288,19 @@ app.get('/api/content', async (req, res) => {
               eps = s.episodes;
             }
             if (eps.length === 0) {
-              const count = Math.max(sea.episodesCount || 0, sNum === 1 ? (s.episodesCount || 0) : 0, 10);
-              const sId = s.subjectId || String(s.id).replace(/^mb-[s|m]-/, '');
-              const dPath = s.detailPath || s.movieBoxDetailPath || '';
-              eps = Array.from({ length: count }, (_, i) => ({
-                id: `${s.id}_s${sNum}_e${i + 1}`,
-                number: String(i + 1).padStart(2, '0'),
-                episode: i + 1,
-                season: sNum,
-                title: `Episode ${i + 1}`,
-                streamUrl: `/api/moviebox/stream?id=${encodeURIComponent(sId)}&path=${encodeURIComponent(dPath)}&se=${sNum}&ep=${i + 1}`
-              }));
+              const count = sea.episodesCount || (sNum === 1 ? s.episodesCount : 0) || (Array.isArray(sea.episodes) ? sea.episodes.length : 0) || 0;
+              if (count > 0) {
+                const sId = s.subjectId || String(s.id).replace(/^mb-[s|m]-/, '');
+                const dPath = s.detailPath || s.movieBoxDetailPath || '';
+                eps = Array.from({ length: count }, (_, i) => ({
+                  id: `${s.id}_s${sNum}_e${i + 1}`,
+                  number: String(i + 1).padStart(2, '0'),
+                  episode: i + 1,
+                  season: sNum,
+                  title: `Episode ${i + 1}`,
+                  streamUrl: `/api/moviebox/stream?id=${encodeURIComponent(sId)}&path=${encodeURIComponent(dPath)}&se=${sNum}&ep=${i + 1}`
+                }));
+              }
             }
             const cleanEps = eps.map(ep => ({
               id: ep.id || `s_${s.id}_s${sNum}_e${ep.episode || ep.episodeNumber || 1}`,

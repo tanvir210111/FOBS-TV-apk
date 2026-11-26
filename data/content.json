@@ -25229,7 +25229,7 @@
           "isDirect": true
         }
       ],
-      "episodesCount": 20,
+      "episodesCount": 10,
       "category": "K-Drama (Hindi Dubbed)",
       "industry": "Korean",
       "language": "Hindi",
@@ -25256,7 +25256,7 @@
           "name": "Season 1",
           "title": "Season 1",
           "year": "2021",
-          "episodesCount": 20,
+          "episodesCount": 10,
           "episodes": [
             {
               "id": "mb-s-7573592610930312192_s1_e1",
@@ -25337,86 +25337,6 @@
               "season": 1,
               "title": "Episode 10",
               "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=10"
-            },
-            {
-              "id": "mb-s-7573592610930312192_s1_e11",
-              "number": "11",
-              "episode": 11,
-              "season": 1,
-              "title": "Episode 11",
-              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=11"
-            },
-            {
-              "id": "mb-s-7573592610930312192_s1_e12",
-              "number": "12",
-              "episode": 12,
-              "season": 1,
-              "title": "Episode 12",
-              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=12"
-            },
-            {
-              "id": "mb-s-7573592610930312192_s1_e13",
-              "number": "13",
-              "episode": 13,
-              "season": 1,
-              "title": "Episode 13",
-              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=13"
-            },
-            {
-              "id": "mb-s-7573592610930312192_s1_e14",
-              "number": "14",
-              "episode": 14,
-              "season": 1,
-              "title": "Episode 14",
-              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=14"
-            },
-            {
-              "id": "mb-s-7573592610930312192_s1_e15",
-              "number": "15",
-              "episode": 15,
-              "season": 1,
-              "title": "Episode 15",
-              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=15"
-            },
-            {
-              "id": "mb-s-7573592610930312192_s1_e16",
-              "number": "16",
-              "episode": 16,
-              "season": 1,
-              "title": "Episode 16",
-              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=16"
-            },
-            {
-              "id": "mb-s-7573592610930312192_s1_e17",
-              "number": "17",
-              "episode": 17,
-              "season": 1,
-              "title": "Episode 17",
-              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=17"
-            },
-            {
-              "id": "mb-s-7573592610930312192_s1_e18",
-              "number": "18",
-              "episode": 18,
-              "season": 1,
-              "title": "Episode 18",
-              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=18"
-            },
-            {
-              "id": "mb-s-7573592610930312192_s1_e19",
-              "number": "19",
-              "episode": 19,
-              "season": 1,
-              "title": "Episode 19",
-              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=19"
-            },
-            {
-              "id": "mb-s-7573592610930312192_s1_e20",
-              "number": "20",
-              "episode": 20,
-              "season": 1,
-              "title": "Episode 20",
-              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=20"
             }
           ]
         }
@@ -25501,86 +25421,6 @@
           "season": 1,
           "title": "Episode 10",
           "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=10"
-        },
-        {
-          "id": "mb-s-7573592610930312192_s1_e11",
-          "number": "11",
-          "episode": 11,
-          "season": 1,
-          "title": "Episode 11",
-          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=11"
-        },
-        {
-          "id": "mb-s-7573592610930312192_s1_e12",
-          "number": "12",
-          "episode": 12,
-          "season": 1,
-          "title": "Episode 12",
-          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=12"
-        },
-        {
-          "id": "mb-s-7573592610930312192_s1_e13",
-          "number": "13",
-          "episode": 13,
-          "season": 1,
-          "title": "Episode 13",
-          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=13"
-        },
-        {
-          "id": "mb-s-7573592610930312192_s1_e14",
-          "number": "14",
-          "episode": 14,
-          "season": 1,
-          "title": "Episode 14",
-          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=14"
-        },
-        {
-          "id": "mb-s-7573592610930312192_s1_e15",
-          "number": "15",
-          "episode": 15,
-          "season": 1,
-          "title": "Episode 15",
-          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=15"
-        },
-        {
-          "id": "mb-s-7573592610930312192_s1_e16",
-          "number": "16",
-          "episode": 16,
-          "season": 1,
-          "title": "Episode 16",
-          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=16"
-        },
-        {
-          "id": "mb-s-7573592610930312192_s1_e17",
-          "number": "17",
-          "episode": 17,
-          "season": 1,
-          "title": "Episode 17",
-          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=17"
-        },
-        {
-          "id": "mb-s-7573592610930312192_s1_e18",
-          "number": "18",
-          "episode": 18,
-          "season": 1,
-          "title": "Episode 18",
-          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=18"
-        },
-        {
-          "id": "mb-s-7573592610930312192_s1_e19",
-          "number": "19",
-          "episode": 19,
-          "season": 1,
-          "title": "Episode 19",
-          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=19"
-        },
-        {
-          "id": "mb-s-7573592610930312192_s1_e20",
-          "number": "20",
-          "episode": 20,
-          "season": 1,
-          "title": "Episode 20",
-          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=20"
         }
       ],
       "description": "Mousetrap [Hindi] - 10 Episodes streaming in HD on FOBS TV.",
