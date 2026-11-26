@@ -1335,6 +1335,7 @@ app.get('/api/content', async (req, res) => {
     try {
       data.curatedTrending = adminService.getCuratedTrending();
       data.ongoing = adminService.getOngoingItems();
+      data.homeSections = adminService.getHomeLayout();
     } catch (_) {}
 
     const jsonString = JSON.stringify(data);
@@ -3780,6 +3781,27 @@ app.post('/api/admin/ongoing', adminService.authenticate, (req, res) => {
   try {
     const items = req.body.items || req.body.ids;
     const result = adminService.saveOngoingRankings(items);
+    _contentApiCache = { payload: null, etag: null, timestamp: 0 };
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// App Layout & Homepage Category Management
+app.get('/api/admin/layout', adminService.authenticate, (req, res) => {
+  try {
+    const sections = adminService.getHomeLayout();
+    res.json({ success: true, sections });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/layout', adminService.authenticate, (req, res) => {
+  try {
+    const { sections } = req.body || {};
+    const result = adminService.saveHomeLayout(sections);
     _contentApiCache = { payload: null, etag: null, timestamp: 0 };
     res.json(result);
   } catch (err) {

@@ -85,20 +85,25 @@
           <i class="fa-solid fa-gauge-high"></i>
           <span>Overview</span>
         </a>
+        <a href="#importer" class="nav-item highlight-cyan" data-tab="importer">
+          <i class="fa-solid fa-bolt-lightning" style="color: #00f2fe;"></i>
+          <span>Link Extractor &amp; Importer</span>
+          <span class="badge-pill live" style="background: rgba(0, 242, 254, 0.2); color: #00f2fe; border-color: rgba(0, 242, 254, 0.4); margin-left: auto;">1-Click</span>
+        </a>
         <a href="#movies" class="nav-item" data-tab="movies">
           <i class="fa-solid fa-film"></i>
-          <span>Movies</span>
+          <span>Movies Management</span>
           <span id="badge-movies-count" class="badge-count">0</span>
         </a>
         <a href="#series" class="nav-item" data-tab="series">
           <i class="fa-solid fa-tv"></i>
-          <span>Series & TV</span>
+          <span>Series &amp; Multi-Season</span>
           <span id="badge-series-count" class="badge-count">0</span>
         </a>
-        <a href="#livetv" class="nav-item" data-tab="livetv">
-          <i class="fa-solid fa-tower-broadcast"></i>
-          <span>Live Channels</span>
-          <span id="badge-channels-count" class="badge-count">0</span>
+        <a href="#organize" class="nav-item highlight-cyan" data-tab="organize">
+          <i class="fa-solid fa-shapes" style="color: #38bdf8;"></i>
+          <span>App Layout &amp; Categories</span>
+          <span class="badge-pill live" style="background: rgba(56, 189, 248, 0.2); color: #38bdf8; border-color: rgba(56, 189, 248, 0.4); margin-left: auto;">Dynamic</span>
         </a>
         <a href="#curator" class="nav-item" data-tab="curator">
           <i class="fa-solid fa-fire-flame-curved" style="color: #f97316;"></i>
@@ -113,8 +118,13 @@
           <span id="badge-ongoing-count" class="badge-pill live"
             style="background: rgba(0, 242, 254, 0.2); color: #00f2fe; border-color: rgba(0, 242, 254, 0.4); margin-left: auto;">0</span>
         </a>
+        <a href="#livetv" class="nav-item" data-tab="livetv">
+          <i class="fa-solid fa-tower-broadcast"></i>
+          <span>Live Channels</span>
+          <span id="badge-channels-count" class="badge-count">0</span>
+        </a>
 
-        <div class="nav-section-label">ENGAGEMENT & FEEDBACK</div>
+        <div class="nav-section-label">ENGAGEMENT &amp; FEEDBACK</div>
         <a href="#reports" class="nav-item highlight-red" data-tab="reports">
           <i class="fa-solid fa-triangle-exclamation"></i>
           <span>Video Reports</span>
@@ -136,7 +146,7 @@
           <span id="badge-requests-count" class="badge-count alert">0</span>
         </a>
 
-        <div class="nav-section-label">SYSTEM & AUDIENCE</div>
+        <div class="nav-section-label">SYSTEM &amp; CONTROL</div>
         <a href="#users" class="nav-item highlight-cyan" data-tab="users">
           <i class="fa-solid fa-users"></i>
           <span>v3.2.0 App Audience</span>
@@ -146,11 +156,6 @@
           <i class="fa-solid fa-bolt-lightning"></i>
           <span>Latest MovieBox Add</span>
           <span id="badge-latest-mb-count" class="badge-pill live" style="margin-left:auto; display:none;">New</span>
-        </a>
-        <a href="#importer" class="nav-item highlight-cyan" data-tab="importer">
-          <i class="fa-solid fa-bolt-lightning" style="color: #00f2fe;"></i>
-          <span>Link Extractor &amp; Importer</span>
-          <span class="badge-pill live" style="background: rgba(0, 242, 254, 0.2); color: #00f2fe; border-color: rgba(0, 242, 254, 0.4); margin-left: auto;">1-Click</span>
         </a>
         <a href="#appcontrol" class="nav-item" data-tab="appcontrol">
           <i class="fa-solid fa-sliders"></i>
@@ -451,6 +456,63 @@
             </table>
           </div>
           <div class="table-pagination" id="series-pagination"></div>
+        </div>
+      </section>
+
+      <!-- TAB: APP LAYOUT & CATEGORIES (DYNAMIC HOMEPAGE ORGANIZER) -->
+      <section id="tab-organize" class="tab-content">
+        <div class="card glass" style="margin-bottom: 24px;">
+          <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+            <div>
+              <div class="card-title">
+                <i class="fa-solid fa-shapes text-cyan"></i>
+                <span>Homepage Layout &amp; Dynamic Category Organizer</span>
+              </div>
+              <p style="color: #94a3b8; font-size: 13px; margin-top: 4px;">
+                Reorder, toggle, rename, and add custom categories to the FOBS TV homepage in real-time. Changes apply instantly to Mobile, PC &amp; TV apps.
+              </p>
+            </div>
+            <div style="display: flex; gap: 10px;">
+              <button class="btn-secondary" onclick="resetDefaultHomeLayout()"><i class="fa-solid fa-rotate-left"></i> Reset Defaults</button>
+              <button class="btn-primary glow" onclick="saveHomeLayoutFromAdmin()"><i class="fa-solid fa-floppy-disk"></i> Save Layout Live</button>
+            </div>
+          </div>
+          <div class="card-body">
+            <!-- Add New Custom Category Card -->
+            <div style="background: rgba(0, 242, 254, 0.05); border: 1px dashed rgba(0, 242, 254, 0.35); border-radius: 12px; padding: 14px 18px; margin-bottom: 20px;">
+              <h4 style="font-size: 14px; color: #f8fafc; margin-bottom: 10px; display: flex; align-items: center; gap: 8px;">
+                <i class="fa-solid fa-plus-circle text-cyan"></i> Add New Category Section to Homepage
+              </h4>
+              <div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end;">
+                <div style="flex: 2; min-width: 200px;">
+                  <label style="font-size: 11px; color: #94a3b8; display: block; margin-bottom: 5px;">Section Display Title (App Screen)</label>
+                  <input type="text" id="new-section-title" placeholder="e.g. Chinese Drama, Action Blockbusters, etc." style="width: 100%; background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 8px 12px; border-radius: 8px; font-size: 13px;">
+                </div>
+                <div style="flex: 2; min-width: 200px;">
+                  <label style="font-size: 11px; color: #94a3b8; display: block; margin-bottom: 5px;">Match Category / Tag Name</label>
+                  <input type="text" id="new-section-category" placeholder="Exact category tag or keyword" style="width: 100%; background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 8px 12px; border-radius: 8px; font-size: 13px;">
+                </div>
+                <div style="flex: 1; min-width: 130px;">
+                  <label style="font-size: 11px; color: #94a3b8; display: block; margin-bottom: 5px;">Content Filter</label>
+                  <select id="new-section-filter" style="width: 100%; background: #0f172a; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 8px 12px; border-radius: 8px; font-size: 13px;">
+                    <option value="both">Both (Movies &amp; Series)</option>
+                    <option value="series">Series Only</option>
+                    <option value="movies">Movies Only</option>
+                  </select>
+                </div>
+                <div>
+                  <button type="button" class="btn-primary" onclick="addNewSectionToLayout()" style="padding: 9px 18px; font-size: 13px;">
+                    <i class="fa-solid fa-plus"></i> Add Section
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Draggable / Reorderable Sections List Container -->
+            <div id="home-layout-sections-list" style="display: flex; flex-direction: column; gap: 12px;">
+              <!-- Rendered via JS -->
+            </div>
+          </div>
         </div>
       </section>
 

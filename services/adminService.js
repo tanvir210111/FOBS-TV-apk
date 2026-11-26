@@ -4533,6 +4533,38 @@ class AdminService {
   }
 
   /**
+   * App Layout & Category Dynamic Configuration
+   */
+  getHomeLayout() {
+    const content = readContent();
+    if (Array.isArray(content.homeSections) && content.homeSections.length > 0) {
+      return content.homeSections;
+    }
+    return [
+      { id: 'trending', title: 'Top 30 Trending', type: 'trending', enabled: true, limit: 30 },
+      { id: 'ongoing', title: 'Ongoing Series & Movies', type: 'ongoing', enabled: true, limit: 24 },
+      { id: 'latest', title: 'Latest Added Content', type: 'latest', enabled: true, limit: 36 },
+      { id: 'korean-drama', title: 'K-Drama (Hindi Dubbed)', type: 'category', category: 'K-Drama (Hindi Dubbed)', enabled: true, limit: 24 },
+      { id: 'turkish', title: 'Turkish (Hindi Dubbed)', type: 'turkish', enabled: true, limit: 24 },
+      { id: 'anime', title: 'Anime Series & Movies', type: 'anime', enabled: true, limit: 24 },
+      { id: 'hollywood-movies', title: 'Hollywood Movies', type: 'category', category: 'Hollywood Movies', enabled: true, limit: 24 },
+      { id: 'bollywood-movies', title: 'Bollywood Movies', type: 'category', category: 'Bollywood Movies', enabled: true, limit: 24 },
+      { id: 'series', title: 'Web Series Collection', type: 'series', enabled: true, limit: 24 },
+      { id: 'movies', title: 'Cinema Movies', type: 'movies', enabled: true, limit: 24 }
+    ];
+  }
+
+  saveHomeLayout(sections) {
+    if (!Array.isArray(sections)) {
+      throw new Error('Sections must be an array');
+    }
+    const content = readContent();
+    content.homeSections = sections;
+    writeContent(content);
+    return { success: true, count: sections.length, homeSections: sections };
+  }
+
+  /**
    * 1-Click Cloud Deployment to VPS
    */
   async triggerVpsDeploy() {
@@ -4873,13 +4905,30 @@ class AdminService {
         const count = Math.max(sData.episodesCount || 10, 1);
         const eps = [];
         for (let ep = 1; ep <= count; ep++) {
+          const epUrl = `/api/moviebox/stream?id=${subjectId}&path=${encodeURIComponent(detailPath || '')}&se=${sNum}&ep=${ep}`;
           eps.push({
             id: `mb-s-${subjectId}_s${sNum}_e${ep}`,
             number: String(ep).padStart(2, '0'),
             episode: ep,
             season: sNum,
             title: `Episode ${ep}`,
-            streamUrl: `/api/moviebox/stream?id=${subjectId}&path=${encodeURIComponent(detailPath || '')}&se=${sNum}&ep=${ep}`
+            streamUrl: epUrl,
+            servers: [
+              {
+                name: `Server 1 (${isHindi ? 'Hindi Dub' : 'HD'} - Auto-Renewing 1080p)`,
+                url: epUrl,
+                quality: '1080p',
+                audio: isHindi ? 'Hindi dub' : 'Original Audio',
+                isDirect: true
+              },
+              {
+                name: 'Server 2 (Auto Failover)',
+                url: `${epUrl}&q=720`,
+                quality: '720p',
+                audio: isHindi ? 'Hindi dub' : 'Original Audio',
+                isDirect: true
+              }
+            ]
           });
         }
         return {

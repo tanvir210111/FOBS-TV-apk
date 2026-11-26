@@ -2309,18 +2309,16 @@ function getOptimizedPoster(url, size = 'w185') {
 function getCardBadgeLeft(item) {
   if (!item) return '';
   const isOngoing = Boolean(
-    item.isOngoing ||
-    (item.badgeLeft && item.badgeLeft.toLowerCase().includes('ongoing')) ||
-    (item.status && item.status.toLowerCase() === 'ongoing') ||
-    (Array.isArray(appState.content?.ongoing) && appState.content.ongoing.some(o => o.id === item.id))
+    Array.isArray(appState.content?.ongoing) && appState.content.ongoing.some(o => o.id === item.id || (item.subjectId && String(o.id) === String(item.subjectId)))
   );
 
   if (isOngoing) {
-    const text = item.badgeLeft || 'Ongoing';
+    const ongoingEntry = appState.content.ongoing.find(o => o.id === item.id || (item.subjectId && String(o.id) === String(item.subjectId)));
+    const text = ongoingEntry?.badgeLeft || item.badgeLeft || 'Ongoing';
     return `<span class="card-badge-left ongoing-badge" style="background: linear-gradient(135deg, #ff7a00 0%, #ff3d00 100%) !important; color: #ffffff !important; font-weight: 800 !important; box-shadow: 0 2px 8px rgba(255,102,0,0.55); border: 1px solid rgba(255,255,255,0.35);">${escapeHtml(text)}</span>`;
   }
 
-  if (item.badgeLeft) {
+  if (item.badgeLeft && !item.badgeLeft.toLowerCase().includes('ongoing')) {
     return `<span class="card-badge-left">${escapeHtml(item.badgeLeft)}</span>`;
   }
   return '';
@@ -2332,11 +2330,13 @@ function getCardBadgeBottomRightHtml(item) {
     return `<span class="card-badge-bottom-right">${escapeHtml(item.badgeBottom)}</span>`;
   }
   const isOngoing = Boolean(
-    item.isOngoing ||
-    (item.badgeLeft && item.badgeLeft.toLowerCase().includes('ongoing')) ||
-    (Array.isArray(appState.content?.ongoing) && appState.content.ongoing.some(o => o.id === item.id))
+    Array.isArray(appState.content?.ongoing) && appState.content.ongoing.some(o => o.id === item.id || (item.subjectId && String(o.id) === String(item.subjectId)))
   );
   if (isOngoing) {
+    const ongoingEntry = appState.content.ongoing.find(o => o.id === item.id || (item.subjectId && String(o.id) === String(item.subjectId)));
+    if (ongoingEntry?.badgeBottom) {
+      return `<span class="card-badge-bottom-right">${escapeHtml(ongoingEntry.badgeBottom)}</span>`;
+    }
     const eps = item.episodes ? `${item.episodes.length} Episodes` : (item.duration || '');
     if (eps) return `<span class="card-badge-bottom-right">${escapeHtml(eps)}</span>`;
   }
@@ -2650,6 +2650,41 @@ function renderHomeFeeds() {
           <i class="fa-solid fa-chevron-right home-live-cs-arrow"></i>
         </div>
       `;
+    }
+  }
+
+  // Apply Dynamic Home Layout Order & Visibility (Admin Panel Configured)
+  if (Array.isArray(appState.content?.homeSections) && appState.content.homeSections.length > 0) {
+    const homeTab = document.getElementById('homeTab') || document.querySelector('.main-tab-content');
+    if (homeTab) {
+      appState.content.homeSections.forEach(sec => {
+        let listId = '';
+        if (sec.type === 'trending') listId = 'trendingList';
+        else if (sec.type === 'ongoing') listId = 'ongoingList';
+        else if (sec.type === 'latest') listId = 'latestList';
+        else if (sec.type === 'turkish') listId = 'homeTurkishList';
+        else if (sec.type === 'anime') listId = 'homeAnimeList';
+        else if (sec.type === 'series') listId = 'homeSeriesList';
+        else if (sec.type === 'movies') listId = 'homeMoviesList';
+        else if (sec.id === 'korean-drama') listId = 'homeKdramaList';
+        else if (sec.id === 'hollywood-movies') listId = 'homeHollywoodList';
+        else if (sec.id === 'bollywood-movies') listId = 'homeBollywoodList';
+
+        const listEl = listId ? document.getElementById(listId) : null;
+        const sectionEl = listEl ? listEl.closest('.content-section') : null;
+        if (sectionEl) {
+          if (sec.enabled === false) {
+            sectionEl.style.display = 'none';
+          } else {
+            sectionEl.style.display = 'block';
+            const titleEl = sectionEl.querySelector('.section-title');
+            if (titleEl && sec.title) {
+              titleEl.textContent = sec.title;
+            }
+            homeTab.appendChild(sectionEl);
+          }
+        }
+      });
     }
   }
 }
