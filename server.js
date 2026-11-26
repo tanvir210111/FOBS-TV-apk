@@ -62,7 +62,7 @@ function extractMovieBoxExpiry(urlStr) {
   return null;
 }
 
-function isMovieBoxUrlExpired(urlStr, bufferMs = 5 * 60 * 1000) {
+function isMovieBoxUrlExpired(urlStr, bufferMs = 15 * 60 * 1000) {
   if (!urlStr || typeof urlStr !== 'string') return true;
   const expMs = extractMovieBoxExpiry(urlStr);
   if (expMs) {
@@ -72,27 +72,16 @@ function isMovieBoxUrlExpired(urlStr, bufferMs = 5 * 60 * 1000) {
 }
 
 function getValidCachedMovieBoxMedia(cacheKey) {
-  let cachedEntry = movieboxStreamCache.get(cacheKey);
+  const cachedEntry = movieboxStreamCache.get(cacheKey);
   if (!cachedEntry) {
     const mbCached = movieboxService.cache?.get(cacheKey);
     if (mbCached && mbCached.expireAt > Date.now() && !isMovieBoxUrlExpired(mbCached.data?.streamUrl)) {
       movieboxStreamCache.set(cacheKey, { media: mbCached.data, timestamp: Date.now() });
       return mbCached.data;
     }
-    try {
-      if (fs.existsSync(STREAM_CACHE_FILE)) {
-        const raw = JSON.parse(fs.readFileSync(STREAM_CACHE_FILE, 'utf8'));
-        const diskEntry = raw[cacheKey];
-        if (diskEntry && diskEntry.expireAt > Date.now() && !isMovieBoxUrlExpired(diskEntry.data?.streamUrl)) {
-          movieboxStreamCache.set(cacheKey, { media: diskEntry.data, timestamp: Date.now() });
-          if (movieboxService.cache) movieboxService.cache.set(cacheKey, diskEntry);
-          return diskEntry.data;
-        }
-      }
-    } catch (_) { }
     return null;
   }
-  if (Date.now() - cachedEntry.timestamp >= 25 * 60 * 1000) {
+  if (Date.now() - cachedEntry.timestamp >= 210 * 60 * 1000) {
     movieboxStreamCache.delete(cacheKey);
     return null;
   }
@@ -131,7 +120,7 @@ function getFirstChunkFromCache(cleanUrlHash) {
         contentType: meta.contentType || 'video/mp4',
         totalLength: meta.totalLength
       };
-      if (streamFirstChunkCache.size > 100) {
+      if (streamFirstChunkCache.size > 250) {
         const oldest = streamFirstChunkCache.keys().next().value;
         streamFirstChunkCache.delete(oldest);
       }
@@ -149,7 +138,7 @@ function saveFirstChunkToCache(cleanUrlHash, buffer, contentType, totalLength) {
     contentType: contentType || 'video/mp4',
     totalLength: totalLength || null
   };
-  if (streamFirstChunkCache.size > 100) {
+  if (streamFirstChunkCache.size > 250) {
     const oldest = streamFirstChunkCache.keys().next().value;
     streamFirstChunkCache.delete(oldest);
   }
@@ -2134,7 +2123,7 @@ function pipeResilientStream(req, res, initialResponse, fetchUrl, requestHeaders
   const isCapturingFirstChunk = (initialStart === 0 && cleanUrlHash && !streamFirstChunkCache.has(cleanUrlHash));
   const firstChunkChunks = [];
   let firstChunkBytes = 0;
-  const MAX_FIRST_CHUNK = 2 * 1024 * 1024; // 2MB
+  const MAX_FIRST_CHUNK = 4 * 1024 * 1024; // 4MB instant RAM delivery
 
   function saveFirstChunk() {
     if (!isCapturingFirstChunk || firstChunkChunks.length === 0 || streamFirstChunkCache.has(cleanUrlHash)) return;
@@ -5559,5 +5548,54 @@ if (isPrimaryWorker) setTimeout(async () => {
     console.error('[Auto-Refresh Worker] Initial refresh error:', e.message);
   }
 }, 3000);
+
+// In-Memory Active Stream Token Keeper + Top-15 First-Chunk RAM Pre-Warmer
+setInterval(async () => {
+  try {
+    for (const [cacheKey, entry] of movieboxStreamCache.entries()) {
+      const url = entry?.media?.streamUrl;
+      if (url && isMovieBoxUrlExpired(url, 45 * 60 * 1000)) {
+        const m = cacheKey.match(/^(.+)_s(\d+)_e(\d+)$/);
+        if (!m) continue;
+        try {
+          const fresh = await movieboxService.resolveMedia(m[1], '', parseInt(m[2], 10), parseInt(m[3], 10), { forceRefresh: true });
+          if (fresh && fresh.streamUrl) {
+            setValidCachedMovieBoxMedia(cacheKey, fresh);
+            if (typeof prefetchFirstChunk === 'function') {
+              const h = crypto.createHash('md5').update(fresh.streamUrl.split('?')[0]).digest('hex');
+              prefetchFirstChunk(fresh.streamUrl, { 'Referer': 'https://movieboxapp.in/', 'Origin': 'https://movieboxapp.in' }, h).catch(() => {});
+            }
+          }
+        } catch (_) {}
+      }
+    }
+  } catch (_) {}
+}, 15 * 60 * 1000);
+
+setTimeout(async () => {
+  try {
+    const c = getContentData();
+    const hot = [...(c.series || []).slice(0, 8), ...(c.movies || []).slice(0, 7)];
+    for (const item of hot) {
+      const sid = item.subjectId || String(item.id || '').replace(/^mb-[s|m]-/, '');
+      if (!sid) continue;
+      const isSer = item.type === 'series' || (item.id || '').startsWith('mb-s-');
+      const se = isSer ? 1 : 0;
+      const ep = isSer ? 1 : 0;
+      const ck = `${sid}_s${se}_e${ep}`;
+      try {
+        let media = getValidCachedMovieBoxMedia(ck);
+        if (!media) {
+          media = await movieboxService.resolveMedia(sid, item.detailPath || '', se, ep);
+          if (media && media.streamUrl) setValidCachedMovieBoxMedia(ck, media);
+        }
+        if (media && media.streamUrl && typeof prefetchFirstChunk === 'function') {
+          const h = crypto.createHash('md5').update(media.streamUrl.split('?')[0]).digest('hex');
+          prefetchFirstChunk(media.streamUrl, { 'Referer': 'https://movieboxapp.in/', 'Origin': 'https://movieboxapp.in' }, h).catch(() => {});
+        }
+      } catch (_) {}
+    }
+  } catch (_) {}
+}, 5000);
 
 module.exports = app;
