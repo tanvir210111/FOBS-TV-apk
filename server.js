@@ -166,11 +166,11 @@ async function prewarmStreamFirstChunk(url, referer = 'https://movieboxapp.in/')
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
         'Referer': referer,
         'Origin': referer.replace(/\/$/, ''),
-        'Range': 'bytes=0-2097151'
+        'Range': 'bytes=0-4194303'
       },
       httpsAgent: streamHttpsAgent,
       responseType: 'arraybuffer',
-      timeout: 10000,
+      timeout: 15000,
       validateStatus: (s) => s === 206 || s === 200
     });
 
@@ -188,6 +188,234 @@ async function prewarmStreamFirstChunk(url, referer = 'https://movieboxapp.in/')
       saveFirstChunkToCache(cleanHash, buffer, cType, totalLen);
     }
   } catch (_) { }
+}
+
+// Continuous Full-Video Background Downloader (Netflix/YouTube-style VPS RAM/SSD Cache)
+const activeFullDownloads = new Map();
+const MAX_FULL_CACHE_BYTES = 40 * 1024 * 1024 * 1024; // 40 GB cap on 366 GB free SSD
+let lastFullCacheCleanupAt = 0;
+
+function cleanupFullVideoCacheIfNeeded() {
+  const now = Date.now();
+  if (now - lastFullCacheCleanupAt < 10 * 60 * 1000) return;
+  lastFullCacheCleanupAt = now;
+  fs.readdir(STREAM_CACHE_DIR, (err, files) => {
+    if (err || !Array.isArray(files)) return;
+    const binFiles = files.filter(f => f.endsWith('_full.bin'));
+    const stats = [];
+    let totalSize = 0;
+    for (const f of binFiles) {
+      try {
+        const fp = path.join(STREAM_CACHE_DIR, f);
+        const st = fs.statSync(fp);
+        totalSize += st.size;
+        stats.push({ name: f, path: fp, size: st.size, mtime: st.mtimeMs });
+      } catch (_) { }
+    }
+    if (totalSize <= MAX_FULL_CACHE_BYTES) return;
+    stats.sort((a, b) => a.mtime - b.mtime);
+    for (const item of stats) {
+      if (totalSize <= MAX_FULL_CACHE_BYTES * 0.85) break;
+      try {
+        fs.unlinkSync(item.path);
+        const metaP = item.path.replace(/_full\.bin$/, '_full.json');
+        if (fs.existsSync(metaP)) fs.unlinkSync(metaP);
+        totalSize -= item.size;
+      } catch (_) { }
+    }
+  });
+}
+
+function startFullVideoBackgroundDownload(cleanHash, streamUrl, baseHeaders = {}) {
+  if (!cleanHash || !streamUrl || !streamUrl.startsWith('http')) return;
+  if (activeFullDownloads.has(cleanHash)) return;
+
+  const fullBinPath = path.join(STREAM_CACHE_DIR, `${cleanHash}_full.bin`);
+  const fullMetaPath = path.join(STREAM_CACHE_DIR, `${cleanHash}_full.json`);
+  const lockPath = path.join(STREAM_CACHE_DIR, `${cleanHash}_full.lock`);
+
+  // Check if already completely cached on disk
+  try {
+    if (fs.existsSync(fullMetaPath) && fs.existsSync(fullBinPath)) {
+      const meta = JSON.parse(fs.readFileSync(fullMetaPath, 'utf-8'));
+      const st = fs.statSync(fullBinPath);
+      if (meta && meta.done && meta.totalLength > 0 && st.size >= meta.totalLength) {
+        return;
+      }
+    }
+    // Cluster coordination: skip if another PM2 worker is actively downloading this video
+    if (fs.existsSync(lockPath)) {
+      const lockStat = fs.statSync(lockPath);
+      if (Date.now() - lockStat.mtimeMs < 12000) return;
+    }
+  } catch (_) { }
+
+  cleanupFullVideoCacheIfNeeded();
+
+  const state = { downloadedBytes: 0, totalLength: 0, contentType: 'video/mp4', done: false };
+  activeFullDownloads.set(cleanHash, state);
+
+  (async () => {
+    let retries = 0;
+    const maxRetries = 15;
+    try {
+      while (!state.done && retries <= maxRetries) {
+        let startOffset = 0;
+        try {
+          if (fs.existsSync(fullBinPath)) {
+            startOffset = fs.statSync(fullBinPath).size;
+          }
+          if (fs.existsSync(fullMetaPath)) {
+            const existingMeta = JSON.parse(fs.readFileSync(fullMetaPath, 'utf-8'));
+            if (existingMeta.totalLength > 0) state.totalLength = existingMeta.totalLength;
+            if (existingMeta.contentType) state.contentType = existingMeta.contentType;
+            if (existingMeta.done && state.totalLength > 0 && startOffset >= state.totalLength) {
+              state.downloadedBytes = startOffset;
+              state.done = true;
+              break;
+            }
+          }
+        } catch (_) { }
+
+        state.downloadedBytes = startOffset;
+        try { fs.writeFileSync(lockPath, String(process.pid)); } catch (_) { }
+
+        const reqHeaders = {
+          'User-Agent': baseHeaders['User-Agent'] || 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+          'Accept': '*/*',
+          'Referer': baseHeaders['Referer'] || 'https://movieboxapp.in/',
+          'Origin': baseHeaders['Origin'] || 'https://movieboxapp.in',
+          'Range': `bytes=${startOffset}-`
+        };
+
+        let resp;
+        try {
+          resp = await axios({
+            method: 'GET',
+            url: streamUrl,
+            headers: reqHeaders,
+            httpsAgent: streamHttpsAgent,
+            responseType: 'stream',
+            maxRedirects: 5,
+            timeout: 20000,
+            validateStatus: (s) => s === 200 || s === 206 || s === 416
+          });
+        } catch (err) {
+          retries++;
+          await new Promise(r => setTimeout(r, 600));
+          continue;
+        }
+
+        if (resp.status === 416) {
+          if (state.totalLength > 0 && startOffset >= state.totalLength) {
+            state.done = true;
+            try {
+              fs.writeFileSync(fullMetaPath, JSON.stringify({
+                totalLength: state.totalLength,
+                contentType: state.contentType,
+                downloadedBytes: startOffset,
+                done: true,
+                updatedAt: Date.now()
+              }));
+            } catch (_) { }
+          }
+          try { resp.data.destroy(); } catch (_) { }
+          break;
+        }
+
+        const cr = resp.headers['content-range'];
+        if (cr) {
+          const m = cr.match(/bytes\s+\d+-\d+\/(\d+)/);
+          if (m) state.totalLength = parseInt(m[1], 10);
+        } else if (resp.headers['content-length'] && startOffset === 0) {
+          state.totalLength = parseInt(resp.headers['content-length'], 10);
+        }
+        if (resp.headers['content-type'] && resp.headers['content-type'] !== 'application/octet-stream') {
+          state.contentType = resp.headers['content-type'];
+        }
+
+        // If upstream returned 200 instead of 206, restart file from 0
+        const writeFlags = (resp.status === 200 || startOffset === 0) ? 'w' : 'a';
+        if (writeFlags === 'w') state.downloadedBytes = 0;
+
+        try {
+          fs.writeFileSync(fullMetaPath, JSON.stringify({
+            totalLength: state.totalLength,
+            contentType: state.contentType,
+            downloadedBytes: state.downloadedBytes,
+            done: false,
+            updatedAt: Date.now()
+          }));
+        } catch (_) { }
+
+        const ws = fs.createWriteStream(fullBinPath, { flags: writeFlags });
+        const firstChunks = [];
+        let firstBytes = 0;
+        const needFirstChunk = (writeFlags === 'w' && !streamFirstChunkCache.has(cleanHash));
+        let lastLockUpdate = Date.now();
+
+        await new Promise((resolve) => {
+          let settled = false;
+          const finish = (isRetryable) => {
+            if (settled) return;
+            settled = true;
+            try { ws.end(); } catch (_) { }
+            if (needFirstChunk && firstChunks.length > 0 && !streamFirstChunkCache.has(cleanHash)) {
+              try {
+                saveFirstChunkToCache(cleanHash, Buffer.concat(firstChunks), state.contentType, state.totalLength || null);
+              } catch (_) { }
+            }
+            if (state.totalLength > 0 && state.downloadedBytes >= state.totalLength) {
+              state.done = true;
+            } else if (isRetryable) {
+              retries++;
+            }
+            try {
+              fs.writeFileSync(fullMetaPath, JSON.stringify({
+                totalLength: state.totalLength,
+                contentType: state.contentType,
+                downloadedBytes: state.downloadedBytes,
+                done: state.done,
+                updatedAt: Date.now()
+              }));
+            } catch (_) { }
+            resolve();
+          };
+
+          resp.data.on('data', (chunk) => {
+            ws.write(chunk);
+            state.downloadedBytes += chunk.length;
+            if (needFirstChunk && firstBytes < 4 * 1024 * 1024) {
+              firstChunks.push(chunk);
+              firstBytes += chunk.length;
+              if (firstBytes >= 4 * 1024 * 1024) {
+                try {
+                  saveFirstChunkToCache(cleanHash, Buffer.concat(firstChunks), state.contentType, state.totalLength || null);
+                } catch (_) { }
+              }
+            }
+            const nowTs = Date.now();
+            if (nowTs - lastLockUpdate > 3000) {
+              lastLockUpdate = nowTs;
+              try { fs.utimesSync(lockPath, new Date(), new Date()); } catch (_) { }
+            }
+          });
+
+          resp.data.on('end', () => finish(true));
+          resp.data.on('error', () => finish(true));
+          ws.on('error', () => finish(false));
+        });
+
+        if (!state.done) {
+          await new Promise(r => setTimeout(r, 400));
+        }
+      }
+    } catch (_) {
+    } finally {
+      try { if (fs.existsSync(lockPath)) fs.unlinkSync(lockPath); } catch (_) { }
+      activeFullDownloads.delete(cleanHash);
+    }
+  })();
 }
 
 function selectResolutionMatch(qualities, requestedQ) {
@@ -1737,11 +1965,13 @@ app.get('/api/moviebox/stream', async (req, res) => {
     const baseUrl = `${proto}://${host}`;
     let chosenStream = media.streamUrl;
     let chosenRes = media.resolution || 480;
+    let chosenSize = media.size || 0;
     if (Array.isArray(media.qualities) && media.qualities.length > 0) {
       const matchQ = selectResolutionMatch(media.qualities, requestedQ);
       if (matchQ && matchQ.url) {
         chosenStream = matchQ.url;
         chosenRes = matchQ.resolution || requestedQ || 480;
+        chosenSize = matchQ.size || chosenSize;
       }
     }
     const proxiedStreamUrl = `/api/stream?url=${encodeURIComponent(chosenStream)}`;
@@ -1752,11 +1982,20 @@ app.get('/api/moviebox/stream', async (req, res) => {
     res.setHeader('Cache-Control', 'public, max-age=86400, no-transform');
 
     if (req.query.json === '1') {
+      if (req.query.prewarm === '1' && chosenStream && chosenStream.startsWith('http')) {
+        const cleanHash = crypto.createHash('md5').update(chosenStream.split('?')[0]).digest('hex');
+        prewarmStreamFirstChunk(chosenStream);
+        startFullVideoBackgroundDownload(cleanHash, chosenStream, {
+          'Referer': 'https://movieboxapp.in/',
+          'Origin': 'https://movieboxapp.in'
+        });
+      }
       return res.json({
         ok: true,
         streamUrl: fullProxiedStreamUrl,
         directCdnUrl: chosenStream,
         resolution: chosenRes,
+        size: chosenSize,
         qualities: (media.qualities || []).map(q => ({
           resolution: q.resolution,
           url: `${baseUrl}/api/moviebox/stream?id=${encodeURIComponent(id)}&path=${encodeURIComponent(resolvedPath || '')}&se=${seNum}&ep=${epNum}&q=${q.resolution}`,
@@ -2512,52 +2751,66 @@ async function streamMediaDirect(req, res, inputTargetUrl, mbContext = null) {
     return;
   }
 
-  // Cache key and paths
-  const cacheKey = crypto.createHash('md5').update(resolvedUrl).digest('hex');
-  const cacheFilePath = path.join(STREAM_CACHE_DIR, `${cacheKey}.bin`);
-  const metaFilePath = path.join(STREAM_CACHE_DIR, `${cacheKey}.json`);
+  // Fast path: serve from continuous VPS NVMe/RAM full-video cache (works for both partial & complete downloads!)
+  const cleanUrlHash = crypto.createHash('md5').update((resolvedUrl || targetUrl).split('?')[0]).digest('hex');
+  const fullBinPath = path.join(STREAM_CACHE_DIR, `${cleanUrlHash}_full.bin`);
+  const fullMetaPath = path.join(STREAM_CACHE_DIR, `${cleanUrlHash}_full.json`);
 
-  // Check if we have cached metadata
   let cachedMeta = null;
-  if (fs.existsSync(metaFilePath)) {
+  if (fs.existsSync(fullMetaPath)) {
     try {
-      cachedMeta = JSON.parse(fs.readFileSync(metaFilePath, 'utf-8'));
+      cachedMeta = JSON.parse(fs.readFileSync(fullMetaPath, 'utf-8'));
     } catch (e) { }
   }
 
-  // Fast path: if complete video is already saved on local disk, serve immediately!
-  if (cachedMeta && fs.existsSync(cacheFilePath)) {
+  if (cachedMeta && cachedMeta.totalLength > 0 && fs.existsSync(fullBinPath)) {
     try {
-      const stat = fs.statSync(cacheFilePath);
+      const stat = fs.statSync(fullBinPath);
       const totalLength = cachedMeta.totalLength;
       const contentType = cachedMeta.contentType || 'video/mp4';
 
-      if (stat.size >= totalLength && totalLength > 0 && range) {
-        const parts = range.replace(/bytes=/, '').split('-');
-        const start = parseInt(parts[0], 10) || 0;
-        const end = parts[1] ? parseInt(parts[1], 10) : totalLength - 1;
+      if (isHead) {
+        res.writeHead(200, {
+          ...standardStreamCorsHeaders,
+          'Content-Type': contentType,
+          'Accept-Ranges': 'bytes',
+          'Content-Length': String(totalLength)
+        });
+        return res.end();
+      }
 
-        if (start < stat.size) {
-          const serveEnd = Math.min(end, stat.size - 1);
-          const chunkLength = serveEnd - start + 1;
+      const parts = range ? range.replace(/bytes=/, '').split('-') : ['0', ''];
+      const reqStart = parseInt(parts[0], 10) || 0;
+      const hasEnd = Boolean(parts[1] && parts[1].trim().length > 0);
+      const reqEnd = hasEnd ? parseInt(parts[1], 10) : (totalLength - 1);
 
-          res.writeHead(206, {
-            ...standardStreamCorsHeaders,
-            'Content-Range': `bytes ${start}-${serveEnd}/${totalLength}`,
-            'Accept-Ranges': 'bytes',
-            'Content-Length': chunkLength,
-            'Content-Type': contentType
-          });
+      // Serve directly from VPS RAM/SSD if:
+      // 1) file is complete, OR
+      // 2) requested explicit range is already downloaded, OR
+      // 3) open-ended request has at least 256 KB buffered ahead on disk
+      const isComplete = cachedMeta.done && stat.size >= totalLength;
+      const hasExplicitRange = hasEnd && reqEnd < stat.size;
+      const hasBufferedAhead = !hasEnd && reqStart < stat.size && (stat.size - reqStart >= 262144);
 
-          if (isHead) return res.end();
-          const fileStream = fs.createReadStream(cacheFilePath, { start, end: serveEnd });
-          fileStream.pipe(res);
-          req.on('close', () => fileStream.destroy());
-          return;
-        }
+      if (reqStart < stat.size && (isComplete || hasExplicitRange || hasBufferedAhead)) {
+        const serveEnd = Math.min(reqEnd, stat.size - 1);
+        const chunkLength = serveEnd - reqStart + 1;
+
+        res.writeHead(206, {
+          ...standardStreamCorsHeaders,
+          'Content-Range': `bytes ${reqStart}-${serveEnd}/${totalLength}`,
+          'Accept-Ranges': 'bytes',
+          'Content-Length': String(chunkLength),
+          'Content-Type': contentType
+        });
+
+        const fileStream = fs.createReadStream(fullBinPath, { start: reqStart, end: serveEnd });
+        fileStream.pipe(res);
+        req.on('close', () => fileStream.destroy());
+        return;
       }
     } catch (err) {
-      console.warn('Cache read error, falling back to network:', err.message);
+      console.warn('Full cache read error, falling back to network:', err.message);
     }
   }
 
@@ -2603,9 +2856,7 @@ async function streamMediaDirect(req, res, inputTargetUrl, mbContext = null) {
     }
   }
 
-  const cleanUrlHash = crypto.createHash('md5').update((resolvedUrl || targetUrl).split('?')[0]).digest('hex');
-
-  // Fast-Start RAM Delivery: Instantly serve initial metadata/moov probes and open-ended starts (< 2MB) from RAM/disk in < 0.1ms
+  // Fast-Start RAM Delivery: Instantly serve initial metadata/moov probes and open-ended starts (< 4MB) from RAM/disk in < 0.1ms
   if (start === 0) {
     const cachedChunk = getFirstChunkFromCache(cleanUrlHash);
     if (cachedChunk) {
@@ -2672,6 +2923,11 @@ async function streamMediaDirect(req, res, inputTargetUrl, mbContext = null) {
   requestHeaders['Range'] = upstreamRange;
 
   let streamFetchUrl = resolvedUrl;
+
+  // Trigger continuous full-video background download to VPS NVMe/RAM cache
+  if (!isHead && streamFetchUrl && streamFetchUrl.startsWith('http')) {
+    startFullVideoBackgroundDownload(cleanUrlHash, streamFetchUrl, requestHeaders);
+  }
 
   // Proactive Token Expiration Check: If MovieBox CDN token is expired or expiring in < 15 mins, renew IMMEDIATELY before requesting!
   if (isMovieBoxUrlExpired(streamFetchUrl)) {

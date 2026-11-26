@@ -699,14 +699,13 @@
     _prefetchedStreams.add(pfKey);
 
     const dPath = media.detailPath || media.mbDetailPath || media.movieboxDetailPath || '';
-    const pfUrl = getAbsoluteApiUrl(`/api/moviebox/stream?id=${encodeURIComponent(sId)}&path=${encodeURIComponent(dPath)}&se=${seNum}&ep=${epNum}&q=480&json=1`);
+    const streamEndpoint = getAbsoluteApiUrl(`/api/moviebox/stream?id=${encodeURIComponent(sId)}&path=${encodeURIComponent(dPath)}&se=${seNum}&ep=${epNum}&q=480`);
+    const pfUrl = `${streamEndpoint}&json=1&prewarm=1`;
     fetch(pfUrl, { priority: 'low' })
       .then(r => r.json())
-      .then(data => {
-        if (data && data.streamUrl) {
-          // Pre-warm upstream TCP/TLS socket and moov atom cache with a tiny 32KB range probe
-          fetch(data.streamUrl, { headers: { Range: 'bytes=0-32767' }, priority: 'low' }).catch(() => { });
-        }
+      .then(() => {
+        // Pre-warm first 1MB of exact playback URL into browser HTTP cache for 0ms start
+        fetch(streamEndpoint, { headers: { Range: 'bytes=0-1048575' }, cache: 'force-cache', priority: 'low' }).catch(() => { });
       })
       .catch(() => { });
   }
@@ -861,7 +860,7 @@
                 }
               }
               if (window.fobsBufferEngine && vp) {
-                window.fobsBufferEngine.start(vp, data.streamUrl || fastUrl, data.size || 0);
+                window.fobsBufferEngine.start(vp, fastUrl, data.size || 0);
               }
             }
           })
@@ -871,9 +870,9 @@
       if (vp) {
         vp.addEventListener('canplay', triggerQualityDiscovery, { once: true });
         vp.addEventListener('playing', triggerQualityDiscovery, { once: true });
-        setTimeout(triggerQualityDiscovery, 4000);
+        setTimeout(triggerQualityDiscovery, 1500);
       } else {
-        setTimeout(triggerQualityDiscovery, 2000);
+        setTimeout(triggerQualityDiscovery, 1000);
       }
     }
 
@@ -1417,10 +1416,12 @@
 
     start(video, streamUrl, totalBytes = 0) {
       this.stop();
+      this.stop();
       this.video = video;
       this.streamUrl = streamUrl;
       this.totalBytes = totalBytes || 0;
       this.isPrefetching = false;
+      this.nextEpPrewarmed = false;
 
       if (!video) return;
 
@@ -1432,7 +1433,13 @@
 
       // Start buffer health monitoring
       this.timer = setInterval(() => this.tick(), 2000);
-      console.log('⚡ [FobsBufferEngine] Continuous buffer engine active with preload=auto.');
+
+      // Start Netflix/YouTube-style continuous background video prefetcher to end of video
+      if (this.streamUrl) {
+        this.abortController = new AbortController();
+        this.startContinuousPrefetch(this.streamUrl, this.abortController.signal);
+      }
+      console.log('⚡ [FobsBufferEngine] Continuous end-to-end buffer engine active.');
     }
 
     stop() {
@@ -1440,7 +1447,89 @@
         clearInterval(this.timer);
         this.timer = null;
       }
+      if (this.abortController) {
+        try { this.abortController.abort(); } catch (_) { }
+        this.abortController = null;
+      }
       this.isPrefetching = false;
+    }
+
+    async startContinuousPrefetch(url, signal) {
+      if (!url || this.isPrefetching) return;
+      this.isPrefetching = true;
+      const CHUNK_BYTES = 2 * 1024 * 1024; // 2 MB sequential chunks
+      let offset = 0;
+
+      try {
+        // Probe total file size if unknown
+        if (!this.totalBytes || this.totalBytes <= 0) {
+          const probe = await fetch(url, {
+            headers: { Range: 'bytes=0-1048575' },
+            cache: 'force-cache',
+            priority: 'low',
+            signal
+          });
+          if (!probe.ok) return;
+          const cr = probe.headers.get('content-range');
+          if (cr) {
+            const m = cr.match(/bytes\s+\d+-\d+\/(\d+)/);
+            if (m) this.totalBytes = parseInt(m[1], 10);
+          }
+          await probe.arrayBuffer();
+          offset = 1048576;
+        }
+
+        const total = this.totalBytes;
+        if (!total || total <= 0) return;
+
+        while (offset < total && !signal.aborted) {
+          const v = this.video;
+          if (!v || v.ended) break;
+
+          // Pace gently: if active playback has < 5s buffered ahead, yield bandwidth to <video>
+          const ahead = this.getAheadBufferedSeconds();
+          if (!v.paused && ahead < 5) {
+            await new Promise(r => setTimeout(r, 350));
+            continue;
+          }
+
+          const end = Math.min(offset + CHUNK_BYTES - 1, total - 1);
+          try {
+            const resp = await fetch(url, {
+              headers: { Range: `bytes=${offset}-${end}` },
+              cache: 'force-cache',
+              priority: 'low',
+              signal
+            });
+            if (!resp.ok) {
+              await new Promise(r => setTimeout(r, 1500));
+              continue;
+            }
+            await resp.arrayBuffer();
+            offset = end + 1;
+
+            // At 50% buffered, prewarm next episode in series if available
+            if (!this.nextEpPrewarmed && offset >= total * 0.5) {
+              this.nextEpPrewarmed = true;
+              const m = typeof getActiveMedia === 'function' ? getActiveMedia() : window.appState?.currentMedia;
+              const curSe = window.appState?.currentSeason || 1;
+              const curEp = window.appState?.currentEpisodeNumber || 0;
+              if (m && curEp > 0 && typeof window.prefetchStream === 'function') {
+                window.prefetchStream(m, curSe, curEp + 1);
+              }
+            }
+          } catch (err) {
+            if (signal.aborted || err?.name === 'AbortError') break;
+            await new Promise(r => setTimeout(r, 1500));
+          }
+        }
+        if (!signal.aborted && offset >= total) {
+          console.log(`✅ [FobsBufferEngine] Full video (${(total / (1024 * 1024)).toFixed(1)} MB) buffered in browser cache!`);
+        }
+      } catch (_) {
+      } finally {
+        this.isPrefetching = false;
+      }
     }
 
     setupBufferingListeners(v) {
