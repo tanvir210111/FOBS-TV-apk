@@ -24899,6 +24899,308 @@
   ],
   "series": [
     {
+      "id": "mb-s-1919791573009582696",
+      "subjectId": "1919791573009582696",
+      "detailPath": "",
+      "title": "Firefly Wedding [Hindi]",
+      "year": "2026",
+      "rating": "8.9",
+      "imdbRating": "8.9",
+      "poster": "https://image.tmdb.org/t/p/w500/954dt0dTqoUhIW0EvMFZ0KvVQmk.jpg",
+      "backdrop": "https://image.tmdb.org/t/p/original/3zmB6PLnjf7rNNC2lnvinQtlJMx.jpg",
+      "cover": "https://image.tmdb.org/t/p/original/3zmB6PLnjf7rNNC2lnvinQtlJMx.jpg",
+      "duration": "12 Episodes",
+      "streamUrl": "/api/moviebox/stream?id=1919791573009582696&path=&se=1&ep=1",
+      "servers": [
+        {
+          "name": "Server 1 (Hindi Dub)",
+          "url": "/api/moviebox/stream?id=1919791573009582696&path=&se=1&ep=1",
+          "quality": "1080p",
+          "isDirect": true
+        }
+      ],
+      "episodesCount": 12,
+      "category": "Anime Series (Hindi Dub)",
+      "industry": "Anime",
+      "language": "Hindi",
+      "dubLanguage": "Hindi",
+      "isHindi": true,
+      "audioTracks": [
+        "Hindi dub",
+        "Original Audio"
+      ],
+      "selectedAudio": "Hindi dub",
+      "seasonsCount": 1,
+      "addedAt": "2026-11-26T01:24:00.930Z",
+      "updatedAt": "2026-11-26T01:22:54.302Z",
+      "lastEpisodeAddedAt": "2026-11-26T01:22:54.302Z",
+      "createdAt": "2026-11-26T01:24:00.930Z",
+      "releaseDate": "2026-01-01",
+      "originalReleaseDate": "2026-01-01",
+      "badgeLeft": "Anime",
+      "badgeRight": "Hindi Dub",
+      "views": 1250,
+      "description": "Firefly Wedding [Hindi] - 12 Episodes streaming in HD on FOBS TV with Hindi Dub.",
+      "isCustom": true,
+      "genre": "Anime, Romance, Drama",
+      "overview": "Firefly Wedding [Hindi] - 12 Episodes streaming in HD on FOBS TV with Hindi Dub.",
+      "type": "series",
+      "episodes": [
+        {
+          "id": "mb-s-1919791573009582696_s1_e1",
+          "number": "01",
+          "episode": 1,
+          "season": 1,
+          "title": "Episode 1",
+          "duration": "45 min",
+          "still": "https://image.tmdb.org/t/p/w500/954dt0dTqoUhIW0EvMFZ0KvVQmk.jpg",
+          "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/9bc7fa71f44bfced4975806bc6ff341b.mp4?sign=8663b958ce0649544f5d4b4e34df9712&t=1795653671"
+        },
+        {
+          "id": "mb-s-1919791573009582696_s1_e2",
+          "number": "02",
+          "episode": 2,
+          "season": 1,
+          "title": "Episode 2",
+          "duration": "45 min",
+          "still": "https://image.tmdb.org/t/p/w500/954dt0dTqoUhIW0EvMFZ0KvVQmk.jpg",
+          "streamUrl": "/api/moviebox/stream?id=1919791573009582696&path=&se=1&ep=2"
+        },
+        {
+          "id": "mb-s-1919791573009582696_s1_e3",
+          "number": "03",
+          "episode": 3,
+          "season": 1,
+          "title": "Episode 3",
+          "duration": "45 min",
+          "still": "https://image.tmdb.org/t/p/w500/954dt0dTqoUhIW0EvMFZ0KvVQmk.jpg",
+          "streamUrl": "/api/moviebox/stream?id=1919791573009582696&path=&se=1&ep=3"
+        },
+        {
+          "id": "mb-s-1919791573009582696_s1_e4",
+          "number": "04",
+          "episode": 4,
+          "season": 1,
+          "title": "Episode 4",
+          "duration": "45 min",
+          "still": "https://image.tmdb.org/t/p/w500/954dt0dTqoUhIW0EvMFZ0KvVQmk.jpg",
+          "streamUrl": "/api/moviebox/stream?id=1919791573009582696&path=&se=1&ep=4"
+        },
+        {
+          "id": "mb-s-1919791573009582696_s1_e5",
+          "number": "05",
+          "episode": 5,
+          "season": 1,
+          "title": "Episode 5",
+          "duration": "45 min",
+          "still": "https://image.tmdb.org/t/p/w500/954dt0dTqoUhIW0EvMFZ0KvVQmk.jpg",
+          "streamUrl": "/api/moviebox/stream?id=1919791573009582696&path=&se=1&ep=5"
+        },
+        {
+          "id": "mb-s-1919791573009582696_s1_e6",
+          "number": "06",
+          "episode": 6,
+          "season": 1,
+          "title": "Episode 6",
+          "duration": "45 min",
+          "still": "https://image.tmdb.org/t/p/w500/954dt0dTqoUhIW0EvMFZ0KvVQmk.jpg",
+          "streamUrl": "/api/moviebox/stream?id=1919791573009582696&path=&se=1&ep=6"
+        },
+        {
+          "id": "mb-s-1919791573009582696_s1_e7",
+          "number": "07",
+          "episode": 7,
+          "season": 1,
+          "title": "Episode 7",
+          "duration": "45 min",
+          "still": "https://image.tmdb.org/t/p/w500/954dt0dTqoUhIW0EvMFZ0KvVQmk.jpg",
+          "streamUrl": "/api/moviebox/stream?id=1919791573009582696&path=&se=1&ep=7"
+        },
+        {
+          "id": "mb-s-1919791573009582696_s1_e8",
+          "number": "08",
+          "episode": 8,
+          "season": 1,
+          "title": "Episode 8",
+          "duration": "45 min",
+          "still": "https://image.tmdb.org/t/p/w500/954dt0dTqoUhIW0EvMFZ0KvVQmk.jpg",
+          "streamUrl": "/api/moviebox/stream?id=1919791573009582696&path=&se=1&ep=8"
+        },
+        {
+          "id": "mb-s-1919791573009582696_s1_e9",
+          "number": "09",
+          "episode": 9,
+          "season": 1,
+          "title": "Episode 9",
+          "duration": "45 min",
+          "still": "https://image.tmdb.org/t/p/w500/954dt0dTqoUhIW0EvMFZ0KvVQmk.jpg",
+          "streamUrl": "/api/moviebox/stream?id=1919791573009582696&path=&se=1&ep=9"
+        },
+        {
+          "id": "mb-s-1919791573009582696_s1_e10",
+          "number": "10",
+          "episode": 10,
+          "season": 1,
+          "title": "Episode 10",
+          "duration": "45 min",
+          "still": "https://image.tmdb.org/t/p/w500/954dt0dTqoUhIW0EvMFZ0KvVQmk.jpg",
+          "streamUrl": "/api/moviebox/stream?id=1919791573009582696&path=&se=1&ep=10"
+        },
+        {
+          "id": "mb-s-1919791573009582696_s1_e11",
+          "number": "11",
+          "episode": 11,
+          "season": 1,
+          "title": "Episode 11",
+          "duration": "45 min",
+          "still": "https://image.tmdb.org/t/p/w500/954dt0dTqoUhIW0EvMFZ0KvVQmk.jpg",
+          "streamUrl": "/api/moviebox/stream?id=1919791573009582696&path=&se=1&ep=11"
+        },
+        {
+          "id": "mb-s-1919791573009582696_s1_e12",
+          "number": "12",
+          "episode": 12,
+          "season": 1,
+          "title": "Episode 12",
+          "duration": "45 min",
+          "still": "https://image.tmdb.org/t/p/w500/954dt0dTqoUhIW0EvMFZ0KvVQmk.jpg",
+          "streamUrl": "/api/moviebox/stream?id=1919791573009582696&path=&se=1&ep=12"
+        }
+      ],
+      "seasons": [
+        {
+          "seasonNumber": 1,
+          "season": 1,
+          "name": "Season 1",
+          "title": "Season 1",
+          "year": "2026",
+          "episodesCount": 12,
+          "episodes": [
+            {
+              "id": "mb-s-1919791573009582696_s1_e1",
+              "number": "01",
+              "episode": 1,
+              "season": 1,
+              "title": "Episode 1",
+              "duration": "45 min",
+              "still": "https://image.tmdb.org/t/p/w500/954dt0dTqoUhIW0EvMFZ0KvVQmk.jpg",
+              "streamUrl": "https://bcdnxw.hakunaymatata.com/bt/9bc7fa71f44bfced4975806bc6ff341b.mp4?sign=8663b958ce0649544f5d4b4e34df9712&t=1795653671"
+            },
+            {
+              "id": "mb-s-1919791573009582696_s1_e2",
+              "number": "02",
+              "episode": 2,
+              "season": 1,
+              "title": "Episode 2",
+              "duration": "45 min",
+              "still": "https://image.tmdb.org/t/p/w500/954dt0dTqoUhIW0EvMFZ0KvVQmk.jpg",
+              "streamUrl": "/api/moviebox/stream?id=1919791573009582696&path=&se=1&ep=2"
+            },
+            {
+              "id": "mb-s-1919791573009582696_s1_e3",
+              "number": "03",
+              "episode": 3,
+              "season": 1,
+              "title": "Episode 3",
+              "duration": "45 min",
+              "still": "https://image.tmdb.org/t/p/w500/954dt0dTqoUhIW0EvMFZ0KvVQmk.jpg",
+              "streamUrl": "/api/moviebox/stream?id=1919791573009582696&path=&se=1&ep=3"
+            },
+            {
+              "id": "mb-s-1919791573009582696_s1_e4",
+              "number": "04",
+              "episode": 4,
+              "season": 1,
+              "title": "Episode 4",
+              "duration": "45 min",
+              "still": "https://image.tmdb.org/t/p/w500/954dt0dTqoUhIW0EvMFZ0KvVQmk.jpg",
+              "streamUrl": "/api/moviebox/stream?id=1919791573009582696&path=&se=1&ep=4"
+            },
+            {
+              "id": "mb-s-1919791573009582696_s1_e5",
+              "number": "05",
+              "episode": 5,
+              "season": 1,
+              "title": "Episode 5",
+              "duration": "45 min",
+              "still": "https://image.tmdb.org/t/p/w500/954dt0dTqoUhIW0EvMFZ0KvVQmk.jpg",
+              "streamUrl": "/api/moviebox/stream?id=1919791573009582696&path=&se=1&ep=5"
+            },
+            {
+              "id": "mb-s-1919791573009582696_s1_e6",
+              "number": "06",
+              "episode": 6,
+              "season": 1,
+              "title": "Episode 6",
+              "duration": "45 min",
+              "still": "https://image.tmdb.org/t/p/w500/954dt0dTqoUhIW0EvMFZ0KvVQmk.jpg",
+              "streamUrl": "/api/moviebox/stream?id=1919791573009582696&path=&se=1&ep=6"
+            },
+            {
+              "id": "mb-s-1919791573009582696_s1_e7",
+              "number": "07",
+              "episode": 7,
+              "season": 1,
+              "title": "Episode 7",
+              "duration": "45 min",
+              "still": "https://image.tmdb.org/t/p/w500/954dt0dTqoUhIW0EvMFZ0KvVQmk.jpg",
+              "streamUrl": "/api/moviebox/stream?id=1919791573009582696&path=&se=1&ep=7"
+            },
+            {
+              "id": "mb-s-1919791573009582696_s1_e8",
+              "number": "08",
+              "episode": 8,
+              "season": 1,
+              "title": "Episode 8",
+              "duration": "45 min",
+              "still": "https://image.tmdb.org/t/p/w500/954dt0dTqoUhIW0EvMFZ0KvVQmk.jpg",
+              "streamUrl": "/api/moviebox/stream?id=1919791573009582696&path=&se=1&ep=8"
+            },
+            {
+              "id": "mb-s-1919791573009582696_s1_e9",
+              "number": "09",
+              "episode": 9,
+              "season": 1,
+              "title": "Episode 9",
+              "duration": "45 min",
+              "still": "https://image.tmdb.org/t/p/w500/954dt0dTqoUhIW0EvMFZ0KvVQmk.jpg",
+              "streamUrl": "/api/moviebox/stream?id=1919791573009582696&path=&se=1&ep=9"
+            },
+            {
+              "id": "mb-s-1919791573009582696_s1_e10",
+              "number": "10",
+              "episode": 10,
+              "season": 1,
+              "title": "Episode 10",
+              "duration": "45 min",
+              "still": "https://image.tmdb.org/t/p/w500/954dt0dTqoUhIW0EvMFZ0KvVQmk.jpg",
+              "streamUrl": "/api/moviebox/stream?id=1919791573009582696&path=&se=1&ep=10"
+            },
+            {
+              "id": "mb-s-1919791573009582696_s1_e11",
+              "number": "11",
+              "episode": 11,
+              "season": 1,
+              "title": "Episode 11",
+              "duration": "45 min",
+              "still": "https://image.tmdb.org/t/p/w500/954dt0dTqoUhIW0EvMFZ0KvVQmk.jpg",
+              "streamUrl": "/api/moviebox/stream?id=1919791573009582696&path=&se=1&ep=11"
+            },
+            {
+              "id": "mb-s-1919791573009582696_s1_e12",
+              "number": "12",
+              "episode": 12,
+              "season": 1,
+              "title": "Episode 12",
+              "duration": "45 min",
+              "still": "https://image.tmdb.org/t/p/w500/954dt0dTqoUhIW0EvMFZ0KvVQmk.jpg",
+              "streamUrl": "/api/moviebox/stream?id=1919791573009582696&path=&se=1&ep=12"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "mb-s-7573592610930312192",
       "subjectId": "7573592610930312192",
       "detailPath": "mousetrap-hindi-CXwu23l8t19",
@@ -24927,7 +25229,7 @@
           "isDirect": true
         }
       ],
-      "episodesCount": 10,
+      "episodesCount": 20,
       "category": "K-Drama (Hindi Dubbed)",
       "industry": "Korean",
       "language": "Hindi",
@@ -24945,7 +25247,7 @@
       "releaseDate": "2026-10-25",
       "originalReleaseDate": "2026-01-01",
       "badgeLeft": "Trending",
-      "badgeRight": "Hindi",
+      "badgeRight": "Hindi Dub",
       "views": 1250,
       "seasons": [
         {
@@ -24953,7 +25255,8 @@
           "season": 1,
           "name": "Season 1",
           "title": "Season 1",
-          "episodesCount": 10,
+          "year": "2021",
+          "episodesCount": 20,
           "episodes": [
             {
               "id": "mb-s-7573592610930312192_s1_e1",
@@ -25034,6 +25337,86 @@
               "season": 1,
               "title": "Episode 10",
               "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=10"
+            },
+            {
+              "id": "mb-s-7573592610930312192_s1_e11",
+              "number": "11",
+              "episode": 11,
+              "season": 1,
+              "title": "Episode 11",
+              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=11"
+            },
+            {
+              "id": "mb-s-7573592610930312192_s1_e12",
+              "number": "12",
+              "episode": 12,
+              "season": 1,
+              "title": "Episode 12",
+              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=12"
+            },
+            {
+              "id": "mb-s-7573592610930312192_s1_e13",
+              "number": "13",
+              "episode": 13,
+              "season": 1,
+              "title": "Episode 13",
+              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=13"
+            },
+            {
+              "id": "mb-s-7573592610930312192_s1_e14",
+              "number": "14",
+              "episode": 14,
+              "season": 1,
+              "title": "Episode 14",
+              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=14"
+            },
+            {
+              "id": "mb-s-7573592610930312192_s1_e15",
+              "number": "15",
+              "episode": 15,
+              "season": 1,
+              "title": "Episode 15",
+              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=15"
+            },
+            {
+              "id": "mb-s-7573592610930312192_s1_e16",
+              "number": "16",
+              "episode": 16,
+              "season": 1,
+              "title": "Episode 16",
+              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=16"
+            },
+            {
+              "id": "mb-s-7573592610930312192_s1_e17",
+              "number": "17",
+              "episode": 17,
+              "season": 1,
+              "title": "Episode 17",
+              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=17"
+            },
+            {
+              "id": "mb-s-7573592610930312192_s1_e18",
+              "number": "18",
+              "episode": 18,
+              "season": 1,
+              "title": "Episode 18",
+              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=18"
+            },
+            {
+              "id": "mb-s-7573592610930312192_s1_e19",
+              "number": "19",
+              "episode": 19,
+              "season": 1,
+              "title": "Episode 19",
+              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=19"
+            },
+            {
+              "id": "mb-s-7573592610930312192_s1_e20",
+              "number": "20",
+              "episode": 20,
+              "season": 1,
+              "title": "Episode 20",
+              "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=20"
             }
           ]
         }
@@ -25118,12 +25501,93 @@
           "season": 1,
           "title": "Episode 10",
           "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=10"
+        },
+        {
+          "id": "mb-s-7573592610930312192_s1_e11",
+          "number": "11",
+          "episode": 11,
+          "season": 1,
+          "title": "Episode 11",
+          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=11"
+        },
+        {
+          "id": "mb-s-7573592610930312192_s1_e12",
+          "number": "12",
+          "episode": 12,
+          "season": 1,
+          "title": "Episode 12",
+          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=12"
+        },
+        {
+          "id": "mb-s-7573592610930312192_s1_e13",
+          "number": "13",
+          "episode": 13,
+          "season": 1,
+          "title": "Episode 13",
+          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=13"
+        },
+        {
+          "id": "mb-s-7573592610930312192_s1_e14",
+          "number": "14",
+          "episode": 14,
+          "season": 1,
+          "title": "Episode 14",
+          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=14"
+        },
+        {
+          "id": "mb-s-7573592610930312192_s1_e15",
+          "number": "15",
+          "episode": 15,
+          "season": 1,
+          "title": "Episode 15",
+          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=15"
+        },
+        {
+          "id": "mb-s-7573592610930312192_s1_e16",
+          "number": "16",
+          "episode": 16,
+          "season": 1,
+          "title": "Episode 16",
+          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=16"
+        },
+        {
+          "id": "mb-s-7573592610930312192_s1_e17",
+          "number": "17",
+          "episode": 17,
+          "season": 1,
+          "title": "Episode 17",
+          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=17"
+        },
+        {
+          "id": "mb-s-7573592610930312192_s1_e18",
+          "number": "18",
+          "episode": 18,
+          "season": 1,
+          "title": "Episode 18",
+          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=18"
+        },
+        {
+          "id": "mb-s-7573592610930312192_s1_e19",
+          "number": "19",
+          "episode": 19,
+          "season": 1,
+          "title": "Episode 19",
+          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=19"
+        },
+        {
+          "id": "mb-s-7573592610930312192_s1_e20",
+          "number": "20",
+          "episode": 20,
+          "season": 1,
+          "title": "Episode 20",
+          "streamUrl": "/api/moviebox/stream?id=7573592610930312192&path=mousetrap-hindi-CXwu23l8t19&se=1&ep=20"
         }
       ],
       "description": "Mousetrap [Hindi] - 10 Episodes streaming in HD on FOBS TV.",
       "isCustom": true,
       "type": "series",
-      "totalEpisodes": 10
+      "totalEpisodes": 20,
+      "isHindi": true
     },
     {
       "id": "mb-s-4375838376604435320",
@@ -26318,8 +26782,8 @@
         {
           "seasonNumber": 1,
           "season": 1,
-          "title": "Season 1",
           "name": "Season 1",
+          "title": "Season 1",
           "year": "2026",
           "episodesCount": 10,
           "episodes": [
@@ -26328,6 +26792,7 @@
               "episode": 1,
               "season": 1,
               "title": "Episode 1",
+              "number": "01",
               "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=1"
             },
             {
@@ -26335,6 +26800,7 @@
               "episode": 2,
               "season": 1,
               "title": "Episode 2",
+              "number": "02",
               "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=2"
             },
             {
@@ -26342,6 +26808,7 @@
               "episode": 3,
               "season": 1,
               "title": "Episode 3",
+              "number": "03",
               "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=3"
             },
             {
@@ -26349,6 +26816,7 @@
               "episode": 4,
               "season": 1,
               "title": "Episode 4",
+              "number": "04",
               "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=4"
             },
             {
@@ -26356,6 +26824,7 @@
               "episode": 5,
               "season": 1,
               "title": "Episode 5",
+              "number": "05",
               "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=5"
             },
             {
@@ -26363,6 +26832,7 @@
               "episode": 6,
               "season": 1,
               "title": "Episode 6",
+              "number": "06",
               "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=6"
             },
             {
@@ -26370,6 +26840,7 @@
               "episode": 7,
               "season": 1,
               "title": "Episode 7",
+              "number": "07",
               "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=7"
             },
             {
@@ -26377,6 +26848,7 @@
               "episode": 8,
               "season": 1,
               "title": "Episode 8",
+              "number": "08",
               "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=8"
             },
             {
@@ -26384,14 +26856,15 @@
               "episode": 9,
               "season": 1,
               "title": "Episode 9",
+              "number": "09",
               "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=9"
             },
             {
               "id": "mb-s-579116273137862480_s1_e10",
               "episode": 10,
-              "number": "10",
               "season": 1,
               "title": "Episode 10",
+              "number": "10",
               "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=10"
             }
           ]
@@ -26403,6 +26876,7 @@
           "episode": 1,
           "season": 1,
           "title": "Episode 1",
+          "number": "01",
           "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=1"
         },
         {
@@ -26410,6 +26884,7 @@
           "episode": 2,
           "season": 1,
           "title": "Episode 2",
+          "number": "02",
           "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=2"
         },
         {
@@ -26417,6 +26892,7 @@
           "episode": 3,
           "season": 1,
           "title": "Episode 3",
+          "number": "03",
           "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=3"
         },
         {
@@ -26424,6 +26900,7 @@
           "episode": 4,
           "season": 1,
           "title": "Episode 4",
+          "number": "04",
           "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=4"
         },
         {
@@ -26431,6 +26908,7 @@
           "episode": 5,
           "season": 1,
           "title": "Episode 5",
+          "number": "05",
           "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=5"
         },
         {
@@ -26438,6 +26916,7 @@
           "episode": 6,
           "season": 1,
           "title": "Episode 6",
+          "number": "06",
           "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=6"
         },
         {
@@ -26445,6 +26924,7 @@
           "episode": 7,
           "season": 1,
           "title": "Episode 7",
+          "number": "07",
           "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=7"
         },
         {
@@ -26452,6 +26932,7 @@
           "episode": 8,
           "season": 1,
           "title": "Episode 8",
+          "number": "08",
           "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=8"
         },
         {
@@ -26459,14 +26940,15 @@
           "episode": 9,
           "season": 1,
           "title": "Episode 9",
+          "number": "09",
           "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=9"
         },
         {
           "id": "mb-s-579116273137862480_s1_e10",
           "episode": 10,
-          "number": "10",
           "season": 1,
           "title": "Episode 10",
+          "number": "10",
           "streamUrl": "/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=10"
         }
       ],

@@ -3847,7 +3847,7 @@ function formatViewsCount(count) {
 function getActiveSeasonEpisodes(media) {
   if (!media) return [];
   if (media.id === 'mb-s-7573592610930312192' || (media.title && (media.title.toLowerCase().includes('mousetrap') || media.title.toLowerCase().includes('mouse (mousetrap)')))) {
-    const mouseEps = Array.from({ length: 10 }, (_, i) => ({
+    const mouseEps = Array.from({ length: 20 }, (_, i) => ({
       id: 'mb-s-7573592610930312192_s1_e' + (i + 1),
       number: String(i + 1).padStart(2, '0'),
       episode: i + 1,
@@ -3863,6 +3863,24 @@ function getActiveSeasonEpisodes(media) {
     media.episodesCount = mouseEps.length;
     media.totalEpisodes = mouseEps.length;
     return mouseEps;
+  }
+  if (media.id === 'mb-s-1919791573009582696' || (media.title && media.title.toLowerCase().includes('firefly wedding'))) {
+    const ffEps = Array.from({ length: 12 }, (_, i) => ({
+      id: 'mb-s-1919791573009582696_s1_e' + (i + 1),
+      number: String(i + 1).padStart(2, '0'),
+      episode: i + 1,
+      season: 1,
+      title: 'Episode ' + (i + 1),
+      streamUrl: '/api/moviebox/stream?id=1919791573009582696&path=&se=1&ep=' + (i + 1)
+    }));
+    media.episodes = ffEps;
+    if (media.seasons && media.seasons[0]) {
+      media.seasons[0].episodes = ffEps;
+      media.seasons[0].episodesCount = ffEps.length;
+    }
+    media.episodesCount = ffEps.length;
+    media.totalEpisodes = ffEps.length;
+    return ffEps;
   }
   if (media.id === 'mb-s-579116273137862480' || (media.title && media.title.toLowerCase().includes('remarried empress'))) {
     const allEps = [
@@ -3887,8 +3905,8 @@ function getActiveSeasonEpisodes(media) {
     return allEps;
   }
   if (media.seasons && media.seasons.length > 0) {
-    const targetSeasonNum = (typeof appState !== 'undefined' && appState.currentSeason) ? appState.currentSeason : (media.seasons[0].seasonNumber || 1);
-    const found = media.seasons.find(s => s.seasonNumber === targetSeasonNum) || media.seasons[0];
+    const targetSeasonNum = (typeof appState !== 'undefined' && appState.currentSeason) ? appState.currentSeason : (media.seasons[0].seasonNumber || media.seasons[0].season || 1);
+    const found = media.seasons.find(s => (s.seasonNumber ?? s.season) === targetSeasonNum) || media.seasons[0];
     if (found && Array.isArray(found.episodes) && found.episodes.length > 0) {
       return found.episodes;
     }
@@ -4785,6 +4803,11 @@ window.loadSeriesEpisodesQualityInfo = loadSeriesEpisodesQualityInfo;
 function renderEpisodePills(episodes, activeIndex) {
   const row = document.getElementById('episodesListRow');
   if (!row) return;
+
+  const wrapper = document.getElementById('seriesEpisodesWrapper');
+  if (wrapper && Array.isArray(episodes) && episodes.length > 0) {
+    wrapper.style.display = 'block';
+  }
 
   row.innerHTML = `
     <button class="ep-pill ep-all">All</button>
@@ -12238,8 +12261,13 @@ function renderAudioTrackOptions(media) {
   // Remove duplicates
   tracks = [...new Set(tracks)];
 
-  // Default track selection:
-  if (!appState.currentAudioTrack || !tracks.includes(appState.currentAudioTrack)) {
+  // Default track selection: always respect current media's language first!
+  const isMediaHindi = isHindiCurrent || /hindi/i.test(media.dubLanguage || '') || /hindi/i.test(media.selectedAudio || '');
+  if (isMediaHindi && tracks.includes('Hindi dub')) {
+    appState.currentAudioTrack = 'Hindi dub';
+  } else if (!isMediaHindi && tracks.includes('Original audio')) {
+    appState.currentAudioTrack = 'Original audio';
+  } else if (!appState.currentAudioTrack || !tracks.includes(appState.currentAudioTrack)) {
     appState.currentAudioTrack = isHindiCurrent ? 'Hindi dub' : (tracks[0] || 'Original audio');
   }
 

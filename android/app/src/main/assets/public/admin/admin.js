@@ -2750,6 +2750,14 @@ function renderLinkExtractPreview(item) {
           <div class="importer-card-title" title="${escapeHtml(item.title)}" style="font-size: 13.5px; font-weight: 700; line-height: 1.25;">${escapeHtml(item.title)}</div>
           <div class="importer-card-sub" style="font-size: 11px; color: #94a3b8; margin-bottom: 8px;">${escapeHtml(subLine)}</div>
           ${item.hasBanglaSub ? '<div style="font-size: 10px; color: #4ade80; font-weight: 700; margin-bottom: 8px; display: inline-flex; align-items: center; gap: 4px; background: rgba(34,197,94,0.12); padding: 2px 6px; border-radius: 4px; border: 1px solid rgba(34,197,94,0.3);"><i class="fa-solid fa-closed-captioning"></i> Bangla Subtitle Ready</div>' : ''}
+          <div style="display: flex; gap: 6px; margin: 8px 0;">
+            <button type="button" onclick="toggleExtractedHindi(true)" style="flex: 1; padding: 5px 6px; font-size: 10.5px; font-weight: 700; border-radius: 6px; border: 1px solid ${item.isHindi ? '#ff7a00' : 'rgba(255,255,255,0.15)'}; background: ${item.isHindi ? 'linear-gradient(135deg, #ff7a00, #ff3d00)' : 'rgba(255,255,255,0.06)'}; color: #fff; cursor: pointer;">
+              <i class="fa-solid fa-volume-high"></i> Hindi Dub
+            </button>
+            <button type="button" onclick="toggleExtractedHindi(false)" style="flex: 1; padding: 5px 6px; font-size: 10.5px; font-weight: 700; border-radius: 6px; border: 1px solid ${!item.isHindi ? '#00f2fe' : 'rgba(255,255,255,0.15)'}; background: ${!item.isHindi ? 'rgba(0,242,254,0.2)' : 'rgba(255,255,255,0.06)'}; color: ${!item.isHindi ? '#00f2fe' : '#94a3b8'}; cursor: pointer;">
+              <i class="fa-solid fa-headphones"></i> Original
+            </button>
+          </div>
           ${importBtnHtml}
           <div style="display: flex; gap: 6px; margin-top: 8px;">
             <button type="button" class="btn-secondary" onclick="customizeExtractedItem()" style="flex: 1; padding: 6px 0; font-size: 11px; border-radius: 8px;">
@@ -2764,6 +2772,25 @@ function renderLinkExtractPreview(item) {
     </div>
   `;
 }
+
+window.toggleExtractedHindi = function(isH) {
+  if (!currentExtractedItem) return;
+  currentExtractedItem.isHindi = isH;
+  if (isH) {
+    currentExtractedItem.dubLanguage = 'Hindi';
+    currentExtractedItem.selectedAudio = 'Hindi dub';
+    currentExtractedItem.badgeRight = 'Hindi Dub';
+    if (!currentExtractedItem.title.toLowerCase().includes('hindi')) {
+      currentExtractedItem.title = `${currentExtractedItem.title.replace(/\s*\[.*?\]/g, '').trim()} [Hindi]`;
+    }
+  } else {
+    currentExtractedItem.dubLanguage = 'Original';
+    currentExtractedItem.selectedAudio = 'Original audio';
+    currentExtractedItem.badgeRight = 'Original';
+    currentExtractedItem.title = currentExtractedItem.title.replace(/\s*\[hindi\]/gi, '').trim();
+  }
+  renderLinkExtractPreview(currentExtractedItem);
+};
 
 async function quickImportExtractedItem() {
   if (!currentExtractedItem) return;
