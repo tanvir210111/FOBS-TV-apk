@@ -41,14 +41,14 @@ function loadFeedCacheFromDisk() {
         if (!mbFeedCache.specialized) mbFeedCache.specialized = {};
       }
     }
-  } catch (_) {}
+  } catch (_) { }
 }
 loadFeedCacheFromDisk();
 
 function saveFeedCacheToDisk() {
   try {
     atomicWriteFile(MB_FEED_CACHE_FILE, JSON.stringify(mbFeedCache, null, 2));
-  } catch (_) {}
+  } catch (_) { }
 }
 
 function atomicWriteFile(targetFile, dataStr) {
@@ -64,13 +64,13 @@ function readCustomCatalog() {
       const data = JSON.parse(fs.readFileSync(CUSTOM_CATALOG_FILE, 'utf8'));
       if (data && typeof data === 'object') return data;
     }
-  } catch (e) {}
+  } catch (e) { }
   try {
     if (fs.existsSync(CUSTOM_CATALOG_BACKUP)) {
       const data = JSON.parse(fs.readFileSync(CUSTOM_CATALOG_BACKUP, 'utf8'));
       if (data && typeof data === 'object') return data;
     }
-  } catch (e) {}
+  } catch (e) { }
   return { movies: [], series: [], liveTv: [], upcoming: [] };
 }
 
@@ -79,7 +79,7 @@ function writeCustomCatalog(catalog) {
   try {
     const jsonStr = JSON.stringify(catalog, null, 2);
     atomicWriteFile(CUSTOM_CATALOG_FILE, jsonStr);
-    try { atomicWriteFile(CUSTOM_CATALOG_BACKUP, jsonStr); } catch (e) {}
+    try { atomicWriteFile(CUSTOM_CATALOG_BACKUP, jsonStr); } catch (e) { }
   } catch (e) {
     console.error('[writeCustomCatalog] Error saving custom catalog:', e.message);
   }
@@ -96,7 +96,7 @@ function readContent() {
         return _cachedContentData;
       }
     }
-  } catch (e) {}
+  } catch (e) { }
 
   let mainData = null;
 
@@ -114,14 +114,14 @@ function readContent() {
     if (fs.existsSync(CONTENT_LOCAL_FILE)) {
       try {
         localData = JSON.parse(fs.readFileSync(CONTENT_LOCAL_FILE, 'utf8'));
-      } catch(e) {}
+      } catch (e) { }
     }
 
     let backupData = null;
     if (fs.existsSync(CONTENT_BACKUP_FILE)) {
       try {
         backupData = JSON.parse(fs.readFileSync(CONTENT_BACKUP_FILE, 'utf8'));
-      } catch(e) {}
+      } catch (e) { }
     }
 
     mainData = localData || backupData || { featured: {}, movies: [], series: [], liveTv: [], categories: [], industries: [], upcoming: [] };
@@ -210,7 +210,7 @@ function readContent() {
       _cachedMtimeMs = Date.now();
     }
     _cachedContentData = mainData;
-  } catch (e) {}
+  } catch (e) { }
 
   return mainData;
 }
@@ -228,7 +228,7 @@ function writeContent(content) {
       console.warn(`[writeContent] Blocked suspicious reduction in movies: from ${current.movies.length} down to ${content.movies.length}`);
       return false;
     }
-  } catch (e) {}
+  } catch (e) { }
 
   // Auto-sync custom/newly added movies and series to custom_catalog.local.json
   try {
@@ -286,12 +286,12 @@ function writeContent(content) {
     // 2. Atomically update content.backup.json so backup is NEVER outdated!
     try {
       atomicWriteFile(CONTENT_BACKUP_FILE, jsonStr);
-    } catch(e) {}
+    } catch (e) { }
 
     // 3. Atomically update content.local.json (git-immune local copy)
     try {
       atomicWriteFile(CONTENT_LOCAL_FILE, jsonStr);
-    } catch(e) {}
+    } catch (e) { }
 
     try {
       if (fs.existsSync(CONTENT_FILE)) {
@@ -300,7 +300,7 @@ function writeContent(content) {
         _cachedMtimeMs = Date.now();
       }
       _cachedContentData = content;
-    } catch (e) {}
+    } catch (e) { }
 
     return true;
   } catch (err) {
@@ -315,12 +315,12 @@ function readNotifications() {
       const localData = JSON.parse(fs.readFileSync(NOTIFICATIONS_LOCAL_FILE, 'utf8'));
       if (Array.isArray(localData) && localData.length > 0) return localData;
     }
-  } catch (e) {}
+  } catch (e) { }
   try {
     if (fs.existsSync(NOTIFICATIONS_FILE)) {
       return JSON.parse(fs.readFileSync(NOTIFICATIONS_FILE, 'utf8'));
     }
-  } catch (e) {}
+  } catch (e) { }
   return dbService.getSystemNotifications() || [];
 }
 
@@ -341,12 +341,12 @@ function readRequests() {
       const localData = JSON.parse(fs.readFileSync(REQUESTS_LOCAL_FILE, 'utf8'));
       if (Array.isArray(localData) && localData.length > 0) return localData;
     }
-  } catch (e) {}
+  } catch (e) { }
   try {
     if (fs.existsSync(REQUESTS_FILE)) {
       return JSON.parse(fs.readFileSync(REQUESTS_FILE, 'utf8'));
     }
-  } catch (e) {}
+  } catch (e) { }
   return dbService.getMediaRequests() || [];
 }
 
@@ -367,12 +367,12 @@ function readViewsMap() {
       const local = JSON.parse(fs.readFileSync(VIEWS_LOCAL_FILE, 'utf8'));
       if (local && Object.keys(local).length > 0) return local;
     }
-  } catch (e) {}
+  } catch (e) { }
   try {
     if (fs.existsSync(VIEWS_FILE)) {
       return JSON.parse(fs.readFileSync(VIEWS_FILE, 'utf8'));
     }
-  } catch (e) {}
+  } catch (e) { }
   return {};
 }
 
@@ -474,7 +474,7 @@ class AdminService {
       const allReports = await dbService.getAllReports();
       totalReports = allReports.length;
       pendingReports = allReports.filter(r => (r.status || 'pending').toLowerCase() === 'pending').length;
-    } catch (_) {}
+    } catch (_) { }
 
     const mem = process.memoryUsage();
     return {
@@ -783,7 +783,7 @@ class AdminService {
             });
           }
         }
-      } catch (_) {}
+      } catch (_) { }
       if (merged.length >= 45) break;
     }
 
@@ -875,7 +875,7 @@ class AdminService {
           }
         }
       }
-    } catch (_) {}
+    } catch (_) { }
 
     const allSections = [...extraSections, ...(sections || [])];
     const content = readContent();
@@ -1145,7 +1145,7 @@ class AdminService {
     const yesterdayDate = new Date(Date.now() - 86400000);
     const yesterdayDateStr = yesterdayDate.toISOString().split('T')[0];
 
-    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const formatUploadDateBadge = (dateStr) => {
       if (!dateStr || dateStr.length < 10) return 'New Release';
       if (dateStr > todayDateStr) return 'Coming Soon';
@@ -1180,10 +1180,10 @@ class AdminService {
         // 1. Audio detection (Accurate Dubbed vs Original Audio distinction)
         const isExplicitEnglishDub = /\[english\]|\(english\)|\benglish\s*dub(bed)?\b/i.test(tLower) || it.corner === 'English';
         const isExplicitBanglaDub = /\[bengali\]|\[bangla\]|\bbengali\s*dub(bed)?\b|\bbangla\s*dub(bed)?\b/i.test(tLower) ||
-                                    it.corner === 'Bengali' || it.corner === 'Bangla' || it.isBanglaDub === true || secLower.includes('bengali dubbed');
+          it.corner === 'Bengali' || it.corner === 'Bangla' || it.isBanglaDub === true || secLower.includes('bengali dubbed');
         const isExplicitHindiDub = /\[hindi\]|\(hindi\)|\bhindi\s*dub(bed)?\b/i.test(tLower) ||
-                                   it.corner === 'Hindi' || it.isHindiDub === true ||
-                                   secLower.includes('hindi dubbed') || secLower.includes('hindi dub');
+          it.corner === 'Hindi' || it.isHindiDub === true ||
+          secLower.includes('hindi dubbed') || secLower.includes('hindi dub');
 
         let audioCategory = 'original';
         let audioTag = 'Original Audio';
@@ -1238,12 +1238,12 @@ class AdminService {
         // 4. Catalog cross-match (language-aware so Hindi/Bangla dubs don't falsely match Original Audio)
         const cleanT = tLower.replace(/\[.*?\]|\(.*?\)/g, '').replace(/[^a-z0-9]/g, '');
         const matchedSeries = (sid && seriesBySubjectId.get(sid)) ||
-                              (itPath && seriesByDetailPath.get(itPath)) ||
-                              (cleanT && seriesByTitleAndAudio.get(`${cleanT}_${audioCategory}`));
+          (itPath && seriesByDetailPath.get(itPath)) ||
+          (cleanT && seriesByTitleAndAudio.get(`${cleanT}_${audioCategory}`));
 
         const matchedMovie = (sid && moviesBySubjectId.get(sid)) ||
-                             (itPath && moviesByDetailPath.get(itPath)) ||
-                             (cleanT && moviesByTitleAndAudio.get(`${cleanT}_${audioCategory}`));
+          (itPath && moviesByDetailPath.get(itPath)) ||
+          (cleanT && moviesByTitleAndAudio.get(`${cleanT}_${audioCategory}`));
 
         const alreadyImported = !!(matchedSeries || matchedMovie);
         const matchedItem = matchedSeries || matchedMovie;
@@ -1410,8 +1410,8 @@ class AdminService {
 
     if (searchQuery) {
       filtered = filtered.filter(i => (i.title || '').toLowerCase().includes(searchQuery) ||
-                                      (i.industry || '').toLowerCase().includes(searchQuery) ||
-                                      (i.section || '').toLowerCase().includes(searchQuery));
+        (i.industry || '').toLowerCase().includes(searchQuery) ||
+        (i.section || '').toLowerCase().includes(searchQuery));
     }
 
     return {
@@ -1812,7 +1812,7 @@ class AdminService {
               tmdbLookupCache.delete(firstK);
             }
             tmdbLookupCache.set(cacheKey, tmdbItem);
-          } catch (_) {}
+          } catch (_) { }
         }
         if (tmdbItem) {
           if (tmdbItem.poster_path) {
@@ -1838,7 +1838,7 @@ class AdminService {
             if (parts[1]) tmdbMonth = parts[1];
           }
         }
-      } catch (e) {}
+      } catch (e) { }
 
       let industry = this.detectIndustry(tmdbTitle || it.title, '', '', '', isBangla);
       let category = this.detectCategory(industry, it.type, isHindi, isBangla);
@@ -1999,7 +1999,7 @@ class AdminService {
     let searchTitle = cleanQ;
 
     if (explicitSubjectId) {
-      try { movieboxService.invalidateCache(explicitSubjectId); } catch (_) {}
+      try { movieboxService.invalidateCache(explicitSubjectId); } catch (_) { }
       mbDetail = await movieboxService.getDetail(explicitSubjectId, explicitDetailPath, { forceRefresh: true });
       if (mbDetail) {
         searchTitle = cleanQ || mbDetail.title || '';
@@ -2036,14 +2036,14 @@ class AdminService {
           }
           mbItem = matched || list[0];
           if (mbItem && mbItem.subjectId) {
-            try { movieboxService.invalidateCache(mbItem.subjectId); } catch (_) {}
+            try { movieboxService.invalidateCache(mbItem.subjectId); } catch (_) { }
             mbDetail = await movieboxService.getDetail(mbItem.subjectId, mbItem.detailPath, { forceRefresh: true });
             if (mbDetail?.title) {
               searchTitle = cleanQ || mbDetail.title;
             }
           }
         }
-      } catch (e) {}
+      } catch (e) { }
     }
 
     // Clean searchTitle for TMDb (strip [Hindi], [Bangla], season tags, special chars)
@@ -2072,7 +2072,7 @@ class AdminService {
             timeout: 3000
           });
           match = altRes.data?.results?.[0];
-        } catch (_) {}
+        } catch (_) { }
       }
       if (!match) {
         const words = cleanName.split(/\s+/);
@@ -2083,7 +2083,7 @@ class AdminService {
               timeout: 3000
             });
             match = shortRes.data?.results?.[0];
-          } catch (_) {}
+          } catch (_) { }
         }
       }
       if (match) {
@@ -2096,7 +2096,7 @@ class AdminService {
         });
         tmdbData = tmdbDetails.data;
       }
-    } catch (e) {}
+    } catch (e) { }
 
     // Combine metadata
     const isHindiReq = /hindi/i.test(cleanQ) || (mbDetail && mbDetail.isHindi) || (mbItem && mbItem.isHindi);
@@ -2356,7 +2356,7 @@ class AdminService {
     }
 
     // Auto-fetch full metadata, total uploaded episodes, and categories from MovieBox
-    try { movieboxService.invalidateCache(subjectId); } catch (_) {}
+    try { movieboxService.invalidateCache(subjectId); } catch (_) { }
     const autoDetail = await movieboxService.getDetail(subjectId, detailPath, { forceRefresh: true });
     if (autoDetail) {
       if (!title) title = autoDetail.title;
@@ -2390,7 +2390,7 @@ class AdminService {
         optPoster = `https://image.tmdb.org/t/p/w500${tmdbItem.poster_path}`;
         optBackdrop = tmdbItem.backdrop_path ? `https://image.tmdb.org/t/p/w1280${tmdbItem.backdrop_path}` : (payload.cover || optPoster);
       }
-    } catch (e) {}
+    } catch (e) { }
 
     if (type === 'movie') {
       const mb = await movieboxService.resolveMedia(subjectId, detailPath, 0, 0);
@@ -2481,7 +2481,7 @@ class AdminService {
         if (cIdx >= 0) custom.movies[cIdx] = { ...custom.movies[cIdx], ...newMovie, isCustom: true };
         else custom.movies.unshift(newMovie);
         writeCustomCatalog(custom);
-      } catch(e) {}
+      } catch (e) { }
       writeContent(content);
 
       if (payload.addToTrending) {
@@ -2491,7 +2491,7 @@ class AdminService {
           if ((newMovie.category || '').toLowerCase().includes('anime') || (newMovie.industry || '').toLowerCase() === 'anime') {
             this.insertIntoCuratedTrending(newMovie.id, 'anime', rank);
           }
-        } catch (_) {}
+        } catch (_) { }
       }
 
       return { success: true, item: newMovie };
@@ -2591,90 +2591,90 @@ class AdminService {
         }
 
         for (const sInfo of targetSeasons) {
-        const seNum = sInfo.se;
-        const maxEp = Math.max(parseInt(sInfo.maxEp, 10) || 1, 1);
-        const seasonEpisodes = [];
+          const seNum = sInfo.se;
+          const maxEp = Math.max(parseInt(sInfo.maxEp, 10) || 1, 1);
+          const seasonEpisodes = [];
 
-        // Pre-resolve episode 1 of this season for resolution, sample duration, and subtitle tracks
-        let sampleRes = 1080;
-        let sampleDuration = '45 min';
-        let sampleCaptions = [];
-        let directSampleUrl = '';
-        try {
-          const sampleMb = await Promise.race([
-            movieboxService.resolveMedia(subjectId, detailPath, seNum, 1),
-            new Promise((_, reject) => setTimeout(() => reject(new Error('Sample timeout')), 6000))
-          ]);
-          if (sampleMb) {
-            if (sampleMb.resolution) sampleRes = sampleMb.resolution;
-            if (sampleMb.duration) sampleDuration = sampleMb.duration;
-            if (sampleMb.streamUrl) directSampleUrl = sampleMb.streamUrl;
-            if (Array.isArray(sampleMb.captions)) {
-              sampleCaptions = sampleMb.captions.map((c, i) => {
-                const l = (c.language || 'en').toLowerCase();
-                const label = l === 'en' ? 'English' : (l === 'hi' ? 'Hindi (हिन्दी)' : (l === 'bn' ? 'Bangla (বাংলা)' : (c.language || 'Subtitle')));
-                return {
-                  id: `s${seNum}ep1_sub_${l}_${i}`,
-                  label,
-                  language: l,
-                  srclang: l,
-                  src: c.url,
-                  url: c.url,
-                  format: c.url && c.url.includes('.srt') ? 'srt' : 'vtt'
-                };
-              });
-            }
-          }
-        } catch (e) {}
-
-        for (let ep = 1; ep <= maxEp; ep++) {
-          const autoRenewEpUrl = `/api/moviebox/stream?id=${subjectId}&path=${encodeURIComponent(detailPath || '')}&se=${seNum}&ep=${ep}`;
-          const epCaptions = sampleCaptions.map((c, idx) => ({
-            ...c,
-            id: `s${seNum}ep${ep}_sub_${c.language}_${idx}`
-          }));
-
-          seasonEpisodes.push({
-            number: String(ep).padStart(2, '0'),
-            episode: ep,
-            season: seNum,
-            title: `Episode ${ep}`,
-            duration: sampleDuration,
-            still: poster,
-            stillPath: poster,
-            streamUrl: autoRenewEpUrl,
-            servers: [
-              {
-                name: `Server 1 (${isHindi ? 'Hindi Dub' : 'Original Audio'} - Auto-Renewing ${sampleRes}p)`,
-                url: autoRenewEpUrl,
-                quality: `${sampleRes}p`,
-                audio: isHindi ? 'Hindi dub' : 'Original Audio',
-                isDirect: true
-              },
-              {
-                name: ep === 1 && directSampleUrl ? 'Server 2 (Direct Fast CDN)' : 'Server 2 (Auto Failover)',
-                url: ep === 1 && directSampleUrl ? directSampleUrl : autoRenewEpUrl,
-                quality: `${sampleRes}p`,
-                audio: isHindi ? 'Hindi dub' : 'Original Audio',
-                isDirect: true
+          // Pre-resolve episode 1 of this season for resolution, sample duration, and subtitle tracks
+          let sampleRes = 1080;
+          let sampleDuration = '45 min';
+          let sampleCaptions = [];
+          let directSampleUrl = '';
+          try {
+            const sampleMb = await Promise.race([
+              movieboxService.resolveMedia(subjectId, detailPath, seNum, 1),
+              new Promise((_, reject) => setTimeout(() => reject(new Error('Sample timeout')), 6000))
+            ]);
+            if (sampleMb) {
+              if (sampleMb.resolution) sampleRes = sampleMb.resolution;
+              if (sampleMb.duration) sampleDuration = sampleMb.duration;
+              if (sampleMb.streamUrl) directSampleUrl = sampleMb.streamUrl;
+              if (Array.isArray(sampleMb.captions)) {
+                sampleCaptions = sampleMb.captions.map((c, i) => {
+                  const l = (c.language || 'en').toLowerCase();
+                  const label = l === 'en' ? 'English' : (l === 'hi' ? 'Hindi (हिन्दी)' : (l === 'bn' ? 'Bangla (বাংলা)' : (c.language || 'Subtitle')));
+                  return {
+                    id: `s${seNum}ep1_sub_${l}_${i}`,
+                    label,
+                    language: l,
+                    srclang: l,
+                    src: c.url,
+                    url: c.url,
+                    format: c.url && c.url.includes('.srt') ? 'srt' : 'vtt'
+                  };
+                });
               }
-            ]
+            }
+          } catch (e) { }
+
+          for (let ep = 1; ep <= maxEp; ep++) {
+            const autoRenewEpUrl = `/api/moviebox/stream?id=${subjectId}&path=${encodeURIComponent(detailPath || '')}&se=${seNum}&ep=${ep}`;
+            const epCaptions = sampleCaptions.map((c, idx) => ({
+              ...c,
+              id: `s${seNum}ep${ep}_sub_${c.language}_${idx}`
+            }));
+
+            seasonEpisodes.push({
+              number: String(ep).padStart(2, '0'),
+              episode: ep,
+              season: seNum,
+              title: `Episode ${ep}`,
+              duration: sampleDuration,
+              still: poster,
+              stillPath: poster,
+              streamUrl: autoRenewEpUrl,
+              servers: [
+                {
+                  name: `Server 1 (${isHindi ? 'Hindi Dub' : 'Original Audio'} - Auto-Renewing ${sampleRes}p)`,
+                  url: autoRenewEpUrl,
+                  quality: `${sampleRes}p`,
+                  audio: isHindi ? 'Hindi dub' : 'Original Audio',
+                  isDirect: true
+                },
+                {
+                  name: ep === 1 && directSampleUrl ? 'Server 2 (Direct Fast CDN)' : 'Server 2 (Auto Failover)',
+                  url: ep === 1 && directSampleUrl ? directSampleUrl : autoRenewEpUrl,
+                  quality: `${sampleRes}p`,
+                  audio: isHindi ? 'Hindi dub' : 'Original Audio',
+                  isDirect: true
+                }
+              ]
+            });
+          }
+
+          totalEpisodesImported += seasonEpisodes.length;
+          seasons.push({
+            seasonNumber: seNum,
+            title: `Season ${seNum}`,
+            name: `Season ${seNum}`,
+            year: String(year),
+            episodesCount: seasonEpisodes.length,
+            episodes: seasonEpisodes
           });
         }
-
-        totalEpisodesImported += seasonEpisodes.length;
-        seasons.push({
-          seasonNumber: seNum,
-          title: `Season ${seNum}`,
-          name: `Season ${seNum}`,
-          year: String(year),
-          episodesCount: seasonEpisodes.length,
-          episodes: seasonEpisodes
-        });
       }
-    }
 
-    if (seasons.length === 0 || totalEpisodesImported === 0) {
+      if (seasons.length === 0 || totalEpisodesImported === 0) {
         throw new Error('No episodes could be imported for this series');
       }
 
@@ -2733,7 +2733,7 @@ class AdminService {
         if (cIdx >= 0) custom.series[cIdx] = { ...custom.series[cIdx], ...newSeries, isCustom: true };
         else custom.series.unshift(newSeries);
         writeCustomCatalog(custom);
-      } catch(e) {}
+      } catch (e) { }
       writeContent(content);
 
       if (payload.addToTrending) {
@@ -2743,7 +2743,7 @@ class AdminService {
           if ((newSeries.category || '').toLowerCase().includes('anime') || (newSeries.industry || '').toLowerCase() === 'anime') {
             this.insertIntoCuratedTrending(newSeries.id, 'anime', rank);
           }
-        } catch (_) {}
+        } catch (_) { }
       }
 
       return { success: true, item: newSeries };
@@ -2762,7 +2762,7 @@ class AdminService {
       try {
         const isSeries = item.type === 'series';
         const isHindi = (item.title || '').toLowerCase().includes('hindi') || (item.section || '').toLowerCase().includes('hindi');
-        
+
         let category = 'Hollywood Movies';
         let industry = 'Hollywood';
         if (isSeries) {
@@ -2848,7 +2848,7 @@ class AdminService {
       if (cIdx >= 0) custom.movies[cIdx] = { ...custom.movies[cIdx], ...movie };
       else custom.movies.unshift(movie);
       writeCustomCatalog(custom);
-    } catch(e) {}
+    } catch (e) { }
 
     writeContent(content);
     return { success: true, movie };
@@ -2866,7 +2866,7 @@ class AdminService {
         custom.movies = custom.movies.filter(m => m.id !== id);
         writeCustomCatalog(custom);
       }
-    } catch(e) {}
+    } catch (e) { }
     writeContent(content);
     return { success: true };
   }
@@ -2968,7 +2968,7 @@ class AdminService {
       if (cIdx >= 0) custom.series[cIdx] = { ...custom.series[cIdx], ...series };
       else custom.series.unshift(series);
       writeCustomCatalog(custom);
-    } catch(e) {}
+    } catch (e) { }
 
     writeContent(content);
     return { success: true, series };
@@ -2986,7 +2986,7 @@ class AdminService {
         custom.series = custom.series.filter(s => s.id !== id);
         writeCustomCatalog(custom);
       }
-    } catch(e) {}
+    } catch (e) { }
     writeContent(content);
     return { success: true };
   }
@@ -3018,7 +3018,7 @@ class AdminService {
       if (cIdx >= 0) custom.liveTv[cIdx] = { ...custom.liveTv[cIdx], ...channel };
       else custom.liveTv.push(channel);
       writeCustomCatalog(custom);
-    } catch(e) {}
+    } catch (e) { }
 
     writeContent(content);
     return { success: true, channel };
@@ -3036,7 +3036,7 @@ class AdminService {
         custom.liveTv = custom.liveTv.filter(t => t.id !== id);
         writeCustomCatalog(custom);
       }
-    } catch(e) {}
+    } catch (e) { }
     writeContent(content);
     return { success: true };
   }
@@ -3501,9 +3501,9 @@ class AdminService {
       'tmdb-m-1451944': { sId: '4615851813508628976', path: 'lust-stories-hindi-Otol6FjEYu5' },
       'tmdb-m-1423191': { sId: '4192178861456740576', path: 'resident-evil-M6HaKKRdGZ4' },
       'tmdb-m-1234139': { sId: '2838322006842639760', path: 'jailer-indonesian-YCa3PBMxFn3' },
-      'tmdb-m-969681':  { sId: '1321879841695749848', path: 'spider-man-brand-new-day-hindi-full-movie-iHD2LTRdEz1' },
+      'tmdb-m-969681': { sId: '1321879841695749848', path: 'spider-man-brand-new-day-hindi-full-movie-iHD2LTRdEz1' },
       'tmdb-m-1153576': { sId: '1050173597374890184', path: 'street-fighter-cam-2DhSc6ZNzf1' },
-      'tmdb-m-1101383': { sId: '774020224193544440',  path: 'the-dark-end-of-the-street-6P6Gp6i1bV' },
+      'tmdb-m-1101383': { sId: '774020224193544440', path: 'the-dark-end-of-the-street-6P6Gp6i1bV' },
       'turkish-m-785534': { sId: '331534456928489048', path: 'paper-lives-MOrS12Kquo' },
       'turkish-m-637920': { sId: '2593580836368859088', path: 'miracle-in-cell-no-7-CpdPy3VCA53' },
       'turkish-m-375784': { sId: '6754139210678502168', path: 'adini-feriha-koydum-hindi-sUF1ZoO1W28' }
@@ -3512,8 +3512,8 @@ class AdminService {
     function isExpiringCdn(url) {
       if (!url) return true;
       return url.includes('hakunaymatata') || url.includes('bcdnxw') || url.includes('haildrop') ||
-             url.includes('fogtwist') || url.includes('sunburst') || url.includes('stormshade') ||
-             url.includes('.mp4?s=') || url.includes('.mp4?sign=');
+        url.includes('fogtwist') || url.includes('sunburst') || url.includes('stormshade') ||
+        url.includes('.mp4?s=') || url.includes('.mp4?sign=');
     }
 
     // 1. Repair Series & All Season Episodes (Covering all categories: Korean, Turkish, Anime, Hollywood, Bollywood, etc.)
@@ -3665,7 +3665,7 @@ class AdminService {
       throw new Error('This series was manually added without a MovieBox subjectId');
     }
 
-    try { movieboxService.invalidateCache(sId); } catch (_) {}
+    try { movieboxService.invalidateCache(sId); } catch (_) { }
     const autoDetail = await movieboxService.getDetail(sId, target.detailPath || '', { forceRefresh: true });
     if (!autoDetail) {
       throw new Error('Could not fetch latest details from MovieBox');
@@ -3724,7 +3724,7 @@ class AdminService {
             }
           }
         }
-      } catch (_) {}
+      } catch (_) { }
 
       return {
         success: true,
@@ -3756,7 +3756,7 @@ class AdminService {
       if (!sId) continue;
 
       try {
-        try { movieboxService.invalidateCache(sId); } catch (_) {}
+        try { movieboxService.invalidateCache(sId); } catch (_) { }
         const d = await movieboxService.getDetail(sId, s.detailPath || '', { forceRefresh: true });
         if (!d) continue;
 
@@ -3812,10 +3812,10 @@ class AdminService {
     const content = readContent();
     const seriesList = content.series || [];
     const cleanId = String(identifier || '').replace(/^mb-s-/, '');
-    let target = seriesList.find(s => 
-      s.id === identifier || 
+    let target = seriesList.find(s =>
+      s.id === identifier ||
       String(s.id).replace(/^mb-s-/, '') === cleanId ||
-      s.subjectId === identifier || 
+      s.subjectId === identifier ||
       String(s.subjectId) === String(identifier) ||
       String(s.subjectId) === cleanId
     );
@@ -3824,14 +3824,14 @@ class AdminService {
     if (!target) {
       try {
         const custom = readCustomCatalog();
-        target = (custom.series || []).find(s => 
-          s.id === identifier || 
+        target = (custom.series || []).find(s =>
+          s.id === identifier ||
           String(s.id).replace(/^mb-s-/, '') === cleanId ||
-          s.subjectId === identifier || 
+          s.subjectId === identifier ||
           String(s.subjectId) === String(identifier) ||
           String(s.subjectId) === cleanId
         );
-      } catch (_) {}
+      } catch (_) { }
     }
 
     if (!target) throw new Error('Series not found in database');
@@ -3839,7 +3839,7 @@ class AdminService {
     const sId = target.subjectId || (target.id && target.id.startsWith('mb-s-') ? target.id.replace('mb-s-', '') : null);
     if (!sId) throw new Error('This series does not have a MovieBox Subject ID linked');
 
-    try { movieboxService.invalidateCache(sId); } catch (_) {}
+    try { movieboxService.invalidateCache(sId); } catch (_) { }
     const autoDetail = await movieboxService.getDetail(sId, target.detailPath || '', { forceRefresh: true });
     if (!autoDetail) throw new Error('Could not fetch latest details from MovieBox API');
 
@@ -3960,23 +3960,23 @@ class AdminService {
     const content = readContent();
     const seriesList = content.series || [];
     const cleanId = String(identifier || '').replace(/^mb-s-/, '');
-    let target = seriesList.find(s => 
-      s.id === identifier || 
+    let target = seriesList.find(s =>
+      s.id === identifier ||
       String(s.id).replace(/^mb-s-/, '') === cleanId ||
-      String(s.subjectId) === String(identifier) || 
+      String(s.subjectId) === String(identifier) ||
       String(s.subjectId) === cleanId
     );
 
     if (!target) {
       try {
         const custom = readCustomCatalog();
-        target = (custom.series || []).find(s => 
-          s.id === identifier || 
+        target = (custom.series || []).find(s =>
+          s.id === identifier ||
           String(s.id).replace(/^mb-s-/, '') === cleanId ||
-          String(s.subjectId) === String(identifier) || 
+          String(s.subjectId) === String(identifier) ||
           String(s.subjectId) === cleanId
         );
-      } catch (_) {}
+      } catch (_) { }
     }
 
     if (!target) throw new Error('Series not found in database');
@@ -4069,7 +4069,7 @@ class AdminService {
         custom.series.unshift({ ...target, isCustom: true });
       }
       writeCustomCatalog(custom);
-    } catch (_) {}
+    } catch (_) { }
 
     return {
       success: true,
@@ -4091,7 +4091,7 @@ class AdminService {
     if (fs.existsSync(settingsFile)) {
       try {
         localSettings = JSON.parse(fs.readFileSync(settingsFile, 'utf8')) || {};
-      } catch (_) {}
+      } catch (_) { }
     }
 
     const appUpdate = localSettings.appUpdate || content.appUpdate || {
@@ -4169,7 +4169,7 @@ class AdminService {
         settings: content.settings,
         updatedAt: new Date().toISOString()
       }, null, 2));
-    } catch (_) {}
+    } catch (_) { }
 
     writeContent(content);
     return { success: true, appUpdate: content.appUpdate, settings: content.settings };
@@ -4270,7 +4270,7 @@ class AdminService {
           writeCustomCatalog(custom);
         }
       }
-    } catch (e) {}
+    } catch (e) { }
 
     writeContent(content);
     return { success: true, series, totalEpisodes: totalEps, seasonsCount: seasons.length };
@@ -4326,7 +4326,7 @@ class AdminService {
             updatedAt: parsed.updatedAt || new Date().toISOString()
           };
         }
-      } catch (_) {}
+      } catch (_) { }
     }
 
     // Auto-seed from catalog if not created yet
@@ -4349,7 +4349,7 @@ class AdminService {
 
     try {
       fs.writeFileSync(curatorFile, JSON.stringify(initial, null, 2), 'utf8');
-    } catch (_) {}
+    } catch (_) { }
 
     return initial;
   }
@@ -4388,7 +4388,7 @@ class AdminService {
 
     const localCuratorFile = path.join(__dirname, '..', 'data', 'curated_trending.local.json');
     const jsonStr = JSON.stringify(sanitized, null, 2);
-    try { atomicWriteFile(localCuratorFile, jsonStr); } catch (_) {}
+    try { atomicWriteFile(localCuratorFile, jsonStr); } catch (_) { }
     fs.writeFileSync(curatorFile, jsonStr, 'utf8');
     return { success: true, rankings: sanitized, message: '🎉 Top 30 Trending rankings successfully saved!' };
   }
@@ -4438,7 +4438,7 @@ class AdminService {
             return null;
           }).filter(Boolean);
         }
-      } catch (_) {}
+      } catch (_) { }
     }
 
     return [];
@@ -4495,7 +4495,7 @@ class AdminService {
 
     const ongoingBackup = path.join(__dirname, '..', 'data', 'ongoing.backup.json');
     fs.writeFileSync(ongoingFile, JSON.stringify(sanitized, null, 2), 'utf8');
-    try { fs.writeFileSync(ongoingBackup, JSON.stringify(sanitized, null, 2), 'utf8'); } catch (_) {}
+    try { fs.writeFileSync(ongoingBackup, JSON.stringify(sanitized, null, 2), 'utf8'); } catch (_) { }
 
     // Also mark isOngoing = true / false and update badges on content items & custom catalog
     try {
@@ -4524,7 +4524,7 @@ class AdminService {
       if (updated) {
         writeContent(content);
       }
-    } catch (_) {}
+    } catch (_) { }
 
     return { success: true, ongoing: sanitized, count: sanitized.length, message: '🎉 Ongoing items successfully saved & live!' };
   }
@@ -4574,7 +4574,7 @@ class AdminService {
       try {
         const parsed = JSON.parse(fs.readFileSync(layoutFile, 'utf8'));
         if (Array.isArray(parsed) && parsed.length > 0) layout = parsed;
-      } catch (_) {}
+      } catch (_) { }
     }
     if (!layout) {
       const content = readContent();
@@ -4631,26 +4631,35 @@ class AdminService {
 
     let saved = { banglaSubtitle: [], fobsSpecial: [] };
     let fileExists = false;
+    let hasAdminUpdated = false;
     if (fs.existsSync(specialFile)) {
       try {
         const parsed = JSON.parse(fs.readFileSync(specialFile, 'utf8'));
         if (parsed && typeof parsed === 'object') {
           saved.banglaSubtitle = Array.isArray(parsed.banglaSubtitle) ? parsed.banglaSubtitle : [];
           saved.fobsSpecial = Array.isArray(parsed.fobsSpecial) ? parsed.fobsSpecial : [];
+          hasAdminUpdated = Boolean(parsed.updatedAt);
           fileExists = true;
         }
-      } catch (_) {}
+      } catch (_) { }
     }
 
-    // Auto-seed Bangla Subtitle on very first run if file doesn't exist yet
-    if (!fileExists) {
-      saved.banglaSubtitle = allItems
-        .filter(it => it.hasBanglaSub || (it.title || '').toLowerCase().includes('bangla') || (it.id === 'mb-s-579116273137862480'))
-        .slice(0, 20)
-        .map(it => String(it.id));
+    // Auto-seed Bangla Subtitle & FOBS Team Special if not yet customized by admin
+    if (!fileExists || (!hasAdminUpdated && (saved.banglaSubtitle.length === 0 || saved.fobsSpecial.length === 0))) {
+      if (saved.banglaSubtitle.length === 0) {
+        saved.banglaSubtitle = allItems
+          .filter(it => it.hasBanglaSub || (it.title || '').toLowerCase().includes('bangla') || (it.id === 'mb-s-579116273137862480'))
+          .slice(0, 20)
+          .map(it => String(it.id));
+      }
+      if (saved.fobsSpecial.length === 0) {
+        saved.fobsSpecial = allItems
+          .slice(0, 10)
+          .map(it => String(it.id));
+      }
       try {
         atomicWriteFile(specialFile, JSON.stringify(saved, null, 2));
-      } catch (_) {}
+      } catch (_) { }
     }
 
     const resolveIds = (ids) => ids.map(id => itemMap.get(String(id))).filter(Boolean);
@@ -4682,7 +4691,7 @@ class AdminService {
     const layoutFile = path.join(__dirname, '..', 'data', 'layout.local.json');
     try {
       atomicWriteFile(layoutFile, JSON.stringify(sections, null, 2));
-    } catch (_) {}
+    } catch (_) { }
     const content = readContent();
     content.homeSections = sections;
     writeContent(content);
@@ -4769,7 +4778,7 @@ class AdminService {
             else if (pathParts[detailIdx] === 'movies' && !finalUrl.includes('appShare')) hintType = 'movie';
           }
         }
-      } catch (_) {}
+      } catch (_) { }
     }
 
     if (!subjectId) {
@@ -4804,7 +4813,7 @@ class AdminService {
           isSeries = true;
           totalEpisodesFound = Math.max(totalEpisodesFound, 2);
         }
-      } catch (_) {}
+      } catch (_) { }
     }
 
     const finalType = isSeries ? 'series' : (hintType || mbDetail?.type || 'movie');
@@ -4846,7 +4855,7 @@ class AdminService {
           break;
         }
       }
-    } catch (_) {}
+    } catch (_) { }
 
     // Consolidate final extracted metadata
     let title = tmdbData?.name || tmdbData?.title || mbDetail?.title || baseTitle;
@@ -4876,7 +4885,7 @@ class AdminService {
             poster = existing.poster;
           }
         }
-      } catch (_) {}
+      } catch (_) { }
     }
 
     let backdrop = '';
@@ -4907,13 +4916,13 @@ class AdminService {
     const industry = mbDetail?.industry && mbDetail.industry !== 'Hollywood'
       ? mbDetail.industry
       : this.detectIndustry({
-          title,
-          countryName: prodCountries.join(' '),
-          genre: `${genre} ${description}`,
-          isBangla: isBanglaDubbed,
-          lang: origLang,
-          originCountry: primaryCountry
-        });
+        title,
+        countryName: prodCountries.join(' '),
+        genre: `${genre} ${description}`,
+        isBangla: isBanglaDubbed,
+        lang: origLang,
+        originCountry: primaryCountry
+      });
 
     const category = this.detectCategory(industry, finalType, isHindi, isBanglaDubbed);
 
@@ -5046,8 +5055,8 @@ class AdminService {
 
     const durationDisplay = finalType === 'series'
       ? (detectedSeasons.length > 1
-          ? `${detectedSeasons.length} Seasons (${totalEpsAcrossSeasons} Episodes)`
-          : `${totalEpsAcrossSeasons} Episodes`)
+        ? `${detectedSeasons.length} Seasons (${totalEpsAcrossSeasons} Episodes)`
+        : `${totalEpsAcrossSeasons} Episodes`)
       : (tmdbData?.runtime ? `${Math.floor(tmdbData.runtime / 60)}h ${tmdbData.runtime % 60}m` : '2h 15m');
 
     return {
@@ -5069,7 +5078,7 @@ class AdminService {
         description,
         duration: durationDisplay,
         hasStream,
-        streamUrl: isSeries 
+        streamUrl: isSeries
           ? `/api/moviebox/stream?id=${subjectId}&path=${encodeURIComponent(detailPath || '')}&se=1&ep=1`
           : `/api/moviebox/stream?id=${subjectId}&path=${encodeURIComponent(detailPath || '')}&se=0&ep=0`,
         directStreamUrl: media?.streamUrl || '',

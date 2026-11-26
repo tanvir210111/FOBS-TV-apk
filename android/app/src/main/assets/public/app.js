@@ -2670,7 +2670,7 @@ function renderHomeFeeds() {
 
   // Apply Dynamic Home Layout Order & Visibility (Admin Panel Configured)
   if (Array.isArray(appState.content?.homeSections) && appState.content.homeSections.length > 0) {
-    const homeTab = document.getElementById('homeTab') || document.querySelector('.main-tab-content');
+    const homeTab = document.getElementById('homeView') || document.getElementById('homeTab') || document.querySelector('.main-tab-content');
     if (homeTab) {
       homeTab.querySelectorAll('.dynamic-custom-section').forEach(el => el.remove());
 
