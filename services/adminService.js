@@ -4701,10 +4701,15 @@ class AdminService {
       return ids.map(id => {
         const it = itemMap.get(String(id));
         if (!it) return null;
-        const customBadge = badgeMap[String(id)];
+        const bEntry = badgeMap[String(id)];
+        const bObj = typeof bEntry === 'string' ? { badgeLeft: bEntry } : (bEntry && typeof bEntry === 'object' ? bEntry : {});
+        const defaultRight = it.badgeRight || (it.isHindi ? 'Hindi' : (it.dubLanguage || 'Original Audio'));
+        const defaultBottom = it.badgeBottom || (it.episodes ? `${it.episodes.length} Episodes` : (it.duration || it.year || '2026'));
         return {
           ...it,
-          badgeLeft: customBadge !== undefined && customBadge !== '' ? customBadge : (it.badgeLeft || defaultBadge)
+          badgeLeft: bObj.badgeLeft !== undefined && bObj.badgeLeft !== '' ? bObj.badgeLeft : (it.badgeLeft || defaultBadge),
+          badgeRight: bObj.badgeRight !== undefined && bObj.badgeRight !== '' ? bObj.badgeRight : defaultRight,
+          badgeBottom: bObj.badgeBottom !== undefined && bObj.badgeBottom !== '' ? bObj.badgeBottom : defaultBottom
         };
       }).filter(Boolean);
     };

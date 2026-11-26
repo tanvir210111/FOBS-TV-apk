@@ -5950,9 +5950,12 @@ function setSpecialViewFilter(key, filter) {
   renderSpecialSectionList(key);
 }
 
-function updateSpecialItemBadge(key, itemId, val) {
+function updateSpecialItemBadge(key, itemId, field, val) {
   if (!specialSectionsState.badges[key]) specialSectionsState.badges[key] = {};
-  specialSectionsState.badges[key][String(itemId)] = val;
+  const existing = specialSectionsState.badges[key][String(itemId)];
+  const bObj = typeof existing === 'string' ? { badgeLeft: existing } : (existing && typeof existing === 'object' ? { ...existing } : {});
+  bObj[field] = val;
+  specialSectionsState.badges[key][String(itemId)] = bObj;
 }
 
 function renderSpecialSectionList(key) {
@@ -5989,7 +5992,11 @@ function renderSpecialSectionList(key) {
   const defaultBadge = isBangla ? 'Bangla Sub' : 'FOBS Special';
 
   listEl.innerHTML = items.map((it, idx) => {
-    const currentBadge = badgeMap[String(it.id)] !== undefined ? badgeMap[String(it.id)] : (it.badgeLeft || defaultBadge);
+    const rawB = badgeMap[String(it.id)];
+    const bObj = typeof rawB === 'string' ? { badgeLeft: rawB } : (rawB && typeof rawB === 'object' ? rawB : {});
+    const bLeft = bObj.badgeLeft !== undefined ? bObj.badgeLeft : (it.badgeLeft || defaultBadge);
+    const bRight = bObj.badgeRight !== undefined ? bObj.badgeRight : (it.badgeRight || (it.isHindi ? 'Hindi' : (it.dubLanguage || 'Original Audio')));
+    const bBottom = bObj.badgeBottom !== undefined ? bObj.badgeBottom : (it.badgeBottom || (it.episodes ? `${it.episodes.length} Episodes` : (it.duration || it.year || '2026')));
     const isSeries = it.type === 'series';
     const placementHtml = `
       <span style="display:inline-flex; align-items:center; gap:4px; font-size:10.5px; font-weight:700; padding:2px 7px; border-radius:5px; background:rgba(56,189,248,0.14); color:#38bdf8; border:1px solid rgba(56,189,248,0.3);">
@@ -6024,9 +6031,19 @@ function renderSpecialSectionList(key) {
             <button type="button" class="btn-icon" style="color: #ef4444;" onclick="removeSpecialItem('${key}', '${escapeHtml(String(it.id))}')" title="Remove"><i class="fa-solid fa-trash-can"></i></button>
           </div>
         </div>
-        <div style="display: flex; align-items: center; gap: 8px;">
-          <span style="font-size: 11px; color: #94a3b8; white-space: nowrap;"><i class="fa-solid fa-tag" style="color:#00f2fe;"></i> Card Badge:</span>
-          <input type="text" class="form-input" style="padding: 3px 8px; font-size: 11.5px; height: 26px; max-width: 240px;" value="${escapeHtml(currentBadge)}" placeholder="${defaultBadge}" oninput="updateSpecialItemBadge('${key}', '${escapeHtml(String(it.id))}', this.value)">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.06);">
+          <div style="display:flex; align-items:center; gap:6px;">
+            <span style="font-size: 11px; color: #94a3b8; white-space: nowrap;">Left:</span>
+            <input type="text" class="form-input" style="padding: 3px 8px; font-size: 11.5px; height: 26px; flex: 1;" value="${escapeHtml(bLeft)}" placeholder="${defaultBadge}" oninput="updateSpecialItemBadge('${key}', '${escapeHtml(String(it.id))}', 'badgeLeft', this.value)">
+          </div>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <span style="font-size: 11px; color: #94a3b8; white-space: nowrap;">Right:</span>
+            <input type="text" class="form-input" style="padding: 3px 8px; font-size: 11.5px; height: 26px; flex: 1;" value="${escapeHtml(bRight)}" placeholder="Hindi / Original" oninput="updateSpecialItemBadge('${key}', '${escapeHtml(String(it.id))}', 'badgeRight', this.value)">
+          </div>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <span style="font-size: 11px; color: #94a3b8; white-space: nowrap;">Bottom:</span>
+            <input type="text" class="form-input" style="padding: 3px 8px; font-size: 11.5px; height: 26px; flex: 1;" value="${escapeHtml(bBottom)}" placeholder="10 Episodes / 2h 15m" oninput="updateSpecialItemBadge('${key}', '${escapeHtml(String(it.id))}', 'badgeBottom', this.value)">
+          </div>
         </div>
       </div>
     `;
