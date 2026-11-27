@@ -457,7 +457,7 @@ function applyCachedLivePatch() {
 
 async function checkAndDownloadLivePatch() {
   try {
-    const activePatchVer = localStorage.getItem('fobs_live_patch_ver') || '0';
+    const activePatchVer = localStorage.getItem('fobs_live_patch_ver') || window.FOBS_BUNDLED_PATCH_VER || '0';
     const res = await fetch(`${API_BASE_URL}/api/live-patch/check?v=${encodeURIComponent(activePatchVer)}&_t=${Date.now()}`);
     if (!res.ok) return;
     const data = await res.json();
