@@ -14586,7 +14586,7 @@ function loginUserSuccess(user, token) {
     }
   } catch (e) {}
 
-  updateAuthUI();
+  try { updateAuthUI(); } catch (e) { console.warn('updateAuthUI error:', e); }
   closeAuthModal();
   showToast(`Welcome, ${user.name}! 🎉`);
 }
@@ -14721,6 +14721,7 @@ function updateAuthUI() {
   const meEmail = document.getElementById('meUserEmail');
   const meStatusPill = document.getElementById('meStatusPill');
   const meLoginBtn = document.getElementById('meLoginCtaBtn');
+  const meLogoutBtn = document.getElementById('meLogoutBtn');
   const meWatchlistCount = document.getElementById('meWatchlistCount');
   const meHistoryCount = document.getElementById('meHistoryCount');
   const meDownloadsCount = document.getElementById('meDownloadsCount');
