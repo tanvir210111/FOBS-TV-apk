@@ -232,11 +232,6 @@ function isUserLoggedIn() {
 window.isUserLoggedIn = isUserLoggedIn;
 
 function openSimpleLoginModal() {
-  const intro = document.getElementById('appIntroOverlay');
-  if (intro) {
-    intro.style.pointerEvents = 'none';
-    intro.style.setProperty('display', 'none', 'important');
-  }
   const overlay = document.getElementById('simpleLoginModalOverlay');
   if (overlay) {
     overlay.style.setProperty('display', 'flex', 'important');
@@ -245,36 +240,6 @@ function openSimpleLoginModal() {
     overlay.style.setProperty('inset', '0', 'important');
     overlay.style.setProperty('visibility', 'visible', 'important');
     overlay.style.setProperty('opacity', '1', 'important');
-    overlay.style.setProperty('pointer-events', 'auto', 'important');
-  }
-  const btn = document.getElementById('btnSubmitSimpleLogin');
-  if (btn && !btn._fobsTapBound) {
-    btn._fobsTapBound = true;
-    btn.disabled = false;
-    let tapStartY = 0;
-    btn.addEventListener('touchstart', (ev) => {
-      if (ev.touches && ev.touches[0]) tapStartY = ev.touches[0].clientY;
-    }, { passive: true });
-    btn.addEventListener('touchend', (ev) => {
-      const endY = ev.changedTouches && ev.changedTouches[0] ? ev.changedTouches[0].clientY : tapStartY;
-      if (Math.abs(endY - tapStartY) < 24) {
-        ev.preventDefault();
-        ev.stopPropagation();
-        submitSimpleLogin();
-      }
-    }, { passive: false });
-    ['simpleLoginNameInput', 'simpleLoginEmailInput'].forEach((inpId) => {
-      const inp = document.getElementById(inpId);
-      if (inp && !inp._fobsEnterBound) {
-        inp._fobsEnterBound = true;
-        inp.addEventListener('keydown', (ke) => {
-          if (ke.key === 'Enter') {
-            ke.preventDefault();
-            submitSimpleLogin();
-          }
-        });
-      }
-    });
   }
   const vp = document.getElementById('mainVideoPlayer');
   if (vp && !vp.paused) {
@@ -292,7 +257,7 @@ window.openSimpleLoginModal = openSimpleLoginModal;
 function closeSimpleLoginModal(e) {
   if (e && e.target !== document.getElementById('simpleLoginModalOverlay') && !e.target.closest('.sheet-close-btn')) return;
   const overlay = document.getElementById('simpleLoginModalOverlay');
-  if (overlay) overlay.style.setProperty('display', 'none', 'important');
+  if (overlay) overlay.style.display = 'none';
 
   // If user is NOT logged in and closed/cancelled the modal, ensure playback is unconditionally stopped
   if (typeof isUserLoggedIn === 'function' && !isUserLoggedIn()) {
@@ -322,15 +287,9 @@ function closeSimpleLoginModal(e) {
 }
 window.closeSimpleLoginModal = closeSimpleLoginModal;
 
-let _lastSimpleLoginSubmitAt = 0;
 async function submitSimpleLogin() {
-  const now = Date.now();
-  if (now - _lastSimpleLoginSubmitAt < 400) return;
-  _lastSimpleLoginSubmitAt = now;
-
   const nameInput = document.getElementById('simpleLoginNameInput');
   const emailInput = document.getElementById('simpleLoginEmailInput');
-  try { nameInput?.blur(); emailInput?.blur(); } catch (_) {}
   const name = nameInput ? nameInput.value.trim() : '';
   let email = emailInput ? emailInput.value.trim() : '';
 
@@ -355,24 +314,58 @@ async function submitSimpleLogin() {
   const cleanName = (name && name.trim()) ? name.trim() : cleanEmail.split('@')[0];
 
   const btn = document.getElementById('btnSubmitSimpleLogin');
-  const appVer = (typeof CURRENT_APP_VERSION_NAME !== 'undefined' ? CURRENT_APP_VERSION_NAME : '3.2.1');
-  const instantUser = {
-    googleId: 'usr_' + cleanEmail.replace(/[^a-z0-9]/g, '').slice(0, 16),
-    name: cleanName,
-    email: cleanEmail,
-    picture: `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(cleanName)}`,
-    appVersion: appVer
-  };
-
-  // Instant 0ms Sign-In so UI never gets stuck waiting on network
-  try { loginUserSuccess(instantUser, 'fobs_local_token_' + Date.now()); } catch (e) { console.error('loginUserSuccess error:', e); currentUser = instantUser; }
-  try { closeSimpleLoginModal(); } catch (e) {
-    const ov = document.getElementById('simpleLoginModalOverlay');
-    if (ov) ov.style.setProperty('display', 'none', 'important');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> সাইন-ইন হচ্ছে...';
   }
-  try { showToast(`🎉 স্বাগতম ${cleanName}!`); } catch (_) {}
 
   try {
+    const appVer = (typeof CURRENT_APP_VERSION_NAME !== 'undefined' ? CURRENT_APP_VERSION_NAME : '3.1.8');
+    const res = await fetch(`${API_BASE_URL}/api/auth/simple-login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-app-version': appVer
+      },
+      body: JSON.stringify({ email: cleanEmail, name: cleanName, appVersion: appVer })
+    });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      loginUserSuccess(data.user, data.token);
+      closeSimpleLoginModal();
+      showToast(`🎉 স্বাগতম ${data.user.name}!`);
+      
+      // Auto-resume pending video playback or open pending media
+      if (appState.pendingOpenMedia) {
+        const { type, id, media, episodeIndex } = appState.pendingOpenMedia;
+        appState.pendingOpenMedia = null;
+        if (media) {
+          openPlayer(media, episodeIndex || 0);
+        } else if (id) {
+          openPlayerById(type || 'movie', id);
+        }
+      } else if (appState.pendingPlay) {
+        const { url, audioIndex, seekTime } = appState.pendingPlay;
+        appState.pendingPlay = null;
+        setTimeout(() => {
+          playStreamUrl(url, audioIndex, seekTime);
+        }, 300);
+      }
+    } else {
+      showToast(data.error || 'সাইন-ইন করতে সমস্যা হয়েছে');
+    }
+  } catch (err) {
+    console.warn('Simple login backend request failed, using local fallback:', err);
+    const user = {
+      googleId: 'usr_' + Date.now(),
+      name,
+      email,
+      picture: `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(name)}`
+    };
+    loginUserSuccess(user, 'fobs_offline_token_' + Date.now());
+    closeSimpleLoginModal();
+    showToast(`🎉 স্বাগতম ${user.name}!`);
+
     if (appState.pendingOpenMedia) {
       const { type, id, media, episodeIndex } = appState.pendingOpenMedia;
       appState.pendingOpenMedia = null;
@@ -386,41 +379,14 @@ async function submitSimpleLogin() {
       appState.pendingPlay = null;
       setTimeout(() => {
         playStreamUrl(url, audioIndex, seekTime);
-      }, 200);
+      }, 300);
     }
-  } catch (e) {
-    console.warn('pendingOpenMedia error:', e);
-  }
-
-  if (btn) {
-    btn.disabled = false;
-    btn.innerHTML = 'সাইন-ইন করুন (Sign In) <i class="fa-solid fa-arrow-right" style="margin-left: 6px;"></i>';
-  }
-
-  // Background sync with backend to obtain real JWT & profile stats
-  try {
-    const ac = new AbortController();
-    const tId = setTimeout(() => ac.abort(), 8000);
-    const res = await fetch(`${API_BASE_URL}/api/auth/simple-login`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-app-version': appVer
-      },
-      body: JSON.stringify({ email: cleanEmail, name: cleanName, appVersion: appVer }),
-      signal: ac.signal
-    });
-    clearTimeout(tId);
-    const data = await res.json();
-    if (res.ok && data.success && data.user) {
-      currentUser = data.user;
-      try {
-        localStorage.setItem('fobs_user', JSON.stringify(data.user));
-        if (data.token) localStorage.setItem(AUTH_TOKEN_KEY, data.token);
-      } catch (_) {}
-      if (typeof updateAuthUI === 'function') updateAuthUI();
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = 'এগিয়ে যান (Continue Watching) <i class="fa-solid fa-arrow-right" style="margin-left: 6px;"></i>';
     }
-  } catch (_) { }
+  }
 }
 window.submitSimpleLogin = submitSimpleLogin;
 
@@ -491,7 +457,7 @@ function applyCachedLivePatch() {
 
 async function checkAndDownloadLivePatch() {
   try {
-    const activePatchVer = localStorage.getItem('fobs_live_patch_ver') || window.FOBS_BUNDLED_PATCH_VER || '0';
+    const activePatchVer = localStorage.getItem('fobs_live_patch_ver') || '0';
     const res = await fetch(`${API_BASE_URL}/api/live-patch/check?v=${encodeURIComponent(activePatchVer)}&_t=${Date.now()}`);
     if (!res.ok) return;
     const data = await res.json();
@@ -501,17 +467,8 @@ async function checkAndDownloadLivePatch() {
       if (sRes.ok) {
         const newCode = await sRes.text();
         if (newCode && newCode.trim().length > 10 && !newCode.includes('No active patches')) {
-          try {
-            localStorage.setItem('fobs_live_patch_code', newCode);
-            localStorage.setItem('fobs_live_patch_ver', String(data.version || Date.now()));
-          } catch (quotaErr) {
-            try {
-              localStorage.removeItem(CACHE_KEY);
-              localStorage.removeItem('fobs_content_cache');
-              localStorage.setItem('fobs_live_patch_code', newCode);
-              localStorage.setItem('fobs_live_patch_ver', String(data.version || Date.now()));
-            } catch (_) { }
-          }
+          localStorage.setItem('fobs_live_patch_code', newCode);
+          localStorage.setItem('fobs_live_patch_ver', String(data.version || Date.now()));
           console.log(`⚡ FOBS TV Live OTA Patch updated to version ${data.version}!`);
           const existing = document.getElementById('fobsLivePatchScript');
           if (existing) existing.remove();
@@ -2763,9 +2720,7 @@ function renderHomeFeeds() {
             if (filterType === 'series' || filterType === 'both') {
               pool = pool.concat((appState.content.series || []).map(s => ({ ...s, _isMovie: false })));
             }
-            const fobsSet = getFobsSpecialIdSetLocal();
             const matched = pool.filter(it => {
-              if (isFobsSpecialItemLocal(it, fobsSet)) return false;
               const cat = (it.category || '').toLowerCase();
               const ind = (it.industry || '').toLowerCase();
               const gen = (it.genre || '').toLowerCase();
@@ -2781,7 +2736,7 @@ function renderHomeFeeds() {
                 <div class="section-header">
                   <h2 class="section-title">${sec.title}</h2>
                 </div>
-                <div class="horizontal-scroll">
+                <div class="horizontal-scroll-grid">
                   ${matched.map(it => it._isMovie ? renderMovieCardItem(it) : renderSeriesCardItem(it)).join('')}
                 </div>
               `;
@@ -2790,15 +2745,6 @@ function renderHomeFeeds() {
           }
         }
       });
-
-      // Keep Coming Soon, Live TV & Community banner at the bottom after dynamic sections (like v3.2.0)
-      ['upcomingList', 'homeLiveTvList'].forEach(id => {
-        const el = document.getElementById(id);
-        const secEl = el ? el.closest('.content-section') : null;
-        if (secEl) homeTab.appendChild(secEl);
-      });
-      const commBanner = homeTab.querySelector('.home-community-banner');
-      if (commBanner) homeTab.appendChild(commBanner);
     }
   }
 }
@@ -2884,30 +2830,10 @@ function getCuratedItems(category, limit) {
 }
 window.getCuratedItems = getCuratedItems;
 
-function getFobsSpecialIdSetLocal() {
-  const set = new Set();
-  const sp = appState?.content?.fobsSpecial;
-  if (!sp) return set;
-  const list = Array.isArray(sp) ? sp : [...(sp.home || []), ...(sp.movies || []), ...(sp.series || [])];
-  list.forEach(it => {
-    if (it && it.id) set.add(String(it.id));
-    if (it && it.subjectId) set.add(String(it.subjectId));
-  });
-  return set;
-}
-
-function isFobsSpecialItemLocal(it, fobsSet) {
-  if (!it) return false;
-  const set = fobsSet || getFobsSpecialIdSetLocal();
-  if (set.size === 0) return false;
-  return set.has(String(it.id)) || (it.subjectId ? set.has(String(it.subjectId)) : false);
-}
-
 // Recently Added Sorter (Prioritize lastEpisodeAddedAt, updatedAt, then addedAt / createdAt)
 function getRecentlyAddedItems(limit) {
-  const fobsSet = getFobsSpecialIdSetLocal();
-  const rawMovies = (appState.content.movies || []).filter(m => !isFobsSpecialItemLocal(m, fobsSet));
-  const rawSeries = (appState.content.series || []).filter(s => !isFobsSpecialItemLocal(s, fobsSet));
+  const rawMovies = appState.content.movies || [];
+  const rawSeries = appState.content.series || [];
 
   const allItems = [
     ...rawMovies.map((m, idx) => ({ ...m, _mediaType: 'movie', _origIdx: idx })),
@@ -2930,8 +2856,7 @@ function getRecentlyAddedItems(limit) {
 
 // Recently Added Movies (Strictly by upload / addition date, newest first)
 function getRecentlyAddedMovies(limit) {
-  const fobsSet = getFobsSpecialIdSetLocal();
-  const rawMovies = (appState.content.movies || []).filter(m => !isFobsSpecialItemLocal(m, fobsSet));
+  const rawMovies = appState.content.movies || [];
   const items = rawMovies.map((m, idx) => ({ ...m, _origIdx: idx }));
   items.sort((a, b) => {
     const tA = a.lastEpisodeAddedAt || a.updatedAt || a.addedAt || a.createdAt;
@@ -2948,8 +2873,7 @@ function getRecentlyAddedMovies(limit) {
 
 // Recently Added Series (Strictly by upload / addition date, newest first)
 function getRecentlyAddedSeries(limit) {
-  const fobsSet = getFobsSpecialIdSetLocal();
-  const rawSeries = (appState.content.series || []).filter(s => !isFobsSpecialItemLocal(s, fobsSet));
+  const rawSeries = appState.content.series || [];
   const items = rawSeries.map((s, idx) => ({ ...s, _origIdx: idx }));
   items.sort((a, b) => {
     const tA = a.lastEpisodeAddedAt || a.updatedAt || a.addedAt || a.createdAt;
@@ -3300,28 +3224,6 @@ function renderDynamicSeriesSections(series) {
 function renderCategoryList(containerId, items, isRanked = false, isSeries = false) {
   const container = document.getElementById(containerId);
   if (!container) return;
-  if (Array.isArray(items) && items.length > 0) {
-    const isFobsTarget = containerId === 'homeFobsSpecialList' || containerId === 'movieFobsSpecialList' || containerId === 'seriesFobsSpecialList';
-    let fobsSet = null;
-    if (!isFobsTarget && appState?.content?.fobsSpecial) {
-      fobsSet = new Set();
-      const sp = appState.content.fobsSpecial;
-      const list = Array.isArray(sp) ? sp : [...(sp.home || []), ...(sp.movies || []), ...(sp.series || [])];
-      list.forEach(it => {
-        if (it && it.id) fobsSet.add(String(it.id));
-        if (it && it.subjectId) fobsSet.add(String(it.subjectId));
-      });
-    }
-    const seen = new Set();
-    items = items.filter(it => {
-      if (!it || !it.id) return false;
-      const sid = String(it.id);
-      if (seen.has(sid)) return false;
-      seen.add(sid);
-      if (fobsSet && (fobsSet.has(sid) || (it.subjectId && fobsSet.has(String(it.subjectId))))) return false;
-      return true;
-    });
-  }
   if (items && items.length > 0) {
     container.innerHTML = items.map((item, idx) =>
       isSeries ? renderSeriesCardItem(item, isRanked && idx < 5 ? idx + 1 : null) : renderMovieCardItem(item, isRanked && idx < 5 ? idx + 1 : null)
@@ -3553,12 +3455,6 @@ function openSectionDetail(sectionKey, title) {
         items = [...movies, ...series];
       }
     }
-  }
-
-  const isFobsDetail = sectionKey === 'fobs-special' || sectionKey === 'movie-fobs-special' || sectionKey === 'series-fobs-special';
-  if (!isFobsDetail && Array.isArray(items)) {
-    const fobsSet = getFobsSpecialIdSetLocal();
-    items = items.filter(it => !isFobsSpecialItemLocal(it, fobsSet));
   }
 
   // Strictly sort newest releases first by TMDB release date (EXCEPT for recently added / latest sections which preserve upload order)
@@ -14615,14 +14511,7 @@ function loginUserSuccess(user, token) {
   try {
     localStorage.setItem('fobs_user', JSON.stringify(user));
     if (token) localStorage.setItem(AUTH_TOKEN_KEY, token);
-  } catch (e) {
-    try {
-      localStorage.removeItem(CACHE_KEY);
-      localStorage.removeItem('fobs_content_cache');
-      localStorage.setItem('fobs_user', JSON.stringify(user));
-      if (token) localStorage.setItem(AUTH_TOKEN_KEY, token);
-    } catch (_) {}
-  }
+  } catch (e) {}
 
   try {
     document.cookie = `fobs_user=${encodeURIComponent(JSON.stringify(user))}; path=/; max-age=31536000; SameSite=Lax`;
@@ -14634,7 +14523,7 @@ function loginUserSuccess(user, token) {
     }
   } catch (e) {}
 
-  try { updateAuthUI(); } catch (e) { console.warn('updateAuthUI error:', e); }
+  updateAuthUI();
   closeAuthModal();
   showToast(`Welcome, ${user.name}! 🎉`);
 }
@@ -14671,15 +14560,11 @@ async function handleDirectEmailAuth(event) {
       submitBtn.innerHTML = '<span>Signing In...</span>';
     }
 
-    const ac = new AbortController();
-    const tId = setTimeout(() => ac.abort(), 6000);
     const res = await fetch(`${API_BASE_URL}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, name: cleanName }),
-      signal: ac.signal
+      body: JSON.stringify({ email, name: cleanName })
     }).catch(() => null);
-    clearTimeout(tId);
 
     if (res && res.ok) {
       const data = await res.json();
@@ -14769,7 +14654,6 @@ function updateAuthUI() {
   const meEmail = document.getElementById('meUserEmail');
   const meStatusPill = document.getElementById('meStatusPill');
   const meLoginBtn = document.getElementById('meLoginCtaBtn');
-  const meLogoutBtn = document.getElementById('meLogoutBtn');
   const meWatchlistCount = document.getElementById('meWatchlistCount');
   const meHistoryCount = document.getElementById('meHistoryCount');
   const meDownloadsCount = document.getElementById('meDownloadsCount');
