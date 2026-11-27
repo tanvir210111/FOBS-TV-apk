@@ -2729,7 +2729,9 @@ function renderHomeFeeds() {
             if (filterType === 'series' || filterType === 'both') {
               pool = pool.concat((appState.content.series || []).map(s => ({ ...s, _isMovie: false })));
             }
+            const fobsSet = getFobsSpecialIdSetLocal();
             const matched = pool.filter(it => {
+              if (isFobsSpecialItemLocal(it, fobsSet)) return false;
               const cat = (it.category || '').toLowerCase();
               const ind = (it.industry || '').toLowerCase();
               const gen = (it.genre || '').toLowerCase();
@@ -2745,7 +2747,7 @@ function renderHomeFeeds() {
                 <div class="section-header">
                   <h2 class="section-title">${sec.title}</h2>
                 </div>
-                <div class="horizontal-scroll-grid">
+                <div class="horizontal-scroll">
                   ${matched.map(it => it._isMovie ? renderMovieCardItem(it) : renderSeriesCardItem(it)).join('')}
                 </div>
               `;
@@ -2754,6 +2756,15 @@ function renderHomeFeeds() {
           }
         }
       });
+
+      // Keep Coming Soon, Live TV & Community banner at the bottom after dynamic sections (like v3.2.0)
+      ['upcomingList', 'homeLiveTvList'].forEach(id => {
+        const el = document.getElementById(id);
+        const secEl = el ? el.closest('.content-section') : null;
+        if (secEl) homeTab.appendChild(secEl);
+      });
+      const commBanner = homeTab.querySelector('.home-community-banner');
+      if (commBanner) homeTab.appendChild(commBanner);
     }
   }
 }
