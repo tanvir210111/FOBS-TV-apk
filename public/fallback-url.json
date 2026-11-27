@@ -1,6 +1,6 @@
 {
-  "primary": "https://fobstv.duckdns.org",
-  "fallback": "https://fobstv.mediascopeit.tech",
-  "tunnelFallback": "https://bond-mysql-coordinator-drew.trycloudflare.com",
-  "updatedAt": "2026-11-27T22:20:00+06:00"
+  "primary": "https://fobstv.mediascopeit.tech",
+  "fallback": "https://bond-mysql-coordinator-drew.trycloudflare.com",
+  "legacy": "https://fobstv.duckdns.org",
+  "updatedAt": "2026-11-27T22:25:00+06:00"
 }

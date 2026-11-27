@@ -392,8 +392,8 @@ window.submitSimpleLogin = submitSimpleLogin;
 
 // FOBS TV Mobile Application Client Logic
 
-const BACKEND_URL = 'https://fobstv.duckdns.org';
-const FALLBACK_BACKEND_URL = 'https://fobstv.mediascopeit.tech';
+const BACKEND_URL = 'https://fobstv.mediascopeit.tech';
+const FALLBACK_BACKEND_URL = 'https://bond-mysql-coordinator-drew.trycloudflare.com';
 const REMOTE_FALLBACK_MANIFEST = 'https://cdn.jsdelivr.net/gh/tanvir210111/FOBS-TV-apk@main/public/fallback-url.json';
 
 // Dynamically determine the backend API base URL

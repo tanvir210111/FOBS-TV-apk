@@ -1,16 +1,19 @@
-// FOBS TV Live OTA Patch Bundle v2.6.2 (fobstv.mediascopeit.tech Auto-Fallback + Subtitle Color + 1-Finger Drag)
+// FOBS TV Live OTA Patch Bundle v2.6.3 (Auto-Redirect to fobstv.mediascopeit.tech + Cloudflare Tunnel Fallback)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.6.2 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.6.2';
+  console.log('⚡ FOBS TV Live Patch v2.6.3 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.6.3';
 
-  // 0. Custom Domain / Cloudflare Tunnel Auto-Fallback for blocked/timed-out ISPs
+  // 0. Auto-switch APK traffic to fobstv.mediascopeit.tech with Cloudflare Tunnel fallback
   try {
-    const PRIMARY = 'https://fobstv.duckdns.org';
-    const FALLBACK = 'https://fobstv.mediascopeit.tech';
+    const LEGACY_PRIMARY = 'https://fobstv.duckdns.org';
+    const PRIMARY = 'https://fobstv.mediascopeit.tech';
+    const FALLBACK = 'https://bond-mysql-coordinator-drew.trycloudflare.com';
     const MANIFEST = 'https://cdn.jsdelivr.net/gh/tanvir210111/FOBS-TV-apk@main/public/fallback-url.json';
     const isApk = typeof window.API_BASE_URL === 'string' && window.API_BASE_URL.startsWith('http');
     if (isApk && !window._fobsFallbackFetchWrapped) {
       window._fobsFallbackFetchWrapped = true;
+      window.API_BASE_URL = PRIMARY;
+      window.BACKEND_URL = PRIMARY;
       let activeFb = '';
       let resolving = null;
       const origFetch = window.fetch.bind(window);
@@ -33,7 +36,11 @@
         return activeFb;
       };
       window.fetch = async function(input, init) {
-        const rawUrl = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+        let rawUrl = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+        if (rawUrl.startsWith(LEGACY_PRIMARY)) {
+          rawUrl = rawUrl.replace(LEGACY_PRIMARY, window.__fobsUsingFallback && activeFb ? activeFb : PRIMARY);
+          input = typeof input === 'string' ? rawUrl : new Request(rawUrl, input);
+        }
         if (!rawUrl.startsWith(PRIMARY)) return origFetch(input, init);
         if (window.__fobsUsingFallback && activeFb) {
           const rw = rawUrl.replace(PRIMARY, activeFb);
@@ -63,12 +70,13 @@
       };
       document.addEventListener('error', (ev) => {
         const el = ev && ev.target;
-        if (el && el.tagName === 'IMG' && el.src && el.src.startsWith(PRIMARY) && !el.dataset.fobsFbTried) {
+        if (el && el.tagName === 'IMG' && el.src && (el.src.startsWith(LEGACY_PRIMARY) || el.src.startsWith(PRIMARY)) && !el.dataset.fobsFbTried) {
           el.dataset.fobsFbTried = '1';
+          const base = el.src.startsWith(LEGACY_PRIMARY) ? LEGACY_PRIMARY : PRIMARY;
           const fb = activeFb || FALLBACK;
           window.API_BASE_URL = fb;
           window.__fobsUsingFallback = true;
-          el.src = el.src.replace(PRIMARY, fb);
+          el.src = el.src.replace(base, fb);
         }
       }, true);
     }
