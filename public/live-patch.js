@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.5.7 (Bangla Subtitle & FOBS Team Special + 1-Finger Subtitle Drag)
+// FOBS TV Live OTA Patch Bundle v2.5.8 (Bangla Subtitle & FOBS Team Special + 1-Finger Subtitle Drag)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.5.7 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.5.7';
+  console.log('⚡ FOBS TV Live Patch v2.5.8 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.5.8';
   try {
     if (localStorage.getItem('fobs_patch_cleared_v253') !== '1') {
       localStorage.removeItem('fobs_tv_content_cache_v83');
@@ -8472,7 +8472,9 @@ window.renderDownloadsList = renderDownloadsList;;
         styleEl.id = 'fobsTouchFreeInVideoSubStyle';
         document.head.appendChild(styleEl);
       }
-      styleEl.innerHTML = `
+      if (styleEl.dataset.patchVer !== '2.5.8') {
+        styleEl.dataset.patchVer = '2.5.8';
+        styleEl.innerHTML = `
           .custom-subtitle-overlay {
             position: absolute !important;
             bottom: var(--sub-bottom-offset, 14px) !important;
@@ -8482,7 +8484,7 @@ window.renderDownloadsList = renderDownloadsList;;
             align-items: center !important;
             justify-content: center !important;
             pointer-events: none !important;
-            z-index: 1000000 !important;
+            z-index: 1000010 !important;
             padding: 0 16px !important;
             text-align: center !important;
           }
@@ -8490,14 +8492,14 @@ window.renderDownloadsList = renderDownloadsList;;
           body.is-fullscreen .custom-subtitle-overlay {
             bottom: var(--sub-bottom-offset, 28px) !important;
             padding: 0 44px !important;
-            z-index: 1000000 !important;
+            z-index: 1000010 !important;
             pointer-events: none !important;
           }
           @media (orientation: landscape) {
             .custom-subtitle-overlay {
               bottom: var(--sub-bottom-offset, 28px) !important;
               padding: 0 44px !important;
-              z-index: 1000000 !important;
+              z-index: 1000010 !important;
               pointer-events: none !important;
             }
           }
@@ -8513,6 +8515,27 @@ window.renderDownloadsList = renderDownloadsList;;
             display: none !important;
           }
         `;
+      }
+
+      // One-time migration from legacy 68px default to clean bottom 14px/28px
+      if (!localStorage.getItem('fobs_sub_pos_migrated_v258')) {
+        try {
+          localStorage.setItem('fobs_sub_pos_migrated_v258', '1');
+          const saved = JSON.parse(localStorage.getItem('fobs_subtitle_settings') || '{}');
+          if (!saved.position || saved.position === 'bottom') {
+            if (saved.verticalOffset === undefined || saved.verticalOffset === 68 || saved.verticalOffset > 120) {
+              const defOff = (document.body.classList.contains('fullscreen-landscape') || document.body.classList.contains('is-fullscreen') || window.innerWidth > window.innerHeight) ? 28 : 14;
+              saved.position = 'bottom';
+              saved.verticalOffset = defOff;
+              localStorage.setItem('fobs_subtitle_settings', JSON.stringify(saved));
+              if (window.subtitleState) {
+                window.subtitleState.position = 'bottom';
+                window.subtitleState.verticalOffset = defOff;
+              }
+            }
+          }
+        } catch (_) {}
+      }
 
       // 3. Override applySubtitlePosition & setSubtitlePosition so Style -> Bottom/Center/Top always works
       if (!window._fobsSubPosHookedV4) {
