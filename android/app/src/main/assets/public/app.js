@@ -320,15 +320,19 @@ async function submitSimpleLogin() {
   }
 
   try {
-    const appVer = (typeof CURRENT_APP_VERSION_NAME !== 'undefined' ? CURRENT_APP_VERSION_NAME : '3.1.8');
+    const appVer = (typeof CURRENT_APP_VERSION_NAME !== 'undefined' ? CURRENT_APP_VERSION_NAME : '3.2.1');
+    const ac = new AbortController();
+    const tId = setTimeout(() => ac.abort(), 6000);
     const res = await fetch(`${API_BASE_URL}/api/auth/simple-login`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'x-app-version': appVer
       },
-      body: JSON.stringify({ email: cleanEmail, name: cleanName, appVersion: appVer })
+      body: JSON.stringify({ email: cleanEmail, name: cleanName, appVersion: appVer }),
+      signal: ac.signal
     });
+    clearTimeout(tId);
     const data = await res.json();
     if (res.ok && data.success) {
       loginUserSuccess(data.user, data.token);
@@ -14581,7 +14585,14 @@ function loginUserSuccess(user, token) {
   try {
     localStorage.setItem('fobs_user', JSON.stringify(user));
     if (token) localStorage.setItem(AUTH_TOKEN_KEY, token);
-  } catch (e) {}
+  } catch (e) {
+    try {
+      localStorage.removeItem(CACHE_KEY);
+      localStorage.removeItem('fobs_content_cache');
+      localStorage.setItem('fobs_user', JSON.stringify(user));
+      if (token) localStorage.setItem(AUTH_TOKEN_KEY, token);
+    } catch (_) {}
+  }
 
   try {
     document.cookie = `fobs_user=${encodeURIComponent(JSON.stringify(user))}; path=/; max-age=31536000; SameSite=Lax`;
@@ -14630,11 +14641,15 @@ async function handleDirectEmailAuth(event) {
       submitBtn.innerHTML = '<span>Signing In...</span>';
     }
 
+    const ac = new AbortController();
+    const tId = setTimeout(() => ac.abort(), 6000);
     const res = await fetch(`${API_BASE_URL}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, name: cleanName })
+      body: JSON.stringify({ email, name: cleanName }),
+      signal: ac.signal
     }).catch(() => null);
+    clearTimeout(tId);
 
     if (res && res.ok) {
       const data = await res.json();
