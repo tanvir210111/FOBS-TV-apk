@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.5.5 (Bangla Subtitle & FOBS Team Special + 1-Finger Subtitle Drag)
+// FOBS TV Live OTA Patch Bundle v2.5.6 (Bangla Subtitle & FOBS Team Special + 1-Finger Subtitle Drag)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.5.5 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.5.5';
+  console.log('⚡ FOBS TV Live Patch v2.5.6 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.5.6';
   try {
     if (localStorage.getItem('fobs_patch_cleared_v253') !== '1') {
       localStorage.removeItem('fobs_tv_content_cache_v83');
@@ -8377,34 +8377,7 @@ window.renderDownloadsList = renderDownloadsList;;
           const currentDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
           const distDelta = Math.abs(currentDist - initialPinchDist);
 
-          // 1. 2-Finger Vertical Drag -> Move subtitle up/down
-          const currentMidY = (t0.clientY + t1.clientY) / 2;
-          const dragDeltaY = (initialMidY !== null) ? (initialMidY - currentMidY) : 0;
-          if (Math.abs(dragDeltaY) > 4) {
-            const newOffset = Math.round(Math.max(10, Math.min(360, initialOffset + dragDeltaY)));
-            if (window.subtitleState) {
-              window.subtitleState.position = 'bottom';
-              window.subtitleState.verticalOffset = newOffset;
-            }
-            const overlay = document.getElementById('customSubtitleOverlay');
-            if (overlay) {
-              overlay.style.setProperty('top', 'auto', 'important');
-              overlay.style.setProperty('transform', 'none', 'important');
-              overlay.style.setProperty('bottom', `${newOffset}px`, 'important');
-              overlay.style.setProperty('--sub-bottom-offset', `${newOffset}px`);
-            }
-            if (distDelta <= 12) {
-              const hud = document.getElementById('fobsSubPinchHud');
-              if (hud) {
-                hud.innerHTML = `<i class="fa-solid fa-arrows-up-down" style="color:#00f2fe;margin-right:8px;"></i>Sub Height: ${newOffset}px`;
-                hud.style.opacity = '1';
-                clearTimeout(hud._t);
-                hud._t = setTimeout(() => { hud.style.opacity = '0'; }, 1000);
-              }
-            }
-          }
-
-          // 2. 2-Finger Pinch -> Resize subtitle font
+          // 2-Finger Pinch -> Resize subtitle font only (1-finger drag handles up/down position)
           if (distDelta > 10) {
             const scale = currentDist / initialPinchDist;
             const newSize = Math.round(Math.min(45, Math.max(12, initialFontSize * scale)));
@@ -8492,12 +8465,14 @@ window.renderDownloadsList = renderDownloadsList;;
         try { ptStrip.remove(); } catch (_) {}
       }
 
-      // 2. Inject Styles ensuring subtitles live inside video frame with ZERO touch obstruction
+      // 2. Inject/Update Styles ensuring subtitles live inside video frame with 1-finger drag support
       let styleEl = document.getElementById('fobsTouchFreeInVideoSubStyle');
       if (!styleEl) {
         styleEl = document.createElement('style');
         styleEl.id = 'fobsTouchFreeInVideoSubStyle';
-        styleEl.innerHTML = `
+        document.head.appendChild(styleEl);
+      }
+      styleEl.innerHTML = `
           .custom-subtitle-overlay {
             position: absolute !important;
             bottom: var(--sub-bottom-offset, 52px) !important;
@@ -8538,12 +8513,66 @@ window.renderDownloadsList = renderDownloadsList;;
             display: none !important;
           }
         `;
-        document.head.appendChild(styleEl);
+
+      // 3. Override applySubtitlePosition & setSubtitlePosition so Style -> Bottom/Center/Top always works
+      if (!window._fobsSubPosHookedV3) {
+        window._fobsSubPosHookedV3 = true;
+        window.applySubtitlePosition = function() {
+          const overlay = document.getElementById('customSubtitleOverlay');
+          if (!overlay) return;
+          let st = window.subtitleState || {};
+          try {
+            const saved = JSON.parse(localStorage.getItem('fobs_subtitle_settings') || '{}');
+            if (!st.position && saved.position) st.position = saved.position;
+            if (st.verticalOffset === undefined && saved.verticalOffset !== undefined) st.verticalOffset = saved.verticalOffset;
+          } catch (_) {}
+          const pos = st.position || 'bottom';
+          const vc = document.getElementById('videoContainer') || document.querySelector('.video-container');
+          const maxH = vc && vc.clientHeight ? Math.max(90, vc.clientHeight - 48) : 280;
+          const rawOff = st.verticalOffset !== undefined ? Number(st.verticalOffset) : 52;
+          const offset = Math.max(10, Math.min(maxH, isNaN(rawOff) ? 52 : rawOff));
+
+          if (pos === 'top') {
+            overlay.style.setProperty('bottom', 'auto', 'important');
+            overlay.style.setProperty('top', `${Math.max(15, Math.min(maxH, offset))}px`, 'important');
+            overlay.style.setProperty('transform', 'none', 'important');
+            overlay.style.setProperty('--sub-bottom-offset', 'auto');
+          } else if (pos === 'center') {
+            overlay.style.setProperty('bottom', 'auto', 'important');
+            overlay.style.setProperty('top', '48%', 'important');
+            overlay.style.setProperty('transform', 'translateY(-50%)', 'important');
+            overlay.style.setProperty('--sub-bottom-offset', 'auto');
+          } else {
+            overlay.style.setProperty('top', 'auto', 'important');
+            overlay.style.setProperty('transform', 'none', 'important');
+            overlay.style.setProperty('bottom', `${offset}px`, 'important');
+            overlay.style.setProperty('--sub-bottom-offset', `${offset}px`);
+          }
+        };
+
+        const origSetSubPos = window.setSubtitlePosition;
+        window.setSubtitlePosition = function(pos) {
+          const defaultOff = pos === 'top' ? 32 : (pos === 'center' ? 0 : 52);
+          if (window.subtitleState) {
+            window.subtitleState.position = pos;
+            window.subtitleState.verticalOffset = defaultOff;
+          }
+          try {
+            const saved = JSON.parse(localStorage.getItem('fobs_subtitle_settings') || '{}');
+            saved.position = pos;
+            saved.verticalOffset = defaultOff;
+            localStorage.setItem('fobs_subtitle_settings', JSON.stringify(saved));
+          } catch (_) {}
+          if (typeof origSetSubPos === 'function') {
+            try { origSetSubPos.apply(this, arguments); } catch (_) {}
+          }
+          window.applySubtitlePosition();
+        };
       }
 
-      // 3. Hook renderActiveSubtitleCue so cues always render inside video overlay
-      if (!window._fobsRenderSubCueHookedV2) {
-        window._fobsRenderSubCueHookedV2 = true;
+      // 4. Hook renderActiveSubtitleCue so cues always render inside video overlay with pointer-events: auto
+      if (!window._fobsRenderSubCueHookedV3) {
+        window._fobsRenderSubCueHookedV3 = true;
         const origRenderSubCue = window.renderActiveSubtitleCue;
 
         window.renderActiveSubtitleCue = function(currentTime) {
@@ -8655,7 +8684,9 @@ window.renderDownloadsList = renderDownloadsList;;
           const deltaY = subStartY - clientY;
           if (Math.abs(deltaY) > 2) subMoved = true;
 
-          const newOffset = Math.round(Math.max(10, Math.min(360, subStartOffset + deltaY)));
+          const vc = document.getElementById('videoContainer') || document.querySelector('.video-container');
+          const maxH = vc && vc.clientHeight ? Math.max(90, vc.clientHeight - 48) : 280;
+          const newOffset = Math.round(Math.max(10, Math.min(maxH, subStartOffset + deltaY)));
           if (window.subtitleState) {
             window.subtitleState.position = 'bottom';
             window.subtitleState.verticalOffset = newOffset;
