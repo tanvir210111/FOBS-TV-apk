@@ -467,8 +467,17 @@ async function checkAndDownloadLivePatch() {
       if (sRes.ok) {
         const newCode = await sRes.text();
         if (newCode && newCode.trim().length > 10 && !newCode.includes('No active patches')) {
-          localStorage.setItem('fobs_live_patch_code', newCode);
-          localStorage.setItem('fobs_live_patch_ver', String(data.version || Date.now()));
+          try {
+            localStorage.setItem('fobs_live_patch_code', newCode);
+            localStorage.setItem('fobs_live_patch_ver', String(data.version || Date.now()));
+          } catch (quotaErr) {
+            try {
+              localStorage.removeItem(CACHE_KEY);
+              localStorage.removeItem('fobs_content_cache');
+              localStorage.setItem('fobs_live_patch_code', newCode);
+              localStorage.setItem('fobs_live_patch_ver', String(data.version || Date.now()));
+            } catch (_) { }
+          }
           console.log(`⚡ FOBS TV Live OTA Patch updated to version ${data.version}!`);
           const existing = document.getElementById('fobsLivePatchScript');
           if (existing) existing.remove();

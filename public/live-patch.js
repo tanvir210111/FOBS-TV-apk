@@ -1,7 +1,14 @@
-// FOBS TV Live OTA Patch Bundle v2.5.2 (Bangla Subtitle & FOBS Team Special + Poster Bottom Badge + Fast Image Proxy)
+// FOBS TV Live OTA Patch Bundle v2.5.3 (Bangla Subtitle & FOBS Team Special + Poster Bottom Badge + Fast Image Proxy)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.5.2 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.5.2';
+  console.log('⚡ FOBS TV Live Patch v2.5.3 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.5.3';
+  try {
+    if (localStorage.getItem('fobs_patch_cleared_v253') !== '1') {
+      localStorage.removeItem('fobs_tv_content_cache_v83');
+      localStorage.removeItem('fobs_content_cache');
+      localStorage.setItem('fobs_patch_cleared_v253', '1');
+    }
+  } catch (_) { }
 
   // Global safe HTML escaper for badges & UI
   function escapeHtml(str) {
