@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.5.3 (Bangla Subtitle & FOBS Team Special + Poster Bottom Badge + Fast Image Proxy)
+// FOBS TV Live OTA Patch Bundle v2.5.4 (Bangla Subtitle & FOBS Team Special + Poster Bottom Badge + Fast Image Proxy)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.5.3 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.5.3';
+  console.log('⚡ FOBS TV Live Patch v2.5.4 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.5.4';
   try {
     if (localStorage.getItem('fobs_patch_cleared_v253') !== '1') {
       localStorage.removeItem('fobs_tv_content_cache_v83');
@@ -8323,6 +8323,8 @@ window.renderDownloadsList = renderDownloadsList;;
 
       let initialPinchDist = null;
       let initialFontSize = 18;
+      let initialMidY = null;
+      let initialOffset = 68;
       let isPinching = false;
 
       function isPointInVideo(x, y) {
@@ -8333,7 +8335,7 @@ window.renderDownloadsList = renderDownloadsList;;
         return (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom);
       }
 
-      // Use capture: true on window so 2-finger pinch is caught before any tap/gesture detector
+      // Use capture: true on window so 2-finger pinch (size) & 2-finger vertical drag (up/down) are caught
       window.addEventListener('touchstart', (e) => {
         if (e.touches && e.touches.length === 2) {
           const t0 = e.touches[0];
@@ -8341,14 +8343,23 @@ window.renderDownloadsList = renderDownloadsList;;
           if (isPointInVideo(t0.clientX, t0.clientY) || isPointInVideo(t1.clientX, t1.clientY)) {
             isPinching = true;
             initialPinchDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+            initialMidY = (t0.clientY + t1.clientY) / 2;
             const savedSize = parseInt(localStorage.getItem('fobs_subtitle_size') || '18', 10);
             initialFontSize = (window.subtitleState && window.subtitleState.fontSize) || savedSize || 18;
+            let savedOff = 68;
+            try {
+              const st = JSON.parse(localStorage.getItem('fobs_subtitle_settings') || '{}');
+              if (st.verticalOffset !== undefined) savedOff = parseInt(st.verticalOffset, 10) || 68;
+            } catch (_) {}
+            initialOffset = (window.subtitleState && window.subtitleState.verticalOffset !== undefined)
+              ? window.subtitleState.verticalOffset
+              : savedOff;
 
             // Show preview cue if no subtitle is currently visible
             const overlay = document.getElementById('customSubtitleOverlay');
             const cueTextEl = document.getElementById('customSubtitleCueText');
             if (overlay && cueTextEl && (!cueTextEl.innerText || overlay.style.display === 'none')) {
-              cueTextEl.innerText = '[ Subtitle Size Preview ]';
+              cueTextEl.innerText = '[ Subtitle Preview ]';
               overlay.style.display = 'flex';
               overlay.style.visibility = 'visible';
               overlay.style.opacity = '1';
@@ -8364,16 +8375,48 @@ window.renderDownloadsList = renderDownloadsList;;
           const t0 = e.touches[0];
           const t1 = e.touches[1];
           const currentDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
-          const scale = currentDist / initialPinchDist;
-          const newSize = Math.round(Math.min(45, Math.max(12, initialFontSize * scale)));
+          const distDelta = Math.abs(currentDist - initialPinchDist);
 
-          if (window.subtitleState) window.subtitleState.fontSize = newSize;
-          document.documentElement.style.setProperty('--fobs-sub-pinch-size', `${newSize}px`);
-          const cueTextEl = document.getElementById('customSubtitleCueText');
-          if (cueTextEl) {
-            cueTextEl.style.setProperty('font-size', `${newSize}px`, 'important');
+          // 1. 2-Finger Vertical Drag -> Move subtitle up/down
+          const currentMidY = (t0.clientY + t1.clientY) / 2;
+          const dragDeltaY = (initialMidY !== null) ? (initialMidY - currentMidY) : 0;
+          if (Math.abs(dragDeltaY) > 4) {
+            const newOffset = Math.round(Math.max(10, Math.min(360, initialOffset + dragDeltaY)));
+            if (window.subtitleState) {
+              window.subtitleState.position = 'bottom';
+              window.subtitleState.verticalOffset = newOffset;
+            }
+            const overlay = document.getElementById('customSubtitleOverlay');
+            if (overlay) {
+              overlay.style.setProperty('top', 'auto', 'important');
+              overlay.style.setProperty('transform', 'none', 'important');
+              overlay.style.setProperty('bottom', `${newOffset}px`, 'important');
+              overlay.style.setProperty('--sub-bottom-offset', `${newOffset}px`);
+            }
+            if (distDelta <= 12) {
+              const hud = document.getElementById('fobsSubPinchHud');
+              if (hud) {
+                hud.innerHTML = `<i class="fa-solid fa-arrows-up-down" style="color:#00f2fe;margin-right:8px;"></i>Sub Height: ${newOffset}px`;
+                hud.style.opacity = '1';
+                clearTimeout(hud._t);
+                hud._t = setTimeout(() => { hud.style.opacity = '0'; }, 1000);
+              }
+            }
           }
-          showHud(newSize);
+
+          // 2. 2-Finger Pinch -> Resize subtitle font
+          if (distDelta > 10) {
+            const scale = currentDist / initialPinchDist;
+            const newSize = Math.round(Math.min(45, Math.max(12, initialFontSize * scale)));
+
+            if (window.subtitleState) window.subtitleState.fontSize = newSize;
+            document.documentElement.style.setProperty('--fobs-sub-pinch-size', `${newSize}px`);
+            const cueTextEl = document.getElementById('customSubtitleCueText');
+            if (cueTextEl) {
+              cueTextEl.style.setProperty('font-size', `${newSize}px`, 'important');
+            }
+            showHud(newSize);
+          }
         }
       }, { capture: true, passive: false });
 
@@ -8381,22 +8424,31 @@ window.renderDownloadsList = renderDownloadsList;;
         if (isPinching && (!e.touches || e.touches.length < 2)) {
           isPinching = false;
           initialPinchDist = null;
+          initialMidY = null;
           const finalSize = (window.subtitleState && window.subtitleState.fontSize) || 18;
+          const finalOffset = (window.subtitleState && window.subtitleState.verticalOffset !== undefined)
+            ? window.subtitleState.verticalOffset
+            : initialOffset;
           try {
             localStorage.setItem('fobs_subtitle_size', String(finalSize));
             const saved = JSON.parse(localStorage.getItem('fobs_subtitle_settings') || '{}');
             saved.fontSize = finalSize;
+            saved.position = 'bottom';
+            saved.verticalOffset = finalOffset;
             localStorage.setItem('fobs_subtitle_settings', JSON.stringify(saved));
           } catch (_) {}
           if (typeof window.setSubtitleSize === 'function') {
             try { window.setSubtitleSize(finalSize); } catch (_) {}
+          }
+          if (typeof window.applySubtitlePosition === 'function') {
+            try { window.applySubtitlePosition(); } catch (_) {}
           }
           const overlay = document.getElementById('customSubtitleOverlay');
           const cueTextEl = document.getElementById('customSubtitleCueText');
           if (overlay && overlay._isPinchPreview && cueTextEl) {
             overlay._isPinchPreview = false;
             setTimeout(() => {
-              if (overlay._isPinchPreview === false && cueTextEl.innerText === '[ Subtitle Size Preview ]') {
+              if (overlay._isPinchPreview === false && cueTextEl.innerText === '[ Subtitle Preview ]') {
                 cueTextEl.innerText = '';
                 overlay.style.display = 'none';
               }
