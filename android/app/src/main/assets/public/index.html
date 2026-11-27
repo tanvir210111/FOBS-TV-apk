@@ -3478,7 +3478,7 @@
     </div>
 
     <!-- CLEAN SIGN IN MODAL (NAME & EMAIL ONLY) -->
-    <div class="mb-fullscreen-page-overlay" id="simpleLoginModalOverlay" style="display: none; z-index: 99999999 !important; position: fixed !important; inset: 0 !important; background: rgba(0,0,0,0.88); backdrop-filter: blur(10px);">
+    <div class="mb-fullscreen-page-overlay" id="simpleLoginModalOverlay" style="display: none; z-index: 99999999 !important; position: fixed !important; inset: 0 !important; background: rgba(5, 8, 15, 0.94); pointer-events: auto !important;">
       <div class="mb-sheet-modal login-modal" id="simpleLoginModal" style="max-width: 420px;">
         <div class="sheet-handle"></div>
         <div class="sheet-header" style="text-align: center; justify-content: center; position: relative;">
@@ -3502,7 +3502,7 @@
               <input type="email" id="simpleLoginEmailInput" placeholder="yourname@gmail.com" autocomplete="email" style="width: 100%; box-sizing: border-box; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15); border-radius: 10px; padding: 12px 14px; color: #fff; font-size: 14px; outline: none;">
             </div>
           </div>
-          <button class="btn-primary" id="btnSubmitSimpleLogin" onclick="submitSimpleLogin()" style="width: 100%; padding: 13px; background: linear-gradient(135deg, #00f2fe 0%, #4facfe 100%); border: none; border-radius: 12px; color: #000; font-size: 15px; font-weight: 800; cursor: pointer;">
+          <button type="button" class="btn-primary" id="btnSubmitSimpleLogin" onclick="submitSimpleLogin()" style="width: 100%; padding: 13px; background: linear-gradient(135deg, #00f2fe 0%, #4facfe 100%); border: none; border-radius: 12px; color: #000; font-size: 15px; font-weight: 800; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; position: relative; z-index: 20; user-select: none;">
             সাইন-ইন করুন (Sign In) <i class="fa-solid fa-arrow-right" style="margin-left: 6px;"></i>
           </button>
         </div>

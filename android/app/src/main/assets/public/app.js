@@ -232,6 +232,11 @@ function isUserLoggedIn() {
 window.isUserLoggedIn = isUserLoggedIn;
 
 function openSimpleLoginModal() {
+  const intro = document.getElementById('appIntroOverlay');
+  if (intro) {
+    intro.style.pointerEvents = 'none';
+    intro.style.setProperty('display', 'none', 'important');
+  }
   const overlay = document.getElementById('simpleLoginModalOverlay');
   if (overlay) {
     overlay.style.setProperty('display', 'flex', 'important');
@@ -240,6 +245,36 @@ function openSimpleLoginModal() {
     overlay.style.setProperty('inset', '0', 'important');
     overlay.style.setProperty('visibility', 'visible', 'important');
     overlay.style.setProperty('opacity', '1', 'important');
+    overlay.style.setProperty('pointer-events', 'auto', 'important');
+  }
+  const btn = document.getElementById('btnSubmitSimpleLogin');
+  if (btn && !btn._fobsTapBound) {
+    btn._fobsTapBound = true;
+    btn.disabled = false;
+    let tapStartY = 0;
+    btn.addEventListener('touchstart', (ev) => {
+      if (ev.touches && ev.touches[0]) tapStartY = ev.touches[0].clientY;
+    }, { passive: true });
+    btn.addEventListener('touchend', (ev) => {
+      const endY = ev.changedTouches && ev.changedTouches[0] ? ev.changedTouches[0].clientY : tapStartY;
+      if (Math.abs(endY - tapStartY) < 24) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        submitSimpleLogin();
+      }
+    }, { passive: false });
+    ['simpleLoginNameInput', 'simpleLoginEmailInput'].forEach((inpId) => {
+      const inp = document.getElementById(inpId);
+      if (inp && !inp._fobsEnterBound) {
+        inp._fobsEnterBound = true;
+        inp.addEventListener('keydown', (ke) => {
+          if (ke.key === 'Enter') {
+            ke.preventDefault();
+            submitSimpleLogin();
+          }
+        });
+      }
+    });
   }
   const vp = document.getElementById('mainVideoPlayer');
   if (vp && !vp.paused) {
@@ -287,9 +322,15 @@ function closeSimpleLoginModal(e) {
 }
 window.closeSimpleLoginModal = closeSimpleLoginModal;
 
+let _lastSimpleLoginSubmitAt = 0;
 async function submitSimpleLogin() {
+  const now = Date.now();
+  if (now - _lastSimpleLoginSubmitAt < 400) return;
+  _lastSimpleLoginSubmitAt = now;
+
   const nameInput = document.getElementById('simpleLoginNameInput');
   const emailInput = document.getElementById('simpleLoginEmailInput');
+  try { nameInput?.blur(); emailInput?.blur(); } catch (_) {}
   const name = nameInput ? nameInput.value.trim() : '';
   let email = emailInput ? emailInput.value.trim() : '';
 
@@ -324,24 +365,31 @@ async function submitSimpleLogin() {
   };
 
   // Instant 0ms Sign-In so UI never gets stuck waiting on network
-  loginUserSuccess(instantUser, 'fobs_local_token_' + Date.now());
-  closeSimpleLoginModal();
-  showToast(`🎉 স্বাগতম ${cleanName}!`);
+  try { loginUserSuccess(instantUser, 'fobs_local_token_' + Date.now()); } catch (e) { console.error('loginUserSuccess error:', e); currentUser = instantUser; }
+  try { closeSimpleLoginModal(); } catch (e) {
+    const ov = document.getElementById('simpleLoginModalOverlay');
+    if (ov) ov.style.setProperty('display', 'none', 'important');
+  }
+  try { showToast(`🎉 স্বাগতম ${cleanName}!`); } catch (_) {}
 
-  if (appState.pendingOpenMedia) {
-    const { type, id, media, episodeIndex } = appState.pendingOpenMedia;
-    appState.pendingOpenMedia = null;
-    if (media) {
-      openPlayer(media, episodeIndex || 0);
-    } else if (id) {
-      openPlayerById(type || 'movie', id);
+  try {
+    if (appState.pendingOpenMedia) {
+      const { type, id, media, episodeIndex } = appState.pendingOpenMedia;
+      appState.pendingOpenMedia = null;
+      if (media) {
+        openPlayer(media, episodeIndex || 0);
+      } else if (id) {
+        openPlayerById(type || 'movie', id);
+      }
+    } else if (appState.pendingPlay) {
+      const { url, audioIndex, seekTime } = appState.pendingPlay;
+      appState.pendingPlay = null;
+      setTimeout(() => {
+        playStreamUrl(url, audioIndex, seekTime);
+      }, 200);
     }
-  } else if (appState.pendingPlay) {
-    const { url, audioIndex, seekTime } = appState.pendingPlay;
-    appState.pendingPlay = null;
-    setTimeout(() => {
-      playStreamUrl(url, audioIndex, seekTime);
-    }, 200);
+  } catch (e) {
+    console.warn('pendingOpenMedia error:', e);
   }
 
   if (btn) {
