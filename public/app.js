@@ -393,7 +393,7 @@ window.submitSimpleLogin = submitSimpleLogin;
 // FOBS TV Mobile Application Client Logic
 
 const BACKEND_URL = 'https://fobstv.duckdns.org';
-const FALLBACK_BACKEND_URL = 'https://bond-mysql-coordinator-drew.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://fobstv.mediascopeit.tech';
 const REMOTE_FALLBACK_MANIFEST = 'https://cdn.jsdelivr.net/gh/tanvir210111/FOBS-TV-apk@main/public/fallback-url.json';
 
 // Dynamically determine the backend API base URL
@@ -405,7 +405,7 @@ let API_BASE_URL = (() => {
                             window.location.port && 
                             window.location.port !== '80' && 
                             window.location.port !== '443';
-  if (isCustomLocalPort || window.location.hostname.includes('187.127.114.52') || window.location.hostname.includes('duckdns.org') || window.location.hostname.includes('trycloudflare.com')) {
+  if (isCustomLocalPort || window.location.hostname.includes('187.127.114.52') || window.location.hostname.includes('duckdns.org') || window.location.hostname.includes('mediascopeit.tech') || window.location.hostname.includes('trycloudflare.com')) {
     return '';
   }
   return BACKEND_URL;
@@ -420,7 +420,7 @@ window.getApiBaseUrl = function() {
                        window.location.port && 
                        window.location.port !== '80' && 
                        window.location.port !== '443';
-  if (isCustomPort || window.location.hostname.includes('187.127.114.52') || window.location.hostname.includes('duckdns.org') || window.location.hostname.includes('trycloudflare.com')) {
+  if (isCustomPort || window.location.hostname.includes('187.127.114.52') || window.location.hostname.includes('duckdns.org') || window.location.hostname.includes('mediascopeit.tech') || window.location.hostname.includes('trycloudflare.com')) {
     return '';
   }
   return API_BASE_URL || BACKEND_URL;

@@ -1,12 +1,12 @@
-// FOBS TV Live OTA Patch Bundle v2.6.1 (Cloudflare Tunnel Auto-Fallback + Subtitle Color + 1-Finger Drag)
+// FOBS TV Live OTA Patch Bundle v2.6.2 (fobstv.mediascopeit.tech Auto-Fallback + Subtitle Color + 1-Finger Drag)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.6.1 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.6.1';
+  console.log('⚡ FOBS TV Live Patch v2.6.2 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.6.2';
 
-  // 0. Cloudflare Tunnel Auto-Fallback for blocked/timed-out ISPs
+  // 0. Custom Domain / Cloudflare Tunnel Auto-Fallback for blocked/timed-out ISPs
   try {
     const PRIMARY = 'https://fobstv.duckdns.org';
-    const FALLBACK = 'https://bond-mysql-coordinator-drew.trycloudflare.com';
+    const FALLBACK = 'https://fobstv.mediascopeit.tech';
     const MANIFEST = 'https://cdn.jsdelivr.net/gh/tanvir210111/FOBS-TV-apk@main/public/fallback-url.json';
     const isApk = typeof window.API_BASE_URL === 'string' && window.API_BASE_URL.startsWith('http');
     if (isApk && !window._fobsFallbackFetchWrapped) {
