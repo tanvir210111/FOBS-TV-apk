@@ -314,15 +314,45 @@ async function submitSimpleLogin() {
   const cleanName = (name && name.trim()) ? name.trim() : cleanEmail.split('@')[0];
 
   const btn = document.getElementById('btnSubmitSimpleLogin');
-  if (btn) {
-    btn.disabled = true;
-    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> সাইন-ইন হচ্ছে...';
+  const appVer = (typeof CURRENT_APP_VERSION_NAME !== 'undefined' ? CURRENT_APP_VERSION_NAME : '3.2.1');
+  const instantUser = {
+    googleId: 'usr_' + cleanEmail.replace(/[^a-z0-9]/g, '').slice(0, 16),
+    name: cleanName,
+    email: cleanEmail,
+    picture: `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(cleanName)}`,
+    appVersion: appVer
+  };
+
+  // Instant 0ms Sign-In so UI never gets stuck waiting on network
+  loginUserSuccess(instantUser, 'fobs_local_token_' + Date.now());
+  closeSimpleLoginModal();
+  showToast(`🎉 স্বাগতম ${cleanName}!`);
+
+  if (appState.pendingOpenMedia) {
+    const { type, id, media, episodeIndex } = appState.pendingOpenMedia;
+    appState.pendingOpenMedia = null;
+    if (media) {
+      openPlayer(media, episodeIndex || 0);
+    } else if (id) {
+      openPlayerById(type || 'movie', id);
+    }
+  } else if (appState.pendingPlay) {
+    const { url, audioIndex, seekTime } = appState.pendingPlay;
+    appState.pendingPlay = null;
+    setTimeout(() => {
+      playStreamUrl(url, audioIndex, seekTime);
+    }, 200);
   }
 
+  if (btn) {
+    btn.disabled = false;
+    btn.innerHTML = 'সাইন-ইন করুন (Sign In) <i class="fa-solid fa-arrow-right" style="margin-left: 6px;"></i>';
+  }
+
+  // Background sync with backend to obtain real JWT & profile stats
   try {
-    const appVer = (typeof CURRENT_APP_VERSION_NAME !== 'undefined' ? CURRENT_APP_VERSION_NAME : '3.2.1');
     const ac = new AbortController();
-    const tId = setTimeout(() => ac.abort(), 6000);
+    const tId = setTimeout(() => ac.abort(), 8000);
     const res = await fetch(`${API_BASE_URL}/api/auth/simple-login`, {
       method: 'POST',
       headers: {
@@ -334,63 +364,15 @@ async function submitSimpleLogin() {
     });
     clearTimeout(tId);
     const data = await res.json();
-    if (res.ok && data.success) {
-      loginUserSuccess(data.user, data.token);
-      closeSimpleLoginModal();
-      showToast(`🎉 স্বাগতম ${data.user.name}!`);
-      
-      // Auto-resume pending video playback or open pending media
-      if (appState.pendingOpenMedia) {
-        const { type, id, media, episodeIndex } = appState.pendingOpenMedia;
-        appState.pendingOpenMedia = null;
-        if (media) {
-          openPlayer(media, episodeIndex || 0);
-        } else if (id) {
-          openPlayerById(type || 'movie', id);
-        }
-      } else if (appState.pendingPlay) {
-        const { url, audioIndex, seekTime } = appState.pendingPlay;
-        appState.pendingPlay = null;
-        setTimeout(() => {
-          playStreamUrl(url, audioIndex, seekTime);
-        }, 300);
-      }
-    } else {
-      showToast(data.error || 'সাইন-ইন করতে সমস্যা হয়েছে');
+    if (res.ok && data.success && data.user) {
+      currentUser = data.user;
+      try {
+        localStorage.setItem('fobs_user', JSON.stringify(data.user));
+        if (data.token) localStorage.setItem(AUTH_TOKEN_KEY, data.token);
+      } catch (_) {}
+      if (typeof updateAuthUI === 'function') updateAuthUI();
     }
-  } catch (err) {
-    console.warn('Simple login backend request failed, using local fallback:', err);
-    const user = {
-      googleId: 'usr_' + Date.now(),
-      name,
-      email,
-      picture: `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(name)}`
-    };
-    loginUserSuccess(user, 'fobs_offline_token_' + Date.now());
-    closeSimpleLoginModal();
-    showToast(`🎉 স্বাগতম ${user.name}!`);
-
-    if (appState.pendingOpenMedia) {
-      const { type, id, media, episodeIndex } = appState.pendingOpenMedia;
-      appState.pendingOpenMedia = null;
-      if (media) {
-        openPlayer(media, episodeIndex || 0);
-      } else if (id) {
-        openPlayerById(type || 'movie', id);
-      }
-    } else if (appState.pendingPlay) {
-      const { url, audioIndex, seekTime } = appState.pendingPlay;
-      appState.pendingPlay = null;
-      setTimeout(() => {
-        playStreamUrl(url, audioIndex, seekTime);
-      }, 300);
-    }
-  } finally {
-    if (btn) {
-      btn.disabled = false;
-      btn.innerHTML = 'এগিয়ে যান (Continue Watching) <i class="fa-solid fa-arrow-right" style="margin-left: 6px;"></i>';
-    }
-  }
+  } catch (_) { }
 }
 window.submitSimpleLogin = submitSimpleLogin;
 
