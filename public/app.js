@@ -7459,7 +7459,7 @@ function renderActiveSubtitleCue(currentTime) {
     if (cueTextEl) {
       cueTextEl.innerText = txt;
       applySubtitleStylesToElement(cueTextEl);
-      cueTextEl.style.setProperty('pointer-events', 'none', 'important');
+      cueTextEl.style.setProperty('pointer-events', 'auto', 'important');
     }
     if (overlay) {
       applySubtitlePosition();

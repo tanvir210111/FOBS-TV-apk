@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.5.4 (Bangla Subtitle & FOBS Team Special + Poster Bottom Badge + Fast Image Proxy)
+// FOBS TV Live OTA Patch Bundle v2.5.5 (Bangla Subtitle & FOBS Team Special + 1-Finger Subtitle Drag)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.5.4 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.5.4';
+  console.log('⚡ FOBS TV Live Patch v2.5.5 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.5.5';
   try {
     if (localStorage.getItem('fobs_patch_cleared_v253') !== '1') {
       localStorage.removeItem('fobs_tv_content_cache_v83');
@@ -8527,10 +8527,11 @@ window.renderDownloadsList = renderDownloadsList;;
             }
           }
           .custom-subtitle-cue, #customSubtitleCueText {
-            pointer-events: none !important;
+            pointer-events: auto !important;
             user-select: none !important;
             -webkit-user-select: none !important;
             touch-action: none !important;
+            cursor: ns-resize !important;
             font-size: var(--fobs-sub-pinch-size, 18px) !important;
           }
           .portrait-subtitle-strip, #portraitSubStrip {
@@ -8575,7 +8576,8 @@ window.renderDownloadsList = renderDownloadsList;;
             if (cueTextEl) {
               cueTextEl.innerText = txt;
               if (typeof applySubtitleStylesToElement === 'function') applySubtitleStylesToElement(cueTextEl);
-              cueTextEl.style.setProperty('pointer-events', 'none', 'important');
+              cueTextEl.style.setProperty('pointer-events', 'auto', 'important');
+              cueTextEl.style.setProperty('touch-action', 'none', 'important');
             }
             if (overlay) {
               if (typeof applySubtitlePosition === 'function') applySubtitlePosition();
@@ -8592,6 +8594,119 @@ window.renderDownloadsList = renderDownloadsList;;
             if (cueTextEl && (!overlay || !overlay._isPinchPreview)) cueTextEl.innerText = '';
           }
         };
+      }
+      // 4. 1-Finger Vertical Subtitle Drag + Complete Player Click/Tap Isolation
+      const cueBindEl = document.getElementById('customSubtitleCueText');
+      if (cueBindEl && !cueBindEl._fobsSoloDragBound) {
+        cueBindEl._fobsSoloDragBound = true;
+        let subDragActive = false;
+        let subStartY = 0;
+        let subStartOffset = 68;
+        let subMoved = false;
+
+        const blockPlayerEvents = (ev) => {
+          try { ev.stopPropagation(); } catch (_) {}
+          window._fobsSubTouchActiveUntil = Date.now() + 450;
+        };
+
+        ['click', 'dblclick', 'mousedown', 'mouseup'].forEach((evtName) => {
+          cueBindEl.addEventListener(evtName, (ev) => {
+            try { ev.preventDefault(); ev.stopPropagation(); } catch (_) {}
+            window._fobsSubTouchActiveUntil = Date.now() + 450;
+          }, true);
+        });
+
+        const onSubStart = (ev) => {
+          if (ev.touches && ev.touches.length > 1) {
+            subDragActive = false;
+            return;
+          }
+          if (!cueBindEl.innerText || !cueBindEl.innerText.trim()) return;
+          const clientY = ev.touches && ev.touches[0] ? ev.touches[0].clientY : ev.clientY;
+          if (typeof clientY !== 'number') return;
+
+          blockPlayerEvents(ev);
+          subDragActive = true;
+          subMoved = false;
+          subStartY = clientY;
+
+          let savedOff = 68;
+          try {
+            const st = JSON.parse(localStorage.getItem('fobs_subtitle_settings') || '{}');
+            if (st.verticalOffset !== undefined) savedOff = parseInt(st.verticalOffset, 10) || 68;
+          } catch (_) {}
+          subStartOffset = (window.subtitleState && window.subtitleState.verticalOffset !== undefined)
+            ? window.subtitleState.verticalOffset
+            : savedOff;
+        };
+
+        const onSubMove = (ev) => {
+          if (!subDragActive) return;
+          if (ev.touches && ev.touches.length > 1) {
+            subDragActive = false;
+            return;
+          }
+          const clientY = ev.touches && ev.touches[0] ? ev.touches[0].clientY : ev.clientY;
+          if (typeof clientY !== 'number') return;
+
+          try { ev.preventDefault(); ev.stopPropagation(); } catch (_) {}
+          window._fobsSubTouchActiveUntil = Date.now() + 450;
+
+          const deltaY = subStartY - clientY;
+          if (Math.abs(deltaY) > 2) subMoved = true;
+
+          const newOffset = Math.round(Math.max(10, Math.min(360, subStartOffset + deltaY)));
+          if (window.subtitleState) {
+            window.subtitleState.position = 'bottom';
+            window.subtitleState.verticalOffset = newOffset;
+          }
+          const overlay = document.getElementById('customSubtitleOverlay');
+          if (overlay) {
+            overlay.style.setProperty('top', 'auto', 'important');
+            overlay.style.setProperty('transform', 'none', 'important');
+            overlay.style.setProperty('bottom', `${newOffset}px`, 'important');
+            overlay.style.setProperty('--sub-bottom-offset', `${newOffset}px`);
+          }
+          const hud = document.getElementById('fobsSubPinchHud');
+          if (hud) {
+            hud.innerHTML = `<i class="fa-solid fa-arrows-up-down" style="color:#00f2fe;margin-right:8px;"></i>Sub Height: ${newOffset}px`;
+            hud.style.opacity = '1';
+            clearTimeout(hud._t);
+            hud._t = setTimeout(() => { hud.style.opacity = '0'; }, 1000);
+          }
+        };
+
+        const onSubEnd = (ev) => {
+          if (!subDragActive) return;
+          subDragActive = false;
+          try { ev.stopPropagation(); } catch (_) {}
+          window._fobsSubTouchActiveUntil = Date.now() + 450;
+
+          if (subMoved) {
+            const finalOffset = (window.subtitleState && window.subtitleState.verticalOffset !== undefined)
+              ? window.subtitleState.verticalOffset
+              : subStartOffset;
+            try {
+              const saved = JSON.parse(localStorage.getItem('fobs_subtitle_settings') || '{}');
+              saved.position = 'bottom';
+              saved.verticalOffset = finalOffset;
+              localStorage.setItem('fobs_subtitle_settings', JSON.stringify(saved));
+            } catch (_) {}
+            if (typeof window.applySubtitlePosition === 'function') {
+              try { window.applySubtitlePosition(); } catch (_) {}
+            }
+          }
+        };
+
+        cueBindEl.addEventListener('touchstart', onSubStart, { passive: false });
+        window.addEventListener('touchmove', onSubMove, { passive: false });
+        window.addEventListener('touchend', onSubEnd, { passive: false });
+        window.addEventListener('touchcancel', onSubEnd, { passive: false });
+
+        cueBindEl.addEventListener('pointerdown', onSubStart);
+        window.addEventListener('pointermove', onSubMove);
+        window.addEventListener('pointerup', onSubEnd);
+        window.addEventListener('pointercancel', onSubEnd);
       }
     }
 
