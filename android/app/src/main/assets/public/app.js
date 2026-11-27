@@ -257,7 +257,7 @@ window.openSimpleLoginModal = openSimpleLoginModal;
 function closeSimpleLoginModal(e) {
   if (e && e.target !== document.getElementById('simpleLoginModalOverlay') && !e.target.closest('.sheet-close-btn')) return;
   const overlay = document.getElementById('simpleLoginModalOverlay');
-  if (overlay) overlay.style.display = 'none';
+  if (overlay) overlay.style.setProperty('display', 'none', 'important');
 
   // If user is NOT logged in and closed/cancelled the modal, ensure playback is unconditionally stopped
   if (typeof isUserLoggedIn === 'function' && !isUserLoggedIn()) {
