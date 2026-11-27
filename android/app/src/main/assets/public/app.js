@@ -457,7 +457,7 @@ function applyCachedLivePatch() {
 
 async function checkAndDownloadLivePatch() {
   try {
-    const activePatchVer = localStorage.getItem('fobs_live_patch_ver') || '0';
+    const activePatchVer = localStorage.getItem('fobs_live_patch_ver') || window.FOBS_BUNDLED_PATCH_VER || '0';
     const res = await fetch(`${API_BASE_URL}/api/live-patch/check?v=${encodeURIComponent(activePatchVer)}&_t=${Date.now()}`);
     if (!res.ok) return;
     const data = await res.json();
@@ -467,8 +467,17 @@ async function checkAndDownloadLivePatch() {
       if (sRes.ok) {
         const newCode = await sRes.text();
         if (newCode && newCode.trim().length > 10 && !newCode.includes('No active patches')) {
-          localStorage.setItem('fobs_live_patch_code', newCode);
-          localStorage.setItem('fobs_live_patch_ver', String(data.version || Date.now()));
+          try {
+            localStorage.setItem('fobs_live_patch_code', newCode);
+            localStorage.setItem('fobs_live_patch_ver', String(data.version || Date.now()));
+          } catch (quotaErr) {
+            try {
+              localStorage.removeItem(CACHE_KEY);
+              localStorage.removeItem('fobs_content_cache');
+              localStorage.setItem('fobs_live_patch_code', newCode);
+              localStorage.setItem('fobs_live_patch_ver', String(data.version || Date.now()));
+            } catch (_) { }
+          }
           console.log(`⚡ FOBS TV Live OTA Patch updated to version ${data.version}!`);
           const existing = document.getElementById('fobsLivePatchScript');
           if (existing) existing.remove();
@@ -2830,10 +2839,30 @@ function getCuratedItems(category, limit) {
 }
 window.getCuratedItems = getCuratedItems;
 
+function getFobsSpecialIdSetLocal() {
+  const set = new Set();
+  const sp = appState?.content?.fobsSpecial;
+  if (!sp) return set;
+  const list = Array.isArray(sp) ? sp : [...(sp.home || []), ...(sp.movies || []), ...(sp.series || [])];
+  list.forEach(it => {
+    if (it && it.id) set.add(String(it.id));
+    if (it && it.subjectId) set.add(String(it.subjectId));
+  });
+  return set;
+}
+
+function isFobsSpecialItemLocal(it, fobsSet) {
+  if (!it) return false;
+  const set = fobsSet || getFobsSpecialIdSetLocal();
+  if (set.size === 0) return false;
+  return set.has(String(it.id)) || (it.subjectId ? set.has(String(it.subjectId)) : false);
+}
+
 // Recently Added Sorter (Prioritize lastEpisodeAddedAt, updatedAt, then addedAt / createdAt)
 function getRecentlyAddedItems(limit) {
-  const rawMovies = appState.content.movies || [];
-  const rawSeries = appState.content.series || [];
+  const fobsSet = getFobsSpecialIdSetLocal();
+  const rawMovies = (appState.content.movies || []).filter(m => !isFobsSpecialItemLocal(m, fobsSet));
+  const rawSeries = (appState.content.series || []).filter(s => !isFobsSpecialItemLocal(s, fobsSet));
 
   const allItems = [
     ...rawMovies.map((m, idx) => ({ ...m, _mediaType: 'movie', _origIdx: idx })),
@@ -2856,7 +2885,8 @@ function getRecentlyAddedItems(limit) {
 
 // Recently Added Movies (Strictly by upload / addition date, newest first)
 function getRecentlyAddedMovies(limit) {
-  const rawMovies = appState.content.movies || [];
+  const fobsSet = getFobsSpecialIdSetLocal();
+  const rawMovies = (appState.content.movies || []).filter(m => !isFobsSpecialItemLocal(m, fobsSet));
   const items = rawMovies.map((m, idx) => ({ ...m, _origIdx: idx }));
   items.sort((a, b) => {
     const tA = a.lastEpisodeAddedAt || a.updatedAt || a.addedAt || a.createdAt;
@@ -2873,7 +2903,8 @@ function getRecentlyAddedMovies(limit) {
 
 // Recently Added Series (Strictly by upload / addition date, newest first)
 function getRecentlyAddedSeries(limit) {
-  const rawSeries = appState.content.series || [];
+  const fobsSet = getFobsSpecialIdSetLocal();
+  const rawSeries = (appState.content.series || []).filter(s => !isFobsSpecialItemLocal(s, fobsSet));
   const items = rawSeries.map((s, idx) => ({ ...s, _origIdx: idx }));
   items.sort((a, b) => {
     const tA = a.lastEpisodeAddedAt || a.updatedAt || a.addedAt || a.createdAt;
@@ -3224,6 +3255,28 @@ function renderDynamicSeriesSections(series) {
 function renderCategoryList(containerId, items, isRanked = false, isSeries = false) {
   const container = document.getElementById(containerId);
   if (!container) return;
+  if (Array.isArray(items) && items.length > 0) {
+    const isFobsTarget = containerId === 'homeFobsSpecialList' || containerId === 'movieFobsSpecialList' || containerId === 'seriesFobsSpecialList';
+    let fobsSet = null;
+    if (!isFobsTarget && appState?.content?.fobsSpecial) {
+      fobsSet = new Set();
+      const sp = appState.content.fobsSpecial;
+      const list = Array.isArray(sp) ? sp : [...(sp.home || []), ...(sp.movies || []), ...(sp.series || [])];
+      list.forEach(it => {
+        if (it && it.id) fobsSet.add(String(it.id));
+        if (it && it.subjectId) fobsSet.add(String(it.subjectId));
+      });
+    }
+    const seen = new Set();
+    items = items.filter(it => {
+      if (!it || !it.id) return false;
+      const sid = String(it.id);
+      if (seen.has(sid)) return false;
+      seen.add(sid);
+      if (fobsSet && (fobsSet.has(sid) || (it.subjectId && fobsSet.has(String(it.subjectId))))) return false;
+      return true;
+    });
+  }
   if (items && items.length > 0) {
     container.innerHTML = items.map((item, idx) =>
       isSeries ? renderSeriesCardItem(item, isRanked && idx < 5 ? idx + 1 : null) : renderMovieCardItem(item, isRanked && idx < 5 ? idx + 1 : null)
@@ -3455,6 +3508,12 @@ function openSectionDetail(sectionKey, title) {
         items = [...movies, ...series];
       }
     }
+  }
+
+  const isFobsDetail = sectionKey === 'fobs-special' || sectionKey === 'movie-fobs-special' || sectionKey === 'series-fobs-special';
+  if (!isFobsDetail && Array.isArray(items)) {
+    const fobsSet = getFobsSpecialIdSetLocal();
+    items = items.filter(it => !isFobsSpecialItemLocal(it, fobsSet));
   }
 
   // Strictly sort newest releases first by TMDB release date (EXCEPT for recently added / latest sections which preserve upload order)
