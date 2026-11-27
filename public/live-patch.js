@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.5.9 (Bangla Subtitle & FOBS Team Special + 1-Finger Subtitle Drag)
+// FOBS TV Live OTA Patch Bundle v2.6.0 (Subtitle Inline Color Codes + Instant Style Color + 1-Finger Drag)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.5.9 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.5.9';
+  console.log('⚡ FOBS TV Live Patch v2.6.0 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.6.0';
   try {
     if (localStorage.getItem('fobs_patch_cleared_v253') !== '1') {
       localStorage.removeItem('fobs_tv_content_cache_v83');
@@ -3862,14 +3862,70 @@
             textLines.pop();
           }
 
-          const text = textLines.join('\n')
-            .replace(/<[^>]+>/g, '')
-            .replace(/\{[^\}]+\}/g, '')
+          const rawLines = textLines.join('\n')
             .replace(/&rlm;|&lrm;|&nbsp;/gi, ' ')
             .trim();
 
+          // Convert ASS/SSA color tags {\c&HBBGGRR&} / {\1c&HBBGGRR&} & HTML <font color="..."> safely
+          const assToHtml = (s) => {
+            let openSpans = 0;
+            let out = s.replace(/\{\\(?:1?c)(?:&H([0-9a-fA-F]{6})&?)?\}/g, (_, bgr) => {
+              if (!bgr) {
+                if (openSpans > 0) { openSpans--; return '</span>'; }
+                return '';
+              }
+              const rgb = '#' + bgr.slice(4, 6) + bgr.slice(2, 4) + bgr.slice(0, 2);
+              const closePrev = openSpans > 0 ? (openSpans--, '</span>') : '';
+              openSpans++;
+              return closePrev + `<span style="color:${rgb} !important;">`;
+            });
+            out = out.replace(/\{\\r\}/g, () => {
+              const closes = '</span>'.repeat(openSpans);
+              openSpans = 0;
+              return closes;
+            });
+            out = out.replace(/\{[^\}]+\}/g, '');
+            // Preserve safe <font color="...">, <span style="color:...">, <b>, <i>, <u>
+            const tokens = [];
+            out = out
+              .replace(/<font\b[^>]*color=["']?([#a-zA-Z0-9(),.\s]+)["']?[^>]*>/gi, (_, col) => {
+                const c = col.trim().replace(/[^#a-zA-Z0-9(),.\s]/g, '');
+                tokens.push(`<span style="color:${c} !important;">`);
+                return `__TOK_${tokens.length - 1}__`;
+              })
+              .replace(/<\/font>/gi, () => {
+                tokens.push('</span>');
+                return `__TOK_${tokens.length - 1}__`;
+              })
+              .replace(/<span\b[^>]*style=["'][^"']*color\s*:\s*([#a-zA-Z0-9(),.\s]+)[^"']*["'][^>]*>/gi, (_, col) => {
+                const c = col.trim().replace(/[^#a-zA-Z0-9(),.\s]/g, '');
+                tokens.push(`<span style="color:${c} !important;">`);
+                return `__TOK_${tokens.length - 1}__`;
+              })
+              .replace(/<\/span>/gi, () => {
+                tokens.push('</span>');
+                return `__TOK_${tokens.length - 1}__`;
+              })
+              .replace(/<(\/?)(b|i|u)>/gi, (_, sl, tag) => {
+                tokens.push(`<${sl}${tag.toLowerCase()}>`);
+                return `__TOK_${tokens.length - 1}__`;
+              })
+              .replace(/<[^>]+>/g, '');
+            // Escape any stray < or > in text, then restore safe tokens and <br>
+            out = out.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            out = out.replace(/__TOK_(\d+)__/g, (_, idx) => tokens[Number(idx)] || '');
+            if (openSpans > 0) out += '</span>'.repeat(openSpans);
+            return out.replace(/\n/g, '<br>');
+          };
+
+          const html = assToHtml(rawLines);
+          const text = rawLines
+            .replace(/<[^>]+>/g, '')
+            .replace(/\{[^\}]+\}/g, '')
+            .trim();
+
           if (text && startTime !== null && endTime !== null && endTime > startTime) {
-            cues.push({ startTime, endTime, text });
+            cues.push({ startTime, endTime, text, html });
           }
           continue;
         }
@@ -3877,6 +3933,7 @@
       }
       return cues;
     }
+    window.parseSubtitleTextToCues = parseSubtitleTextToCues;
 
     window.triggerManualSrtUpload = function () {
       let input = document.getElementById('customSrtFileInput');
@@ -8599,11 +8656,52 @@ window.renderDownloadsList = renderDownloadsList;;
             try { window.showToast(`Subtitle Position: ${String(pos).toUpperCase()}`); } catch (_) {}
           }
         };
+
+        // Ensure Style -> Text Color & Border Color update #customSubtitleCueText immediately (even when paused)
+        const origSetSubTextColor = window.setSubtitleTextColor;
+        window.setSubtitleTextColor = function(color) {
+          if (window.subtitleState) window.subtitleState.textColor = color;
+          try {
+            const saved = JSON.parse(localStorage.getItem('fobs_subtitle_settings') || '{}');
+            saved.textColor = color;
+            localStorage.setItem('fobs_subtitle_settings', JSON.stringify(saved));
+          } catch (_) {}
+          if (typeof origSetSubTextColor === 'function') {
+            try { origSetSubTextColor.apply(this, arguments); } catch (_) {}
+          }
+          const cueEl = document.getElementById('customSubtitleCueText');
+          if (cueEl) {
+            if (typeof window.applySubtitleStylesToElement === 'function') {
+              try { window.applySubtitleStylesToElement(cueEl); } catch (_) {}
+            }
+            cueEl.style.setProperty('color', color, 'important');
+          }
+          if (typeof window.renderActiveSubtitleCue === 'function') {
+            try { window.renderActiveSubtitleCue(); } catch (_) {}
+          }
+        };
+
+        const origSetSubBorderColor = window.setSubtitleBorderColor;
+        window.setSubtitleBorderColor = function(borderColor) {
+          if (window.subtitleState) window.subtitleState.borderColor = borderColor;
+          try {
+            const saved = JSON.parse(localStorage.getItem('fobs_subtitle_settings') || '{}');
+            saved.borderColor = borderColor;
+            localStorage.setItem('fobs_subtitle_settings', JSON.stringify(saved));
+          } catch (_) {}
+          if (typeof origSetSubBorderColor === 'function') {
+            try { origSetSubBorderColor.apply(this, arguments); } catch (_) {}
+          }
+          const cueEl = document.getElementById('customSubtitleCueText');
+          if (cueEl && typeof window.applySubtitleStylesToElement === 'function') {
+            try { window.applySubtitleStylesToElement(cueEl); } catch (_) {}
+          }
+        };
       }
 
-      // 4. Hook renderActiveSubtitleCue so cues always render inside video overlay with pointer-events: auto
-      if (!window._fobsRenderSubCueHookedV3) {
-        window._fobsRenderSubCueHookedV3 = true;
+      // 4. Hook renderActiveSubtitleCue so cues always render inside video overlay with pointer-events: auto & inline color HTML
+      if (!window._fobsRenderSubCueHookedV4) {
+        window._fobsRenderSubCueHookedV4 = true;
         const origRenderSubCue = window.renderActiveSubtitleCue;
 
         window.renderActiveSubtitleCue = function(currentTime) {
@@ -8634,7 +8732,11 @@ window.renderDownloadsList = renderDownloadsList;;
           if (activeCue && activeCue.text && activeCue.text.trim()) {
             const txt = activeCue.text.trim();
             if (cueTextEl) {
-              cueTextEl.innerText = txt;
+              if (activeCue.html) {
+                cueTextEl.innerHTML = activeCue.html;
+              } else {
+                cueTextEl.innerText = txt;
+              }
               if (typeof applySubtitleStylesToElement === 'function') applySubtitleStylesToElement(cueTextEl);
               cueTextEl.style.setProperty('pointer-events', 'auto', 'important');
               cueTextEl.style.setProperty('touch-action', 'none', 'important');
