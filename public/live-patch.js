@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.5.8 (Bangla Subtitle & FOBS Team Special + 1-Finger Subtitle Drag)
+// FOBS TV Live OTA Patch Bundle v2.5.9 (Bangla Subtitle & FOBS Team Special + 1-Finger Subtitle Drag)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.5.8 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.5.8';
+  console.log('⚡ FOBS TV Live Patch v2.5.9 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.5.9';
   try {
     if (localStorage.getItem('fobs_patch_cleared_v253') !== '1') {
       localStorage.removeItem('fobs_tv_content_cache_v83');
@@ -8472,8 +8472,8 @@ window.renderDownloadsList = renderDownloadsList;;
         styleEl.id = 'fobsTouchFreeInVideoSubStyle';
         document.head.appendChild(styleEl);
       }
-      if (styleEl.dataset.patchVer !== '2.5.8') {
-        styleEl.dataset.patchVer = '2.5.8';
+      if (styleEl.dataset.patchVer !== '2.5.9') {
+        styleEl.dataset.patchVer = '2.5.9';
         styleEl.innerHTML = `
           .custom-subtitle-overlay {
             position: absolute !important;
@@ -8484,7 +8484,7 @@ window.renderDownloadsList = renderDownloadsList;;
             align-items: center !important;
             justify-content: center !important;
             pointer-events: none !important;
-            z-index: 1000010 !important;
+            z-index: 2000004 !important;
             padding: 0 16px !important;
             text-align: center !important;
           }
@@ -8492,14 +8492,14 @@ window.renderDownloadsList = renderDownloadsList;;
           body.is-fullscreen .custom-subtitle-overlay {
             bottom: var(--sub-bottom-offset, 28px) !important;
             padding: 0 44px !important;
-            z-index: 1000010 !important;
+            z-index: 2000004 !important;
             pointer-events: none !important;
           }
           @media (orientation: landscape) {
             .custom-subtitle-overlay {
               bottom: var(--sub-bottom-offset, 28px) !important;
               padding: 0 44px !important;
-              z-index: 1000010 !important;
+              z-index: 2000004 !important;
               pointer-events: none !important;
             }
           }
