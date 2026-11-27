@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.5.6 (Bangla Subtitle & FOBS Team Special + 1-Finger Subtitle Drag)
+// FOBS TV Live OTA Patch Bundle v2.5.7 (Bangla Subtitle & FOBS Team Special + 1-Finger Subtitle Drag)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.5.6 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.5.6';
+  console.log('⚡ FOBS TV Live Patch v2.5.7 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.5.7';
   try {
     if (localStorage.getItem('fobs_patch_cleared_v253') !== '1') {
       localStorage.removeItem('fobs_tv_content_cache_v83');
@@ -8475,7 +8475,7 @@ window.renderDownloadsList = renderDownloadsList;;
       styleEl.innerHTML = `
           .custom-subtitle-overlay {
             position: absolute !important;
-            bottom: var(--sub-bottom-offset, 52px) !important;
+            bottom: var(--sub-bottom-offset, 14px) !important;
             left: 0 !important;
             right: 0 !important;
             display: flex !important;
@@ -8488,14 +8488,14 @@ window.renderDownloadsList = renderDownloadsList;;
           }
           body.fullscreen-landscape .custom-subtitle-overlay,
           body.is-fullscreen .custom-subtitle-overlay {
-            bottom: var(--sub-bottom-offset, 76px) !important;
+            bottom: var(--sub-bottom-offset, 28px) !important;
             padding: 0 44px !important;
             z-index: 1000000 !important;
             pointer-events: none !important;
           }
           @media (orientation: landscape) {
             .custom-subtitle-overlay {
-              bottom: var(--sub-bottom-offset, 76px) !important;
+              bottom: var(--sub-bottom-offset, 28px) !important;
               padding: 0 44px !important;
               z-index: 1000000 !important;
               pointer-events: none !important;
@@ -8515,8 +8515,13 @@ window.renderDownloadsList = renderDownloadsList;;
         `;
 
       // 3. Override applySubtitlePosition & setSubtitlePosition so Style -> Bottom/Center/Top always works
-      if (!window._fobsSubPosHookedV3) {
-        window._fobsSubPosHookedV3 = true;
+      if (!window._fobsSubPosHookedV4) {
+        window._fobsSubPosHookedV4 = true;
+        const getDefaultBottomOffset = () => {
+          const isLandscape = document.body.classList.contains('fullscreen-landscape') || document.body.classList.contains('is-fullscreen') || window.innerWidth > window.innerHeight;
+          return isLandscape ? 28 : 14;
+        };
+
         window.applySubtitlePosition = function() {
           const overlay = document.getElementById('customSubtitleOverlay');
           if (!overlay) return;
@@ -8528,13 +8533,14 @@ window.renderDownloadsList = renderDownloadsList;;
           } catch (_) {}
           const pos = st.position || 'bottom';
           const vc = document.getElementById('videoContainer') || document.querySelector('.video-container');
-          const maxH = vc && vc.clientHeight ? Math.max(90, vc.clientHeight - 48) : 280;
-          const rawOff = st.verticalOffset !== undefined ? Number(st.verticalOffset) : 52;
-          const offset = Math.max(10, Math.min(maxH, isNaN(rawOff) ? 52 : rawOff));
+          const maxH = vc && vc.clientHeight ? Math.max(90, vc.clientHeight - 44) : 280;
+          const defOff = getDefaultBottomOffset();
+          const rawOff = st.verticalOffset !== undefined ? Number(st.verticalOffset) : defOff;
+          const offset = Math.max(8, Math.min(maxH, isNaN(rawOff) ? defOff : rawOff));
 
           if (pos === 'top') {
             overlay.style.setProperty('bottom', 'auto', 'important');
-            overlay.style.setProperty('top', `${Math.max(15, Math.min(maxH, offset))}px`, 'important');
+            overlay.style.setProperty('top', `${Math.max(12, Math.min(maxH, offset))}px`, 'important');
             overlay.style.setProperty('transform', 'none', 'important');
             overlay.style.setProperty('--sub-bottom-offset', 'auto');
           } else if (pos === 'center') {
@@ -8550,9 +8556,8 @@ window.renderDownloadsList = renderDownloadsList;;
           }
         };
 
-        const origSetSubPos = window.setSubtitlePosition;
         window.setSubtitlePosition = function(pos) {
-          const defaultOff = pos === 'top' ? 32 : (pos === 'center' ? 0 : 52);
+          const defaultOff = pos === 'top' ? 24 : (pos === 'center' ? 0 : getDefaultBottomOffset());
           if (window.subtitleState) {
             window.subtitleState.position = pos;
             window.subtitleState.verticalOffset = defaultOff;
@@ -8563,10 +8568,13 @@ window.renderDownloadsList = renderDownloadsList;;
             saved.verticalOffset = defaultOff;
             localStorage.setItem('fobs_subtitle_settings', JSON.stringify(saved));
           } catch (_) {}
-          if (typeof origSetSubPos === 'function') {
-            try { origSetSubPos.apply(this, arguments); } catch (_) {}
-          }
           window.applySubtitlePosition();
+          if (typeof window.updatePositionUI === 'function') {
+            try { window.updatePositionUI(); } catch (_) {}
+          }
+          if (typeof window.showToast === 'function') {
+            try { window.showToast(`Subtitle Position: ${String(pos).toUpperCase()}`); } catch (_) {}
+          }
         };
       }
 
@@ -8628,13 +8636,14 @@ window.renderDownloadsList = renderDownloadsList;;
       const cueBindEl = document.getElementById('customSubtitleCueText');
       if (cueBindEl && !cueBindEl._fobsSoloDragBound) {
         cueBindEl._fobsSoloDragBound = true;
+        cueBindEl._dragGestureInitialized = true;
         let subDragActive = false;
         let subStartY = 0;
-        let subStartOffset = 68;
+        let subStartOffset = 14;
         let subMoved = false;
 
         const blockPlayerEvents = (ev) => {
-          try { ev.stopPropagation(); } catch (_) {}
+          try { ev.stopPropagation(); if (ev.stopImmediatePropagation) ev.stopImmediatePropagation(); } catch (_) {}
           window._fobsSubTouchActiveUntil = Date.now() + 450;
         };
 
@@ -8685,8 +8694,8 @@ window.renderDownloadsList = renderDownloadsList;;
           if (Math.abs(deltaY) > 2) subMoved = true;
 
           const vc = document.getElementById('videoContainer') || document.querySelector('.video-container');
-          const maxH = vc && vc.clientHeight ? Math.max(90, vc.clientHeight - 48) : 280;
-          const newOffset = Math.round(Math.max(10, Math.min(maxH, subStartOffset + deltaY)));
+          const maxH = vc && vc.clientHeight ? Math.max(90, vc.clientHeight - 44) : 280;
+          const newOffset = Math.round(Math.max(8, Math.min(maxH, subStartOffset + deltaY)));
           if (window.subtitleState) {
             window.subtitleState.position = 'bottom';
             window.subtitleState.verticalOffset = newOffset;
