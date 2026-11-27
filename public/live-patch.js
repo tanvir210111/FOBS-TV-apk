@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.6.3 (Auto-Redirect to fobstv.mediascopeit.tech + Cloudflare Tunnel Fallback)
+// FOBS TV Live OTA Patch Bundle v2.6.4 (Seamless Subtitle Drag Shield & Anti-Click Isolation)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.6.3 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.6.3';
+  console.log('⚡ FOBS TV Live Patch v2.6.4 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.6.4';
 
   // 0. Auto-switch APK traffic to fobstv.mediascopeit.tech with Cloudflare Tunnel fallback
   try {
@@ -8836,26 +8836,53 @@ window.renderDownloadsList = renderDownloadsList;;
           }
         };
       }
-      // 4. 1-Finger Vertical Subtitle Drag + Complete Player Click/Tap Isolation
+      // Complete Player Tap & Click Shield for Subtitle Drag
+      if (!window._fobsSubTapShieldHooked) {
+        window._fobsSubTapShieldHooked = true;
+        const origTap = window.handleSinglePlayerTap;
+        window.handleSinglePlayerTap = function() {
+          if (window.isDraggingSubtitle || window._fobsIsDraggingSub || (window._fobsSubTouchActiveUntil && Date.now() < window._fobsSubTouchActiveUntil)) {
+            return;
+          }
+          if (typeof origTap === 'function') {
+            return origTap.apply(this, arguments);
+          }
+        };
+
+        // Capture and destroy any stray click or tap on window during or immediately after subtitle drag
+        const killStrayClick = (ev) => {
+          if (window.isDraggingSubtitle || window._fobsIsDraggingSub || (window._fobsSubTouchActiveUntil && Date.now() < window._fobsSubTouchActiveUntil)) {
+            try {
+              ev.preventDefault();
+              ev.stopPropagation();
+              if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+            } catch (_) {}
+          }
+        };
+        ['click', 'dblclick', 'mousedown', 'mouseup'].forEach(evt => window.addEventListener(evt, killStrayClick, true));
+      }
+
+      // 4. 1-Finger Vertical Subtitle Drag with PointerCapture + Total Click Suppression
       const cueBindEl = document.getElementById('customSubtitleCueText');
-      if (cueBindEl && !cueBindEl._fobsSoloDragBound) {
-        cueBindEl._fobsSoloDragBound = true;
+      if (cueBindEl && !cueBindEl._fobsSoloDragBoundV2) {
+        cueBindEl._fobsSoloDragBoundV2 = true;
         cueBindEl._dragGestureInitialized = true;
         let subDragActive = false;
         let subStartY = 0;
         let subStartOffset = 14;
         let subMoved = false;
 
-        const blockPlayerEvents = (ev) => {
-          try { ev.stopPropagation(); if (ev.stopImmediatePropagation) ev.stopImmediatePropagation(); } catch (_) {}
-          window._fobsSubTouchActiveUntil = Date.now() + 450;
+        const swallowEvent = (ev) => {
+          try {
+            ev.preventDefault();
+            ev.stopPropagation();
+            if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+          } catch (_) {}
+          window._fobsSubTouchActiveUntil = Date.now() + 1000;
         };
 
         ['click', 'dblclick', 'mousedown', 'mouseup'].forEach((evtName) => {
-          cueBindEl.addEventListener(evtName, (ev) => {
-            try { ev.preventDefault(); ev.stopPropagation(); } catch (_) {}
-            window._fobsSubTouchActiveUntil = Date.now() + 450;
-          }, true);
+          cueBindEl.addEventListener(evtName, swallowEvent, true);
         });
 
         const onSubStart = (ev) => {
@@ -8867,15 +8894,24 @@ window.renderDownloadsList = renderDownloadsList;;
           const clientY = ev.touches && ev.touches[0] ? ev.touches[0].clientY : ev.clientY;
           if (typeof clientY !== 'number') return;
 
-          blockPlayerEvents(ev);
+          swallowEvent(ev);
+          if (ev.pointerId !== undefined && typeof cueBindEl.setPointerCapture === 'function') {
+            try { cueBindEl.setPointerCapture(ev.pointerId); } catch (_) {}
+          }
+
           subDragActive = true;
+          window.isDraggingSubtitle = true;
+          window._fobsIsDraggingSub = true;
+          window._fobsSubTouchActiveUntil = Date.now() + 1000;
           subMoved = false;
           subStartY = clientY;
 
-          let savedOff = 68;
+          const isLandscape = document.body.classList.contains('fullscreen-landscape') || document.body.classList.contains('is-fullscreen') || window.innerWidth > window.innerHeight;
+          const defOff = isLandscape ? 28 : 14;
+          let savedOff = defOff;
           try {
             const st = JSON.parse(localStorage.getItem('fobs_subtitle_settings') || '{}');
-            if (st.verticalOffset !== undefined) savedOff = parseInt(st.verticalOffset, 10) || 68;
+            if (st.verticalOffset !== undefined) savedOff = parseInt(st.verticalOffset, 10) || defOff;
           } catch (_) {}
           subStartOffset = (window.subtitleState && window.subtitleState.verticalOffset !== undefined)
             ? window.subtitleState.verticalOffset
@@ -8891,8 +8927,7 @@ window.renderDownloadsList = renderDownloadsList;;
           const clientY = ev.touches && ev.touches[0] ? ev.touches[0].clientY : ev.clientY;
           if (typeof clientY !== 'number') return;
 
-          try { ev.preventDefault(); ev.stopPropagation(); } catch (_) {}
-          window._fobsSubTouchActiveUntil = Date.now() + 450;
+          swallowEvent(ev);
 
           const deltaY = subStartY - clientY;
           if (Math.abs(deltaY) > 2) subMoved = true;
@@ -8923,8 +8958,13 @@ window.renderDownloadsList = renderDownloadsList;;
         const onSubEnd = (ev) => {
           if (!subDragActive) return;
           subDragActive = false;
-          try { ev.stopPropagation(); } catch (_) {}
-          window._fobsSubTouchActiveUntil = Date.now() + 450;
+          window.isDraggingSubtitle = false;
+          window._fobsIsDraggingSub = false;
+          window._fobsSubTouchActiveUntil = Date.now() + 1000;
+          swallowEvent(ev);
+          if (ev.pointerId !== undefined && typeof cueBindEl.releasePointerCapture === 'function') {
+            try { cueBindEl.releasePointerCapture(ev.pointerId); } catch (_) {}
+          }
 
           if (subMoved) {
             const finalOffset = (window.subtitleState && window.subtitleState.verticalOffset !== undefined)

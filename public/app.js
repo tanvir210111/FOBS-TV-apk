@@ -7588,7 +7588,7 @@ function setupSubtitleDragGesture() {
   cueEl._dragGestureInitialized = true;
 
   let startTouchY = 0;
-  let startOffset = 68;
+  let startOffset = 14;
   let hasMoved = false;
   let dragHud = document.getElementById('subDragHud');
 
@@ -7606,16 +7606,23 @@ function setupSubtitleDragGesture() {
     const clientY = e.clientY !== undefined ? e.clientY : (e.touches && e.touches[0] ? e.touches[0].clientY : null);
     if (clientY === null) return;
 
+    try { e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); } catch (_) {}
+    if (e.pointerId !== undefined && typeof cueEl.setPointerCapture === 'function') {
+      try { cueEl.setPointerCapture(e.pointerId); } catch (_) {}
+    }
+
     isDraggingSubtitle = true;
+    window._fobsIsDraggingSub = true;
+    window._fobsSubTouchActiveUntil = Date.now() + 1000;
     hasMoved = false;
     startTouchY = clientY;
-    startOffset = subtitleState.verticalOffset !== undefined ? subtitleState.verticalOffset : 68;
+    const isLandscape = document.body.classList.contains('fullscreen-landscape') || document.body.classList.contains('is-fullscreen') || window.innerWidth > window.innerHeight;
+    const defOff = isLandscape ? 28 : 14;
+    startOffset = subtitleState.verticalOffset !== undefined ? subtitleState.verticalOffset : defOff;
 
     cueEl.classList.add('is-dragging');
     dragHud.innerText = `↕ Subtitle: ${Math.round(startOffset)}px`;
     dragHud.classList.add('visible');
-
-    if (e.stopPropagation) e.stopPropagation();
   };
 
   const handleDragMove = (e) => {
@@ -7624,17 +7631,17 @@ function setupSubtitleDragGesture() {
     const clientY = e.clientY !== undefined ? e.clientY : (e.touches && e.touches[0] ? e.touches[0].clientY : null);
     if (clientY === null) return;
 
+    try { e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); } catch (_) {}
+    window._fobsSubTouchActiveUntil = Date.now() + 1000;
+
     const deltaY = startTouchY - clientY;
     if (Math.abs(deltaY) > 2) hasMoved = true;
-
-    if (e.preventDefault) e.preventDefault();
-    if (e.stopPropagation) e.stopPropagation();
 
     // Dragging UP (clientY decreases) -> increases bottom offset
     // Dragging DOWN (clientY increases) -> decreases bottom offset
     const containerHeight = videoContainer.clientHeight || window.innerHeight || 400;
-    const maxOffset = Math.max(160, containerHeight - 55);
-    const minOffset = 15;
+    const maxOffset = Math.max(90, containerHeight - 44);
+    const minOffset = 8;
 
     const newOffset = Math.max(minOffset, Math.min(maxOffset, Math.round(startOffset + deltaY)));
     subtitleState.verticalOffset = newOffset;
@@ -7649,7 +7656,13 @@ function setupSubtitleDragGesture() {
 
   const handleDragEnd = (e) => {
     if (!isDraggingSubtitle) return;
+    try { e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); } catch (_) {}
+    if (e.pointerId !== undefined && typeof cueEl.releasePointerCapture === 'function') {
+      try { cueEl.releasePointerCapture(e.pointerId); } catch (_) {}
+    }
     isDraggingSubtitle = false;
+    window._fobsIsDraggingSub = false;
+    window._fobsSubTouchActiveUntil = Date.now() + 1000;
 
     cueEl.classList.remove('is-dragging');
     if (dragHud) {
@@ -7661,13 +7674,16 @@ function setupSubtitleDragGesture() {
     if (hasMoved) {
       saveSubtitleSettings();
       updatePositionUI();
-      if (typeof showToast === 'function') {
-        showToast(`Subtitle Position: ${subtitleState.verticalOffset}px`);
-      }
     }
-
-    if (e.stopPropagation) e.stopPropagation();
   };
+
+  // Block any click or tap on subtitle cue element completely
+  ['click', 'dblclick', 'mousedown', 'mouseup'].forEach(evt => {
+    cueEl.addEventListener(evt, (e) => {
+      try { e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); } catch (_) {}
+      window._fobsSubTouchActiveUntil = Date.now() + 1000;
+    }, true);
+  });
 
   // Touch Events (Mobile WebView / Android)
   cueEl.addEventListener('touchstart', handleDragStart, { passive: false });
@@ -8696,6 +8712,9 @@ function triggerDoubleTapSeek(offsetSeconds) {
 }
 
 function handleSinglePlayerTap() {
+  if (window.isDraggingSubtitle || window._fobsIsDraggingSub || (window._fobsSubTouchActiveUntil && Date.now() < window._fobsSubTouchActiveUntil)) {
+    return;
+  }
   const lsUi = document.getElementById('landscapePlayerUI');
   const topHeader = document.getElementById('playerTopHeader');
   const ptBottom = document.getElementById('portraitBottomBar');
@@ -8860,6 +8879,10 @@ function setupPlayerGestures() {
 
   const onPointerDown = (e) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (window.isDraggingSubtitle || window._fobsIsDraggingSub || (window._fobsSubTouchActiveUntil && Date.now() < window._fobsSubTouchActiveUntil)) {
+      try { e.stopPropagation(); } catch (_) {}
+      return;
+    }
 
     if (document.querySelector('.ls-side-drawer.open')) {
       closeLandscapeDrawers();
