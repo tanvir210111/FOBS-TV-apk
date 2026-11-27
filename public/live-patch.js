@@ -1,7 +1,78 @@
-// FOBS TV Live OTA Patch Bundle v2.6.0 (Subtitle Inline Color Codes + Instant Style Color + 1-Finger Drag)
+// FOBS TV Live OTA Patch Bundle v2.6.1 (Cloudflare Tunnel Auto-Fallback + Subtitle Color + 1-Finger Drag)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.6.0 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.6.0';
+  console.log('⚡ FOBS TV Live Patch v2.6.1 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.6.1';
+
+  // 0. Cloudflare Tunnel Auto-Fallback for blocked/timed-out ISPs
+  try {
+    const PRIMARY = 'https://fobstv.duckdns.org';
+    const FALLBACK = 'https://bond-mysql-coordinator-drew.trycloudflare.com';
+    const MANIFEST = 'https://cdn.jsdelivr.net/gh/tanvir210111/FOBS-TV-apk@main/public/fallback-url.json';
+    const isApk = typeof window.API_BASE_URL === 'string' && window.API_BASE_URL.startsWith('http');
+    if (isApk && !window._fobsFallbackFetchWrapped) {
+      window._fobsFallbackFetchWrapped = true;
+      let activeFb = '';
+      let resolving = null;
+      const origFetch = window.fetch.bind(window);
+      const getFb = async () => {
+        if (activeFb) return activeFb;
+        try {
+          const ac = new AbortController();
+          const t = setTimeout(() => ac.abort(), 2800);
+          const r = await origFetch(MANIFEST + '?t=' + Date.now(), { signal: ac.signal, cache: 'no-store' });
+          clearTimeout(t);
+          if (r && r.ok) {
+            const j = await r.json();
+            if (j && j.fallback && j.fallback.startsWith('https://')) {
+              activeFb = j.fallback.replace(/\/+$/, '');
+              return activeFb;
+            }
+          }
+        } catch (_) {}
+        activeFb = FALLBACK;
+        return activeFb;
+      };
+      window.fetch = async function(input, init) {
+        const rawUrl = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+        if (!rawUrl.startsWith(PRIMARY)) return origFetch(input, init);
+        if (window.__fobsUsingFallback && activeFb) {
+          const rw = rawUrl.replace(PRIMARY, activeFb);
+          return origFetch(typeof input === 'string' ? rw : new Request(rw, input), init);
+        }
+        const ac = new AbortController();
+        const us = init && init.signal;
+        if (us) {
+          if (us.aborted) ac.abort();
+          else us.addEventListener('abort', () => ac.abort(), { once: true });
+        }
+        const timer = setTimeout(() => ac.abort(), 3500);
+        try {
+          const res = await origFetch(input, Object.assign({}, init || {}, { signal: ac.signal }));
+          clearTimeout(timer);
+          return res;
+        } catch (err) {
+          clearTimeout(timer);
+          if (us && us.aborted) throw err;
+          if (!resolving) resolving = getFb().finally(() => { resolving = null; });
+          const fb = await resolving;
+          window.API_BASE_URL = fb;
+          window.__fobsUsingFallback = true;
+          const rw = rawUrl.replace(PRIMARY, fb);
+          return origFetch(typeof input === 'string' ? rw : new Request(rw, input), init);
+        }
+      };
+      document.addEventListener('error', (ev) => {
+        const el = ev && ev.target;
+        if (el && el.tagName === 'IMG' && el.src && el.src.startsWith(PRIMARY) && !el.dataset.fobsFbTried) {
+          el.dataset.fobsFbTried = '1';
+          const fb = activeFb || FALLBACK;
+          window.API_BASE_URL = fb;
+          window.__fobsUsingFallback = true;
+          el.src = el.src.replace(PRIMARY, fb);
+        }
+      }, true);
+    }
+  } catch (_) {}
   try {
     if (localStorage.getItem('fobs_patch_cleared_v253') !== '1') {
       localStorage.removeItem('fobs_tv_content_cache_v83');

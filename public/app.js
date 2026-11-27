@@ -393,23 +393,26 @@ window.submitSimpleLogin = submitSimpleLogin;
 // FOBS TV Mobile Application Client Logic
 
 const BACKEND_URL = 'https://fobstv.duckdns.org';
+const FALLBACK_BACKEND_URL = 'https://bond-mysql-coordinator-drew.trycloudflare.com';
+const REMOTE_FALLBACK_MANIFEST = 'https://cdn.jsdelivr.net/gh/tanvir210111/FOBS-TV-apk@main/public/fallback-url.json';
 
 // Dynamically determine the backend API base URL
 // - If running on localhost with a custom port (e.g. node dev server localhost:3000), use ''
 // - If running on remote server in a web browser, use ''
 // - If running inside Capacitor APK on mobile (origin is localhost without port, or capacitor://), point to VPS backend
-const API_BASE_URL = (() => {
+let API_BASE_URL = (() => {
   const isCustomLocalPort = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && 
                             window.location.port && 
                             window.location.port !== '80' && 
                             window.location.port !== '443';
-  if (isCustomLocalPort || window.location.hostname.includes('187.127.114.52') || window.location.hostname.includes('duckdns.org')) {
+  if (isCustomLocalPort || window.location.hostname.includes('187.127.114.52') || window.location.hostname.includes('duckdns.org') || window.location.hostname.includes('trycloudflare.com')) {
     return '';
   }
   return BACKEND_URL;
 })();
 
 window.BACKEND_URL = BACKEND_URL;
+window.FALLBACK_BACKEND_URL = FALLBACK_BACKEND_URL;
 window.API_BASE_URL = API_BASE_URL;
 window.getApiBaseUrl = function() {
   if (typeof window.API_BASE_URL === 'string' && window.API_BASE_URL) return window.API_BASE_URL;
@@ -417,11 +420,94 @@ window.getApiBaseUrl = function() {
                        window.location.port && 
                        window.location.port !== '80' && 
                        window.location.port !== '443';
-  if (isCustomPort || window.location.hostname.includes('187.127.114.52') || window.location.hostname.includes('duckdns.org')) {
+  if (isCustomPort || window.location.hostname.includes('187.127.114.52') || window.location.hostname.includes('duckdns.org') || window.location.hostname.includes('trycloudflare.com')) {
     return '';
   }
-  return BACKEND_URL;
+  return API_BASE_URL || BACKEND_URL;
 };
+
+// Auto-Fallback Engine: If primary fobstv.duckdns.org is blocked/timed out (>3s), switch to Cloudflare Tunnel
+(function setupBackendAutoFallback() {
+  if (!API_BASE_URL) return; // Web browser served directly from same origin
+  let activeFallback = '';
+  let probing = null;
+
+  async function resolveFallbackUrl() {
+    if (activeFallback) return activeFallback;
+    try {
+      const ac = new AbortController();
+      const t = setTimeout(() => ac.abort(), 3000);
+      const r = await nativeFetch(REMOTE_FALLBACK_MANIFEST + '?t=' + Date.now(), { signal: ac.signal, cache: 'no-store' });
+      clearTimeout(t);
+      if (r && r.ok) {
+        const j = await r.json();
+        if (j && j.fallback && j.fallback.startsWith('https://')) {
+          activeFallback = j.fallback.replace(/\/+$/, '');
+          return activeFallback;
+        }
+      }
+    } catch (_) {}
+    activeFallback = FALLBACK_BACKEND_URL;
+    return activeFallback;
+  }
+
+  function activateFallback(fbUrl) {
+    if (!fbUrl || API_BASE_URL === fbUrl) return;
+    API_BASE_URL = fbUrl;
+    window.API_BASE_URL = fbUrl;
+    window.__fobsUsingFallback = true;
+    console.warn('⚡ Primary domain unreachable/slow — switched to Cloudflare Tunnel:', fbUrl);
+  }
+
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = async function(input, init) {
+    const rawUrl = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+    if (!rawUrl.startsWith(BACKEND_URL)) {
+      return nativeFetch(input, init);
+    }
+
+    if (window.__fobsUsingFallback && activeFallback) {
+      const rewritten = rawUrl.replace(BACKEND_URL, activeFallback);
+      return nativeFetch(typeof input === 'string' ? rewritten : new Request(rewritten, input), init);
+    }
+
+    const controller = new AbortController();
+    const userSignal = init && init.signal;
+    if (userSignal) {
+      if (userSignal.aborted) controller.abort();
+      else userSignal.addEventListener('abort', () => controller.abort(), { once: true });
+    }
+    const timeoutMs = rawUrl.includes('/api/content') || rawUrl.includes('/api/live-patch') ? 3200 : 4500;
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+      const nextInit = Object.assign({}, init || {}, { signal: controller.signal });
+      const res = await nativeFetch(input, nextInit);
+      clearTimeout(timer);
+      return res;
+    } catch (err) {
+      clearTimeout(timer);
+      if (userSignal && userSignal.aborted) throw err;
+      if (!probing) probing = resolveFallbackUrl().finally(() => { probing = null; });
+      const fbUrl = await probing;
+      activateFallback(fbUrl);
+      const rewritten = rawUrl.replace(BACKEND_URL, fbUrl);
+      return nativeFetch(typeof input === 'string' ? rewritten : new Request(rewritten, input), init);
+    }
+  };
+
+  // Also rewrite blocked <img> posters from primary to Cloudflare Tunnel on error
+  document.addEventListener('error', (ev) => {
+    const el = ev && ev.target;
+    if (!el || el.tagName !== 'IMG' || !el.src) return;
+    if (el.src.startsWith(BACKEND_URL) && !el.dataset.fobsFbTried) {
+      el.dataset.fobsFbTried = '1';
+      const fb = activeFallback || FALLBACK_BACKEND_URL;
+      activateFallback(fb);
+      el.src = el.src.replace(BACKEND_URL, fb);
+    }
+  }, true);
+})();
 
 const CACHE_KEY = 'fobs_tv_content_cache_v83';
 const SYNC_KEY = 'fobs_tv_last_sync_time';
