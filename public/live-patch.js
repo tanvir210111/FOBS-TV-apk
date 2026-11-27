@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.6.4 (Seamless Subtitle Drag Shield & Anti-Click Isolation)
+// FOBS TV Live OTA Patch Bundle v2.6.5 (Semantic ESub Dialogue Alignment Auto-Sync Engine)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.6.4 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.6.4';
+  console.log('⚡ FOBS TV Live Patch v2.6.5 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.6.5';
 
   // 0. Auto-switch APK traffic to fobstv.mediascopeit.tech with Cloudflare Tunnel fallback
   try {
@@ -8277,7 +8277,7 @@ window.renderDownloadsList = renderDownloadsList;;
       }
     };
 
-    // 39.2 Subtitle Auto-Sync Engine
+    // 39.2 Subtitle Auto-Sync Engine (ESub vs BSub Semantic Dialogue Matching)
     window.autoSyncSubtitlesToVideo = async function() {
       const vp = document.getElementById('mainVideoPlayer');
       const state = window.subtitleState || (typeof subtitleState !== 'undefined' ? subtitleState : null);
@@ -8330,7 +8330,6 @@ window.renderDownloadsList = renderDownloadsList;;
       }
 
       const cues = state.cues;
-      // Normalize startTime and start, endTime and end across all cues
       for (const c of cues) {
         const s = (typeof c.startTime === 'number') ? c.startTime : ((typeof c.start === 'number') ? c.start : 0);
         const e = (typeof c.endTime === 'number') ? c.endTime : ((typeof c.end === 'number') ? c.end : s + 2);
@@ -8340,11 +8339,71 @@ window.renderDownloadsList = renderDownloadsList;;
         c.end = e;
       }
 
-      const videoDuration = vp.duration || 0;
       const currentPos = vp.currentTime || 0;
+      if (typeof showToast === 'function') {
+        showToast('⚡ ESub এর ডায়লগ টাইমিং মিলিয়ে অটো সিঙ্ক করা হচ্ছে...', 'info');
+      }
+
+      // Method: Match first dialogue timing between official ESub and BSub via backend semantic engine
+      const media = window.appState?.currentMedia || {};
+      const season = window.appState?.currentSeason || 0;
+      const episode = window.appState?.currentEpisodeNumber || 0;
+      const title = media.title || '';
+      const mediaId = media.id || '';
+      const subjectId = media.subjectId || '';
+      const detailPath = media.detailPath || '';
+
+      let serverSynced = false;
+      try {
+        const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || '');
+        const targetUrl = apiBase ? `${apiBase}/api/subtitles/semantic-auto-sync` : '/api/subtitles/semantic-auto-sync';
+
+        const sampleCues = cues.slice(0, 40).map(c => ({
+          startTime: c.startTime,
+          endTime: c.endTime,
+          text: c.text
+        }));
+
+        const res = await fetch(targetUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mediaId, subjectId, detailPath, title, season, episode, bsubCues: sampleCues })
+        });
+
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.success && typeof data.offset === 'number') {
+            const offset = data.offset;
+            state.syncOffset = offset;
+            try {
+              const saved = JSON.parse(localStorage.getItem('fobs_subtitle_settings') || '{}');
+              saved.syncOffset = offset;
+              localStorage.setItem('fobs_subtitle_settings', JSON.stringify(saved));
+            } catch (_) {}
+
+            if (typeof window.updateSyncUI === 'function') window.updateSyncUI();
+            if (typeof renderActiveSubtitleCue === 'function') {
+              renderActiveSubtitleCue(currentPos + (window.appState?.streamSeekOffset || 0));
+            }
+
+            const sign = offset >= 0 ? `+${offset.toFixed(1)}s` : `${offset.toFixed(1)}s`;
+            if (typeof showToast === 'function') {
+              showToast(`⚡ অটো সিঙ্ক সফল (${sign})! ESub এর ১ম ডায়লগ অনুযায়ী সিঙ্ক হয়েছে! ✨`, 'success');
+            }
+            serverSynced = true;
+            return;
+          }
+        }
+      } catch (err) {
+        console.warn('Semantic auto-sync server notice:', err);
+      }
+
+      if (serverSynced) return;
+
+      // Fallback: runtime boundary alignment if server couldn't fetch ESub
+      const videoDuration = vp.duration || 0;
       const firstCue = cues[0];
       const lastCue = cues[cues.length - 1];
-
       let syncAdjustment = 0;
       let nearestCue = null;
       let minDiff = 999999;
@@ -8361,19 +8420,7 @@ window.renderDownloadsList = renderDownloadsList;;
       } else if (videoDuration > 60 && lastCue.endTime > 0) {
         const spanRatio = videoDuration / lastCue.endTime;
         if (Math.abs(spanRatio - 1.0) > 0.008 && Math.abs(spanRatio - 1.0) < 0.15) {
-          for (const c of cues) {
-            c.startTime = c.startTime * spanRatio;
-            c.start = c.startTime;
-            c.endTime = c.endTime * spanRatio;
-            c.end = c.endTime;
-          }
-          if (typeof renderActiveSubtitleCue === 'function') {
-            renderActiveSubtitleCue(currentPos + (window.appState?.streamSeekOffset || 0));
-          }
-          if (typeof showToast === 'function') {
-            showToast(`⚡ সাবটাইটেল ফ্রেমরেট ও রানটাইম অনুযায়ী অটো সিঙ্ক সম্পন্ন হয়েছে! (${spanRatio.toFixed(3)}x)`, 'success');
-          }
-          return;
+          syncAdjustment = (videoDuration - lastCue.endTime) * 0.5;
         }
       }
 
@@ -8382,20 +8429,20 @@ window.renderDownloadsList = renderDownloadsList;;
       }
 
       state.syncOffset = (state.syncOffset || 0) + syncAdjustment;
-      for (const c of cues) {
-        c.startTime += syncAdjustment;
-        c.start = c.startTime;
-        c.endTime += syncAdjustment;
-        c.end = c.endTime;
-      }
+      try {
+        const saved = JSON.parse(localStorage.getItem('fobs_subtitle_settings') || '{}');
+        saved.syncOffset = state.syncOffset;
+        localStorage.setItem('fobs_subtitle_settings', JSON.stringify(saved));
+      } catch (_) {}
 
+      if (typeof window.updateSyncUI === 'function') window.updateSyncUI();
       if (typeof renderActiveSubtitleCue === 'function') {
         renderActiveSubtitleCue(currentPos + (window.appState?.streamSeekOffset || 0));
       }
 
       const sign = syncAdjustment > 0 ? `+${syncAdjustment.toFixed(1)}s` : `${syncAdjustment.toFixed(1)}s`;
       if (typeof showToast === 'function') {
-        showToast(`⚡ সাবটাইটেল সফলভাবে অটো সিঙ্ক করা হয়েছে! (${sign})`, 'success');
+        showToast(`⚡ সাবটাইটেল অটো সিঙ্ক করা হয়েছে (${sign})!`, 'success');
       }
     };
 

@@ -1352,6 +1352,117 @@ class SubtitleService {
 
     return collected;
   }
+
+  isCreditOrNonDialogue(text) {
+    const raw = String(text || '').trim();
+    if (!raw) return true;
+    if (/^[\[\(].*[\]\)]$/s.test(raw)) return true;
+    const t = raw.toLowerCase();
+    return /subtitles?\s*by|translated\s*by|translat(or|ed)|synced?\s*by|fobs\s*team|funds\s*of\s*bangla|subsource|opensubtitles|www\.|https?:|\.com|\.net|\.org|telegram|whatsapp|join\s*us|download\s*from|fictional\s*story|guidelines|অনুবাদ|সাবটাইটেল|ফোবস/i.test(t);
+  }
+
+  normWords(text) {
+    const stop = new Set(['the', 'a', 'an', 'is', 'are', 'was', 'were', 'am', 'be', 'to', 'of', 'and', 'in', 'it', 'that', 'this', 'for', 'on', 'with', 'as', 'at', 'by', 'from', 'or', 'but', 'not']);
+    return String(text || '')
+      .toLowerCase()
+      .replace(/\[.*?\]|\(.*?\)/g, ' ')
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .split(/\s+/)
+      .filter(w => w.length > 1 && !stop.has(w));
+  }
+
+  textSimilarity(a, b) {
+    const wa = this.normWords(a);
+    const wb = this.normWords(b);
+    if (wa.length === 0 || wb.length === 0) return 0;
+    const setB = new Set(wb);
+    let hits = 0;
+    for (const w of wa) {
+      if (setB.has(w)) hits++;
+    }
+    const jaccard = hits / (new Set([...wa, ...wb]).size || 1);
+    const sa = wa.join(' ');
+    const sb = wb.join(' ');
+    const containsBonus = (sa.length >= 5 && sb.includes(sa)) || (sb.length >= 5 && sa.includes(sb)) ? 0.35 : 0;
+    return Math.min(1, jaccard + containsBonus);
+  }
+
+  async translateBnBatchToEn(lines) {
+    if (!lines || lines.length === 0) return [];
+    const joined = lines.map((l, idx) => `[${idx}] ${String(l || '').replace(/\n+/g, ' ').trim()}`).join('\n');
+    const parseIndexedTranslation = (fullEn, len) => {
+      const out = new Array(len).fill('');
+      const parts = String(fullEn || '').split(/\[(\d+)\]\s*/);
+      for (let i = 1; i < parts.length; i += 2) {
+        const idx = parseInt(parts[i], 10);
+        if (!isNaN(idx) && idx >= 0 && idx < len) {
+          out[idx] = (parts[i + 1] || '').trim();
+        }
+      }
+      return out;
+    };
+
+    try {
+      const res = await axios.get('https://clients5.google.com/translate_a/single', {
+        params: { client: 'dict-chrome-ex', sl: 'bn', tl: 'en', dt: 't', q: joined },
+        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/122.0.0.0' },
+        timeout: 8000
+      });
+      const fullEn = Array.isArray(res.data?.[0]) ? res.data[0].map(seg => seg[0] || '').join('') : '';
+      if (fullEn.trim().length > 5) return parseIndexedTranslation(fullEn, lines.length);
+    } catch (_) {}
+
+    try {
+      const res = await axios.get('https://translate.googleapis.com/translate_a/single', {
+        params: { client: 'gtx', sl: 'bn', tl: 'en', dt: 't', q: joined },
+        timeout: 8000
+      });
+      const fullEn = Array.isArray(res.data?.[0]) ? res.data[0].map(seg => seg[0] || '').join('') : '';
+      if (fullEn.trim().length > 5) return parseIndexedTranslation(fullEn, lines.length);
+    } catch (_) {}
+
+    return lines.map(() => '');
+  }
+
+  findBestSemanticSyncOffset(esubCues, bsubCues, bsubEnLines) {
+    const eList = esubCues
+      .filter(c => c && c.text && !this.isCreditOrNonDialogue(c.text))
+      .slice(0, 80)
+      .map(c => ({ start: Number(c.startTime ?? c.start ?? 0), text: c.text }));
+
+    const bList = bsubCues.slice(0, 40).map((c, idx) => ({
+      start: Number(c.startTime ?? c.start ?? 0),
+      text: c.text,
+      en: bsubEnLines[idx] || '',
+      isCredit: this.isCreditOrNonDialogue(c.text) || this.isCreditOrNonDialogue(bsubEnLines[idx] || '')
+    }));
+
+    let best = null;
+    for (let ei = 0; ei < eList.length; ei++) {
+      for (let bi = 0; bi < bList.length; bi++) {
+        if (bList[bi].isCredit) continue;
+        const sim1 = this.textSimilarity(eList[ei].text, bList[bi].en);
+        if (sim1 < 0.20) continue;
+
+        const offset1 = eList[ei].start - bList[bi].start;
+        if (isNaN(offset1) || Math.abs(offset1) > 400) continue;
+
+        let pairBonus = 0;
+        if (ei + 1 < eList.length && bi + 1 < bList.length && !bList[bi + 1].isCredit) {
+          const sim2 = this.textSimilarity(eList[ei + 1].text, bList[bi + 1].en);
+          const offset2 = eList[ei + 1].start - bList[bi + 1].start;
+          if (sim2 >= 0.18 && Math.abs(offset2 - offset1) < 2.5) {
+            pairBonus = 0.55 + sim2;
+          }
+        }
+        const totalScore = sim1 + pairBonus - (bi * 0.01);
+        if (!best || totalScore > best.score) {
+          best = { score: totalScore, sim1, offset: offset1, eText: eList[ei].text, bEn: bList[bi].en, eStart: eList[ei].start, bStart: bList[bi].start };
+        }
+      }
+    }
+    return best;
+  }
 }
 
 module.exports = new SubtitleService();

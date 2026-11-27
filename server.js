@@ -3371,6 +3371,82 @@ app.get('/api/live-patch/bundle.js', (req, res) => {
   res.send('// FOBS TV Live OTA Patch: No active patches.');
 });
 
+// Semantic Subtitle Auto-Sync Endpoint (Aligns BSub dialogue with ESub dialogue runtime)
+app.post('/api/subtitles/semantic-auto-sync', async (req, res) => {
+  try {
+    const { mediaId, subjectId, detailPath, title, season = 0, episode = 0, bsubCues = [] } = req.body || {};
+    if (!Array.isArray(bsubCues) || bsubCues.length === 0) {
+      return res.status(400).json({ success: false, error: 'No BSub cues provided' });
+    }
+
+    let esubCues = [];
+    const sNum = parseInt(season, 10) || 0;
+    const eNum = parseInt(episode, 10) || 0;
+
+    // 1. Check local subtitle first if Remarried Empress or local verified exists
+    if (String(mediaId).includes('remarried') || String(title).toLowerCase().includes('remarried empress')) {
+      const epVal = Math.max(1, eNum || 1);
+      const localEn = path.join(__dirname, 'public', 'subtitles', `the_remarried_empress_s1_ep${epVal}_en.vtt`);
+      if (fs.existsSync(localEn)) {
+        esubCues = subtitleService.parseCues(fs.readFileSync(localEn, 'utf8'));
+      }
+    }
+
+    // 2. Resolve ESub from MovieBox captions
+    if (esubCues.length < 3) {
+      const sId = String(subjectId || mediaId || '').replace(/^mb-[sm]-/, '');
+      if (sId) {
+        try {
+          const mb = await movieboxService.resolveMedia(sId, detailPath || '', sNum, eNum);
+          const enCap = (mb?.captions || []).find(c => (c.language || c.lan || '').toLowerCase().startsWith('en') && c.url)
+            || (mb?.captions || []).find(c => (c.language || c.lan || c.lanName || '').toLowerCase().includes('en') && c.url);
+          if (enCap && enCap.url) {
+            const dl = await subtitleService.downloadSubtitle(enCap.url);
+            esubCues = dl?.cues || [];
+          }
+        } catch (_) {}
+      }
+    }
+
+    // 3. Fallback: Search online subtitles for English
+    if (esubCues.length < 3) {
+      try {
+        const online = await subtitleService.searchOnlineSubtitles({ title, season: sNum, episode: eNum });
+        const enSub = (online?.english || [])[0];
+        if (enSub && enSub.downloadUrl) {
+          const dl = await subtitleService.downloadSubtitle(enSub.downloadUrl);
+          esubCues = dl?.cues || [];
+        }
+      } catch (_) {}
+    }
+
+    if (esubCues.length < 3) {
+      return res.json({ success: false, error: 'Could not fetch reference English subtitle' });
+    }
+
+    const bsubEnLines = await subtitleService.translateBnBatchToEn(bsubCues.slice(0, 40).map(c => c.text));
+    const match = subtitleService.findBestSemanticSyncOffset(esubCues, bsubCues, bsubEnLines);
+
+    if (!match || match.score < 0.28) {
+      return res.json({ success: false, error: 'Dialogue match confidence too low', match });
+    }
+
+    return res.json({
+      success: true,
+      offset: Number(match.offset.toFixed(2)),
+      match: {
+        score: match.score,
+        eText: match.eText,
+        bEn: match.bEn,
+        eStart: match.eStart,
+        bStart: match.bStart
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // Download endpoint
 app.get('/api/download', async (req, res) => {
   req.setTimeout(3600000); // 1 hour download timeout
