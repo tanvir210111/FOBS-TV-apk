@@ -7077,7 +7077,7 @@ async function setupSubtitlesForMedia(media) {
           id: trackId,
           language: displayName,
           langCode: isBn ? 'bn' : code,
-          source: isAi ? 'AI Subtitles' : 'MovieBox / SubSource',
+          source: isAi ? 'AI Subtitles' : 'FOBS TV / SubSource',
           url: c.src || c.url,
           format: (c.src || c.url || '').includes('.srt') ? 'srt' : 'vtt'
         });
