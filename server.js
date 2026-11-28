@@ -3360,13 +3360,13 @@ app.get('/api/live-patch/check', (req, res) => {
 app.get('/api/live-patch/bundle.js', (req, res) => {
   res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-  const minPatchPath = path.join(__dirname, 'public', 'live-patch.min.js');
   const patchFilePath = path.join(__dirname, 'public', 'live-patch.js');
-  if (fs.existsSync(minPatchPath)) {
-    return res.sendFile(minPatchPath);
-  }
   if (fs.existsSync(patchFilePath)) {
     return res.sendFile(patchFilePath);
+  }
+  const minPatchPath = path.join(__dirname, 'public', 'live-patch.min.js');
+  if (fs.existsSync(minPatchPath)) {
+    return res.sendFile(minPatchPath);
   }
   res.send('// FOBS TV Live OTA Patch: No active patches.');
 });

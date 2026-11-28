@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.7.0 (Real-Time Messenger-Grade Presence & Live Watching Engine)
+// FOBS TV Live OTA Patch Bundle v2.7.1 (Offline Storage Fix & Branding Cleanup)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.7.0 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.7.0';
+  console.log('⚡ FOBS TV Live Patch v2.7.1 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.7.1';
 
   // 0. Auto-switch APK traffic to fobstv.mediascopeit.tech with Cloudflare Tunnel fallback
   try {
@@ -2977,6 +2977,28 @@
         videoPlayer._ignoreErrors = false;
       };
 
+      const handleOfflineVideoError = () => {
+        console.warn('Offline video load failed for:', videoUrl);
+        videoPlayer._ignoreErrors = false;
+        dismissOverlay();
+        if (isNativeReady && videoBlob && videoUrl !== window._currentOfflineBlobUrl) {
+          console.log('Attempting offline fallback to IndexedDB blob...');
+          try {
+            if (window._currentOfflineBlobUrl) URL.revokeObjectURL(window._currentOfflineBlobUrl);
+          } catch (_) {}
+          const bUrl = URL.createObjectURL(videoBlob);
+          window._currentOfflineBlobUrl = bUrl;
+          videoPlayer.src = bUrl;
+          videoPlayer.load();
+          videoPlayer.play().then(dismissOverlay).catch(dismissOverlay);
+          return;
+        }
+        if (typeof showToast === 'function') {
+          showToast('⚠️ অফলাইন ভিডিও ফাইলটি লোড করা সম্ভব হয়নি। ডিভাইস স্টোরেজ চেক করুন।');
+        }
+      };
+      videoPlayer.addEventListener('error', handleOfflineVideoError, { once: true });
+
       videoPlayer.addEventListener('loadedmetadata', dismissOverlay, { once: true });
       videoPlayer.addEventListener('loadeddata', dismissOverlay, { once: true });
       videoPlayer.addEventListener('canplay', dismissOverlay, { once: true });
@@ -3058,7 +3080,7 @@
             id: 'offline_bn',
             language: 'Bangla (বাংলা)',
             langCode: 'bn',
-            source: isNativeReady ? 'Device Storage (মুভিবক্স)' : 'Offline Storage',
+            source: isNativeReady ? 'Device Storage (FOBS TV)' : 'Offline Storage',
             rawCues: bnCues
           });
         }
@@ -3079,7 +3101,7 @@
             id: 'offline_en',
             language: 'English',
             langCode: 'en',
-            source: isNativeReady ? 'Device Storage (মুভিবক্স)' : 'Offline Storage',
+            source: isNativeReady ? 'Device Storage (FOBS TV)' : 'Offline Storage',
             rawCues: enCues
           });
         }
@@ -3195,7 +3217,7 @@
       const readyTitle = displayTitle || offlineItem?.title || storedItem?.title || 'Video';
       if (typeof showToast === 'function') {
         showToast(isNativeReady
-          ? `⚡ ইন্টারনেট ছাড়াই চলছে (মুভিবক্স ডিভাইস স্টোরেজ): ${readyTitle}`
+          ? `⚡ ইন্টারনেট ছাড়াই চলছে (FOBS TV অফলাইন স্টোরেজ): ${readyTitle}`
           : `⚡ ইন্টারনেট ছাড়াই চলছে: ${readyTitle} (${qStyle.pixel || quality})`
         );
       }
@@ -3529,7 +3551,7 @@
         );
 
         if (typeof showToast === 'function') {
-          showToast(`📥 মুভিবক্স ডাউনলোড শুরু হয়েছে: "${title}" (${opts.quality})`);
+          showToast(`📥 FOBS TV অফলাইন ডাউনলোড শুরু হয়েছে: "${title}" (${opts.quality})`);
         }
         return Promise.resolve();
       }
@@ -3680,7 +3702,7 @@
           minVersionCode: 16,
           forceUpdate: true,
           title: "জরুরি আপডেট: FOBS TV v3.1.8",
-          message: "নতুন v3.1.8 ভার্সনে মুভিবক্স মেথডে ডিভাইস স্টোরেজ ডাউনলোড, অফলাইন বাংলা ও ইংরেজি সাবটাইটেল এবং ০-সেকেন্ডের স্মুথ অফলাইন রেঞ্জ প্লেব্যাক যুক্ত করা হয়েছে। আগের ভার্সনে ডাউনলোড সমস্যা এড়াতে এখনই আপডেট করুন!",
+          message: "নতুন ভার্সনে দ্রুত ডিভাইস স্টোরেজ ডাউনলোড, অফলাইন বাংলা ও ইংরেজি সাবটাইটেল এবং ০-সেকেন্ডের স্মুথ অফলাইন রেঞ্জ প্লেব্যাক যুক্ত করা হয়েছে। আগের ভার্সনে ডাউনলোড সমস্যা এড়াতে এখনই আপডেট করুন!",
           releaseNotes: [],
           downloadUrl: "https://fobstv.duckdns.org/download/apk",
           fallbackUrl: "https://fobstv.duckdns.org/download",
@@ -10175,5 +10197,5 @@ window.renderDownloadsList = renderDownloadsList;;
     console.warn('Realtime presence OTA error:', presErr);
   }
 
-  console.log('✅ FOBS TV Live Patch v2.7.0 active: Real-Time Presence, Live Watching Tracker & In-App Messaging.');
+  console.log('✅ FOBS TV Live Patch v2.7.1 active: Real-Time Presence, Offline Storage & Branding Fixes.');
 })();

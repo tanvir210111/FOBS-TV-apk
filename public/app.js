@@ -12028,7 +12028,7 @@ async function playDownloadedMedia(id) {
             id: 'offline_bn',
             language: 'Bangla (বাংলা)',
             langCode: 'bn',
-            source: isNativeReady ? 'Device Storage (মুভিবক্স)' : 'Offline Storage',
+            source: isNativeReady ? 'Device Storage (FOBS TV)' : 'Offline Storage',
             rawCues: bnCues
           });
         }
@@ -12049,7 +12049,7 @@ async function playDownloadedMedia(id) {
             id: 'offline_en',
             language: 'English',
             langCode: 'en',
-            source: isNativeReady ? 'Device Storage (মুভিবক্স)' : 'Offline Storage',
+            source: isNativeReady ? 'Device Storage (FOBS TV)' : 'Offline Storage',
             rawCues: enCues
           });
         }

@@ -1,7 +1,97 @@
-// FOBS TV Live OTA Patch Bundle v2.5.1 (Bangla Subtitle & FOBS Team Special + Poster Bottom Badge + Fast Image Proxy)
+// FOBS TV Live OTA Patch Bundle v2.7.1 (Offline Storage Fix & Branding Cleanup)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.5.1 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.5.1';
+  console.log('⚡ FOBS TV Live Patch v2.7.1 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.7.1';
+
+  // 0. Auto-switch APK traffic to fobstv.mediascopeit.tech with Cloudflare Tunnel fallback
+  try {
+    const LEGACY_PRIMARY = 'https://fobstv.duckdns.org';
+    const PRIMARY = 'https://fobstv.mediascopeit.tech';
+    const FALLBACK = 'https://bond-mysql-coordinator-drew.trycloudflare.com';
+    const MANIFEST = 'https://cdn.jsdelivr.net/gh/tanvir210111/FOBS-TV-apk@main/public/fallback-url.json';
+    const isApk = typeof window.API_BASE_URL === 'string' && window.API_BASE_URL.startsWith('http');
+    if (isApk && !window._fobsFallbackFetchWrapped) {
+      window._fobsFallbackFetchWrapped = true;
+      window.API_BASE_URL = PRIMARY;
+      window.BACKEND_URL = PRIMARY;
+      let activeFb = '';
+      let resolving = null;
+      const origFetch = window.fetch.bind(window);
+      const getFb = async () => {
+        if (activeFb) return activeFb;
+        try {
+          const ac = new AbortController();
+          const t = setTimeout(() => ac.abort(), 2800);
+          const r = await origFetch(MANIFEST + '?t=' + Date.now(), { signal: ac.signal, cache: 'no-store' });
+          clearTimeout(t);
+          if (r && r.ok) {
+            const j = await r.json();
+            if (j && j.fallback && j.fallback.startsWith('https://')) {
+              activeFb = j.fallback.replace(/\/+$/, '');
+              return activeFb;
+            }
+          }
+        } catch (_) {}
+        activeFb = FALLBACK;
+        return activeFb;
+      };
+      window.fetch = async function(input, init) {
+        let rawUrl = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+        if (rawUrl.startsWith(LEGACY_PRIMARY)) {
+          rawUrl = rawUrl.replace(LEGACY_PRIMARY, window.__fobsUsingFallback && activeFb ? activeFb : PRIMARY);
+          input = typeof input === 'string' ? rawUrl : new Request(rawUrl, input);
+        }
+        if (!rawUrl.startsWith(PRIMARY)) return origFetch(input, init);
+        if (window.__fobsUsingFallback && activeFb) {
+          const rw = rawUrl.replace(PRIMARY, activeFb);
+          return origFetch(typeof input === 'string' ? rw : new Request(rw, input), init);
+        }
+        const ac = new AbortController();
+        const us = init && init.signal;
+        if (us) {
+          if (us.aborted) ac.abort();
+          else us.addEventListener('abort', () => ac.abort(), { once: true });
+        }
+        const timer = setTimeout(() => ac.abort(), 3500);
+        try {
+          const res = await origFetch(input, Object.assign({}, init || {}, { signal: ac.signal }));
+          clearTimeout(timer);
+          return res;
+        } catch (err) {
+          clearTimeout(timer);
+          if (us && us.aborted) throw err;
+          if (!resolving) resolving = getFb().finally(() => { resolving = null; });
+          const fb = await resolving;
+          window.API_BASE_URL = fb;
+          window.__fobsUsingFallback = true;
+          const rw = rawUrl.replace(PRIMARY, fb);
+          return origFetch(typeof input === 'string' ? rw : new Request(rw, input), init);
+        }
+      };
+      document.addEventListener('error', (ev) => {
+        const el = ev && ev.target;
+        if (el && el.tagName === 'IMG' && el.src && (el.src.startsWith(LEGACY_PRIMARY) || el.src.startsWith(PRIMARY)) && !el.dataset.fobsFbTried) {
+          el.dataset.fobsFbTried = '1';
+          const base = el.src.startsWith(LEGACY_PRIMARY) ? LEGACY_PRIMARY : PRIMARY;
+          const fb = activeFb || FALLBACK;
+          window.API_BASE_URL = fb;
+          window.__fobsUsingFallback = true;
+          el.src = el.src.replace(base, fb);
+        }
+      }, true);
+    }
+  } catch (_) {}
+  try {
+    if (localStorage.getItem('fobs_patch_cleared_v268') !== '1') {
+      localStorage.removeItem('fobs_tv_content_cache_v83');
+      localStorage.removeItem('fobs_content_cache');
+      localStorage.removeItem('fobs_tv_last_sync_time');
+      localStorage.setItem('fobs_patch_cleared_v268', '1');
+      if (typeof window.syncContentWithBackend === 'function') {
+        window.syncContentWithBackend({ force: true });
+      }
+    }
+  } catch (_) { }
 
   // Global safe HTML escaper for badges & UI
   function escapeHtml(str) {
@@ -30,14 +120,17 @@
 
   function patchTreEpisodes(target) {
     if (!target) return;
-    target.episodes = REMARRIED_ALL_EPS.slice();
-    if (target.seasons && target.seasons[0]) {
-      target.seasons[0].episodes = REMARRIED_ALL_EPS.slice();
-      target.seasons[0].episodesCount = REMARRIED_ALL_EPS.length;
+    const existingCount = (target.episodes && target.episodes.length) || (target.seasons && target.seasons[0] && target.seasons[0].episodes && target.seasons[0].episodes.length) || 0;
+    if (existingCount < REMARRIED_ALL_EPS.length) {
+      target.episodes = REMARRIED_ALL_EPS.slice();
+      if (target.seasons && target.seasons[0]) {
+        target.seasons[0].episodes = REMARRIED_ALL_EPS.slice();
+        target.seasons[0].episodesCount = REMARRIED_ALL_EPS.length;
+      }
+      target.totalEpisodes = REMARRIED_ALL_EPS.length;
+      target.episodesCount = REMARRIED_ALL_EPS.length;
+      target.duration = `${REMARRIED_ALL_EPS.length} Episodes`;
     }
-    target.totalEpisodes = REMARRIED_ALL_EPS.length;
-    target.episodesCount = REMARRIED_ALL_EPS.length;
-    target.duration = `${REMARRIED_ALL_EPS.length} Episodes`;
     target.isOngoing = true;
     target.badgeRight = 'ONGOING';
     target.status = 'Ongoing';
@@ -699,14 +792,13 @@
     _prefetchedStreams.add(pfKey);
 
     const dPath = media.detailPath || media.mbDetailPath || media.movieboxDetailPath || '';
-    const pfUrl = getAbsoluteApiUrl(`/api/moviebox/stream?id=${encodeURIComponent(sId)}&path=${encodeURIComponent(dPath)}&se=${seNum}&ep=${epNum}&q=480&json=1`);
+    const streamEndpoint = getAbsoluteApiUrl(`/api/moviebox/stream?id=${encodeURIComponent(sId)}&path=${encodeURIComponent(dPath)}&se=${seNum}&ep=${epNum}&q=480`);
+    const pfUrl = `${streamEndpoint}&json=1&prewarm=1`;
     fetch(pfUrl, { priority: 'low' })
       .then(r => r.json())
-      .then(data => {
-        if (data && data.streamUrl) {
-          // Pre-warm upstream TCP/TLS socket and moov atom cache with a tiny 32KB range probe
-          fetch(data.streamUrl, { headers: { Range: 'bytes=0-32767' }, priority: 'low' }).catch(() => { });
-        }
+      .then(() => {
+        // Pre-warm first 1MB of exact playback URL into browser HTTP cache for 0ms start
+        fetch(streamEndpoint, { headers: { Range: 'bytes=0-1048575' }, cache: 'force-cache', priority: 'low' }).catch(() => { });
       })
       .catch(() => { });
   }
@@ -861,7 +953,7 @@
                 }
               }
               if (window.fobsBufferEngine && vp) {
-                window.fobsBufferEngine.start(vp, data.streamUrl || fastUrl, data.size || 0);
+                window.fobsBufferEngine.start(vp, fastUrl, data.size || 0);
               }
             }
           })
@@ -871,9 +963,9 @@
       if (vp) {
         vp.addEventListener('canplay', triggerQualityDiscovery, { once: true });
         vp.addEventListener('playing', triggerQualityDiscovery, { once: true });
-        setTimeout(triggerQualityDiscovery, 4000);
+        setTimeout(triggerQualityDiscovery, 1500);
       } else {
-        setTimeout(triggerQualityDiscovery, 2000);
+        setTimeout(triggerQualityDiscovery, 1000);
       }
     }
 
@@ -1417,10 +1509,12 @@
 
     start(video, streamUrl, totalBytes = 0) {
       this.stop();
+      this.stop();
       this.video = video;
       this.streamUrl = streamUrl;
       this.totalBytes = totalBytes || 0;
       this.isPrefetching = false;
+      this.nextEpPrewarmed = false;
 
       if (!video) return;
 
@@ -1432,7 +1526,13 @@
 
       // Start buffer health monitoring
       this.timer = setInterval(() => this.tick(), 2000);
-      console.log('⚡ [FobsBufferEngine] Continuous buffer engine active with preload=auto.');
+
+      // Start Netflix/YouTube-style continuous background video prefetcher to end of video
+      if (this.streamUrl) {
+        this.abortController = new AbortController();
+        this.startContinuousPrefetch(this.streamUrl, this.abortController.signal);
+      }
+      console.log('⚡ [FobsBufferEngine] Continuous end-to-end buffer engine active.');
     }
 
     stop() {
@@ -1440,7 +1540,89 @@
         clearInterval(this.timer);
         this.timer = null;
       }
+      if (this.abortController) {
+        try { this.abortController.abort(); } catch (_) { }
+        this.abortController = null;
+      }
       this.isPrefetching = false;
+    }
+
+    async startContinuousPrefetch(url, signal) {
+      if (!url || this.isPrefetching) return;
+      this.isPrefetching = true;
+      const CHUNK_BYTES = 2 * 1024 * 1024; // 2 MB sequential chunks
+      let offset = 0;
+
+      try {
+        // Probe total file size if unknown
+        if (!this.totalBytes || this.totalBytes <= 0) {
+          const probe = await fetch(url, {
+            headers: { Range: 'bytes=0-1048575' },
+            cache: 'force-cache',
+            priority: 'low',
+            signal
+          });
+          if (!probe.ok) return;
+          const cr = probe.headers.get('content-range');
+          if (cr) {
+            const m = cr.match(/bytes\s+\d+-\d+\/(\d+)/);
+            if (m) this.totalBytes = parseInt(m[1], 10);
+          }
+          await probe.arrayBuffer();
+          offset = 1048576;
+        }
+
+        const total = this.totalBytes;
+        if (!total || total <= 0) return;
+
+        while (offset < total && !signal.aborted) {
+          const v = this.video;
+          if (!v || v.ended) break;
+
+          // Pace gently: if active playback has < 5s buffered ahead, yield bandwidth to <video>
+          const ahead = this.getAheadBufferedSeconds();
+          if (!v.paused && ahead < 5) {
+            await new Promise(r => setTimeout(r, 350));
+            continue;
+          }
+
+          const end = Math.min(offset + CHUNK_BYTES - 1, total - 1);
+          try {
+            const resp = await fetch(url, {
+              headers: { Range: `bytes=${offset}-${end}` },
+              cache: 'force-cache',
+              priority: 'low',
+              signal
+            });
+            if (!resp.ok) {
+              await new Promise(r => setTimeout(r, 1500));
+              continue;
+            }
+            await resp.arrayBuffer();
+            offset = end + 1;
+
+            // At 50% buffered, prewarm next episode in series if available
+            if (!this.nextEpPrewarmed && offset >= total * 0.5) {
+              this.nextEpPrewarmed = true;
+              const m = typeof getActiveMedia === 'function' ? getActiveMedia() : window.appState?.currentMedia;
+              const curSe = window.appState?.currentSeason || 1;
+              const curEp = window.appState?.currentEpisodeNumber || 0;
+              if (m && curEp > 0 && typeof window.prefetchStream === 'function') {
+                window.prefetchStream(m, curSe, curEp + 1);
+              }
+            }
+          } catch (err) {
+            if (signal.aborted || err?.name === 'AbortError') break;
+            await new Promise(r => setTimeout(r, 1500));
+          }
+        }
+        if (!signal.aborted && offset >= total) {
+          console.log(`✅ [FobsBufferEngine] Full video (${(total / (1024 * 1024)).toFixed(1)} MB) buffered in browser cache!`);
+        }
+      } catch (_) {
+      } finally {
+        this.isPrefetching = false;
+      }
     }
 
     setupBufferingListeners(v) {
@@ -2795,6 +2977,28 @@
         videoPlayer._ignoreErrors = false;
       };
 
+      const handleOfflineVideoError = () => {
+        console.warn('Offline video load failed for:', videoUrl);
+        videoPlayer._ignoreErrors = false;
+        dismissOverlay();
+        if (isNativeReady && videoBlob && videoUrl !== window._currentOfflineBlobUrl) {
+          console.log('Attempting offline fallback to IndexedDB blob...');
+          try {
+            if (window._currentOfflineBlobUrl) URL.revokeObjectURL(window._currentOfflineBlobUrl);
+          } catch (_) {}
+          const bUrl = URL.createObjectURL(videoBlob);
+          window._currentOfflineBlobUrl = bUrl;
+          videoPlayer.src = bUrl;
+          videoPlayer.load();
+          videoPlayer.play().then(dismissOverlay).catch(dismissOverlay);
+          return;
+        }
+        if (typeof showToast === 'function') {
+          showToast('⚠️ অফলাইন ভিডিও ফাইলটি লোড করা সম্ভব হয়নি। ডিভাইস স্টোরেজ চেক করুন।');
+        }
+      };
+      videoPlayer.addEventListener('error', handleOfflineVideoError, { once: true });
+
       videoPlayer.addEventListener('loadedmetadata', dismissOverlay, { once: true });
       videoPlayer.addEventListener('loadeddata', dismissOverlay, { once: true });
       videoPlayer.addEventListener('canplay', dismissOverlay, { once: true });
@@ -2876,7 +3080,7 @@
             id: 'offline_bn',
             language: 'Bangla (বাংলা)',
             langCode: 'bn',
-            source: isNativeReady ? 'Device Storage (মুভিবক্স)' : 'Offline Storage',
+            source: isNativeReady ? 'Device Storage (FOBS TV)' : 'Offline Storage',
             rawCues: bnCues
           });
         }
@@ -2897,7 +3101,7 @@
             id: 'offline_en',
             language: 'English',
             langCode: 'en',
-            source: isNativeReady ? 'Device Storage (মুভিবক্স)' : 'Offline Storage',
+            source: isNativeReady ? 'Device Storage (FOBS TV)' : 'Offline Storage',
             rawCues: enCues
           });
         }
@@ -3013,7 +3217,7 @@
       const readyTitle = displayTitle || offlineItem?.title || storedItem?.title || 'Video';
       if (typeof showToast === 'function') {
         showToast(isNativeReady
-          ? `⚡ ইন্টারনেট ছাড়াই চলছে (মুভিবক্স ডিভাইস স্টোরেজ): ${readyTitle}`
+          ? `⚡ ইন্টারনেট ছাড়াই চলছে (FOBS TV অফলাইন স্টোরেজ): ${readyTitle}`
           : `⚡ ইন্টারনেট ছাড়াই চলছে: ${readyTitle} (${qStyle.pixel || quality})`
         );
       }
@@ -3347,7 +3551,7 @@
         );
 
         if (typeof showToast === 'function') {
-          showToast(`📥 মুভিবক্স ডাউনলোড শুরু হয়েছে: "${title}" (${opts.quality})`);
+          showToast(`📥 FOBS TV অফলাইন ডাউনলোড শুরু হয়েছে: "${title}" (${opts.quality})`);
         }
         return Promise.resolve();
       }
@@ -3498,7 +3702,7 @@
           minVersionCode: 16,
           forceUpdate: true,
           title: "জরুরি আপডেট: FOBS TV v3.1.8",
-          message: "নতুন v3.1.8 ভার্সনে মুভিবক্স মেথডে ডিভাইস স্টোরেজ ডাউনলোড, অফলাইন বাংলা ও ইংরেজি সাবটাইটেল এবং ০-সেকেন্ডের স্মুথ অফলাইন রেঞ্জ প্লেব্যাক যুক্ত করা হয়েছে। আগের ভার্সনে ডাউনলোড সমস্যা এড়াতে এখনই আপডেট করুন!",
+          message: "নতুন ভার্সনে দ্রুত ডিভাইস স্টোরেজ ডাউনলোড, অফলাইন বাংলা ও ইংরেজি সাবটাইটেল এবং ০-সেকেন্ডের স্মুথ অফলাইন রেঞ্জ প্লেব্যাক যুক্ত করা হয়েছে। আগের ভার্সনে ডাউনলোড সমস্যা এড়াতে এখনই আপডেট করুন!",
           releaseNotes: [],
           downloadUrl: "https://fobstv.duckdns.org/download/apk",
           fallbackUrl: "https://fobstv.duckdns.org/download",
@@ -3766,14 +3970,70 @@
             textLines.pop();
           }
 
-          const text = textLines.join('\n')
-            .replace(/<[^>]+>/g, '')
-            .replace(/\{[^\}]+\}/g, '')
+          const rawLines = textLines.join('\n')
             .replace(/&rlm;|&lrm;|&nbsp;/gi, ' ')
             .trim();
 
+          // Convert ASS/SSA color tags {\c&HBBGGRR&} / {\1c&HBBGGRR&} & HTML <font color="..."> safely
+          const assToHtml = (s) => {
+            let openSpans = 0;
+            let out = s.replace(/\{\\(?:1?c)(?:&H([0-9a-fA-F]{6})&?)?\}/g, (_, bgr) => {
+              if (!bgr) {
+                if (openSpans > 0) { openSpans--; return '</span>'; }
+                return '';
+              }
+              const rgb = '#' + bgr.slice(4, 6) + bgr.slice(2, 4) + bgr.slice(0, 2);
+              const closePrev = openSpans > 0 ? (openSpans--, '</span>') : '';
+              openSpans++;
+              return closePrev + `<span style="color:${rgb} !important;">`;
+            });
+            out = out.replace(/\{\\r\}/g, () => {
+              const closes = '</span>'.repeat(openSpans);
+              openSpans = 0;
+              return closes;
+            });
+            out = out.replace(/\{[^\}]+\}/g, '');
+            // Preserve safe <font color="...">, <span style="color:...">, <b>, <i>, <u>
+            const tokens = [];
+            out = out
+              .replace(/<font\b[^>]*color=["']?([#a-zA-Z0-9(),.\s]+)["']?[^>]*>/gi, (_, col) => {
+                const c = col.trim().replace(/[^#a-zA-Z0-9(),.\s]/g, '');
+                tokens.push(`<span style="color:${c} !important;">`);
+                return `__TOK_${tokens.length - 1}__`;
+              })
+              .replace(/<\/font>/gi, () => {
+                tokens.push('</span>');
+                return `__TOK_${tokens.length - 1}__`;
+              })
+              .replace(/<span\b[^>]*style=["'][^"']*color\s*:\s*([#a-zA-Z0-9(),.\s]+)[^"']*["'][^>]*>/gi, (_, col) => {
+                const c = col.trim().replace(/[^#a-zA-Z0-9(),.\s]/g, '');
+                tokens.push(`<span style="color:${c} !important;">`);
+                return `__TOK_${tokens.length - 1}__`;
+              })
+              .replace(/<\/span>/gi, () => {
+                tokens.push('</span>');
+                return `__TOK_${tokens.length - 1}__`;
+              })
+              .replace(/<(\/?)(b|i|u)>/gi, (_, sl, tag) => {
+                tokens.push(`<${sl}${tag.toLowerCase()}>`);
+                return `__TOK_${tokens.length - 1}__`;
+              })
+              .replace(/<[^>]+>/g, '');
+            // Escape any stray < or > in text, then restore safe tokens and <br>
+            out = out.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            out = out.replace(/__TOK_(\d+)__/g, (_, idx) => tokens[Number(idx)] || '');
+            if (openSpans > 0) out += '</span>'.repeat(openSpans);
+            return out.replace(/\n/g, '<br>');
+          };
+
+          const html = assToHtml(rawLines);
+          const text = rawLines
+            .replace(/<[^>]+>/g, '')
+            .replace(/\{[^\}]+\}/g, '')
+            .trim();
+
           if (text && startTime !== null && endTime !== null && endTime > startTime) {
-            cues.push({ startTime, endTime, text });
+            cues.push({ startTime, endTime, text, html });
           }
           continue;
         }
@@ -3781,6 +4041,7 @@
       }
       return cues;
     }
+    window.parseSubtitleTextToCues = parseSubtitleTextToCues;
 
     window.triggerManualSrtUpload = function () {
       let input = document.getElementById('customSrtFileInput');
@@ -4098,18 +4359,20 @@
             if (state) {
               const fobsTrack = {
                 id: `fobs_special_sub_remarried_ep${ep}`,
-                language: 'FOBS Team Special Sub (বাংলা)',
+                language: 'FOBS BSub',
+                label: 'FOBS BSub',
                 langCode: 'bn',
-                source: 'FOBS Team Special',
+                source: 'FOBS BSub',
                 url: `/subtitles/the_remarried_empress_s1_ep${ep}_fobs.vtt`,
                 format: 'vtt',
                 isFobsSpecial: true
               };
               const enTrack = {
                 id: `local_en_the_remarried_empress_s1_ep${ep}_en`,
-                language: 'English',
+                language: 'ESub',
+                label: 'ESub',
                 langCode: 'en',
-                source: 'Official / ESub',
+                source: 'ESub',
                 url: `/subtitles/the_remarried_empress_s1_ep${ep}_en.vtt`,
                 format: 'vtt'
               };
@@ -4123,6 +4386,25 @@
           const ret = await origSetupSubtitles.apply(this, arguments);
           const state = window.subtitleState;
           if (state && Array.isArray(state.availableTracks) && state.availableTracks.length > 0) {
+            const fobsSet = typeof window.getFobsSpecialIdSet === 'function' ? window.getFobsSpecialIdSet() : new Set();
+            const isFobsItem = fobsSet.has(String(media.id || '')) || (media.subjectId && fobsSet.has(String(media.subjectId))) || state.availableTracks.some(t => t.isFobsSpecial || t.label === 'FOBS BSub');
+            if (isFobsItem) {
+              const fobsTracks = state.availableTracks
+                .filter(t => t.isFobsSpecial || t.label === 'FOBS BSub' || t.source === 'FOBS BSub' || t.source === 'FOBS Team Special' || (t.url && String(t.url).includes('/subtitles/custom_')))
+                .map(t => ({ ...t, label: 'FOBS BSub', language: 'FOBS BSub', source: 'FOBS BSub', langCode: 'bn', isFobsSpecial: true }));
+              const enTrack = state.availableTracks.find(t => (t.langCode === 'en' || /english|^esub$/i.test(t.language || '')) && !t.isAi)
+                || state.availableTracks.find(t => t.langCode === 'en' || /english|^esub$/i.test(t.language || ''));
+              const finalFobsTracks = [...fobsTracks];
+              if (enTrack) finalFobsTracks.push({ ...enTrack, label: 'ESub', language: 'ESub', source: 'ESub', langCode: 'en' });
+              state.availableTracks = finalFobsTracks;
+              if (typeof window.renderSubtitleLists === 'function') window.renderSubtitleLists();
+              const defTrack = finalFobsTracks[0];
+              if (defTrack && typeof window.selectSubtitleTrack === 'function') {
+                window.selectSubtitleTrack(defTrack.id);
+              }
+              return ret;
+            }
+
             const tracks = state.availableTracks;
             const isHumanSub = (t) => !t.isAi && !t.language?.toLowerCase().includes('ai') && !t.source?.toLowerCase().includes('ai');
             const isAiSub = (t) => !!t.isAi || t.language?.toLowerCase().includes('ai') || t.source?.toLowerCase().includes('ai');
@@ -4183,11 +4465,21 @@
 
         // Verification & Anti-ESub Safeguard: If user selected Bangla, ensure Bengali text is rendered
         if (track && (track.langCode === 'bn' || (track.language && track.language.includes('Bangla')))) {
-          const isTre = track.isFobsSpecial || (window.appState?.currentMedia?.title || '').toLowerCase().includes('remarried empress');
+          const isTre = track.isFobsSpecial || (window.appState?.currentMedia?.title || '').toLowerCase().includes('remarried empress') || window.appState?.currentMedia?.id === 'mb-s-579116273137862480';
           const subBtnLabel = document.getElementById('playerSubtitleBtnLabel');
           if (subBtnLabel) subBtnLabel.innerText = isTre ? 'FOBS Sub' : 'BN Sub';
           const subToggle = document.getElementById('lsSubtitleToggle');
           if (subToggle) subToggle.checked = true;
+
+          if (isTre) {
+            if (window.subtitleState) window.subtitleState.syncOffset = 0.0;
+            if (state) state.syncOffset = 0.0;
+            try {
+              const saved = JSON.parse(localStorage.getItem('fobs_subtitle_settings') || '{}');
+              if (saved.syncOffset) { saved.syncOffset = 0.0; localStorage.setItem('fobs_subtitle_settings', JSON.stringify(saved)); }
+            } catch (_) {}
+            if (typeof window.updateSyncUI === 'function') window.updateSyncUI();
+          }
 
           const hasBengaliCues = state && Array.isArray(state.cues) && state.cues.length > 0 && state.cues.some(c => /[\u0980-\u09FF]/.test(c.text));
           if (!hasBengaliCues) {
@@ -4196,6 +4488,14 @@
               try {
                 const rawEp = window.appState?.currentEpisode?.episode || window.appState?.currentEpisodeNumber || 1;
                 const ep = Math.max(1, parseInt(rawEp, 10) || 1);
+                if (window.subtitleState) {
+                  window.subtitleState.syncOffset = 0.0;
+                  try {
+                    const saved = JSON.parse(localStorage.getItem('fobs_subtitle_settings') || '{}');
+                    if (saved.syncOffset) { saved.syncOffset = 0.0; localStorage.setItem('fobs_subtitle_settings', JSON.stringify(saved)); }
+                  } catch (_) {}
+                }
+                if (typeof window.updateSyncUI === 'function') window.updateSyncUI();
                 const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
                 const vttUrl = `${apiBase}/subtitles/the_remarried_empress_s1_ep${ep}_fobs.vtt?_t=${Date.now()}`;
                 const directRes = await fetch(vttUrl, { cache: 'no-store' });
@@ -4203,6 +4503,7 @@
                 const freshCues = (typeof window.parseSubtitleTextToCues === 'function') ? window.parseSubtitleTextToCues(directText) : [];
                 if (freshCues.length > 0) {
                   state.cues = freshCues;
+                  state.syncOffset = 0.0;
                   state.enabled = true;
                   if (subBtnLabel) subBtnLabel.innerText = 'FOBS Sub';
                   const vp = document.getElementById('mainVideoPlayer');
@@ -4254,18 +4555,20 @@
           const ep = Math.max(1, parseInt(rawEp, 10) || 1);
           const fobsTrack = {
             id: `fobs_special_sub_remarried_ep${ep}`,
-            language: 'FOBS Team Special Sub (বাংলা)',
+            language: 'FOBS BSub',
+            label: 'FOBS BSub',
             langCode: 'bn',
-            source: 'FOBS Team Special',
+            source: 'FOBS BSub',
             url: `/subtitles/the_remarried_empress_s1_ep${ep}_fobs.vtt`,
             format: 'vtt',
             isFobsSpecial: true
           };
           const enTrack = {
             id: `local_en_the_remarried_empress_s1_ep${ep}_en`,
-            language: 'English',
+            language: 'ESub',
+            label: 'ESub',
             langCode: 'en',
-            source: 'Official / ESub',
+            source: 'ESub',
             url: `/subtitles/the_remarried_empress_s1_ep${ep}_en.vtt`,
             format: 'vtt'
           };
@@ -8022,13 +8325,42 @@ window.renderDownloadsList = renderDownloadsList;;
       }
     };
 
-    // 39.2 Subtitle Auto-Sync Engine
+    // 39.2 Subtitle Auto-Sync Engine (Client-side Runtime Span & Cue Alignment)
     window.autoSyncSubtitlesToVideo = async function() {
       const vp = document.getElementById('mainVideoPlayer');
       const state = window.subtitleState || (typeof subtitleState !== 'undefined' ? subtitleState : null);
       if (!vp || !state) {
         if (typeof showToast === 'function') {
           showToast('⚠️ প্লেয়ার প্রস্তুত নয়', 'warning');
+        }
+        return;
+      }
+
+      const isTre = (window.appState?.currentMedia?.title || '').toLowerCase().includes('remarried empress') || window.appState?.currentMedia?.id === 'mb-s-579116273137862480';
+      if (isTre) {
+        state.syncOffset = 0.0;
+        if (window.subtitleState) window.subtitleState.syncOffset = 0.0;
+        try {
+          const saved = JSON.parse(localStorage.getItem('fobs_subtitle_settings') || '{}');
+          if (saved.syncOffset) { saved.syncOffset = 0.0; localStorage.setItem('fobs_subtitle_settings', JSON.stringify(saved)); }
+        } catch (_) {}
+        try {
+          const rawEp = window.appState?.currentEpisode?.episode || window.appState?.currentEpisodeNumber || 1;
+          const ep = Math.max(1, parseInt(rawEp, 10) || 1);
+          const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+          const vttUrl = `${apiBase}/subtitles/the_remarried_empress_s1_ep${ep}_fobs.vtt?_t=${Date.now()}`;
+          const res = await fetch(vttUrl, { cache: 'no-store' });
+          const text = await res.text();
+          if (typeof window.parseSubtitleTextToCues === 'function') {
+            state.cues = window.parseSubtitleTextToCues(text);
+          }
+        } catch (_) {}
+        if (typeof renderActiveSubtitleCue === 'function') {
+          renderActiveSubtitleCue((vp.currentTime || 0) + (window.appState?.streamSeekOffset || 0));
+        }
+        if (typeof window.updateSyncUI === 'function') window.updateSyncUI();
+        if (typeof showToast === 'function') {
+          showToast('⚡ দ্য রিম্যারিড এমপ্রেস: সাবটাইটেল মূল ফ্রেম-সিঙ্কে রিসেট হয়েছে (০.০ সেকেন্ড)', 'success');
         }
         return;
       }
@@ -8123,20 +8455,17 @@ window.renderDownloadsList = renderDownloadsList;;
       }
 
       if (Math.abs(syncAdjustment) < 0.1) {
-        syncAdjustment = 1.5;
+        syncAdjustment = 1.0;
       }
 
+      // Clean single-source sync adjustment via state.syncOffset (without mutating base cue timestamps)
       state.syncOffset = (state.syncOffset || 0) + syncAdjustment;
-      for (const c of cues) {
-        c.startTime += syncAdjustment;
-        c.start = c.startTime;
-        c.endTime += syncAdjustment;
-        c.end = c.endTime;
-      }
 
       if (typeof renderActiveSubtitleCue === 'function') {
         renderActiveSubtitleCue(currentPos + (window.appState?.streamSeekOffset || 0));
       }
+
+      if (typeof window.updateSyncUI === 'function') window.updateSyncUI();
 
       const sign = syncAdjustment > 0 ? `+${syncAdjustment.toFixed(1)}s` : `${syncAdjustment.toFixed(1)}s`;
       if (typeof showToast === 'function') {
@@ -8204,6 +8533,8 @@ window.renderDownloadsList = renderDownloadsList;;
 
       let initialPinchDist = null;
       let initialFontSize = 18;
+      let initialMidY = null;
+      let initialOffset = 68;
       let isPinching = false;
 
       function isPointInVideo(x, y) {
@@ -8214,7 +8545,7 @@ window.renderDownloadsList = renderDownloadsList;;
         return (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom);
       }
 
-      // Use capture: true on window so 2-finger pinch is caught before any tap/gesture detector
+      // Use capture: true on window so 2-finger pinch (size) & 2-finger vertical drag (up/down) are caught
       window.addEventListener('touchstart', (e) => {
         if (e.touches && e.touches.length === 2) {
           const t0 = e.touches[0];
@@ -8222,14 +8553,23 @@ window.renderDownloadsList = renderDownloadsList;;
           if (isPointInVideo(t0.clientX, t0.clientY) || isPointInVideo(t1.clientX, t1.clientY)) {
             isPinching = true;
             initialPinchDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+            initialMidY = (t0.clientY + t1.clientY) / 2;
             const savedSize = parseInt(localStorage.getItem('fobs_subtitle_size') || '18', 10);
             initialFontSize = (window.subtitleState && window.subtitleState.fontSize) || savedSize || 18;
+            let savedOff = 68;
+            try {
+              const st = JSON.parse(localStorage.getItem('fobs_subtitle_settings') || '{}');
+              if (st.verticalOffset !== undefined) savedOff = parseInt(st.verticalOffset, 10) || 68;
+            } catch (_) {}
+            initialOffset = (window.subtitleState && window.subtitleState.verticalOffset !== undefined)
+              ? window.subtitleState.verticalOffset
+              : savedOff;
 
             // Show preview cue if no subtitle is currently visible
             const overlay = document.getElementById('customSubtitleOverlay');
             const cueTextEl = document.getElementById('customSubtitleCueText');
             if (overlay && cueTextEl && (!cueTextEl.innerText || overlay.style.display === 'none')) {
-              cueTextEl.innerText = '[ Subtitle Size Preview ]';
+              cueTextEl.innerText = '[ Subtitle Preview ]';
               overlay.style.display = 'flex';
               overlay.style.visibility = 'visible';
               overlay.style.opacity = '1';
@@ -8245,16 +8585,21 @@ window.renderDownloadsList = renderDownloadsList;;
           const t0 = e.touches[0];
           const t1 = e.touches[1];
           const currentDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
-          const scale = currentDist / initialPinchDist;
-          const newSize = Math.round(Math.min(45, Math.max(12, initialFontSize * scale)));
+          const distDelta = Math.abs(currentDist - initialPinchDist);
 
-          if (window.subtitleState) window.subtitleState.fontSize = newSize;
-          document.documentElement.style.setProperty('--fobs-sub-pinch-size', `${newSize}px`);
-          const cueTextEl = document.getElementById('customSubtitleCueText');
-          if (cueTextEl) {
-            cueTextEl.style.setProperty('font-size', `${newSize}px`, 'important');
+          // 2-Finger Pinch -> Resize subtitle font only (1-finger drag handles up/down position)
+          if (distDelta > 10) {
+            const scale = currentDist / initialPinchDist;
+            const newSize = Math.round(Math.min(45, Math.max(12, initialFontSize * scale)));
+
+            if (window.subtitleState) window.subtitleState.fontSize = newSize;
+            document.documentElement.style.setProperty('--fobs-sub-pinch-size', `${newSize}px`);
+            const cueTextEl = document.getElementById('customSubtitleCueText');
+            if (cueTextEl) {
+              cueTextEl.style.setProperty('font-size', `${newSize}px`, 'important');
+            }
+            showHud(newSize);
           }
-          showHud(newSize);
         }
       }, { capture: true, passive: false });
 
@@ -8262,22 +8607,31 @@ window.renderDownloadsList = renderDownloadsList;;
         if (isPinching && (!e.touches || e.touches.length < 2)) {
           isPinching = false;
           initialPinchDist = null;
+          initialMidY = null;
           const finalSize = (window.subtitleState && window.subtitleState.fontSize) || 18;
+          const finalOffset = (window.subtitleState && window.subtitleState.verticalOffset !== undefined)
+            ? window.subtitleState.verticalOffset
+            : initialOffset;
           try {
             localStorage.setItem('fobs_subtitle_size', String(finalSize));
             const saved = JSON.parse(localStorage.getItem('fobs_subtitle_settings') || '{}');
             saved.fontSize = finalSize;
+            saved.position = 'bottom';
+            saved.verticalOffset = finalOffset;
             localStorage.setItem('fobs_subtitle_settings', JSON.stringify(saved));
           } catch (_) {}
           if (typeof window.setSubtitleSize === 'function') {
             try { window.setSubtitleSize(finalSize); } catch (_) {}
+          }
+          if (typeof window.applySubtitlePosition === 'function') {
+            try { window.applySubtitlePosition(); } catch (_) {}
           }
           const overlay = document.getElementById('customSubtitleOverlay');
           const cueTextEl = document.getElementById('customSubtitleCueText');
           if (overlay && overlay._isPinchPreview && cueTextEl) {
             overlay._isPinchPreview = false;
             setTimeout(() => {
-              if (overlay._isPinchPreview === false && cueTextEl.innerText === '[ Subtitle Size Preview ]') {
+              if (overlay._isPinchPreview === false && cueTextEl.innerText === '[ Subtitle Preview ]') {
                 cueTextEl.innerText = '';
                 overlay.style.display = 'none';
               }
@@ -8321,57 +8675,186 @@ window.renderDownloadsList = renderDownloadsList;;
         try { ptStrip.remove(); } catch (_) {}
       }
 
-      // 2. Inject Styles ensuring subtitles live inside video frame with ZERO touch obstruction
+      // 2. Inject/Update Styles ensuring subtitles live inside video frame with 1-finger drag support
       let styleEl = document.getElementById('fobsTouchFreeInVideoSubStyle');
       if (!styleEl) {
         styleEl = document.createElement('style');
         styleEl.id = 'fobsTouchFreeInVideoSubStyle';
+        document.head.appendChild(styleEl);
+      }
+      if (styleEl.dataset.patchVer !== '2.5.9') {
+        styleEl.dataset.patchVer = '2.5.9';
         styleEl.innerHTML = `
           .custom-subtitle-overlay {
             position: absolute !important;
-            bottom: var(--sub-bottom-offset, 52px) !important;
+            bottom: var(--sub-bottom-offset, 14px) !important;
             left: 0 !important;
             right: 0 !important;
             display: flex !important;
             align-items: center !important;
             justify-content: center !important;
             pointer-events: none !important;
-            z-index: 1000000 !important;
+            z-index: 2000004 !important;
             padding: 0 16px !important;
             text-align: center !important;
           }
           body.fullscreen-landscape .custom-subtitle-overlay,
           body.is-fullscreen .custom-subtitle-overlay {
-            bottom: var(--sub-bottom-offset, 76px) !important;
+            bottom: var(--sub-bottom-offset, 28px) !important;
             padding: 0 44px !important;
-            z-index: 1000000 !important;
+            z-index: 2000004 !important;
             pointer-events: none !important;
           }
           @media (orientation: landscape) {
             .custom-subtitle-overlay {
-              bottom: var(--sub-bottom-offset, 76px) !important;
+              bottom: var(--sub-bottom-offset, 28px) !important;
               padding: 0 44px !important;
-              z-index: 1000000 !important;
+              z-index: 2000004 !important;
               pointer-events: none !important;
             }
           }
           .custom-subtitle-cue, #customSubtitleCueText {
-            pointer-events: none !important;
+            pointer-events: auto !important;
             user-select: none !important;
             -webkit-user-select: none !important;
             touch-action: none !important;
+            cursor: ns-resize !important;
             font-size: var(--fobs-sub-pinch-size, 18px) !important;
           }
           .portrait-subtitle-strip, #portraitSubStrip {
             display: none !important;
           }
         `;
-        document.head.appendChild(styleEl);
       }
 
-      // 3. Hook renderActiveSubtitleCue so cues always render inside video overlay
-      if (!window._fobsRenderSubCueHookedV2) {
-        window._fobsRenderSubCueHookedV2 = true;
+      // One-time migration from legacy 68px default to clean bottom 14px/28px
+      if (!localStorage.getItem('fobs_sub_pos_migrated_v258')) {
+        try {
+          localStorage.setItem('fobs_sub_pos_migrated_v258', '1');
+          const saved = JSON.parse(localStorage.getItem('fobs_subtitle_settings') || '{}');
+          if (!saved.position || saved.position === 'bottom') {
+            if (saved.verticalOffset === undefined || saved.verticalOffset === 68 || saved.verticalOffset > 120) {
+              const defOff = (document.body.classList.contains('fullscreen-landscape') || document.body.classList.contains('is-fullscreen') || window.innerWidth > window.innerHeight) ? 28 : 14;
+              saved.position = 'bottom';
+              saved.verticalOffset = defOff;
+              localStorage.setItem('fobs_subtitle_settings', JSON.stringify(saved));
+              if (window.subtitleState) {
+                window.subtitleState.position = 'bottom';
+                window.subtitleState.verticalOffset = defOff;
+              }
+            }
+          }
+        } catch (_) {}
+      }
+
+      // 3. Override applySubtitlePosition & setSubtitlePosition so Style -> Bottom/Center/Top always works
+      if (!window._fobsSubPosHookedV4) {
+        window._fobsSubPosHookedV4 = true;
+        const getDefaultBottomOffset = () => {
+          const isLandscape = document.body.classList.contains('fullscreen-landscape') || document.body.classList.contains('is-fullscreen') || window.innerWidth > window.innerHeight;
+          return isLandscape ? 28 : 14;
+        };
+
+        window.applySubtitlePosition = function() {
+          const overlay = document.getElementById('customSubtitleOverlay');
+          if (!overlay) return;
+          let st = window.subtitleState || {};
+          try {
+            const saved = JSON.parse(localStorage.getItem('fobs_subtitle_settings') || '{}');
+            if (!st.position && saved.position) st.position = saved.position;
+            if (st.verticalOffset === undefined && saved.verticalOffset !== undefined) st.verticalOffset = saved.verticalOffset;
+          } catch (_) {}
+          const pos = st.position || 'bottom';
+          const vc = document.getElementById('videoContainer') || document.querySelector('.video-container');
+          const maxH = vc && vc.clientHeight ? Math.max(90, vc.clientHeight - 44) : 280;
+          const defOff = getDefaultBottomOffset();
+          const rawOff = st.verticalOffset !== undefined ? Number(st.verticalOffset) : defOff;
+          const offset = Math.max(8, Math.min(maxH, isNaN(rawOff) ? defOff : rawOff));
+
+          if (pos === 'top') {
+            overlay.style.setProperty('bottom', 'auto', 'important');
+            overlay.style.setProperty('top', `${Math.max(12, Math.min(maxH, offset))}px`, 'important');
+            overlay.style.setProperty('transform', 'none', 'important');
+            overlay.style.setProperty('--sub-bottom-offset', 'auto');
+          } else if (pos === 'center') {
+            overlay.style.setProperty('bottom', 'auto', 'important');
+            overlay.style.setProperty('top', '48%', 'important');
+            overlay.style.setProperty('transform', 'translateY(-50%)', 'important');
+            overlay.style.setProperty('--sub-bottom-offset', 'auto');
+          } else {
+            overlay.style.setProperty('top', 'auto', 'important');
+            overlay.style.setProperty('transform', 'none', 'important');
+            overlay.style.setProperty('bottom', `${offset}px`, 'important');
+            overlay.style.setProperty('--sub-bottom-offset', `${offset}px`);
+          }
+        };
+
+        window.setSubtitlePosition = function(pos) {
+          const defaultOff = pos === 'top' ? 24 : (pos === 'center' ? 0 : getDefaultBottomOffset());
+          if (window.subtitleState) {
+            window.subtitleState.position = pos;
+            window.subtitleState.verticalOffset = defaultOff;
+          }
+          try {
+            const saved = JSON.parse(localStorage.getItem('fobs_subtitle_settings') || '{}');
+            saved.position = pos;
+            saved.verticalOffset = defaultOff;
+            localStorage.setItem('fobs_subtitle_settings', JSON.stringify(saved));
+          } catch (_) {}
+          window.applySubtitlePosition();
+          if (typeof window.updatePositionUI === 'function') {
+            try { window.updatePositionUI(); } catch (_) {}
+          }
+          if (typeof window.showToast === 'function') {
+            try { window.showToast(`Subtitle Position: ${String(pos).toUpperCase()}`); } catch (_) {}
+          }
+        };
+
+        // Ensure Style -> Text Color & Border Color update #customSubtitleCueText immediately (even when paused)
+        const origSetSubTextColor = window.setSubtitleTextColor;
+        window.setSubtitleTextColor = function(color) {
+          if (window.subtitleState) window.subtitleState.textColor = color;
+          try {
+            const saved = JSON.parse(localStorage.getItem('fobs_subtitle_settings') || '{}');
+            saved.textColor = color;
+            localStorage.setItem('fobs_subtitle_settings', JSON.stringify(saved));
+          } catch (_) {}
+          if (typeof origSetSubTextColor === 'function') {
+            try { origSetSubTextColor.apply(this, arguments); } catch (_) {}
+          }
+          const cueEl = document.getElementById('customSubtitleCueText');
+          if (cueEl) {
+            if (typeof window.applySubtitleStylesToElement === 'function') {
+              try { window.applySubtitleStylesToElement(cueEl); } catch (_) {}
+            }
+            cueEl.style.setProperty('color', color, 'important');
+          }
+          if (typeof window.renderActiveSubtitleCue === 'function') {
+            try { window.renderActiveSubtitleCue(); } catch (_) {}
+          }
+        };
+
+        const origSetSubBorderColor = window.setSubtitleBorderColor;
+        window.setSubtitleBorderColor = function(borderColor) {
+          if (window.subtitleState) window.subtitleState.borderColor = borderColor;
+          try {
+            const saved = JSON.parse(localStorage.getItem('fobs_subtitle_settings') || '{}');
+            saved.borderColor = borderColor;
+            localStorage.setItem('fobs_subtitle_settings', JSON.stringify(saved));
+          } catch (_) {}
+          if (typeof origSetSubBorderColor === 'function') {
+            try { origSetSubBorderColor.apply(this, arguments); } catch (_) {}
+          }
+          const cueEl = document.getElementById('customSubtitleCueText');
+          if (cueEl && typeof window.applySubtitleStylesToElement === 'function') {
+            try { window.applySubtitleStylesToElement(cueEl); } catch (_) {}
+          }
+        };
+      }
+
+      // 4. Hook renderActiveSubtitleCue so cues always render inside video overlay with pointer-events: auto & inline color HTML
+      if (!window._fobsRenderSubCueHookedV4) {
+        window._fobsRenderSubCueHookedV4 = true;
         const origRenderSubCue = window.renderActiveSubtitleCue;
 
         window.renderActiveSubtitleCue = function(currentTime) {
@@ -8390,6 +8873,12 @@ window.renderDownloadsList = renderDownloadsList;;
             return;
           }
 
+          const isTre = (window.appState?.currentMedia?.title || '').toLowerCase().includes('remarried empress') || window.appState?.currentMedia?.id === 'mb-s-579116273137862480';
+          if (isTre && state.syncOffset !== 0.0) {
+            state.syncOffset = 0.0;
+            if (window.subtitleState) window.subtitleState.syncOffset = 0.0;
+          }
+
           const vTime = (typeof currentTime === 'number') ? currentTime : ((vp ? vp.currentTime : 0) + (window.appState?.streamSeekOffset || 0));
           const syncedTime = vTime - (state.syncOffset || 0);
 
@@ -8402,9 +8891,14 @@ window.renderDownloadsList = renderDownloadsList;;
           if (activeCue && activeCue.text && activeCue.text.trim()) {
             const txt = activeCue.text.trim();
             if (cueTextEl) {
-              cueTextEl.innerText = txt;
+              if (activeCue.html) {
+                cueTextEl.innerHTML = activeCue.html;
+              } else {
+                cueTextEl.innerText = txt;
+              }
               if (typeof applySubtitleStylesToElement === 'function') applySubtitleStylesToElement(cueTextEl);
-              cueTextEl.style.setProperty('pointer-events', 'none', 'important');
+              cueTextEl.style.setProperty('pointer-events', 'auto', 'important');
+              cueTextEl.style.setProperty('touch-action', 'none', 'important');
             }
             if (overlay) {
               if (typeof applySubtitlePosition === 'function') applySubtitlePosition();
@@ -8421,6 +8915,162 @@ window.renderDownloadsList = renderDownloadsList;;
             if (cueTextEl && (!overlay || !overlay._isPinchPreview)) cueTextEl.innerText = '';
           }
         };
+      }
+      // Complete Player Tap & Click Shield for Subtitle Drag
+      if (!window._fobsSubTapShieldHooked) {
+        window._fobsSubTapShieldHooked = true;
+        const origTap = window.handleSinglePlayerTap;
+        window.handleSinglePlayerTap = function() {
+          if (window.isDraggingSubtitle || window._fobsIsDraggingSub || (window._fobsSubTouchActiveUntil && Date.now() < window._fobsSubTouchActiveUntil)) {
+            return;
+          }
+          if (typeof origTap === 'function') {
+            return origTap.apply(this, arguments);
+          }
+        };
+
+        // Capture and destroy any stray click or tap on window during or immediately after subtitle drag
+        const killStrayClick = (ev) => {
+          if (window.isDraggingSubtitle || window._fobsIsDraggingSub || (window._fobsSubTouchActiveUntil && Date.now() < window._fobsSubTouchActiveUntil)) {
+            try {
+              ev.preventDefault();
+              ev.stopPropagation();
+              if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+            } catch (_) {}
+          }
+        };
+        ['click', 'dblclick', 'mousedown', 'mouseup'].forEach(evt => window.addEventListener(evt, killStrayClick, true));
+      }
+
+      // 4. 1-Finger Vertical Subtitle Drag with PointerCapture + Total Click Suppression
+      const cueBindEl = document.getElementById('customSubtitleCueText');
+      if (cueBindEl && !cueBindEl._fobsSoloDragBoundV2) {
+        cueBindEl._fobsSoloDragBoundV2 = true;
+        cueBindEl._dragGestureInitialized = true;
+        let subDragActive = false;
+        let subStartY = 0;
+        let subStartOffset = 14;
+        let subMoved = false;
+
+        const swallowEvent = (ev) => {
+          try {
+            ev.preventDefault();
+            ev.stopPropagation();
+            if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+          } catch (_) {}
+          window._fobsSubTouchActiveUntil = Date.now() + 1000;
+        };
+
+        ['click', 'dblclick', 'mousedown', 'mouseup'].forEach((evtName) => {
+          cueBindEl.addEventListener(evtName, swallowEvent, true);
+        });
+
+        const onSubStart = (ev) => {
+          if (ev.touches && ev.touches.length > 1) {
+            subDragActive = false;
+            return;
+          }
+          if (!cueBindEl.innerText || !cueBindEl.innerText.trim()) return;
+          const clientY = ev.touches && ev.touches[0] ? ev.touches[0].clientY : ev.clientY;
+          if (typeof clientY !== 'number') return;
+
+          swallowEvent(ev);
+          if (ev.pointerId !== undefined && typeof cueBindEl.setPointerCapture === 'function') {
+            try { cueBindEl.setPointerCapture(ev.pointerId); } catch (_) {}
+          }
+
+          subDragActive = true;
+          window.isDraggingSubtitle = true;
+          window._fobsIsDraggingSub = true;
+          window._fobsSubTouchActiveUntil = Date.now() + 1000;
+          subMoved = false;
+          subStartY = clientY;
+
+          const isLandscape = document.body.classList.contains('fullscreen-landscape') || document.body.classList.contains('is-fullscreen') || window.innerWidth > window.innerHeight;
+          const defOff = isLandscape ? 28 : 14;
+          let savedOff = defOff;
+          try {
+            const st = JSON.parse(localStorage.getItem('fobs_subtitle_settings') || '{}');
+            if (st.verticalOffset !== undefined) savedOff = parseInt(st.verticalOffset, 10) || defOff;
+          } catch (_) {}
+          subStartOffset = (window.subtitleState && window.subtitleState.verticalOffset !== undefined)
+            ? window.subtitleState.verticalOffset
+            : savedOff;
+        };
+
+        const onSubMove = (ev) => {
+          if (!subDragActive) return;
+          if (ev.touches && ev.touches.length > 1) {
+            subDragActive = false;
+            return;
+          }
+          const clientY = ev.touches && ev.touches[0] ? ev.touches[0].clientY : ev.clientY;
+          if (typeof clientY !== 'number') return;
+
+          swallowEvent(ev);
+
+          const deltaY = subStartY - clientY;
+          if (Math.abs(deltaY) > 2) subMoved = true;
+
+          const vc = document.getElementById('videoContainer') || document.querySelector('.video-container');
+          const maxH = vc && vc.clientHeight ? Math.max(90, vc.clientHeight - 44) : 280;
+          const newOffset = Math.round(Math.max(8, Math.min(maxH, subStartOffset + deltaY)));
+          if (window.subtitleState) {
+            window.subtitleState.position = 'bottom';
+            window.subtitleState.verticalOffset = newOffset;
+          }
+          const overlay = document.getElementById('customSubtitleOverlay');
+          if (overlay) {
+            overlay.style.setProperty('top', 'auto', 'important');
+            overlay.style.setProperty('transform', 'none', 'important');
+            overlay.style.setProperty('bottom', `${newOffset}px`, 'important');
+            overlay.style.setProperty('--sub-bottom-offset', `${newOffset}px`);
+          }
+          const hud = document.getElementById('fobsSubPinchHud');
+          if (hud) {
+            hud.innerHTML = `<i class="fa-solid fa-arrows-up-down" style="color:#00f2fe;margin-right:8px;"></i>Sub Height: ${newOffset}px`;
+            hud.style.opacity = '1';
+            clearTimeout(hud._t);
+            hud._t = setTimeout(() => { hud.style.opacity = '0'; }, 1000);
+          }
+        };
+
+        const onSubEnd = (ev) => {
+          if (!subDragActive) return;
+          subDragActive = false;
+          window.isDraggingSubtitle = false;
+          window._fobsIsDraggingSub = false;
+          window._fobsSubTouchActiveUntil = Date.now() + 1000;
+          swallowEvent(ev);
+          if (ev.pointerId !== undefined && typeof cueBindEl.releasePointerCapture === 'function') {
+            try { cueBindEl.releasePointerCapture(ev.pointerId); } catch (_) {}
+          }
+
+          if (subMoved) {
+            const finalOffset = (window.subtitleState && window.subtitleState.verticalOffset !== undefined)
+              ? window.subtitleState.verticalOffset
+              : subStartOffset;
+            try {
+              const saved = JSON.parse(localStorage.getItem('fobs_subtitle_settings') || '{}');
+              saved.position = 'bottom';
+              saved.verticalOffset = finalOffset;
+              localStorage.setItem('fobs_subtitle_settings', JSON.stringify(saved));
+            } catch (_) {}
+            if (typeof window.applySubtitlePosition === 'function') {
+              try { window.applySubtitlePosition(); } catch (_) {}
+            }
+          }
+        };
+
+        cueBindEl.addEventListener('touchstart', onSubStart, { passive: false });
+        window.addEventListener('touchmove', onSubMove, { passive: false });
+        window.addEventListener('touchend', onSubEnd, { passive: false });
+        window.addEventListener('touchcancel', onSubEnd, { passive: false });
+
+        cueBindEl.addEventListener('pointerdown', onSubStart);
+        window.addEventListener('pointermove', onSubMove);
+        window.addEventListener('pointerup', onSubEnd);
+        window.addEventListener('pointercancel', onSubEnd);
       }
     }
 
@@ -8652,10 +9302,67 @@ window.renderDownloadsList = renderDownloadsList;;
       };
     }
 
-    // Hook renderCategoryList to place curated Top 30 at the exact top
+    // Helper: Get all FOBS Team Special item IDs so they stay strictly in FOBS Team Special sections only
+    const getFobsSpecialIdSet = () => {
+      const set = new Set();
+      const st = (typeof appState !== 'undefined' ? appState : window.appState);
+      const sp = st?.content?.fobsSpecial;
+      if (!sp) return set;
+      const addList = (arr) => {
+        if (!Array.isArray(arr)) return;
+        arr.forEach(it => {
+          if (it && it.id) set.add(String(it.id));
+          if (it && it.subjectId) set.add(String(it.subjectId));
+        });
+      };
+      if (Array.isArray(sp)) addList(sp);
+      else {
+        addList(sp.home);
+        addList(sp.movies);
+        addList(sp.series);
+      }
+      return set;
+    };
+    window.getFobsSpecialIdSet = getFobsSpecialIdSet;
+
+    const filterOutFobsSpecial = (items) => {
+      if (!Array.isArray(items)) return items;
+      const fobsSet = getFobsSpecialIdSet();
+      if (fobsSet.size === 0) return items;
+      return items.filter(it => it && !fobsSet.has(String(it.id)) && (!it.subjectId || !fobsSet.has(String(it.subjectId))));
+    };
+
+    // Wrap getRecentlyAddedItems / Movies / Series OTA so Android APK excludes FOBS Team Special from Latest & Recently Added
+    ['getRecentlyAddedItems', 'getRecentlyAddedMovies', 'getRecentlyAddedSeries'].forEach(fnName => {
+      if (typeof window[fnName] === 'function' && !window[fnName]._fobsFiltered) {
+        const origFn = window[fnName];
+        window[fnName] = function (limit) {
+          const all = origFn.call(this);
+          const filtered = filterOutFobsSpecial(all);
+          return typeof limit === 'number' ? filtered.slice(0, limit) : filtered;
+        };
+        window[fnName]._fobsFiltered = true;
+      }
+    });
+    setTimeout(() => {
+      try {
+        if (typeof window.renderHomeFeeds === 'function') window.renderHomeFeeds();
+      } catch (_) { }
+    }, 150);
+    setTimeout(() => {
+      try {
+        if (typeof window.renderHomeFeeds === 'function') window.renderHomeFeeds();
+      } catch (_) { }
+    }, 1200);
+
+    // Hook renderCategoryList to place curated Top 30 at the exact top & exclude FOBS Special from non-special lists
     if (typeof window.renderCategoryList === 'function') {
       const _origRenderCategoryList = window.renderCategoryList;
       window.renderCategoryList = function(elementId, items, isHero, isSeries) {
+        const isFobsTarget = elementId === 'homeFobsSpecialList' || elementId === 'movieFobsSpecialList' || elementId === 'seriesFobsSpecialList';
+        if (Array.isArray(items) && !isFobsTarget) {
+          items = filterOutFobsSpecial(items);
+        }
         if (Array.isArray(items) && window.curatedTrending) {
           let catKey = null;
           if (elementId === 'trendingList') {
@@ -9334,5 +10041,161 @@ window.renderDownloadsList = renderDownloadsList;;
     console.warn('Special sections OTA hook error:', spErr);
   }
 
-  console.log('✅ FOBS TV Live Patch v2.5.0 active: Bangla Subtitle, FOBS Team Special, Fast Image Proxy & Ongoing.');
+  // 11. Real-Time Messenger-Grade Presence, Live Watching Tracker & Direct In-App Alert System
+  try {
+    (function initRealtimePresenceClient() {
+      if (window._fobsPresenceLoopStarted) return;
+      window._fobsPresenceLoopStarted = true;
+
+      function getLivePingData() {
+        let viewerId = localStorage.getItem('fobs_viewer_id');
+        if (!viewerId) {
+          viewerId = 'v_' + Math.random().toString(36).substring(2, 10);
+          localStorage.setItem('fobs_viewer_id', viewerId);
+        }
+
+        let userObj = null;
+        try {
+          const raw = localStorage.getItem('fobs_user') || localStorage.getItem('user') || sessionStorage.getItem('fobs_user');
+          if (raw) userObj = JSON.parse(raw);
+        } catch (_) {}
+
+        const ua = navigator.userAgent || '';
+        let platform = 'Android Mobile';
+        if (ua.includes('FOBS-TV-PC-App') || ua.includes('Electron') || ua.includes('Windows')) platform = 'EXE (Windows PC)';
+        else if (ua.includes('Android TV') || ua.includes('Leanback') || ua.includes('SmartTV')) platform = 'Android TV';
+
+        let currentMedia = null;
+        const video = document.getElementById('mainVideoPlayer') || document.querySelector('video');
+        if (typeof appState !== 'undefined' && appState.currentMedia) {
+          const cm = appState.currentMedia;
+          const isPlaying = Boolean(video && !video.paused && !video.ended && video.readyState > 2);
+          currentMedia = {
+            id: cm.id,
+            title: cm.title || 'Playing Content',
+            type: cm.type || 'series',
+            season: appState.currentSeason || 1,
+            episode: appState.currentEpisodeNumber || (appState.currentEpisode?.episode || 1),
+            currentTime: Math.floor(video?.currentTime || 0),
+            duration: Math.floor(video?.duration || 0),
+            isPlaying
+          };
+        }
+
+        let pingAppVer = '3.2.0';
+        if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionName === 'function') {
+          try { pingAppVer = window.AndroidBridge.getAppVersionName() || pingAppVer; } catch (_) {}
+        } else if (window.AndroidApp && typeof window.AndroidApp.getAppVersionName === 'function') {
+          try { pingAppVer = window.AndroidApp.getAppVersionName() || pingAppVer; } catch (_) {}
+        } else if (typeof CURRENT_APP_VERSION_NAME !== 'undefined' && CURRENT_APP_VERSION_NAME) {
+          pingAppVer = CURRENT_APP_VERSION_NAME;
+        }
+
+        return {
+          viewerId,
+          platform,
+          appVersion: pingAppVer,
+          userId: userObj?.googleId || userObj?.id || '',
+          userEmail: userObj?.email || '',
+          userName: userObj?.name || '',
+          currentMedia
+        };
+      }
+
+      function sendLivePing() {
+        const baseUrl = window.API_BASE_URL || '';
+        const body = getLivePingData();
+        fetch(`${baseUrl}/api/app-ping`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-app-version': '3.2.0' },
+          body: JSON.stringify(body)
+        })
+        .then(r => r.json())
+        .then(data => {
+          if (!data) return;
+          if (Array.isArray(data.alerts) && data.alerts.length > 0) {
+            data.alerts.forEach(alt => showInAppAlertModal(alt));
+          }
+          if (data.blocked) {
+            handleAccountSuspended(data.reason);
+          }
+        })
+        .catch(() => {});
+      }
+
+      function sendLeaveSignal() {
+        const baseUrl = window.API_BASE_URL || '';
+        const viewerId = localStorage.getItem('fobs_viewer_id') || '';
+        let userId = '';
+        try {
+          const raw = localStorage.getItem('fobs_user') || sessionStorage.getItem('fobs_user');
+          if (raw) userId = JSON.parse(raw)?.googleId || '';
+        } catch (_) {}
+
+        const payload = JSON.stringify({ viewerId, userId });
+        if (navigator.sendBeacon) {
+          navigator.sendBeacon(`${baseUrl}/api/app-leave`, payload);
+        } else {
+          fetch(`${baseUrl}/api/app-leave`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: payload,
+            keepalive: true
+          }).catch(() => {});
+        }
+      }
+
+      function showInAppAlertModal(alt) {
+        if (!alt || !alt.message) return;
+        const existing = document.getElementById('fobs-inapp-alert-modal');
+        if (existing) existing.remove();
+
+        const modal = document.createElement('div');
+        modal.id = 'fobs-inapp-alert-modal';
+        modal.style.cssText = `
+          position: fixed; inset: 0; z-index: 99999999; display: flex; align-items: center; justify-content: center;
+          background: rgba(10, 15, 29, 0.85); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); padding: 20px;
+        `;
+        modal.innerHTML = `
+          <div style="background: linear-gradient(145deg, #1e293b, #0f172a); border: 1.5px solid rgba(56, 189, 248, 0.4); border-radius: 20px; max-width: 440px; width: 100%; padding: 24px 22px; box-shadow: 0 25px 60px rgba(0,0,0,0.8), 0 0 35px rgba(56, 189, 248, 0.2); text-align: center; color: #fff;">
+            <div style="width: 52px; height: 52px; border-radius: 50%; background: rgba(56, 189, 248, 0.15); color: #38bdf8; display: flex; align-items: center; justify-content: center; font-size: 24px; margin: 0 auto 16px; border: 1px solid rgba(56, 189, 248, 0.3);">
+              <i class="fa-solid fa-bell"></i>
+            </div>
+            <h3 style="font-size: 18px; font-weight: 800; margin-bottom: 8px; color: #f8fafc;">${alt.title || 'Message from FOBS TV Admin'}</h3>
+            <p style="font-size: 14px; color: #cbd5e1; line-height: 1.5; margin-bottom: 22px;">${alt.message}</p>
+            <button onclick="document.getElementById('fobs-inapp-alert-modal').remove()" style="background: linear-gradient(135deg, #00f2fe, #4facfe); border: none; color: #000; font-weight: 800; font-size: 14px; padding: 12px 30px; border-radius: 12px; cursor: pointer; box-shadow: 0 4px 15px rgba(0, 242, 254, 0.4); width: 100%;">
+              OK, Got it
+            </button>
+          </div>
+        `;
+        document.body.appendChild(modal);
+      }
+
+      function handleAccountSuspended(reason) {
+        const video = document.getElementById('mainVideoPlayer') || document.querySelector('video');
+        if (video) video.pause();
+        alert('Notice from Administrator: ' + (reason || 'Your session has been terminated.'));
+        localStorage.removeItem('fobs_user');
+        sessionStorage.removeItem('fobs_user');
+        window.location.reload();
+      }
+
+      setTimeout(sendLivePing, 1000);
+      setInterval(sendLivePing, 25000);
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          sendLeaveSignal();
+        } else {
+          sendLivePing();
+        }
+      });
+      window.addEventListener('pagehide', sendLeaveSignal);
+      window.addEventListener('beforeunload', sendLeaveSignal);
+    })();
+  } catch (presErr) {
+    console.warn('Realtime presence OTA error:', presErr);
+  }
+
+  console.log('✅ FOBS TV Live Patch v2.7.1 active: Real-Time Presence, Offline Storage & Branding Fixes.');
 })();

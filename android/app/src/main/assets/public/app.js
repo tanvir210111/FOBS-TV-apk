@@ -392,24 +392,27 @@ window.submitSimpleLogin = submitSimpleLogin;
 
 // FOBS TV Mobile Application Client Logic
 
-const BACKEND_URL = 'https://fobstv.duckdns.org';
+const BACKEND_URL = 'https://fobstv.mediascopeit.tech';
+const FALLBACK_BACKEND_URL = 'https://bond-mysql-coordinator-drew.trycloudflare.com';
+const REMOTE_FALLBACK_MANIFEST = 'https://cdn.jsdelivr.net/gh/tanvir210111/FOBS-TV-apk@main/public/fallback-url.json';
 
 // Dynamically determine the backend API base URL
 // - If running on localhost with a custom port (e.g. node dev server localhost:3000), use ''
 // - If running on remote server in a web browser, use ''
 // - If running inside Capacitor APK on mobile (origin is localhost without port, or capacitor://), point to VPS backend
-const API_BASE_URL = (() => {
+let API_BASE_URL = (() => {
   const isCustomLocalPort = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && 
                             window.location.port && 
                             window.location.port !== '80' && 
                             window.location.port !== '443';
-  if (isCustomLocalPort || window.location.hostname.includes('187.127.114.52') || window.location.hostname.includes('duckdns.org')) {
+  if (isCustomLocalPort || window.location.hostname.includes('187.127.114.52') || window.location.hostname.includes('duckdns.org') || window.location.hostname.includes('mediascopeit.tech') || window.location.hostname.includes('trycloudflare.com')) {
     return '';
   }
   return BACKEND_URL;
 })();
 
 window.BACKEND_URL = BACKEND_URL;
+window.FALLBACK_BACKEND_URL = FALLBACK_BACKEND_URL;
 window.API_BASE_URL = API_BASE_URL;
 window.getApiBaseUrl = function() {
   if (typeof window.API_BASE_URL === 'string' && window.API_BASE_URL) return window.API_BASE_URL;
@@ -417,11 +420,94 @@ window.getApiBaseUrl = function() {
                        window.location.port && 
                        window.location.port !== '80' && 
                        window.location.port !== '443';
-  if (isCustomPort || window.location.hostname.includes('187.127.114.52') || window.location.hostname.includes('duckdns.org')) {
+  if (isCustomPort || window.location.hostname.includes('187.127.114.52') || window.location.hostname.includes('duckdns.org') || window.location.hostname.includes('mediascopeit.tech') || window.location.hostname.includes('trycloudflare.com')) {
     return '';
   }
-  return BACKEND_URL;
+  return API_BASE_URL || BACKEND_URL;
 };
+
+// Auto-Fallback Engine: If primary fobstv.duckdns.org is blocked/timed out (>3s), switch to Cloudflare Tunnel
+(function setupBackendAutoFallback() {
+  if (!API_BASE_URL) return; // Web browser served directly from same origin
+  let activeFallback = '';
+  let probing = null;
+
+  async function resolveFallbackUrl() {
+    if (activeFallback) return activeFallback;
+    try {
+      const ac = new AbortController();
+      const t = setTimeout(() => ac.abort(), 3000);
+      const r = await nativeFetch(REMOTE_FALLBACK_MANIFEST + '?t=' + Date.now(), { signal: ac.signal, cache: 'no-store' });
+      clearTimeout(t);
+      if (r && r.ok) {
+        const j = await r.json();
+        if (j && j.fallback && j.fallback.startsWith('https://')) {
+          activeFallback = j.fallback.replace(/\/+$/, '');
+          return activeFallback;
+        }
+      }
+    } catch (_) {}
+    activeFallback = FALLBACK_BACKEND_URL;
+    return activeFallback;
+  }
+
+  function activateFallback(fbUrl) {
+    if (!fbUrl || API_BASE_URL === fbUrl) return;
+    API_BASE_URL = fbUrl;
+    window.API_BASE_URL = fbUrl;
+    window.__fobsUsingFallback = true;
+    console.warn('⚡ Primary domain unreachable/slow — switched to Cloudflare Tunnel:', fbUrl);
+  }
+
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = async function(input, init) {
+    const rawUrl = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+    if (!rawUrl.startsWith(BACKEND_URL)) {
+      return nativeFetch(input, init);
+    }
+
+    if (window.__fobsUsingFallback && activeFallback) {
+      const rewritten = rawUrl.replace(BACKEND_URL, activeFallback);
+      return nativeFetch(typeof input === 'string' ? rewritten : new Request(rewritten, input), init);
+    }
+
+    const controller = new AbortController();
+    const userSignal = init && init.signal;
+    if (userSignal) {
+      if (userSignal.aborted) controller.abort();
+      else userSignal.addEventListener('abort', () => controller.abort(), { once: true });
+    }
+    const timeoutMs = rawUrl.includes('/api/content') || rawUrl.includes('/api/live-patch') ? 3200 : 4500;
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+      const nextInit = Object.assign({}, init || {}, { signal: controller.signal });
+      const res = await nativeFetch(input, nextInit);
+      clearTimeout(timer);
+      return res;
+    } catch (err) {
+      clearTimeout(timer);
+      if (userSignal && userSignal.aborted) throw err;
+      if (!probing) probing = resolveFallbackUrl().finally(() => { probing = null; });
+      const fbUrl = await probing;
+      activateFallback(fbUrl);
+      const rewritten = rawUrl.replace(BACKEND_URL, fbUrl);
+      return nativeFetch(typeof input === 'string' ? rewritten : new Request(rewritten, input), init);
+    }
+  };
+
+  // Also rewrite blocked <img> posters from primary to Cloudflare Tunnel on error
+  document.addEventListener('error', (ev) => {
+    const el = ev && ev.target;
+    if (!el || el.tagName !== 'IMG' || !el.src) return;
+    if (el.src.startsWith(BACKEND_URL) && !el.dataset.fobsFbTried) {
+      el.dataset.fobsFbTried = '1';
+      const fb = activeFallback || FALLBACK_BACKEND_URL;
+      activateFallback(fb);
+      el.src = el.src.replace(BACKEND_URL, fb);
+    }
+  }, true);
+})();
 
 const CACHE_KEY = 'fobs_tv_content_cache_v83';
 const SYNC_KEY = 'fobs_tv_last_sync_time';
@@ -467,8 +553,17 @@ async function checkAndDownloadLivePatch() {
       if (sRes.ok) {
         const newCode = await sRes.text();
         if (newCode && newCode.trim().length > 10 && !newCode.includes('No active patches')) {
-          localStorage.setItem('fobs_live_patch_code', newCode);
-          localStorage.setItem('fobs_live_patch_ver', String(data.version || Date.now()));
+          try {
+            localStorage.setItem('fobs_live_patch_code', newCode);
+            localStorage.setItem('fobs_live_patch_ver', String(data.version || Date.now()));
+          } catch (quotaErr) {
+            try {
+              localStorage.removeItem(CACHE_KEY);
+              localStorage.removeItem('fobs_content_cache');
+              localStorage.setItem('fobs_live_patch_code', newCode);
+              localStorage.setItem('fobs_live_patch_ver', String(data.version || Date.now()));
+            } catch (_) { }
+          }
           console.log(`⚡ FOBS TV Live OTA Patch updated to version ${data.version}!`);
           const existing = document.getElementById('fobsLivePatchScript');
           if (existing) existing.remove();
@@ -2830,10 +2925,30 @@ function getCuratedItems(category, limit) {
 }
 window.getCuratedItems = getCuratedItems;
 
+function getFobsSpecialIdSetLocal() {
+  const set = new Set();
+  const sp = appState?.content?.fobsSpecial;
+  if (!sp) return set;
+  const list = Array.isArray(sp) ? sp : [...(sp.home || []), ...(sp.movies || []), ...(sp.series || [])];
+  list.forEach(it => {
+    if (it && it.id) set.add(String(it.id));
+    if (it && it.subjectId) set.add(String(it.subjectId));
+  });
+  return set;
+}
+
+function isFobsSpecialItemLocal(it, fobsSet) {
+  if (!it) return false;
+  const set = fobsSet || getFobsSpecialIdSetLocal();
+  if (set.size === 0) return false;
+  return set.has(String(it.id)) || (it.subjectId ? set.has(String(it.subjectId)) : false);
+}
+
 // Recently Added Sorter (Prioritize lastEpisodeAddedAt, updatedAt, then addedAt / createdAt)
 function getRecentlyAddedItems(limit) {
-  const rawMovies = appState.content.movies || [];
-  const rawSeries = appState.content.series || [];
+  const fobsSet = getFobsSpecialIdSetLocal();
+  const rawMovies = (appState.content.movies || []).filter(m => !isFobsSpecialItemLocal(m, fobsSet));
+  const rawSeries = (appState.content.series || []).filter(s => !isFobsSpecialItemLocal(s, fobsSet));
 
   const allItems = [
     ...rawMovies.map((m, idx) => ({ ...m, _mediaType: 'movie', _origIdx: idx })),
@@ -2856,7 +2971,8 @@ function getRecentlyAddedItems(limit) {
 
 // Recently Added Movies (Strictly by upload / addition date, newest first)
 function getRecentlyAddedMovies(limit) {
-  const rawMovies = appState.content.movies || [];
+  const fobsSet = getFobsSpecialIdSetLocal();
+  const rawMovies = (appState.content.movies || []).filter(m => !isFobsSpecialItemLocal(m, fobsSet));
   const items = rawMovies.map((m, idx) => ({ ...m, _origIdx: idx }));
   items.sort((a, b) => {
     const tA = a.lastEpisodeAddedAt || a.updatedAt || a.addedAt || a.createdAt;
@@ -2873,7 +2989,8 @@ function getRecentlyAddedMovies(limit) {
 
 // Recently Added Series (Strictly by upload / addition date, newest first)
 function getRecentlyAddedSeries(limit) {
-  const rawSeries = appState.content.series || [];
+  const fobsSet = getFobsSpecialIdSetLocal();
+  const rawSeries = (appState.content.series || []).filter(s => !isFobsSpecialItemLocal(s, fobsSet));
   const items = rawSeries.map((s, idx) => ({ ...s, _origIdx: idx }));
   items.sort((a, b) => {
     const tA = a.lastEpisodeAddedAt || a.updatedAt || a.addedAt || a.createdAt;
@@ -3224,6 +3341,28 @@ function renderDynamicSeriesSections(series) {
 function renderCategoryList(containerId, items, isRanked = false, isSeries = false) {
   const container = document.getElementById(containerId);
   if (!container) return;
+  if (Array.isArray(items) && items.length > 0) {
+    const isFobsTarget = containerId === 'homeFobsSpecialList' || containerId === 'movieFobsSpecialList' || containerId === 'seriesFobsSpecialList';
+    let fobsSet = null;
+    if (!isFobsTarget && appState?.content?.fobsSpecial) {
+      fobsSet = new Set();
+      const sp = appState.content.fobsSpecial;
+      const list = Array.isArray(sp) ? sp : [...(sp.home || []), ...(sp.movies || []), ...(sp.series || [])];
+      list.forEach(it => {
+        if (it && it.id) fobsSet.add(String(it.id));
+        if (it && it.subjectId) fobsSet.add(String(it.subjectId));
+      });
+    }
+    const seen = new Set();
+    items = items.filter(it => {
+      if (!it || !it.id) return false;
+      const sid = String(it.id);
+      if (seen.has(sid)) return false;
+      seen.add(sid);
+      if (fobsSet && (fobsSet.has(sid) || (it.subjectId && fobsSet.has(String(it.subjectId))))) return false;
+      return true;
+    });
+  }
   if (items && items.length > 0) {
     container.innerHTML = items.map((item, idx) =>
       isSeries ? renderSeriesCardItem(item, isRanked && idx < 5 ? idx + 1 : null) : renderMovieCardItem(item, isRanked && idx < 5 ? idx + 1 : null)
@@ -3455,6 +3594,12 @@ function openSectionDetail(sectionKey, title) {
         items = [...movies, ...series];
       }
     }
+  }
+
+  const isFobsDetail = sectionKey === 'fobs-special' || sectionKey === 'movie-fobs-special' || sectionKey === 'series-fobs-special';
+  if (!isFobsDetail && Array.isArray(items)) {
+    const fobsSet = getFobsSpecialIdSetLocal();
+    items = items.filter(it => !isFobsSpecialItemLocal(it, fobsSet));
   }
 
   // Strictly sort newest releases first by TMDB release date (EXCEPT for recently added / latest sections which preserve upload order)
@@ -7400,7 +7545,7 @@ function renderActiveSubtitleCue(currentTime) {
     if (cueTextEl) {
       cueTextEl.innerText = txt;
       applySubtitleStylesToElement(cueTextEl);
-      cueTextEl.style.setProperty('pointer-events', 'none', 'important');
+      cueTextEl.style.setProperty('pointer-events', 'auto', 'important');
     }
     if (overlay) {
       applySubtitlePosition();
@@ -7443,7 +7588,7 @@ function setupSubtitleDragGesture() {
   cueEl._dragGestureInitialized = true;
 
   let startTouchY = 0;
-  let startOffset = 68;
+  let startOffset = 14;
   let hasMoved = false;
   let dragHud = document.getElementById('subDragHud');
 
@@ -7461,16 +7606,23 @@ function setupSubtitleDragGesture() {
     const clientY = e.clientY !== undefined ? e.clientY : (e.touches && e.touches[0] ? e.touches[0].clientY : null);
     if (clientY === null) return;
 
+    try { e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); } catch (_) {}
+    if (e.pointerId !== undefined && typeof cueEl.setPointerCapture === 'function') {
+      try { cueEl.setPointerCapture(e.pointerId); } catch (_) {}
+    }
+
     isDraggingSubtitle = true;
+    window._fobsIsDraggingSub = true;
+    window._fobsSubTouchActiveUntil = Date.now() + 1000;
     hasMoved = false;
     startTouchY = clientY;
-    startOffset = subtitleState.verticalOffset !== undefined ? subtitleState.verticalOffset : 68;
+    const isLandscape = document.body.classList.contains('fullscreen-landscape') || document.body.classList.contains('is-fullscreen') || window.innerWidth > window.innerHeight;
+    const defOff = isLandscape ? 28 : 14;
+    startOffset = subtitleState.verticalOffset !== undefined ? subtitleState.verticalOffset : defOff;
 
     cueEl.classList.add('is-dragging');
     dragHud.innerText = `↕ Subtitle: ${Math.round(startOffset)}px`;
     dragHud.classList.add('visible');
-
-    if (e.stopPropagation) e.stopPropagation();
   };
 
   const handleDragMove = (e) => {
@@ -7479,17 +7631,17 @@ function setupSubtitleDragGesture() {
     const clientY = e.clientY !== undefined ? e.clientY : (e.touches && e.touches[0] ? e.touches[0].clientY : null);
     if (clientY === null) return;
 
+    try { e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); } catch (_) {}
+    window._fobsSubTouchActiveUntil = Date.now() + 1000;
+
     const deltaY = startTouchY - clientY;
     if (Math.abs(deltaY) > 2) hasMoved = true;
-
-    if (e.preventDefault) e.preventDefault();
-    if (e.stopPropagation) e.stopPropagation();
 
     // Dragging UP (clientY decreases) -> increases bottom offset
     // Dragging DOWN (clientY increases) -> decreases bottom offset
     const containerHeight = videoContainer.clientHeight || window.innerHeight || 400;
-    const maxOffset = Math.max(160, containerHeight - 55);
-    const minOffset = 15;
+    const maxOffset = Math.max(90, containerHeight - 44);
+    const minOffset = 8;
 
     const newOffset = Math.max(minOffset, Math.min(maxOffset, Math.round(startOffset + deltaY)));
     subtitleState.verticalOffset = newOffset;
@@ -7504,7 +7656,13 @@ function setupSubtitleDragGesture() {
 
   const handleDragEnd = (e) => {
     if (!isDraggingSubtitle) return;
+    try { e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); } catch (_) {}
+    if (e.pointerId !== undefined && typeof cueEl.releasePointerCapture === 'function') {
+      try { cueEl.releasePointerCapture(e.pointerId); } catch (_) {}
+    }
     isDraggingSubtitle = false;
+    window._fobsIsDraggingSub = false;
+    window._fobsSubTouchActiveUntil = Date.now() + 1000;
 
     cueEl.classList.remove('is-dragging');
     if (dragHud) {
@@ -7516,13 +7674,16 @@ function setupSubtitleDragGesture() {
     if (hasMoved) {
       saveSubtitleSettings();
       updatePositionUI();
-      if (typeof showToast === 'function') {
-        showToast(`Subtitle Position: ${subtitleState.verticalOffset}px`);
-      }
     }
-
-    if (e.stopPropagation) e.stopPropagation();
   };
+
+  // Block any click or tap on subtitle cue element completely
+  ['click', 'dblclick', 'mousedown', 'mouseup'].forEach(evt => {
+    cueEl.addEventListener(evt, (e) => {
+      try { e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); } catch (_) {}
+      window._fobsSubTouchActiveUntil = Date.now() + 1000;
+    }, true);
+  });
 
   // Touch Events (Mobile WebView / Android)
   cueEl.addEventListener('touchstart', handleDragStart, { passive: false });
@@ -8551,6 +8712,9 @@ function triggerDoubleTapSeek(offsetSeconds) {
 }
 
 function handleSinglePlayerTap() {
+  if (window.isDraggingSubtitle || window._fobsIsDraggingSub || (window._fobsSubTouchActiveUntil && Date.now() < window._fobsSubTouchActiveUntil)) {
+    return;
+  }
   const lsUi = document.getElementById('landscapePlayerUI');
   const topHeader = document.getElementById('playerTopHeader');
   const ptBottom = document.getElementById('portraitBottomBar');
@@ -8715,6 +8879,10 @@ function setupPlayerGestures() {
 
   const onPointerDown = (e) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (window.isDraggingSubtitle || window._fobsIsDraggingSub || (window._fobsSubTouchActiveUntil && Date.now() < window._fobsSubTouchActiveUntil)) {
+      try { e.stopPropagation(); } catch (_) {}
+      return;
+    }
 
     if (document.querySelector('.ls-side-drawer.open')) {
       closeLandscapeDrawers();
@@ -11860,7 +12028,7 @@ async function playDownloadedMedia(id) {
             id: 'offline_bn',
             language: 'Bangla (বাংলা)',
             langCode: 'bn',
-            source: isNativeReady ? 'Device Storage (মুভিবক্স)' : 'Offline Storage',
+            source: isNativeReady ? 'Device Storage (FOBS TV)' : 'Offline Storage',
             rawCues: bnCues
           });
         }
@@ -11881,7 +12049,7 @@ async function playDownloadedMedia(id) {
             id: 'offline_en',
             language: 'English',
             langCode: 'en',
-            source: isNativeReady ? 'Device Storage (মুভিবক্স)' : 'Offline Storage',
+            source: isNativeReady ? 'Device Storage (FOBS TV)' : 'Offline Storage',
             rawCues: enCues
           });
         }
