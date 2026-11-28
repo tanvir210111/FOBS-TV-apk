@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.7.6 (Resilient SubSource Cross-Correlation & Voting Engine)
+// FOBS TV Live OTA Patch Bundle v2.7.7 (Universal Custom File & SubSource Auto-Sync)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.7.6 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.7.6';
+  console.log('⚡ FOBS TV Live Patch v2.7.7 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.7.7';
 
   // 0. Auto-switch APK traffic to fobstv.mediascopeit.tech with Cloudflare Tunnel fallback
   try {
@@ -4088,15 +4088,27 @@
             isCustom: true
           };
 
-          if (typeof subtitleState !== 'undefined') {
-            subtitleState.availableTracks = [
+          const sState = window.subtitleState || (typeof subtitleState !== 'undefined' ? subtitleState : null);
+          if (sState) {
+            sState.availableTracks = [
               customTrack,
-              ...(subtitleState.availableTracks || []).filter(t => !t.isCustom)
+              ...(sState.availableTracks || []).filter(t => !t.isCustom)
             ];
+            sState.cues = cues;
+            sState.currentTrackId = customTrack.id;
+            sState.enabled = true;
           }
 
+          if (typeof window.renderSubtitleLists === 'function') window.renderSubtitleLists();
           if (typeof selectSubtitleTrack === 'function') {
             selectSubtitleTrack(customTrack.id);
+          } else if (typeof window.selectSubtitleTrack === 'function') {
+            window.selectSubtitleTrack(customTrack.id);
+          }
+
+          const vp = document.getElementById('mainVideoPlayer');
+          if (vp && typeof window.renderActiveSubtitleCue === 'function') {
+            window.renderActiveSubtitleCue((vp.currentTime || 0) + (window.appState?.streamSeekOffset || 0));
           }
 
           if (typeof showToast === 'function') {
@@ -8553,8 +8565,13 @@ window.renderDownloadsList = renderDownloadsList;;
       // Identify best defaults
       let defaultTargetId = tracks.find(t => t.id === state.currentTrackId)?.id;
       if (!defaultTargetId) {
-        const bnTrack = tracks.find(t => t.langCode === 'bn' || t.isFobsSpecial || /bangla|বাংলা/i.test(t.language || t.label || ''));
-        defaultTargetId = bnTrack?.id || tracks[0]?.id;
+        const customTrack = tracks.find(t => t.isCustom || (t.id && t.id.startsWith('custom_')));
+        if (customTrack) {
+          defaultTargetId = customTrack.id;
+        } else {
+          const bnTrack = tracks.find(t => t.langCode === 'bn' || t.isFobsSpecial || /bangla|বাংলা/i.test(t.language || t.label || ''));
+          defaultTargetId = bnTrack?.id || tracks[0]?.id;
+        }
       }
 
       let defaultRefId = tracks.find(t => (t.langCode === 'en' || /english|^esub$/i.test(t.language || t.label || '')) && t.id !== defaultTargetId)?.id;
@@ -8627,14 +8644,19 @@ window.renderDownloadsList = renderDownloadsList;;
         </div>
 
         <div style="font-size: 12px; color: #cbd5e1; line-height: 1.5; margin-bottom: 16px; background: rgba(255,255,255,0.03); padding: 10px; border-radius: 8px; border-left: 3px solid #00f2fe;">
-          সিস্টেম ভিডিওর রেফারেন্স সাবটাইটেল (ESub) এবং আপনার নির্বাচিত সাবটাইটেল (BSub)-এর প্রতিটি ডায়লগ ও ফ্রেমরেট নিখুঁতভাবে মিলিয়ে এক ক্লিকে সিঙ্ক করে দেবে।
+          সিস্টেম ভিডিওর রেফারেন্স সাবটাইটেল (ESub) এবং আপনার নির্বাচিত সাবটাইটেল (BSub/কাস্টম)-এর প্রতিটি ডায়লগ ও ফ্রেমরেট নিখুঁতভাবে মিলিয়ে এক ক্লিকে সিঙ্ক করে দেবে।
         </div>
 
         <div style="margin-bottom: 14px;">
-          <label style="display: block; font-size: 13px; font-weight: 700; color: #00f2fe; margin-bottom: 4px;">
-            <i class="fa-solid fa-language"></i> ১. সিঙ্ক করার সাবটাইটেল (Target BSub):
-          </label>
-          <div style="font-size: 11px; color: #94a3b8; margin-bottom: 6px;">যে সাবটাইটেলটি আপনি দেখতে চান (যেমন বাংলা BSub):</div>
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+            <label style="font-size: 13px; font-weight: 700; color: #00f2fe;">
+              <i class="fa-solid fa-language"></i> ১. সিঙ্ক করার সাবটাইটেল (Target Track):
+            </label>
+            <button id="fobsModalUploadSrtBtn" type="button" style="background: rgba(0, 242, 254, 0.12); border: 1px solid rgba(0, 242, 254, 0.35); color: #00f2fe; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 4px;">
+              <i class="fa-solid fa-folder-open"></i> ফাইল আপলোড (.srt/.vtt)
+            </button>
+          </div>
+          <div style="font-size: 11px; color: #94a3b8; margin-bottom: 6px;">যে সাবটাইটেলটি আপনি দেখতে চান (বাংলা BSub বা আপলোড করা ফাইল):</div>
           <select id="fobsTargetTrackSelect" style="width: 100%; padding: 10px; border-radius: 8px; background: #161b22; color: #fff; border: 1px solid #30363d; font-size: 13px; outline: none;">
             ${targetOptionsHtml}
           </select>
@@ -8671,6 +8693,13 @@ window.renderDownloadsList = renderDownloadsList;;
       document.getElementById('fobsCloseSyncModalTop')?.addEventListener('click', closeModal);
       modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
 
+      document.getElementById('fobsModalUploadSrtBtn')?.addEventListener('click', () => {
+        if (typeof window.triggerManualSrtUpload === 'function') {
+          window.triggerManualSrtUpload();
+          closeModal();
+        }
+      });
+
       document.getElementById('fobsDirectManualHudBtn')?.addEventListener('click', () => {
         try { modal.remove(); } catch (_) {}
         openManualSubtitleSyncHud();
@@ -8703,7 +8732,11 @@ window.renderDownloadsList = renderDownloadsList;;
       const mediaId = curMedia.id || curMedia.subjectId || '';
       const sNum = curMedia.season || window.appState?.currentEpisode?.season || 0;
       const eNum = curMedia.episode || window.appState?.currentEpisode?.episode || window.appState?.currentEpisodeNumber || 0;
-      const cleanTitle = (curMedia.title || '').replace(/\s*-\s*S\d+\s*Ep\s*\d+.*/i, '').replace(/\[.*?\]|\(.*?\)/g, '').trim();
+      const cleanTitle = (curMedia.title || '')
+        .replace(/\b(s\d+\s*-\s*s\d+|s\d+-s\d+|season\s*\d+|part\s*\d+|s\d+)\b/gi, '')
+        .replace(/\s*-\s*Ep\s*\d+.*/i, '')
+        .replace(/\[.*?\]|\(.*?\)/g, '')
+        .trim();
       const isSeries = !!(curMedia.type === 'series' || curMedia.isSeries || sNum || eNum);
 
       showAutoSyncProgress(15, 'সাবটাইটেল ফাইল দুটি লোড ও কিউ পার্স করা হচ্ছে...', 'Loading target & reference subtitle files (15%)');
@@ -8851,7 +8884,8 @@ window.renderDownloadsList = renderDownloadsList;;
       if (typeof window.updateSyncUI === 'function') window.updateSyncUI();
 
       // Save to Cloud MongoDB & Local JSON via API for all other users!
-      if (mediaId) {
+      const isCustomUploaded = targetTrack?.isCustom || (targetTrack?.id && targetTrack.id.startsWith('custom_'));
+      if (mediaId && !isCustomUploaded) {
         fetch(`${apiBase}/api/subtitles/offset`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -8865,6 +8899,10 @@ window.renderDownloadsList = renderDownloadsList;;
           })
         }).catch(() => {});
       }
+      try {
+        const customKey = `fobs_custom_offset_${mediaId || cleanTitle}_s${sNum}_e${eNum}`;
+        localStorage.setItem(customKey, JSON.stringify({ offset: calculatedOffset, scale: calculatedScale }));
+      } catch (_) {}
 
       // Finish progress
       const sign = calculatedOffset > 0 ? `+${calculatedOffset}s` : `${calculatedOffset}s`;

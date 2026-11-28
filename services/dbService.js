@@ -2400,12 +2400,19 @@ async function getSubtitleOffset(mediaId, season = 0, episode = 0) {
   const sNum = parseInt(season, 10) || 0;
   const eNum = parseInt(episode, 10) || 0;
   const cleanId = String(mediaId).trim();
-  const key = `${cleanId}_s${sNum}_e${eNum}`;
+
+  const idVariants = [cleanId];
+  if (cleanId.startsWith('mb-s-')) idVariants.push(cleanId.replace(/^mb-s-/, ''));
+  else if (cleanId.startsWith('mb-m-')) idVariants.push(cleanId.replace(/^mb-m-/, ''));
+  else {
+    idVariants.push(`mb-s-${cleanId}`);
+    idVariants.push(`mb-m-${cleanId}`);
+  }
 
   // Try MongoDB first for latest cloud value
   if (isMongoConnected && SubtitleOffset) {
     try {
-      const doc = await SubtitleOffset.findOne({ mediaId: cleanId, season: sNum, episode: eNum }).lean();
+      const doc = await SubtitleOffset.findOne({ mediaId: { $in: idVariants }, season: sNum, episode: eNum }).lean();
       if (doc && typeof doc.offsetSeconds === 'number') {
         return {
           offsetSeconds: doc.offsetSeconds,
@@ -2419,11 +2426,14 @@ async function getSubtitleOffset(mediaId, season = 0, episode = 0) {
   try {
     if (fs.existsSync(SUBTITLE_OFFSETS_FILE)) {
       const localOffsets = JSON.parse(fs.readFileSync(SUBTITLE_OFFSETS_FILE, 'utf8') || '{}');
-      if (localOffsets[key] && typeof localOffsets[key].offsetSeconds === 'number') {
-        return {
-          offsetSeconds: localOffsets[key].offsetSeconds,
-          scale: typeof localOffsets[key].scale === 'number' && localOffsets[key].scale > 0.5 ? localOffsets[key].scale : 1.0
-        };
+      for (const idV of idVariants) {
+        const k = `${idV}_s${sNum}_e${eNum}`;
+        if (localOffsets[k] && typeof localOffsets[k].offsetSeconds === 'number') {
+          return {
+            offsetSeconds: localOffsets[k].offsetSeconds,
+            scale: typeof localOffsets[k].scale === 'number' && localOffsets[k].scale > 0.5 ? localOffsets[k].scale : 1.0
+          };
+        }
       }
     }
   } catch (_) {}
