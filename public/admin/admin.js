@@ -2080,15 +2080,26 @@ async function loadUsers() {
   }
 }
 
+let usersCurrentPage = 1;
+const USERS_PAGE_SIZE = 50;
+
+function changeUsersPage(delta) {
+  usersCurrentPage += delta;
+  if (usersCurrentPage < 1) usersCurrentPage = 1;
+  filterUsersTable(false);
+}
+window.changeUsersPage = changeUsersPage;
+
 function setUserAudienceFilter(type) {
   userAudienceFilter = type;
   document.querySelectorAll('#tab-users .btn-filter-chip').forEach(btn => btn.classList.remove('active'));
   const activeBtn = document.getElementById(`chip-users-${type}`);
   if (activeBtn) activeBtn.classList.add('active');
-  filterUsersTable();
+  filterUsersTable(true);
 }
 
-function filterUsersTable() {
+function filterUsersTable(resetPage = true) {
+  if (resetPage) usersCurrentPage = 1;
   const query = (document.getElementById('users-search-input')?.value || '').trim().toLowerCase();
   const filtered = (state.users || []).filter(u => {
     // Version filter
@@ -2112,6 +2123,7 @@ function filterUsersTable() {
     if (!query) return true;
     return (u.name && u.name.toLowerCase().includes(query)) ||
       (u.id && String(u.id).toLowerCase().includes(query)) ||
+      (u.googleId && String(u.googleId).toLowerCase().includes(query)) ||
       (u.email && u.email.toLowerCase().includes(query)) ||
       (u.ip && u.ip.toLowerCase().includes(query)) ||
       (u.deviceModel && u.deviceModel.toLowerCase().includes(query)) ||
@@ -2124,6 +2136,12 @@ function filterUsersTable() {
 
 function renderUsersTable(usersList) {
   const tbody = document.getElementById('users-tbody');
+  const paginationBar = document.getElementById('users-pagination-bar');
+  const paginationInfo = document.getElementById('users-pagination-info');
+  const pageIndicator = document.getElementById('users-page-indicator');
+  const btnPrev = document.getElementById('btn-users-prev');
+  const btnNext = document.getElementById('btn-users-next');
+
   if (!usersList || usersList.length === 0) {
     let emptyMsg = 'No audience records matching this filter.';
     if (userAudienceFilter === 'app') emptyMsg = 'No Mobile App audience found on this filter.';
@@ -2132,10 +2150,28 @@ function renderUsersTable(usersList) {
     else if (userAudienceFilter === 'registered') emptyMsg = 'No registered Google accounts found on v3.2.0.';
     else if (userAudienceFilter === 'online') emptyMsg = 'No users online in the last 10 minutes.';
     tbody.innerHTML = `<tr><td colspan="9" class="text-center" style="padding: 36px; color: #64748b;">${emptyMsg}</td></tr>`;
+    if (paginationBar) paginationBar.style.display = 'none';
     return;
   }
 
-  tbody.innerHTML = usersList.map(u => {
+  const total = usersList.length;
+  const totalPages = Math.ceil(total / USERS_PAGE_SIZE) || 1;
+  if (usersCurrentPage > totalPages) usersCurrentPage = totalPages;
+  if (usersCurrentPage < 1) usersCurrentPage = 1;
+
+  const startIdx = (usersCurrentPage - 1) * USERS_PAGE_SIZE;
+  const endIdx = Math.min(startIdx + USERS_PAGE_SIZE, total);
+  const pagedList = usersList.slice(startIdx, endIdx);
+
+  if (paginationBar) {
+    paginationBar.style.display = 'flex';
+    if (paginationInfo) paginationInfo.textContent = `Showing ${startIdx + 1}–${endIdx} of ${total} audience records`;
+    if (pageIndicator) pageIndicator.textContent = `Page ${usersCurrentPage} of ${totalPages}`;
+    if (btnPrev) btnPrev.disabled = (usersCurrentPage <= 1);
+    if (btnNext) btnNext.disabled = (usersCurrentPage >= totalPages);
+  }
+
+  tbody.innerHTML = pagedList.map(u => {
     const isOnline = Boolean(u.isOnline || u.status === 'Online Now');
     const isReg = u.type === 'Registered Member' || u.type === 'App Member';
     const hasEmail = Boolean(u.email && u.email.includes('@') && u.email !== 'Google User' && !u.email.includes('@placeholder.'));
@@ -2161,9 +2197,10 @@ function renderUsersTable(usersList) {
     const rawVer = u.appVersion || u.version || '3.2.0';
     const cleanVer = String(rawVer).startsWith('v') ? rawVer : ('v' + rawVer);
     const isV320 = String(rawVer).includes('3.2.0');
+    const safeUserId = String(u.id || u.googleId || '').replace(/['"]/g, '');
 
     return `
-      <tr>
+      <tr id="user-row-${escapeHtml(safeUserId)}">
         <td>
           <div style="display: flex; align-items: center; gap: 12px;">
             ${avatarHtml}
@@ -2225,7 +2262,7 @@ function renderUsersTable(usersList) {
             ` : ''}
           </div>
         </td>
-        <td>
+        <td class="user-live-media-cell">
           ${u.currentMedia ? `
             <div style="font-size: 12px; color: #38bdf8; font-weight: 700; display: flex; align-items: center; gap: 6px;">
               <i class="fa-solid fa-play" style="color: #00f2fe; font-size: 10px;"></i>
@@ -2258,7 +2295,7 @@ function renderUsersTable(usersList) {
           <div style="font-size: 12.5px; font-weight: 600; color: #f1f5f9;" title="${u.lastActive}">${u.lastActiveAgo || formatTimeAgo(u.lastActive)}</div>
           <div class="table-meta-sub" style="font-size: 10.5px;">${formatDate(u.lastActive)}</div>
         </td>
-        <td>
+        <td class="user-live-status-cell">
           ${isOnline
             ? '<span class="status-pill-online"><span class="pulse-dot-green"></span> Online Now</span>'
             : (u.status === 'Active Recently'
@@ -2266,21 +2303,21 @@ function renderUsersTable(usersList) {
                 : '<span class="status-pill-offline">Offline</span>')}
         </td>
         <td style="text-align: right; white-space: nowrap;">
-          <button class="btn-action-icon" onclick="openUserHistoryModal('${escapeHtml(u.id || u.googleId)}', '${escapeHtml(displayName)}', '${escapeHtml(displayEmail || '')}')" title="View Watch & Browsing History" style="margin-right: 4px; color: #c084fc;">
+          <button type="button" class="btn-action-icon" onclick="openUserHistoryModal('${escapeHtml(safeUserId)}')" title="View Watch & Browsing History" style="margin-right: 4px; color: #c084fc;">
             <i class="fa-solid fa-clock-rotate-left"></i>
           </button>
-          <button class="btn-action-icon" onclick="openSendUserAlertModal('${escapeHtml(u.id)}', '${escapeHtml(displayName)}')" title="Send Direct In-App Message" style="margin-right: 4px; color: #38bdf8;">
+          <button type="button" class="btn-action-icon" onclick="openSendUserAlertModal('${escapeHtml(safeUserId)}')" title="Send Direct In-App Message" style="margin-right: 4px; color: #38bdf8;">
             <i class="fa-solid fa-paper-plane"></i>
           </button>
           ${isReg ? `
-            <button class="btn-action-icon" onclick="adminEditUserEmail('${escapeHtml(u.googleId || u.id)}', '${escapeHtml(u.name || '')}', '${escapeHtml(displayEmail)}')" title="Edit/Set User Email" style="margin-right: 4px; color: #c084fc;">
+            <button type="button" class="btn-action-icon" onclick="adminEditUserEmail('${escapeHtml(safeUserId)}')" title="Edit/Set User Email" style="margin-right: 4px; color: #c084fc;">
               <i class="fa-solid fa-user-pen"></i>
             </button>
           ` : ''}
-          <button class="btn-action-icon ${u.isBlocked ? '' : 'danger'}" onclick="confirmToggleBlockUser('${escapeHtml(u.id)}', ${!u.isBlocked}, '${escapeHtml(displayName)}')" title="${u.isBlocked ? 'Unblock User' : 'Suspend / Kick User'}" style="margin-right: 4px;">
+          <button type="button" class="btn-action-icon ${u.isBlocked ? '' : 'danger'}" onclick="confirmToggleBlockUser('${escapeHtml(safeUserId)}')" title="${u.isBlocked ? 'Unblock User' : 'Suspend / Kick User'}" style="margin-right: 4px;">
             <i class="fa-solid ${u.isBlocked ? 'fa-unlock' : 'fa-ban'}"></i>
           </button>
-          <button class="btn-action-icon" onclick="copyToClipboard('${escapeHtml(displayEmail || rawIp || u.id)}')" title="Copy Email / ID">
+          <button type="button" class="btn-action-icon" onclick="copyToClipboard('${escapeHtml(displayEmail || rawIp || safeUserId)}')" title="Copy Email / ID">
             <i class="fa-regular fa-copy"></i>
           </button>
         </td>
@@ -2289,9 +2326,11 @@ function renderUsersTable(usersList) {
   }).join('');
 }
 
-async function adminEditUserEmail(userId, userName, currentEmail) {
-  const promptVal = (currentEmail && currentEmail.includes('@') && currentEmail !== 'Google User') ? currentEmail : '';
-  const newEmail = prompt(`Enter/Update Google Email for ${userName || 'Member'}:`, promptVal);
+async function adminEditUserEmail(userId) {
+  const u = (state.users || []).find(x => String(x.id) === String(userId) || String(x.googleId) === String(userId)) || {};
+  const userName = u.name || 'Member';
+  const currentEmail = (u.email && u.email.includes('@') && u.email !== 'Google User') ? u.email : '';
+  const newEmail = prompt(`Enter/Update Google Email for ${userName}:`, currentEmail);
   if (!newEmail || !newEmail.trim()) return;
   const clean = newEmail.trim().toLowerCase();
   if (!clean.includes('@') || !clean.endsWith('@gmail.com')) {
@@ -2306,8 +2345,9 @@ async function adminEditUserEmail(userId, userName, currentEmail) {
     });
     const data = await res.json();
     if (data.success) {
-      showToast(`Email updated to ${clean} for ${userName || 'Member'}! 🎉`);
-      loadUsers();
+      showToast(`Email updated to ${clean} for ${userName}! 🎉`);
+      u.email = clean;
+      filterUsersTable(false);
     } else {
       showToast(data.error || 'Failed to update email', 'error');
     }
@@ -2351,32 +2391,69 @@ function initPresenceStream() {
         const payload = JSON.parse(event.data);
         if (payload.type === 'presence_update' && payload.presence) {
           const p = payload.presence;
-          const target = (state.users || []).find(u => u.id === p.id || u.googleId === p.id || u.deviceId === p.id);
+          const target = (state.users || []).find(u => String(u.id) === String(p.id) || String(u.googleId) === String(p.id) || String(u.deviceId) === String(p.id));
           if (target) {
             target.isOnline = p.isOnline;
             target.lastActive = p.lastActive;
             target.currentMedia = p.currentMedia;
             target.status = p.isOnline ? 'Online Now' : 'Offline';
             target.lastActiveAgo = p.isOnline ? 'Active Now' : formatTimeAgo(p.lastActive);
-            filterUsersTable();
+
+            // Micro-DOM update for the specific row without re-rendering the whole table:
+            const safeRowId = String(target.id || target.googleId || p.id).replace(/['"]/g, '');
+            const row = document.getElementById(`user-row-${safeRowId}`);
+            if (row) {
+              const statusCol = row.querySelector('.user-live-status-cell');
+              if (statusCol) {
+                statusCol.innerHTML = p.isOnline
+                  ? '<span class="status-pill-online"><span class="pulse-dot-green"></span> Online Now</span>'
+                  : '<span class="status-pill-offline">Offline</span>';
+              }
+              const mediaCol = row.querySelector('.user-live-media-cell');
+              if (mediaCol) {
+                if (p.currentMedia) {
+                  mediaCol.innerHTML = `
+                    <div style="font-size: 12px; color: #38bdf8; font-weight: 700; display: flex; align-items: center; gap: 6px;">
+                      <i class="fa-solid fa-play" style="color: #00f2fe; font-size: 10px;"></i>
+                      <span style="max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                        ${escapeHtml(p.currentMedia.title)} ${p.currentMedia.season ? 'S' + p.currentMedia.season : ''}${p.currentMedia.episode ? 'E' + p.currentMedia.episode : ''}
+                      </span>
+                    </div>
+                    <div class="table-meta-sub" style="font-size: 10.5px; color: #94a3b8; margin-top: 2px;">
+                      ${p.currentMedia.isPlaying ? '🟢 Watching Now' : '⏸ Paused'}
+                    </div>
+                  `;
+                } else {
+                  mediaCol.innerHTML = `
+                    <span style="font-size: 11.5px; color: #64748b;">
+                      <i class="fa-regular fa-compass" style="font-size: 10.5px; margin-right: 3px;"></i> Browsing Catalog
+                    </span>
+                  `;
+                }
+              }
+            }
           }
+          // Update live metrics counts smoothly
+          updateUserStatsCounts();
         }
       } catch (err) {}
     };
     es.onerror = () => {
       try { es.close(); } catch (_) {}
       _presenceEventSource = null;
-      setTimeout(initPresenceStream, 10000);
+      setTimeout(initPresenceStream, 15000);
     };
     _presenceEventSource = es;
   } catch (e) {}
 }
 
-function openSendUserAlertModal(targetId, targetName) {
+function openSendUserAlertModal(userId) {
   const modal = document.getElementById('modal-user-alert');
   if (!modal) return;
-  document.getElementById('alert-target-id').value = targetId || '';
-  document.getElementById('alert-target-name').value = targetName || 'Viewer';
+  const u = (state.users || []).find(x => String(x.id) === String(userId) || String(x.googleId) === String(userId)) || {};
+  const targetName = u.name || (u.email ? u.email.split('@')[0] : (u.deviceModel || 'Viewer'));
+  document.getElementById('alert-target-id').value = userId || '';
+  document.getElementById('alert-target-name').value = targetName;
   document.getElementById('alert-msg-title').value = '';
   document.getElementById('alert-msg-body').value = '';
   modal.style.display = 'flex';
@@ -2419,9 +2496,12 @@ async function submitSendUserAlert() {
 }
 window.submitSendUserAlert = submitSendUserAlert;
 
-async function confirmToggleBlockUser(userId, blockAction, userName) {
+async function confirmToggleBlockUser(userId) {
+  const u = (state.users || []).find(x => String(x.id) === String(userId) || String(x.googleId) === String(userId)) || {};
+  const blockAction = !u.isBlocked;
+  const userName = u.name || (u.email ? u.email.split('@')[0] : (u.deviceModel || 'this user'));
   const actionText = blockAction ? 'BLOCK / SUSPEND' : 'UNBLOCK';
-  if (!confirm(`Are you sure you want to ${actionText} ${userName || 'this user'}? ${blockAction ? 'Their app playback will be stopped immediately.' : ''}`)) return;
+  if (!confirm(`Are you sure you want to ${actionText} ${userName}? ${blockAction ? 'Their app playback will be stopped immediately.' : ''}`)) return;
 
   try {
     const res = await authFetch(`${API_BASE}/api/admin/users/${encodeURIComponent(userId)}/toggle-block`, {
@@ -2431,8 +2511,9 @@ async function confirmToggleBlockUser(userId, blockAction, userName) {
     });
     const data = await res.json();
     if (data.success) {
-      showToast(`User ${userName || ''} successfully ${blockAction ? 'suspended' : 're-activated'}!`, 'success');
-      loadUsers();
+      showToast(`User ${userName} successfully ${blockAction ? 'suspended' : 're-activated'}!`, 'success');
+      u.isBlocked = blockAction;
+      filterUsersTable(false);
     } else {
       showToast(data.error || 'Failed to update user status', 'error');
     }
@@ -2462,7 +2543,7 @@ function toggleUsersFullscreen() {
 }
 window.toggleUsersFullscreen = toggleUsersFullscreen;
 
-async function openUserHistoryModal(userId, userName, userEmail) {
+async function openUserHistoryModal(userId) {
   const modal = document.getElementById('modal-user-history');
   const titleEl = document.getElementById('modal-user-history-title');
   const subEl = document.getElementById('modal-user-history-subtitle');
@@ -2470,7 +2551,11 @@ async function openUserHistoryModal(userId, userName, userEmail) {
   const countEl = document.getElementById('modal-user-history-count');
   if (!modal || !bodyEl) return;
 
-  titleEl.innerHTML = `<i class="fa-solid fa-clock-rotate-left" style="color: #a855f7; margin-right: 6px;"></i> Watch History: ${escapeHtml(userName || 'User')}`;
+  const u = (state.users || []).find(x => String(x.id) === String(userId) || String(x.googleId) === String(userId)) || {};
+  const userName = u.name || (u.email ? u.email.split('@')[0] : (u.deviceModel || 'User'));
+  const userEmail = u.email || '';
+
+  titleEl.innerHTML = `<i class="fa-solid fa-clock-rotate-left" style="color: #a855f7; margin-right: 6px;"></i> Watch History: ${escapeHtml(userName)}`;
   subEl.textContent = userEmail ? `Account: ${userEmail} • ID: ${userId}` : `User ID: ${userId}`;
   countEl.textContent = 'Loading history...';
   bodyEl.innerHTML = `
@@ -2821,12 +2906,39 @@ async function handleReportReplySubmit(event) {
 
 function copyToClipboard(text) {
   if (!text) return;
-  navigator.clipboard.writeText(text).then(() => {
-    showToast('Copied to clipboard: ' + text);
-  }).catch(() => {
-    prompt('Copy value:', text);
-  });
+  const str = String(text).trim();
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(str).then(() => {
+      showToast('Copied to clipboard: ' + str);
+    }).catch(() => fallbackCopy(str));
+  } else {
+    fallbackCopy(str);
+  }
 }
+window.copyToClipboard = copyToClipboard;
+
+function fallbackCopy(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.left = '-9999px';
+  ta.style.top = '0';
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.select();
+  try {
+    const successful = document.execCommand('copy');
+    if (successful) {
+      showToast('Copied to clipboard: ' + text);
+    } else {
+      prompt('Copy value:', text);
+    }
+  } catch (err) {
+    prompt('Copy value:', text);
+  }
+  document.body.removeChild(ta);
+}
+window.fallbackCopy = fallbackCopy;
 
 // ============================================================
 // USER REQUESTS & PRE-BOOKINGS

@@ -547,7 +547,6 @@ async function getUserStats() {
       devicesCount: linkedDevices.length,
       watchlistCount: Array.isArray(u.watchlist) ? u.watchlist.length : 0,
       historyCount: Array.isArray(u.history) ? u.history.length : 0,
-      history: Array.isArray(u.history) ? u.history : [],
       createdAt: u.createdAt || latestActiveTime,
       lastActive: latestActiveTime,
       lastActiveAgo: isOnline ? 'Active Now' : formatRelativeTime(latestActiveTime),
