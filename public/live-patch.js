@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.6.8 (Full Catalog Recovery & Immediate Client Cache Flush)
+// FOBS TV Live OTA Patch Bundle v2.6.9 (Frame-Perfect Remarried Empress Subtitle Alignment & Sync Lock)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.6.8 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.6.8';
+  console.log('⚡ FOBS TV Live Patch v2.6.9 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.6.9';
 
   // 0. Auto-switch APK traffic to fobstv.mediascopeit.tech with Cloudflare Tunnel fallback
   try {
@@ -4443,11 +4443,21 @@
 
         // Verification & Anti-ESub Safeguard: If user selected Bangla, ensure Bengali text is rendered
         if (track && (track.langCode === 'bn' || (track.language && track.language.includes('Bangla')))) {
-          const isTre = track.isFobsSpecial || (window.appState?.currentMedia?.title || '').toLowerCase().includes('remarried empress');
+          const isTre = track.isFobsSpecial || (window.appState?.currentMedia?.title || '').toLowerCase().includes('remarried empress') || window.appState?.currentMedia?.id === 'mb-s-579116273137862480';
           const subBtnLabel = document.getElementById('playerSubtitleBtnLabel');
           if (subBtnLabel) subBtnLabel.innerText = isTre ? 'FOBS Sub' : 'BN Sub';
           const subToggle = document.getElementById('lsSubtitleToggle');
           if (subToggle) subToggle.checked = true;
+
+          if (isTre) {
+            if (window.subtitleState) window.subtitleState.syncOffset = 0.0;
+            if (state) state.syncOffset = 0.0;
+            try {
+              const saved = JSON.parse(localStorage.getItem('fobs_subtitle_settings') || '{}');
+              if (saved.syncOffset) { saved.syncOffset = 0.0; localStorage.setItem('fobs_subtitle_settings', JSON.stringify(saved)); }
+            } catch (_) {}
+            if (typeof window.updateSyncUI === 'function') window.updateSyncUI();
+          }
 
           const hasBengaliCues = state && Array.isArray(state.cues) && state.cues.length > 0 && state.cues.some(c => /[\u0980-\u09FF]/.test(c.text));
           if (!hasBengaliCues) {
@@ -8304,6 +8314,35 @@ window.renderDownloadsList = renderDownloadsList;;
         return;
       }
 
+      const isTre = (window.appState?.currentMedia?.title || '').toLowerCase().includes('remarried empress') || window.appState?.currentMedia?.id === 'mb-s-579116273137862480';
+      if (isTre) {
+        state.syncOffset = 0.0;
+        if (window.subtitleState) window.subtitleState.syncOffset = 0.0;
+        try {
+          const saved = JSON.parse(localStorage.getItem('fobs_subtitle_settings') || '{}');
+          if (saved.syncOffset) { saved.syncOffset = 0.0; localStorage.setItem('fobs_subtitle_settings', JSON.stringify(saved)); }
+        } catch (_) {}
+        try {
+          const rawEp = window.appState?.currentEpisode?.episode || window.appState?.currentEpisodeNumber || 1;
+          const ep = Math.max(1, parseInt(rawEp, 10) || 1);
+          const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+          const vttUrl = `${apiBase}/subtitles/the_remarried_empress_s1_ep${ep}_fobs.vtt?_t=${Date.now()}`;
+          const res = await fetch(vttUrl, { cache: 'no-store' });
+          const text = await res.text();
+          if (typeof window.parseSubtitleTextToCues === 'function') {
+            state.cues = window.parseSubtitleTextToCues(text);
+          }
+        } catch (_) {}
+        if (typeof renderActiveSubtitleCue === 'function') {
+          renderActiveSubtitleCue((vp.currentTime || 0) + (window.appState?.streamSeekOffset || 0));
+        }
+        if (typeof window.updateSyncUI === 'function') window.updateSyncUI();
+        if (typeof showToast === 'function') {
+          showToast('⚡ দ্য রিম্যারিড এমপ্রেস: সাবটাইটেল মূল ফ্রেম-সিঙ্কে রিসেট হয়েছে (০.০ সেকেন্ড)', 'success');
+        }
+        return;
+      }
+
       // If state.cues is empty, attempt to activate/load the currently selected or first available track!
       if (!Array.isArray(state.cues) || state.cues.length === 0) {
         let candidateTrack = state.availableTracks?.find(t => t.id === state.currentTrackId || t.langCode === state.currentTrackId);
@@ -8810,6 +8849,12 @@ window.renderDownloadsList = renderDownloadsList;;
             if (cueTextEl && (!overlay || !overlay._isPinchPreview)) cueTextEl.innerText = '';
             if (typeof origRenderSubCue === 'function') origRenderSubCue.apply(this, arguments);
             return;
+          }
+
+          const isTre = (window.appState?.currentMedia?.title || '').toLowerCase().includes('remarried empress') || window.appState?.currentMedia?.id === 'mb-s-579116273137862480';
+          if (isTre && state.syncOffset !== 0.0) {
+            state.syncOffset = 0.0;
+            if (window.subtitleState) window.subtitleState.syncOffset = 0.0;
           }
 
           const vTime = (typeof currentTime === 'number') ? currentTime : ((vp ? vp.currentTime : 0) + (window.appState?.streamSeekOffset || 0));
