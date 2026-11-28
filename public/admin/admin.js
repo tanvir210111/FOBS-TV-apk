@@ -2131,7 +2131,7 @@ function renderUsersTable(usersList) {
     else if (userAudienceFilter === 'exe') emptyMsg = 'No Windows PC (EXE) audience found on this filter.';
     else if (userAudienceFilter === 'registered') emptyMsg = 'No registered Google accounts found on v3.2.0.';
     else if (userAudienceFilter === 'online') emptyMsg = 'No users online in the last 10 minutes.';
-    tbody.innerHTML = `<tr><td colspan="8" class="text-center" style="padding: 36px; color: #64748b;">${emptyMsg}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="9" class="text-center" style="padding: 36px; color: #64748b;">${emptyMsg}</td></tr>`;
     return;
   }
 
@@ -2158,6 +2158,9 @@ function renderUsersTable(usersList) {
          </div>`;
 
     const devicesCount = u.linkedDevices ? u.linkedDevices.length : (u.devicesCount || 1);
+    const rawVer = u.appVersion || u.version || '3.2.0';
+    const cleanVer = String(rawVer).startsWith('v') ? rawVer : ('v' + rawVer);
+    const isV320 = String(rawVer).includes('3.2.0');
 
     return `
       <tr>
@@ -2204,6 +2207,11 @@ function renderUsersTable(usersList) {
               </span>
             `}
           </div>
+        </td>
+        <td>
+          <span class="badge-tag" style="background: ${isV320 ? 'rgba(34, 197, 94, 0.15)' : 'rgba(234, 179, 8, 0.15)'}; color: ${isV320 ? '#4ade80' : '#facc15'}; border: 1px solid ${isV320 ? 'rgba(34, 197, 94, 0.35)' : 'rgba(234, 179, 8, 0.35)'}; font-weight: 700; font-size: 11px;">
+            <i class="fa-solid fa-code-branch" style="font-size: 9.5px; margin-right: 3px;"></i>${escapeHtml(cleanVer)}
+          </span>
         </td>
         <td>
           <div style="display: flex; flex-direction: column; gap: 4px;">
@@ -2258,6 +2266,9 @@ function renderUsersTable(usersList) {
                 : '<span class="status-pill-offline">Offline</span>')}
         </td>
         <td style="text-align: right; white-space: nowrap;">
+          <button class="btn-action-icon" onclick="openUserHistoryModal('${escapeHtml(u.id || u.googleId)}', '${escapeHtml(displayName)}', '${escapeHtml(displayEmail || '')}')" title="View Watch & Browsing History" style="margin-right: 4px; color: #c084fc;">
+            <i class="fa-solid fa-clock-rotate-left"></i>
+          </button>
           <button class="btn-action-icon" onclick="openSendUserAlertModal('${escapeHtml(u.id)}', '${escapeHtml(displayName)}')" title="Send Direct In-App Message" style="margin-right: 4px; color: #38bdf8;">
             <i class="fa-solid fa-paper-plane"></i>
           </button>
@@ -2430,6 +2441,131 @@ async function confirmToggleBlockUser(userId, blockAction, userName) {
   }
 }
 window.confirmToggleBlockUser = confirmToggleBlockUser;
+
+// ============================================================
+// AUDIENCE FULLSCREEN & USER WATCH HISTORY
+// ============================================================
+
+function toggleUsersFullscreen() {
+  const section = document.getElementById('tab-users');
+  const btn = document.getElementById('btn-users-fullscreen');
+  if (!section) return;
+  section.classList.toggle('users-fullscreen');
+  const isFull = section.classList.contains('users-fullscreen');
+  if (btn) {
+    btn.innerHTML = isFull 
+      ? '<i class="fa-solid fa-compress"></i> <span>Exit Full Screen</span>' 
+      : '<i class="fa-solid fa-expand"></i> <span>Full Screen</span>';
+    btn.classList.toggle('btn-primary', isFull);
+    btn.classList.toggle('btn-secondary', !isFull);
+  }
+}
+window.toggleUsersFullscreen = toggleUsersFullscreen;
+
+async function openUserHistoryModal(userId, userName, userEmail) {
+  const modal = document.getElementById('modal-user-history');
+  const titleEl = document.getElementById('modal-user-history-title');
+  const subEl = document.getElementById('modal-user-history-subtitle');
+  const bodyEl = document.getElementById('modal-user-history-body');
+  const countEl = document.getElementById('modal-user-history-count');
+  if (!modal || !bodyEl) return;
+
+  titleEl.innerHTML = `<i class="fa-solid fa-clock-rotate-left" style="color: #a855f7; margin-right: 6px;"></i> Watch History: ${escapeHtml(userName || 'User')}`;
+  subEl.textContent = userEmail ? `Account: ${userEmail} • ID: ${userId}` : `User ID: ${userId}`;
+  countEl.textContent = 'Loading history...';
+  bodyEl.innerHTML = `
+    <div style="text-align: center; padding: 40px; color: #94a3b8;">
+      <i class="fa-solid fa-spinner fa-spin" style="font-size: 24px; color: #38bdf8; margin-bottom: 12px;"></i>
+      <p>Fetching viewing history from database...</p>
+    </div>
+  `;
+  modal.style.display = 'flex';
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/users/${encodeURIComponent(userId)}/history`);
+    const data = await res.json();
+    const history = (data && data.success && Array.isArray(data.history)) ? data.history : [];
+
+    countEl.textContent = `${history.length} watched title${history.length === 1 ? '' : 's'} recorded`;
+
+    if (history.length === 0) {
+      bodyEl.innerHTML = `
+        <div style="text-align: center; padding: 48px 20px; color: #64748b;">
+          <div style="width: 52px; height: 52px; border-radius: 50%; background: rgba(255, 255, 255, 0.04); display: flex; align-items: center; justify-content: center; margin: 0 auto 14px; font-size: 20px; color: #475569;">
+            <i class="fa-regular fa-clock"></i>
+          </div>
+          <h4 style="font-size: 14px; color: #94a3b8; margin: 0 0 6px;">No Watch History Found</h4>
+          <p style="font-size: 12px; color: #64748b; margin: 0;">This member hasn't watched any movies or series episodes yet.</p>
+        </div>
+      `;
+      return;
+    }
+
+    bodyEl.innerHTML = history.map(item => {
+      const isMovie = item.type === 'movie' || (!item.seasonNumber && !item.episodeNumber && item.type !== 'series');
+      const itemTitle = item.title || item.mediaTitle || 'Untitled Media';
+      const posterUrl = item.poster || item.posterUrl || '/images/default-poster.jpg';
+      const seasonText = item.seasonNumber ? `S${item.seasonNumber}` : (item.season ? `S${item.season}` : '');
+      const episodeText = item.episodeNumber ? `E${item.episodeNumber}` : (item.episode ? `E${item.episode}` : '');
+      const epLabel = (seasonText || episodeText) ? `${seasonText} ${episodeText}`.trim() : '';
+
+      const progressSec = Number(item.progressSeconds || item.currentTime || 0);
+      const durationSec = Number(item.durationSeconds || item.duration || 0);
+      let pct = 0;
+      if (item.percentage) pct = Math.min(100, Math.max(0, Math.round(item.percentage)));
+      else if (durationSec > 0) pct = Math.min(100, Math.max(0, Math.round((progressSec / durationSec) * 100)));
+      
+      const isCompleted = Boolean(item.completed || pct >= 92);
+      const timeAgo = item.updatedAt ? formatTimeAgo(item.updatedAt) : (item.watchedAt ? formatTimeAgo(item.watchedAt) : 'Recently');
+      const fullDate = item.updatedAt ? formatDate(item.updatedAt) : (item.watchedAt ? formatDate(item.watchedAt) : '');
+
+      return `
+        <div class="history-item-card">
+          <img src="${escapeHtml(posterUrl)}" alt="${escapeHtml(itemTitle)}" class="history-poster" onerror="this.src='/images/default-poster.jpg'">
+          <div class="history-info">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+              <span class="history-title" title="${escapeHtml(itemTitle)}">${escapeHtml(itemTitle)}</span>
+              <span style="font-size: 11px; color: #64748b; white-space: nowrap;" title="${escapeHtml(fullDate)}">${escapeHtml(timeAgo)}</span>
+            </div>
+            <div class="history-sub">
+              <span class="badge-tag" style="background: ${isMovie ? 'rgba(56, 189, 248, 0.15)' : 'rgba(245, 158, 11, 0.15)'}; color: ${isMovie ? '#38bdf8' : '#fbbf24'}; border: 1px solid ${isMovie ? 'rgba(56, 189, 248, 0.3)' : 'rgba(245, 158, 11, 0.3)'}; font-size: 10.5px;">
+                ${isMovie ? '🎬 Movie' : '📺 Series'}
+              </span>
+              ${epLabel ? `<span style="font-weight: 700; color: #e2e8f0; font-size: 11.5px;">${escapeHtml(epLabel)}</span>` : ''}
+              ${item.episodeTitle ? `<span style="color: #94a3b8; font-size: 11px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">&bull; ${escapeHtml(item.episodeTitle)}</span>` : ''}
+              ${isCompleted ? `
+                <span class="badge-tag" style="background: rgba(34, 197, 94, 0.15); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.3); font-size: 10.5px;">
+                  <i class="fa-solid fa-check"></i> Completed
+                </span>
+              ` : `
+                <span style="font-size: 11px; color: #38bdf8; font-weight: 600;">${pct}% watched</span>
+              `}
+            </div>
+            ${!isCompleted && pct > 0 ? `
+              <div class="history-bar-container">
+                <div class="history-bar-fill" style="width: ${pct}%;"></div>
+              </div>
+            ` : ''}
+          </div>
+        </div>
+      `;
+    }).join('');
+  } catch (err) {
+    bodyEl.innerHTML = `
+      <div style="text-align: center; padding: 36px; color: #ef4444;">
+        <i class="fa-solid fa-triangle-exclamation" style="font-size: 24px; margin-bottom: 8px;"></i>
+        <p>Failed to load user watch history: ${escapeHtml(err.message)}</p>
+      </div>
+    `;
+  }
+}
+window.openUserHistoryModal = openUserHistoryModal;
+
+function closeUserHistoryModal() {
+  const modal = document.getElementById('modal-user-history');
+  if (modal) modal.style.display = 'none';
+}
+window.closeUserHistoryModal = closeUserHistoryModal;
 
 // ============================================================
 // VIDEO REPORTS & STREAM DIAGNOSTICS

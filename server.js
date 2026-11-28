@@ -5193,6 +5193,16 @@ app.post('/api/admin/users/:id/toggle-block', adminService.authenticate, async (
   }
 });
 
+// Admin Get Full User Watch & Browsing History
+app.get('/api/admin/users/:id/history', adminService.authenticate, async (req, res) => {
+  try {
+    const history = await dbService.getUserHistory(req.params.id);
+    res.json({ success: true, history: history || [] });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // Admin manual user email update
 app.post('/api/admin/users/:id/update-email', adminService.authenticate, async (req, res) => {
   try {

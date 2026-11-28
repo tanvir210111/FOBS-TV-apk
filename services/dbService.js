@@ -128,6 +128,44 @@ function isBlocked(id, ip) {
   if (ip && blockedEntitiesSet.has(String(ip).replace('::ffff:', '').trim())) return true;
   return false;
 }
+
+async function getUserHistory(id) {
+  if (!id) return [];
+  const targetId = String(id).trim();
+
+  // 1. Check MongoDB User
+  if (isMongoConnected && User) {
+    try {
+      const query = {
+        $or: [
+          { googleId: targetId },
+          { email: targetId.toLowerCase() }
+        ]
+      };
+      if (mongoose.isValidObjectId(targetId)) {
+        query.$or.push({ _id: targetId });
+      }
+      const u = await User.findOne(query).lean();
+      if (u && Array.isArray(u.history) && u.history.length > 0) {
+        return u.history.sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0));
+      }
+    } catch (_) {}
+  }
+
+  // 2. Check local users map
+  try {
+    const usersMap = getLocalUsersMap();
+    for (const u of Object.values(usersMap)) {
+      if (u.googleId === targetId || u._id === targetId || (u.email && u.email.toLowerCase() === targetId.toLowerCase())) {
+        if (Array.isArray(u.history)) {
+          return u.history.sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0));
+        }
+      }
+    }
+  } catch (_) {}
+
+  return [];
+}
 const REDIS_URI = process.env.REDIS_URI || 'redis://127.0.0.1:6379';
 const BOOKINGS_FILE = path.join(__dirname, '..', 'data', 'bookings.json');
 const COMMENTS_FILE = path.join(__dirname, '..', 'data', 'comments.json');
@@ -503,12 +541,13 @@ async function getUserStats() {
       platform: primaryPlatform,
       deviceModel: primaryModel,
       ip: cleanIp,
-      appVersion: linkedDevices[0]?.appVersion || u.appVersion || '3.2.0',
+      appVersion: (activePres && activePres.appVersion) || (linkedDevices[0] && linkedDevices[0].appVersion) || u.appVersion || '3.2.0',
       versionVerified: true,
       linkedDevices,
       devicesCount: linkedDevices.length,
       watchlistCount: Array.isArray(u.watchlist) ? u.watchlist.length : 0,
       historyCount: Array.isArray(u.history) ? u.history.length : 0,
+      history: Array.isArray(u.history) ? u.history : [],
       createdAt: u.createdAt || latestActiveTime,
       lastActive: latestActiveTime,
       lastActiveAgo: isOnline ? 'Active Now' : formatRelativeTime(latestActiveTime),
@@ -2231,6 +2270,7 @@ module.exports = {
   popPendingAlerts,
   toggleBlockUser,
   isBlocked,
+  getUserHistory,
   presenceEmitter,
   userPresenceMap,
   isMongoConnected: () => isMongoConnected,

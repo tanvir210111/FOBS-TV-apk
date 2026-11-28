@@ -10060,10 +10060,19 @@ window.renderDownloadsList = renderDownloadsList;;
           };
         }
 
+        let pingAppVer = '3.2.0';
+        if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionName === 'function') {
+          try { pingAppVer = window.AndroidBridge.getAppVersionName() || pingAppVer; } catch (_) {}
+        } else if (window.AndroidApp && typeof window.AndroidApp.getAppVersionName === 'function') {
+          try { pingAppVer = window.AndroidApp.getAppVersionName() || pingAppVer; } catch (_) {}
+        } else if (typeof CURRENT_APP_VERSION_NAME !== 'undefined' && CURRENT_APP_VERSION_NAME) {
+          pingAppVer = CURRENT_APP_VERSION_NAME;
+        }
+
         return {
           viewerId,
           platform,
-          appVersion: '3.2.0',
+          appVersion: pingAppVer,
           userId: userObj?.googleId || userObj?.id || '',
           userEmail: userObj?.email || '',
           userName: userObj?.name || '',
