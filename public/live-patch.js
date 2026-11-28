@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.7.7 (Universal Custom File & SubSource Auto-Sync)
+// FOBS TV Live OTA Patch Bundle v2.7.8 (MovieBox Official ESub Proxy & Universal Auto-Sync)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.7.7 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.7.7';
+  console.log('⚡ FOBS TV Live Patch v2.7.8 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.7.8';
 
   // 0. Auto-switch APK traffic to fobstv.mediascopeit.tech with Cloudflare Tunnel fallback
   try {
@@ -8554,7 +8554,28 @@ window.renderDownloadsList = renderDownloadsList;;
       const existingModal = document.getElementById('fobsDualTrackSyncModal');
       if (existingModal) existingModal.remove();
 
-      const tracks = (Array.isArray(state.availableTracks) ? state.availableTracks : []).filter(t => t && t.id !== 'off');
+      const tracks = (Array.isArray(state.availableTracks) ? [...state.availableTracks] : []).filter(t => t && t.id !== 'off');
+
+      // Check if direct MovieBox captions exist in active Episode / Media and ensure included
+      const directCaps = window.appState?.currentEpisode?.captions || window.appState?.currentEpisode?.subtitles || window.appState?.currentMedia?.captions || [];
+      if (Array.isArray(directCaps) && directCaps.length > 0) {
+        directCaps.forEach((c, idx) => {
+          const l = (c.label || c.language || '').toLowerCase();
+          const isEn = l.includes('en') || l.includes('eng') || l.includes('english');
+          const isBn = l.includes('bn') || l.includes('bangla') || l.includes('bengali');
+          if ((isEn || isBn) && !tracks.some(t => t.url === (c.url || c.src))) {
+            tracks.push({
+              id: c.id || `direct_mb_${isBn ? 'bn' : 'en'}_${idx}`,
+              language: isBn ? 'MovieBox Official BSub' : 'MovieBox Official ESub',
+              label: isBn ? 'MovieBox Official BSub' : 'MovieBox Official ESub',
+              langCode: isBn ? 'bn' : 'en',
+              source: 'MovieBox Official (ভিডিও ম্যাচ)',
+              isMovieBoxOfficial: true,
+              url: c.src || c.url
+            });
+          }
+        });
+      }
 
       if (tracks.length === 0) {
         if (typeof showToast === 'function') showToast('⚠️ কোনো সাবটাইটেল ট্র্যাক পাওয়া যায়নি', 'warning');
@@ -8574,7 +8595,9 @@ window.renderDownloadsList = renderDownloadsList;;
         }
       }
 
-      let defaultRefId = tracks.find(t => (t.langCode === 'en' || /english|^esub$/i.test(t.language || t.label || '')) && t.id !== defaultTargetId)?.id;
+      // 1. MovieBox Official Reference Priority (matches the video stream 100%)
+      const mbOfficialTrack = tracks.find(t => (t.isMovieBoxOfficial || t.id.startsWith('mb_en') || t.id.startsWith('ep_cap_en') || (t.source && t.source.toLowerCase().includes('moviebox')) || (t.url && t.url.includes('hakunaymatata'))) && t.id !== defaultTargetId);
+      let defaultRefId = mbOfficialTrack ? mbOfficialTrack.id : tracks.find(t => (t.langCode === 'en' || /english|^esub$/i.test(t.language || t.label || '')) && t.id !== defaultTargetId)?.id;
       if (!defaultRefId) {
         defaultRefId = '__online_esub__';
       }
@@ -8621,8 +8644,12 @@ window.renderDownloadsList = renderDownloadsList;;
       // Build reference options
       let refOptionsHtml = '';
       tracks.forEach(t => {
-        const name = t.language || t.label || t.langCode || t.id;
-        const src = t.source ? ` (${t.source})` : '';
+        let name = t.language || t.label || t.langCode || t.id;
+        const isMb = t.isMovieBoxOfficial || t.id.startsWith('mb_en') || t.id.startsWith('ep_cap_en') || (t.source && t.source.toLowerCase().includes('moviebox')) || (t.url && t.url.includes('hakunaymatata'));
+        if (isMb) {
+          name = '🎬 MovieBox Official ESub (ভিডিওর সাথে ১০০% ম্যাচ)';
+        }
+        const src = (!isMb && t.source) ? ` (${t.source})` : '';
         const isSel = (t.id === defaultRefId) ? 'selected' : '';
         refOptionsHtml += `<option value="${t.id}" ${isSel}>${name}${src}</option>`;
       });
@@ -8744,6 +8771,26 @@ window.renderDownloadsList = renderDownloadsList;;
 
       async function fetchTrackCues(trackId) {
         if (trackId === '__online_esub__') {
+          // 1. First priority: Check if MovieBox official caption exists in active Episode / Media
+          const mbCaps = window.appState?.currentEpisode?.captions || window.appState?.currentEpisode?.subtitles || window.appState?.currentMedia?.captions || [];
+          const mbEn = mbCaps.find(c => {
+            const l = (c.label || c.language || '').toLowerCase();
+            return l.includes('en') || l.includes('eng') || l.includes('english');
+          });
+          if (mbEn && (mbEn.url || mbEn.src)) {
+            const mbUrl = mbEn.url || mbEn.src;
+            try {
+              const pRes = await fetch(`${apiBase}/api/subtitles/track?url=${encodeURIComponent(mbUrl)}&_t=${Date.now()}`, { cache: 'no-store' });
+              if (pRes.ok) {
+                const pData = await pRes.json().catch(() => null);
+                if (pData && Array.isArray(pData.cues) && pData.cues.length > 0) return pData.cues;
+                if (pData && pData.vtt && typeof window.parseSubtitleTextToCues === 'function') {
+                  return window.parseSubtitleTextToCues(pData.vtt);
+                }
+              }
+            } catch (_) {}
+          }
+
           if (!cleanTitle) return [];
           try {
             const fetchEnUrl = `${apiBase}/api/subtitles/download?type=${isSeries ? 'series' : 'movie'}&title=${encodeURIComponent(cleanTitle)}&season=${sNum}&episode=${eNum}&subjectId=${encodeURIComponent(mediaId)}&lang=en&json=1`;
@@ -8766,8 +8813,32 @@ window.renderDownloadsList = renderDownloadsList;;
 
         let targetUrl = tr.url || tr.downloadUrl || '';
         if (targetUrl) {
+          // 1. External URLs (MovieBox CDN, etc.): ALWAYS fetch via backend /api/subtitles/track proxy to prevent browser CORS block!
+          if (targetUrl.startsWith('http://') || targetUrl.startsWith('https://')) {
+            try {
+              const proxyUrl = `${apiBase}/api/subtitles/track?url=${encodeURIComponent(targetUrl)}&_t=${Date.now()}`;
+              const pRes = await fetch(proxyUrl, { cache: 'no-store' });
+              if (pRes.ok) {
+                const pData = await pRes.json().catch(() => null);
+                if (pData && Array.isArray(pData.cues) && pData.cues.length > 0) {
+                  tr.rawCues = pData.cues;
+                  return pData.cues;
+                }
+                if (pData && pData.vtt && typeof window.parseSubtitleTextToCues === 'function') {
+                  const parsed = window.parseSubtitleTextToCues(pData.vtt);
+                  if (parsed.length > 0) {
+                    tr.rawCues = parsed;
+                    return parsed;
+                  }
+                }
+              }
+            } catch (err) {
+              console.warn('Backend proxy fetch failed for track:', err);
+            }
+          }
+
           if (targetUrl.startsWith('/')) targetUrl = `${apiBase}${targetUrl}`;
-          // 1. Try with json=1 for fast structured cues from backend
+          // 2. Try with json=1 for fast structured cues from backend
           try {
             const jsonSep = targetUrl.includes('?') ? '&' : '?';
             const jRes = await fetch(`${targetUrl}${jsonSep}json=1&_t=${Date.now()}`, { cache: 'no-store' });
@@ -8787,7 +8858,7 @@ window.renderDownloadsList = renderDownloadsList;;
             }
           } catch (_) {}
 
-          // 2. Direct fetch fallback
+          // 3. Direct fetch fallback
           try {
             const subSep = targetUrl.includes('?') ? '&' : '?';
             const res = await fetch(`${targetUrl}${subSep}_t=${Date.now()}`, { cache: 'no-store' });
