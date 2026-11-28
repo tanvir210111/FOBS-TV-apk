@@ -47,6 +47,10 @@ function recordPresence({ viewerId, userId = '', userEmail = '', userName = '', 
   if (viewerId && viewerId !== id) userPresenceMap.set(viewerId, updated);
   if (userId && userId !== id) userPresenceMap.set(userId, updated);
 
+  try {
+    updateUserLastActive(userId, userEmail, viewerId || id);
+  } catch (_) {}
+
   presenceEmitter.emit('presence_update', updated);
   return updated;
 }
@@ -281,7 +285,82 @@ function recordDevice({ deviceId, ip = '', userAgent = '', platform = 'Android',
     try {
       fs.writeFileSync(DEVICES_FILE, JSON.stringify(devices, null, 2), 'utf8');
     } catch(e) {}
+
+    if (userId || userEmail || cleanId) {
+      try { updateUserLastActive(userId, userEmail, cleanId); } catch (_) {}
+    }
   } catch (e) {}
+}
+
+function updateUserLastActive(userId = '', userEmail = '', deviceId = '') {
+  try {
+    const nowIso = new Date().toISOString();
+    const uId = String(userId || '').trim();
+    const email = String(userEmail || '').toLowerCase().trim();
+    const devId = String(deviceId || '').trim();
+
+    if (!uId && !email && !devId) return;
+
+    // 1. Update in local usersMap & persist
+    const usersMap = getLocalUsersMap();
+    let updatedUser = null;
+    let targetKey = null;
+
+    if (uId && usersMap[uId]) {
+      targetKey = uId;
+      updatedUser = usersMap[uId];
+    } else {
+      for (const [k, u] of Object.entries(usersMap)) {
+        if (!u) continue;
+        if ((uId && (u.googleId === uId || u._id === uId)) || (email && u.email && u.email.toLowerCase() === email)) {
+          targetKey = k;
+          updatedUser = u;
+          break;
+        }
+      }
+    }
+
+    if (updatedUser) {
+      updatedUser.lastActive = nowIso;
+      usersMap[targetKey] = updatedUser;
+      saveLocalUsersMap(usersMap);
+    }
+
+    // 2. Update in MongoDB if connected
+    if (isMongoConnected && User && (uId || email)) {
+      const q = { $or: [] };
+      if (uId) {
+        q.$or.push({ googleId: uId });
+        if (mongoose.isValidObjectId(uId)) q.$or.push({ _id: uId });
+      }
+      if (email && email.includes('@')) q.$or.push({ email: email });
+      if (q.$or.length > 0) {
+        User.updateOne(q, { $set: { lastActive: new Date() } }).catch(() => {});
+      }
+    }
+
+    // 3. Update device lastActive if deviceId provided
+    if (devId) {
+      try {
+        const devices = getDevicesMap();
+        if (devices[devId]) {
+          devices[devId].lastActive = nowIso;
+          fs.writeFileSync(DEVICES_LOCAL_FILE, JSON.stringify(devices, null, 2), 'utf8');
+        }
+      } catch (_) {}
+    }
+
+    // 4. Update memory presence map
+    const pKeys = [uId, email, devId].filter(Boolean);
+    for (const pk of pKeys) {
+      const pres = userPresenceMap.get(pk);
+      if (pres) {
+        pres.lastActive = nowIso;
+      }
+    }
+  } catch (err) {
+    console.warn('updateUserLastActive error:', err.message);
+  }
 }
 
 function tryRecoverEmailFromGoogleId(googleId, name) {
@@ -508,7 +587,7 @@ async function getUserStats() {
     const currentMedia = activePres?.currentMedia || null;
 
     // Calculate most recent activity
-    let latestActiveTime = u.lastLogin || u.createdAt || new Date().toISOString();
+    let latestActiveTime = u.lastActive || u.lastLogin || u.createdAt || new Date().toISOString();
     for (const ld of linkedDevices) {
       if (new Date(ld.lastActive).getTime() > new Date(latestActiveTime).getTime()) {
         latestActiveTime = ld.lastActive;
@@ -1122,18 +1201,26 @@ async function updateWatchHistory(googleId, historyItem) {
     updatedAt: new Date()
   };
 
+  const targetId = String(googleId || '').trim();
+  const targetEmail = String(historyItem.userEmail || '').toLowerCase().trim();
+
   if (isMongoConnected && User) {
     try {
-      const user = await User.findOne({ googleId });
+      const q = { $or: [{ googleId: targetId }] };
+      if (mongoose.isValidObjectId(targetId)) q.$or.push({ _id: targetId });
+      if (targetEmail && targetEmail.includes('@')) q.$or.push({ email: targetEmail });
+
+      const user = await User.findOne(q);
       if (user) {
+        if (!Array.isArray(user.history)) user.history = [];
         const index = user.history.findIndex(h => h.mediaId === updateData.mediaId);
         if (index > -1) {
           user.history.splice(index, 1);
         }
         user.history.unshift(updateData);
         if (user.history.length > 50) user.history.pop(); // Keep top 50
+        user.lastActive = new Date();
         await user.save();
-        return user.history;
       }
     } catch (err) {
       console.warn('⚠️ MongoDB updateWatchHistory error:', err.message);
@@ -1141,11 +1228,23 @@ async function updateWatchHistory(googleId, historyItem) {
   }
 
   const usersMap = getLocalUsersMap();
-  let user = usersMap[googleId] || memoryUsers.get(googleId);
+  let targetKey = targetId;
+  let user = usersMap[targetKey];
+  if (!user) {
+    for (const [k, u] of Object.entries(usersMap)) {
+      if (!u) continue;
+      if (u.googleId === targetId || u._id === targetId || (u.email && u.email.toLowerCase() === targetEmail)) {
+        targetKey = k;
+        user = u;
+        break;
+      }
+    }
+  }
+
   if (!user) {
     user = {
-      googleId,
-      email: '',
+      googleId: targetId,
+      email: targetEmail,
       name: 'User',
       watchlist: [],
       history: []
@@ -1157,9 +1256,12 @@ async function updateWatchHistory(googleId, historyItem) {
   if (index > -1) user.history.splice(index, 1);
   user.history.unshift(updateData);
   if (user.history.length > 50) user.history.pop();
-  memoryUsers.set(googleId, user);
-  usersMap[googleId] = user;
+  user.lastActive = new Date().toISOString();
+  memoryUsers.set(targetKey, user);
+  usersMap[targetKey] = user;
   saveLocalUsersMap(usersMap);
+
+  try { updateUserLastActive(targetId, targetEmail); } catch (_) {}
   return user.history;
 }
 
@@ -1186,6 +1288,7 @@ async function saveFeedback({ googleId = 'guest', name = 'User', email = '', typ
 
   memoryFeedback.unshift(doc);
   if (memoryFeedback.length > 100) memoryFeedback.pop();
+  try { updateUserLastActive(googleId, email); } catch (_) {}
   return doc;
 }
 
@@ -1717,6 +1820,11 @@ async function saveReport(data) {
   const reports = getLocalReports();
   reports.unshift(reportObj);
   saveLocalReports(reports);
+
+  // Immediately update user last active on report
+  try {
+    updateUserLastActive(reportObj.userId, reportObj.userEmail, reportObj.deviceId);
+  } catch (_) {}
 
   // 2. Append-only persistent JSONL log
   try {
@@ -2270,6 +2378,7 @@ module.exports = {
   toggleBlockUser,
   isBlocked,
   getUserHistory,
+  updateUserLastActive,
   presenceEmitter,
   userPresenceMap,
   isMongoConnected: () => isMongoConnected,

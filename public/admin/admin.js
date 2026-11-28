@@ -2364,7 +2364,7 @@ function renderUsersTable(usersList) {
               </div>
               <div style="display: flex; justify-content: space-between; align-items: center;">
                 <span style="color: #94a3b8;"><i class="fa-solid fa-clock" style="color: #fbbf24; width: 16px;"></i> Last Active:</span>
-                <span style="color: #cbd5e1;">${u.lastActiveAgo || formatTimeAgo(u.lastActive)}</span>
+                <span class="user-mobile-last-active-text" style="color: #cbd5e1;">${u.lastActiveAgo || formatTimeAgo(u.lastActive)}</span>
               </div>
             </div>
 
@@ -2640,6 +2640,36 @@ function initPresenceStream() {
                     </span>
                   `;
                 }
+              }
+
+              // Mobile card updates:
+              const mobStatus = row.querySelector('.user-mobile-status-pill');
+              if (mobStatus) {
+                mobStatus.innerHTML = p.isOnline
+                  ? '<span class="status-pill-online" style="padding: 3px 8px; font-size: 11px;"><span class="pulse-dot-green"></span> Online</span>'
+                  : '<span class="status-pill-offline" style="padding: 3px 8px; font-size: 11px;">Offline</span>';
+              }
+              const mobMedia = row.querySelector('.user-mobile-media-strip');
+              if (mobMedia) {
+                if (p.currentMedia) {
+                  mobMedia.innerHTML = `
+                    <span style="color: #38bdf8; font-weight: 700;">
+                      <i class="fa-solid fa-play" style="font-size: 9.5px; color: #00f2fe; margin-right: 4px;"></i>
+                      ${escapeHtml(p.currentMedia.title)} ${p.currentMedia.season ? 'S' + p.currentMedia.season : ''}${p.currentMedia.episode ? 'E' + p.currentMedia.episode : ''}
+                    </span>
+                    <span style="color: #94a3b8; font-size: 10.5px; margin-left: 6px;">(${p.currentMedia.isPlaying ? 'Watching' : 'Paused'})</span>
+                  `;
+                } else {
+                  mobMedia.innerHTML = `
+                    <span style="color: #64748b;">
+                      <i class="fa-regular fa-compass" style="font-size: 10px; margin-right: 4px;"></i> Browsing Catalog
+                    </span>
+                  `;
+                }
+              }
+              const mobLastActive = row.querySelector('.user-mobile-last-active-text');
+              if (mobLastActive) {
+                mobLastActive.textContent = p.isOnline ? 'Active Now' : formatTimeAgo(p.lastActive);
               }
             }
           }

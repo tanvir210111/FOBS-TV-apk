@@ -4420,13 +4420,18 @@ app.post('/api/user/watchlist/toggle', authService.authenticateToken, async (req
 });
 
 // 4. Update Playback Progress (Continue Watching History)
-app.post('/api/user/history', authService.authenticateToken, async (req, res) => {
+app.post('/api/user/history', authService.optionalAuthenticateToken, async (req, res) => {
   try {
-    const { mediaId, title, poster, type, seasonNumber, episodeNumber, progressSeconds, durationSeconds } = req.body;
+    const { mediaId, title, poster, type, seasonNumber, episodeNumber, progressSeconds, durationSeconds, userId, googleId, userEmail } = req.body;
     if (!mediaId) return res.status(400).json({ error: 'mediaId is required' });
 
-    const history = await dbService.updateWatchHistory(req.user.googleId, {
-      mediaId, title, poster, type, seasonNumber, episodeNumber, progressSeconds, durationSeconds
+    const targetUser = req.user?.googleId || req.user?.id || googleId || userId || userEmail;
+    if (!targetUser) {
+      return res.status(400).json({ error: 'User identifier required' });
+    }
+
+    const history = await dbService.updateWatchHistory(targetUser, {
+      mediaId, title, poster, type, seasonNumber, episodeNumber, progressSeconds, durationSeconds, userEmail: userEmail || req.user?.email || ''
     });
     res.json({ success: true, history });
   } catch (err) {

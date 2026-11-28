@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.7.1 (Offline Storage Fix & Branding Cleanup)
+// FOBS TV Live OTA Patch Bundle v2.7.2 (Real-Time Watch History Sync & Presence Fix)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.7.1 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.7.1';
+  console.log('⚡ FOBS TV Live Patch v2.7.2 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.7.2';
 
   // 0. Auto-switch APK traffic to fobstv.mediascopeit.tech with Cloudflare Tunnel fallback
   try {
@@ -10171,6 +10171,51 @@ window.renderDownloadsList = renderDownloadsList;;
         document.body.appendChild(modal);
       }
 
+      function syncWatchProgressToBackend() {
+        try {
+          const video = document.getElementById('mainVideoPlayer') || document.querySelector('video');
+          if (!video || !video.currentTime || video.currentTime < 3) return;
+          if (typeof appState === 'undefined' || !appState.currentMedia) return;
+
+          const m = appState.currentMedia;
+          const baseUrl = window.API_BASE_URL || '';
+          let userObj = null;
+          try {
+            const rawUser = localStorage.getItem('fobs_user') || sessionStorage.getItem('fobs_user');
+            if (rawUser) userObj = JSON.parse(rawUser);
+          } catch (_) {}
+
+          const token = localStorage.getItem('fobs_auth_token') || sessionStorage.getItem('fobs_auth_token') || userObj?.token || '';
+          const userId = userObj?.googleId || userObj?.id || userObj?._id || '';
+          const userEmail = userObj?.email || '';
+          if (!userId && !userEmail && !token) return;
+
+          const payload = {
+            userId,
+            googleId: userId,
+            userEmail,
+            mediaId: m.id || m.mediaId || '',
+            title: m.title || 'Untitled',
+            poster: m.poster || '',
+            type: m.isSeries ? 'series' : (m.type || 'movie'),
+            seasonNumber: appState.currentSeason || m.season || 1,
+            episodeNumber: appState.currentEpisodeNumber || appState.currentEpisode?.episode || m.episode || 1,
+            progressSeconds: Math.floor(video.currentTime || 0),
+            durationSeconds: Math.floor(video.duration || 0)
+          };
+
+          const headers = { 'Content-Type': 'application/json' };
+          if (token) headers['Authorization'] = `Bearer ${token}`;
+
+          fetch(`${baseUrl}/api/user/history`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(payload),
+            keepalive: true
+          }).catch(() => {});
+        } catch (_) {}
+      }
+
       function handleAccountSuspended(reason) {
         const video = document.getElementById('mainVideoPlayer') || document.querySelector('video');
         if (video) video.pause();
@@ -10181,21 +10226,46 @@ window.renderDownloadsList = renderDownloadsList;;
       }
 
       setTimeout(sendLivePing, 1000);
-      setInterval(sendLivePing, 25000);
+      setInterval(() => {
+        sendLivePing();
+        const v = document.getElementById('mainVideoPlayer') || document.querySelector('video');
+        if (v && !v.paused && v.currentTime > 5) {
+          syncWatchProgressToBackend();
+        }
+      }, 25000);
 
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
+          syncWatchProgressToBackend();
           sendLeaveSignal();
         } else {
           sendLivePing();
         }
       });
-      window.addEventListener('pagehide', sendLeaveSignal);
-      window.addEventListener('beforeunload', sendLeaveSignal);
+      window.addEventListener('pagehide', () => {
+        syncWatchProgressToBackend();
+        sendLeaveSignal();
+      });
+      window.addEventListener('beforeunload', () => {
+        syncWatchProgressToBackend();
+        sendLeaveSignal();
+      });
+
+      // Hook player video element for instant pause/ended sync
+      document.addEventListener('pause', (e) => {
+        if (e.target && (e.target.id === 'mainVideoPlayer' || e.target.tagName === 'VIDEO')) {
+          syncWatchProgressToBackend();
+        }
+      }, true);
+      document.addEventListener('ended', (e) => {
+        if (e.target && (e.target.id === 'mainVideoPlayer' || e.target.tagName === 'VIDEO')) {
+          syncWatchProgressToBackend();
+        }
+      }, true);
     })();
   } catch (presErr) {
     console.warn('Realtime presence OTA error:', presErr);
   }
 
-  console.log('✅ FOBS TV Live Patch v2.7.1 active: Real-Time Presence, Offline Storage & Branding Fixes.');
+  console.log('✅ FOBS TV Live Patch v2.7.2 active: Real-Time Presence, Watch History Sync & Offline Fixes.');
 })();
