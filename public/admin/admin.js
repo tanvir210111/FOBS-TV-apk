@@ -269,6 +269,7 @@ function switchAdminTab(tabName) {
       break;
     case 'users':
       loadUsers();
+      initPresenceStream();
       break;
     case 'requests':
       loadRequests();
@@ -2130,13 +2131,13 @@ function renderUsersTable(usersList) {
     else if (userAudienceFilter === 'exe') emptyMsg = 'No Windows PC (EXE) audience found on this filter.';
     else if (userAudienceFilter === 'registered') emptyMsg = 'No registered Google accounts found on v3.2.0.';
     else if (userAudienceFilter === 'online') emptyMsg = 'No users online in the last 10 minutes.';
-    tbody.innerHTML = `<tr><td colspan="9" class="text-center" style="padding: 36px; color: #64748b;">${emptyMsg}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" class="text-center" style="padding: 36px; color: #64748b;">${emptyMsg}</td></tr>`;
     return;
   }
 
   tbody.innerHTML = usersList.map(u => {
-    const isOnline = u.isOnline || u.status === 'Online Now';
-    const isReg = u.type === 'Registered Member' || u.type === 'Linked Member Device';
+    const isOnline = Boolean(u.isOnline || u.status === 'Online Now');
+    const isReg = u.type === 'Registered Member' || u.type === 'App Member';
     const hasEmail = Boolean(u.email && u.email.includes('@') && u.email !== 'Google User' && !u.email.includes('@placeholder.'));
     const displayEmail = hasEmail ? u.email : '';
     const rawIp = u.ip || (u.email && (u.email.includes('.') && !u.email.includes('@')) ? u.email.replace('IP: ', '') : '');
@@ -2156,14 +2157,17 @@ function renderUsersTable(usersList) {
            ${isOnline ? '<span class="pulse-dot-green" style="position: absolute; bottom: 0; right: 0; border: 1.5px solid #0f172a;"></span>' : ''}
          </div>`;
 
+    const devicesCount = u.linkedDevices ? u.linkedDevices.length : (u.devicesCount || 1);
+
     return `
       <tr>
         <td>
           <div style="display: flex; align-items: center; gap: 12px;">
             ${avatarHtml}
             <div>
-              <div class="table-title-bold" style="font-size: 13.5px; color: ${isReg ? '#f8fafc' : '#e2e8f0'}; font-weight: 700;">
+              <div class="table-title-bold" style="font-size: 13.5px; color: ${isReg ? '#f8fafc' : '#e2e8f0'}; font-weight: 700; display: flex; align-items: center; gap: 6px;">
                 ${escapeHtml(displayName)}
+                ${u.isBlocked ? '<span style="font-size: 10px; background: rgba(239, 68, 68, 0.2); color: #f87171; padding: 2px 6px; border-radius: 4px; font-weight: 800;">SUSPENDED</span>' : ''}
               </div>
               ${hasEmail ? `
                 <div style="font-size: 11.5px; color: #c084fc; font-weight: 600; display: flex; align-items: center; gap: 4px; margin-top: 2px;">
@@ -2190,14 +2194,7 @@ function renderUsersTable(usersList) {
                 <span style="user-select: all; color: #e9d5ff;">${escapeHtml(displayEmail)}</span>
               </div>
               <div class="table-meta-sub" style="font-size: 11px; color: #94a3b8;">
-                <i class="fa-solid fa-user-check" style="color: #38bdf8; margin-right: 3px;"></i> Verified Account &bull; ${escapeHtml(u.deviceModel || 'Mobile')}
-              </div>
-            ` : (isReg ? `
-              <div style="font-size: 12px; color: #94a3b8; font-weight: 500;">
-                <i class="fa-regular fa-envelope-open" style="font-size: 11px; margin-right: 4px; color: #fbbf24;"></i> No Email Registered
-              </div>
-              <div class="table-meta-sub" style="font-size: 11px; color: #64748b;">
-                Guest Profile &bull; ${escapeHtml(u.deviceModel || 'App')}
+                <i class="fa-solid fa-network-wired" style="color: #38bdf8; margin-right: 3px;"></i> IP: ${escapeHtml(rawIp || 'Direct')} &bull; ${escapeHtml(u.deviceModel || 'Mobile')}
               </div>
             ` : `
               <span style="font-weight: 600; font-size: 12.5px; color: #cbd5e1;">${escapeHtml(u.deviceModel || 'Android Phone')}</span>
@@ -2205,19 +2202,37 @@ function renderUsersTable(usersList) {
                 <i class="fa-solid fa-network-wired" style="font-size: 10px; margin-right: 3px;"></i>
                 ${escapeHtml(rawIp || 'Direct Connection')}
               </span>
-            `)}
+            `}
           </div>
         </td>
         <td>
-          <span class="badge-tag" style="background: ${isReg ? 'rgba(168, 85, 247, 0.18)' : 'rgba(56, 189, 248, 0.12)'}; color: ${isReg ? '#c084fc' : '#38bdf8'}; font-weight: 700; border: 1px solid ${isReg ? 'rgba(168, 85, 247, 0.35)' : 'rgba(56, 189, 248, 0.25)'};">
-            ${isReg ? '<i class="fa-solid fa-user-shield"></i> Member' : '<i class="fa-brands fa-android"></i> App Device'}
-          </span>
-          ${isReg ? `<div class="table-meta-sub" style="font-size: 10.5px; margin-top: 3px;">Saved: ${u.watchlistCount || 0} &bull; History: ${u.historyCount || 0}</div>` : ''}
+          <div style="display: flex; flex-direction: column; gap: 4px;">
+            <span class="badge-tag" style="background: ${isReg ? 'rgba(168, 85, 247, 0.18)' : 'rgba(56, 189, 248, 0.12)'}; color: ${isReg ? '#c084fc' : '#38bdf8'}; font-weight: 700; border: 1px solid ${isReg ? 'rgba(168, 85, 247, 0.35)' : 'rgba(56, 189, 248, 0.25)'}; width: fit-content;">
+              ${isReg ? '<i class="fa-solid fa-user-shield"></i> Member' : '<i class="fa-brands fa-android"></i> Guest'}
+            </span>
+            ${devicesCount > 1 ? `
+              <span class="badge-tag" style="background: rgba(14, 165, 233, 0.15); color: #38bdf8; font-size: 10.5px; width: fit-content;" title="${(u.linkedDevices || []).map(d => d.model + ' (' + d.platform + ')').join(', ')}">
+                <i class="fa-solid fa-mobile-screen"></i> ${devicesCount} Linked Devices
+              </span>
+            ` : ''}
+          </div>
         </td>
         <td>
-          <span class="badge-tag quality" style="background: rgba(16, 185, 129, 0.18); color: #34d399; font-weight: 800; border: 1px solid rgba(16, 185, 129, 0.4);">
-            <i class="fa-solid fa-circle-check" style="margin-right: 3px;"></i> ${escapeHtml(u.appVersion ? ('v' + String(u.appVersion).replace(/^v/, '')) : 'v3.2.0')}
-          </span>
+          ${u.currentMedia ? `
+            <div style="font-size: 12px; color: #38bdf8; font-weight: 700; display: flex; align-items: center; gap: 6px;">
+              <i class="fa-solid fa-play" style="color: #00f2fe; font-size: 10px;"></i>
+              <span style="max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                ${escapeHtml(u.currentMedia.title)} ${u.currentMedia.season ? 'S' + u.currentMedia.season : ''}${u.currentMedia.episode ? 'E' + u.currentMedia.episode : ''}
+              </span>
+            </div>
+            <div class="table-meta-sub" style="font-size: 10.5px; color: #94a3b8; margin-top: 2px;">
+              ${u.currentMedia.isPlaying ? '🟢 Watching Now' : '⏸ Paused'}
+            </div>
+          ` : `
+            <span style="font-size: 11.5px; color: #64748b;">
+              <i class="fa-regular fa-compass" style="font-size: 10.5px; margin-right: 3px;"></i> Browsing Catalog
+            </span>
+          `}
         </td>
         <td>
           ${(() => {
@@ -2231,7 +2246,6 @@ function renderUsersTable(usersList) {
             }
           })()}
         </td>
-        <td style="font-size: 12.5px; color: #94a3b8;">${formatDate(u.createdAt)}</td>
         <td>
           <div style="font-size: 12.5px; font-weight: 600; color: #f1f5f9;" title="${u.lastActive}">${u.lastActiveAgo || formatTimeAgo(u.lastActive)}</div>
           <div class="table-meta-sub" style="font-size: 10.5px;">${formatDate(u.lastActive)}</div>
@@ -2244,11 +2258,17 @@ function renderUsersTable(usersList) {
                 : '<span class="status-pill-offline">Offline</span>')}
         </td>
         <td style="text-align: right; white-space: nowrap;">
+          <button class="btn-action-icon" onclick="openSendUserAlertModal('${escapeHtml(u.id)}', '${escapeHtml(displayName)}')" title="Send Direct In-App Message" style="margin-right: 4px; color: #38bdf8;">
+            <i class="fa-solid fa-paper-plane"></i>
+          </button>
           ${isReg ? `
             <button class="btn-action-icon" onclick="adminEditUserEmail('${escapeHtml(u.googleId || u.id)}', '${escapeHtml(u.name || '')}', '${escapeHtml(displayEmail)}')" title="Edit/Set User Email" style="margin-right: 4px; color: #c084fc;">
               <i class="fa-solid fa-user-pen"></i>
             </button>
           ` : ''}
+          <button class="btn-action-icon ${u.isBlocked ? '' : 'danger'}" onclick="confirmToggleBlockUser('${escapeHtml(u.id)}', ${!u.isBlocked}, '${escapeHtml(displayName)}')" title="${u.isBlocked ? 'Unblock User' : 'Suspend / Kick User'}" style="margin-right: 4px;">
+            <i class="fa-solid ${u.isBlocked ? 'fa-unlock' : 'fa-ban'}"></i>
+          </button>
           <button class="btn-action-icon" onclick="copyToClipboard('${escapeHtml(displayEmail || rawIp || u.id)}')" title="Copy Email / ID">
             <i class="fa-regular fa-copy"></i>
           </button>
@@ -2304,6 +2324,112 @@ async function purgeOldVersions() {
     showToast(err.message, 'error');
   }
 }
+
+// ----------------------------------------------------
+// LIVE USER PRESENCE STREAM & REAL-TIME ACTIONS
+// ----------------------------------------------------
+let _presenceEventSource = null;
+
+function initPresenceStream() {
+  if (_presenceEventSource) return;
+  try {
+    const token = authToken || sessionStorage.getItem('fobs_admin_jwt') || localStorage.getItem('fobs_admin_jwt') || '';
+    const es = new EventSource(`${API_BASE}/api/admin/live-presence-stream?token=${encodeURIComponent(token)}`);
+    es.onmessage = (event) => {
+      try {
+        const payload = JSON.parse(event.data);
+        if (payload.type === 'presence_update' && payload.presence) {
+          const p = payload.presence;
+          const target = (state.users || []).find(u => u.id === p.id || u.googleId === p.id || u.deviceId === p.id);
+          if (target) {
+            target.isOnline = p.isOnline;
+            target.lastActive = p.lastActive;
+            target.currentMedia = p.currentMedia;
+            target.status = p.isOnline ? 'Online Now' : 'Offline';
+            target.lastActiveAgo = p.isOnline ? 'Active Now' : formatTimeAgo(p.lastActive);
+            filterUsersTable();
+          }
+        }
+      } catch (err) {}
+    };
+    es.onerror = () => {
+      try { es.close(); } catch (_) {}
+      _presenceEventSource = null;
+      setTimeout(initPresenceStream, 10000);
+    };
+    _presenceEventSource = es;
+  } catch (e) {}
+}
+
+function openSendUserAlertModal(targetId, targetName) {
+  const modal = document.getElementById('modal-user-alert');
+  if (!modal) return;
+  document.getElementById('alert-target-id').value = targetId || '';
+  document.getElementById('alert-target-name').value = targetName || 'Viewer';
+  document.getElementById('alert-msg-title').value = '';
+  document.getElementById('alert-msg-body').value = '';
+  modal.style.display = 'flex';
+}
+window.openSendUserAlertModal = openSendUserAlertModal;
+
+function closeUserAlertModal() {
+  const modal = document.getElementById('modal-user-alert');
+  if (modal) modal.style.display = 'none';
+}
+window.closeUserAlertModal = closeUserAlertModal;
+
+async function submitSendUserAlert() {
+  const targetId = document.getElementById('alert-target-id').value;
+  const title = (document.getElementById('alert-msg-title').value || '').trim();
+  const message = (document.getElementById('alert-msg-body').value || '').trim();
+  const type = document.getElementById('alert-msg-type').value;
+
+  if (!message) {
+    alert('Please enter a message content');
+    return;
+  }
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/users/${encodeURIComponent(targetId)}/alert`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, message, type })
+    });
+    const data = await res.json();
+    if (data.success) {
+      showToast('Notification sent! It will pop up directly in their app. 🚀', 'success');
+      closeUserAlertModal();
+    } else {
+      showToast(data.error || 'Failed to send alert', 'error');
+    }
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+window.submitSendUserAlert = submitSendUserAlert;
+
+async function confirmToggleBlockUser(userId, blockAction, userName) {
+  const actionText = blockAction ? 'BLOCK / SUSPEND' : 'UNBLOCK';
+  if (!confirm(`Are you sure you want to ${actionText} ${userName || 'this user'}? ${blockAction ? 'Their app playback will be stopped immediately.' : ''}`)) return;
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/users/${encodeURIComponent(userId)}/toggle-block`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ blocked: blockAction })
+    });
+    const data = await res.json();
+    if (data.success) {
+      showToast(`User ${userName || ''} successfully ${blockAction ? 'suspended' : 're-activated'}!`, 'success');
+      loadUsers();
+    } else {
+      showToast(data.error || 'Failed to update user status', 'error');
+    }
+  } catch (e) {
+    showToast(e.message, 'error');
+  }
+}
+window.confirmToggleBlockUser = confirmToggleBlockUser;
 
 // ============================================================
 // VIDEO REPORTS & STREAM DIAGNOSTICS

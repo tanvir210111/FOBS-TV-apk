@@ -9,6 +9,125 @@ const fs = require('fs');
 const path = require('path');
 
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://fobsApp:Khan%407719@127.0.0.1:27017/fobstv?authSource=fobstv';
+
+// ----------------------------------------------------
+// REAL-TIME PRESENCE & ALERT ENGINE (Messenger-Grade)
+// ----------------------------------------------------
+const EventEmitter = require('events');
+const presenceEmitter = new EventEmitter();
+presenceEmitter.setMaxListeners(200);
+
+const userPresenceMap = new Map(); // id -> presenceObj
+const userAlertsMap = new Map(); // targetId -> Array of alerts
+const blockedEntitiesSet = new Set(); // userId or viewerId or IP
+
+function recordPresence({ viewerId, userId = '', userEmail = '', userName = '', platform = '', appVersion = '', currentMedia = null, ip = '' }) {
+  const id = String(userId || viewerId || '').trim();
+  if (!id) return null;
+  const now = Date.now();
+  const existing = userPresenceMap.get(id) || {};
+  const cleanIp = ip ? ip.replace('::ffff:', '') : (existing.ip || '');
+
+  const updated = {
+    id,
+    userId: userId || existing.userId || '',
+    viewerId: viewerId || existing.viewerId || id,
+    userEmail: userEmail || existing.userEmail || '',
+    userName: userName || existing.userName || '',
+    platform: platform || existing.platform || 'Android Mobile',
+    appVersion: appVersion || existing.appVersion || '3.2.0',
+    ip: cleanIp,
+    isOnline: true,
+    lastPing: now,
+    lastActive: new Date(now).toISOString(),
+    currentMedia: currentMedia || null
+  };
+
+  userPresenceMap.set(id, updated);
+  if (viewerId && viewerId !== id) userPresenceMap.set(viewerId, updated);
+  if (userId && userId !== id) userPresenceMap.set(userId, updated);
+
+  presenceEmitter.emit('presence_update', updated);
+  return updated;
+}
+
+function recordLeave({ viewerId = '', userId = '' }) {
+  const id = String(userId || viewerId || '').trim();
+  if (!id) return null;
+  const now = Date.now();
+  const existing = userPresenceMap.get(id) || {};
+  const updated = {
+    ...existing,
+    id,
+    isOnline: false,
+    lastPing: now,
+    lastActive: new Date(now).toISOString(),
+    currentMedia: null
+  };
+
+  userPresenceMap.set(id, updated);
+  if (viewerId) userPresenceMap.set(viewerId, updated);
+  if (userId) userPresenceMap.set(userId, updated);
+
+  presenceEmitter.emit('presence_update', updated);
+  return updated;
+}
+
+// Auto-sweep stale users who haven't sent heartbeat in > 45 seconds
+setInterval(() => {
+  const now = Date.now();
+  for (const [id, pres] of userPresenceMap.entries()) {
+    if (pres && pres.isOnline && (now - pres.lastPing > 45000)) {
+      pres.isOnline = false;
+      pres.currentMedia = null;
+      pres.lastActive = new Date(pres.lastPing).toISOString();
+      presenceEmitter.emit('presence_update', pres);
+    }
+  }
+}, 10000);
+
+function sendUserAlert(targetId, alertObj) {
+  if (!targetId || !alertObj) return false;
+  const tid = String(targetId).trim();
+  const list = userAlertsMap.get(tid) || [];
+  const item = {
+    id: `alt_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+    title: alertObj.title || 'FOBS TV Notification',
+    message: alertObj.message || '',
+    type: alertObj.type || 'info',
+    createdAt: new Date().toISOString()
+  };
+  list.push(item);
+  userAlertsMap.set(tid, list);
+  return item;
+}
+
+function popPendingAlerts(targetId) {
+  if (!targetId) return [];
+  const tid = String(targetId).trim();
+  if (!userAlertsMap.has(tid)) return [];
+  const list = userAlertsMap.get(tid);
+  userAlertsMap.delete(tid);
+  return list;
+}
+
+function toggleBlockUser(id, blocked = true, reason = 'Administrative action') {
+  if (!id) return { success: false };
+  const targetId = String(id).trim();
+  if (blocked) {
+    blockedEntitiesSet.add(targetId);
+    recordLeave({ userId: targetId, viewerId: targetId });
+  } else {
+    blockedEntitiesSet.delete(targetId);
+  }
+  return { success: true, id: targetId, blocked, reason };
+}
+
+function isBlocked(id, ip) {
+  if (id && blockedEntitiesSet.has(String(id).trim())) return true;
+  if (ip && blockedEntitiesSet.has(String(ip).replace('::ffff:', '').trim())) return true;
+  return false;
+}
 const REDIS_URI = process.env.REDIS_URI || 'redis://127.0.0.1:6379';
 const BOOKINGS_FILE = path.join(__dirname, '..', 'data', 'bookings.json');
 const COMMENTS_FILE = path.join(__dirname, '..', 'data', 'comments.json');
@@ -298,117 +417,177 @@ async function getUserStats() {
   }
 
   const rawDevices = Object.values(devicesMap);
+  const claimedDeviceIds = new Set();
 
-  // Audience filter: Keep active devices running version 3.x
-  const devices = rawDevices.filter(d => {
-    if (!d || !d.id) return false;
-    const ver = String(d.appVersion || '');
-    return ver.startsWith('3.') || ver.includes('3.') || ver === 'Android App' || !ver;
+  // Deduplicate and claim devices for registered users
+  const registeredUsers = rawRegisteredUsers.filter(u => u && (u.googleId || u._id || u.email || u.name));
+
+  const deduplicatedUsers = registeredUsers.map(u => {
+    const uGid = String(u.googleId || '').trim();
+    const uId = String(u._id || u.id || '').trim();
+    const uEmail = (u.email || '').toLowerCase().trim();
+    const uName = (u.name || '').trim();
+
+    // Find all devices belonging to this registered user
+    const linkedDevices = [];
+    for (const d of rawDevices) {
+      if (!d || !d.id) continue;
+      const dUserId = String(d.userId || '').trim();
+      const dEmail = String(d.userEmail || '').toLowerCase().trim();
+      const dName = String(d.userName || '').trim();
+
+      const isMatch = (uGid && dUserId === uGid) ||
+        (uId && dUserId === uId) ||
+        (uEmail && uEmail.includes('@') && dEmail === uEmail) ||
+        (uName && uName !== 'User' && dName === uName);
+
+      if (isMatch) {
+        claimedDeviceIds.add(d.id);
+        linkedDevices.push({
+          id: d.id,
+          model: parseDeviceModel(d.userAgent, d.platform),
+          platform: d.platform || 'Android Mobile',
+          appVersion: d.appVersion || '3.2.0',
+          ip: d.ip ? d.ip.replace('::ffff:', '') : '',
+          lastActive: d.lastActive || d.firstSeen || new Date().toISOString()
+        });
+      }
+    }
+
+    // Determine presence: check if user or any linked device is online
+    let activePres = userPresenceMap.get(uGid) || userPresenceMap.get(uId);
+    if (!activePres || !activePres.isOnline) {
+      for (const ld of linkedDevices) {
+        const pres = userPresenceMap.get(ld.id);
+        if (pres && pres.isOnline) {
+          activePres = pres;
+          break;
+        }
+      }
+    }
+
+    const isOnline = Boolean(activePres && activePres.isOnline);
+    const currentMedia = activePres?.currentMedia || null;
+
+    // Calculate most recent activity
+    let latestActiveTime = u.lastLogin || u.createdAt || new Date().toISOString();
+    for (const ld of linkedDevices) {
+      if (new Date(ld.lastActive).getTime() > new Date(latestActiveTime).getTime()) {
+        latestActiveTime = ld.lastActive;
+      }
+    }
+    if (activePres && activePres.lastActive) {
+      if (new Date(activePres.lastActive).getTime() > new Date(latestActiveTime).getTime()) {
+        latestActiveTime = activePres.lastActive;
+      }
+    }
+
+    const cleanIp = u.ip ? u.ip.replace('::ffff:', '') : (linkedDevices[0]?.ip || 'Encrypted');
+    const cleanGid = uGid.replace(/^usr_usr_/, 'usr_');
+    const hasRealEmail = Boolean(uEmail && uEmail.includes('@') && !uEmail.includes('@placeholder.') && uEmail !== 'google user');
+    const cleanEmail = hasRealEmail ? uEmail : '';
+    const hasRealName = Boolean(uName && uName !== 'User' && uName !== 'Registered Member' && !uName.startsWith('usr_'));
+    const displayName = hasRealName ? uName : (cleanEmail ? cleanEmail.split('@')[0] : `Member (${cleanGid.substring(0, 10)})`);
+
+    const primaryPlatform = linkedDevices.length > 0 ? linkedDevices[0].platform : (hasRealEmail ? 'Google Account' : 'App Guest');
+    const primaryModel = linkedDevices.length > 0 ? linkedDevices[0].model : 'Verified Account';
+
+    return {
+      id: u._id || u.googleId,
+      googleId: uGid,
+      name: displayName,
+      email: cleanEmail,
+      hasEmail: hasRealEmail,
+      picture: u.picture || '',
+      type: hasRealEmail ? 'Registered Member' : 'App Member',
+      platform: primaryPlatform,
+      deviceModel: primaryModel,
+      ip: cleanIp,
+      appVersion: linkedDevices[0]?.appVersion || u.appVersion || '3.2.0',
+      versionVerified: true,
+      linkedDevices,
+      devicesCount: linkedDevices.length,
+      watchlistCount: Array.isArray(u.watchlist) ? u.watchlist.length : 0,
+      historyCount: Array.isArray(u.history) ? u.history.length : 0,
+      createdAt: u.createdAt || latestActiveTime,
+      lastActive: latestActiveTime,
+      lastActiveAgo: isOnline ? 'Active Now' : formatRelativeTime(latestActiveTime),
+      isOnline,
+      currentMedia,
+      isBlocked: isBlocked(u._id || u.googleId, cleanIp),
+      status: isOnline ? 'Online Now' : formatRelativeTime(latestActiveTime)
+    };
   });
 
-  // ALL Registered & App Members: Keep every single member in the list without dropping anyone!
-  const registeredUsers = rawRegisteredUsers.filter(u => {
-    return u && (u.googleId || u._id || u.email || u.name);
-  });
+  // Remaining unclaimed devices (Guest Visitors only, merged by IP and model)
+  const guestDevicesMap = new Map();
+  for (const d of rawDevices) {
+    if (!d || !d.id || claimedDeviceIds.has(d.id)) continue;
+    const cleanIp = d.ip ? d.ip.replace('::ffff:', '') : d.id;
+    const devModel = parseDeviceModel(d.userAgent, d.platform);
+    const guestKey = `${cleanIp}_${devModel}_${d.platform}`;
+    const pres = userPresenceMap.get(d.id);
+    const isOnline = Boolean(pres && pres.isOnline);
+    const dLastActive = pres?.lastActive || d.lastActive || d.firstSeen || new Date().toISOString();
 
-  const verifiedMembers = registeredUsers.filter(u => {
-    const em = (u.email || '').toLowerCase().trim();
-    return em && em.includes('@') && !em.includes('@placeholder.') && em !== 'google user';
-  });
-
-  const totalRegistered = verifiedMembers.length;
-  const totalDevices = devices.length;
-  const totalUsers = totalRegistered + totalDevices;
-
-  // Combine registered Google users + active mobile app devices
-  const combinedList = [
-    ...registeredUsers.map(u => {
-      const lastActiveTime = u.lastLogin || u.createdAt || (Array.isArray(u.history) && u.history[0]?.updatedAt) || new Date().toISOString();
-      const isOnline = (Date.now() - new Date(lastActiveTime).getTime() < 10 * 60 * 1000);
-      const isRecent = (Date.now() - new Date(lastActiveTime).getTime() < 60 * 60 * 1000);
-      const cleanIp = u.ip ? u.ip.replace('::ffff:', '') : 'Encrypted';
-      const cleanGid = String(u.googleId || u._id || '').replace(/^usr_usr_/, 'usr_');
-
-      const rawEmail = (u.email || '').toLowerCase().trim();
-      const hasRealEmail = Boolean(rawEmail && rawEmail.includes('@') && !rawEmail.includes('@placeholder.') && rawEmail !== 'google user');
-      const cleanEmail = hasRealEmail ? rawEmail : '';
-
-      const rawName = (u.name || '').trim();
-      const hasRealName = Boolean(rawName && rawName !== 'User' && rawName !== 'Registered Member' && !rawName.startsWith('usr_'));
-      const displayName = hasRealName
-        ? rawName
-        : (cleanEmail ? cleanEmail.split('@')[0] : `Guest (${cleanGid.substring(0, 10)})`);
-
-      return {
-        id: u._id || u.googleId,
-        googleId: u.googleId || '',
-        name: displayName,
-        email: cleanEmail,
-        hasEmail: hasRealEmail,
-        picture: u.picture || '',
-        type: hasRealEmail ? 'Registered Member' : 'App Guest Profile',
-        platform: hasRealEmail ? 'Google Account' : 'App Guest',
-        deviceModel: hasRealEmail ? 'Verified Account' : 'Guest Watcher',
-        ip: cleanIp,
-        appVersion: u.appVersion || '3.2.0',
-        versionVerified: true,
-        watchlistCount: Array.isArray(u.watchlist) ? u.watchlist.length : 0,
-        historyCount: Array.isArray(u.history) ? u.history.length : 0,
-        createdAt: u.createdAt || lastActiveTime,
-        lastActive: lastActiveTime,
-        lastActiveAgo: formatRelativeTime(lastActiveTime),
-        isOnline,
-        status: isOnline ? 'Online Now' : (isRecent ? 'Active Recently' : 'Offline')
-      };
-    }),
-    ...devices.map(d => {
-      const lastActiveTime = d.lastActive || d.firstSeen || new Date().toISOString();
-      const isOnline = (Date.now() - new Date(lastActiveTime).getTime() < 10 * 60 * 1000);
-      const isRecent = (Date.now() - new Date(lastActiveTime).getTime() < 60 * 60 * 1000);
-      const cleanIp = d.ip ? d.ip.replace('::ffff:', '') : (d.id || 'Mobile App');
-      const devModel = parseDeviceModel(d.userAgent, d.platform);
-      const devName = d.userName || `${devModel}`;
-      const devEmail = (d.userEmail && d.userEmail.includes('@') && !d.userEmail.includes('@placeholder.'))
-        ? d.userEmail
-        : (cleanIp.startsWith('1') || cleanIp.startsWith('2') || cleanIp.includes('.') ? `IP: ${cleanIp}` : cleanIp);
-      return {
+    if (guestDevicesMap.has(guestKey)) {
+      const existing = guestDevicesMap.get(guestKey);
+      existing.sessionCount = (existing.sessionCount || 1) + 1;
+      if (new Date(dLastActive).getTime() > new Date(existing.lastActive).getTime()) {
+        existing.lastActive = dLastActive;
+        existing.lastActiveAgo = isOnline ? 'Active Now' : formatRelativeTime(dLastActive);
+      }
+      if (isOnline) {
+        existing.isOnline = true;
+        existing.status = 'Online Now';
+        existing.currentMedia = pres?.currentMedia || existing.currentMedia;
+      }
+    } else {
+      guestDevicesMap.set(guestKey, {
         id: d.id,
         deviceId: d.id,
-        name: devName,
-        email: devEmail,
+        name: d.userName || `${devModel}`,
+        email: (d.userEmail && d.userEmail.includes('@') && !d.userEmail.includes('@placeholder.')) ? d.userEmail : `IP: ${cleanIp}`,
         ip: cleanIp,
         userAgent: d.userAgent || '',
         deviceModel: devModel,
         picture: '',
-        type: d.userName ? 'Linked Member Device' : 'App Installation',
-        platform: d.platform || 'Android App',
+        type: 'Guest Installation',
+        platform: d.platform || 'Android Mobile',
         appVersion: d.appVersion || '3.2.0',
         versionVerified: true,
+        linkedDevices: [{ id: d.id, model: devModel, platform: d.platform, ip: cleanIp, lastActive: dLastActive }],
+        devicesCount: 1,
+        sessionCount: 1,
         watchlistCount: 0,
         historyCount: 0,
-        createdAt: d.firstSeen || lastActiveTime,
-        lastActive: lastActiveTime,
-        lastActiveAgo: formatRelativeTime(lastActiveTime),
+        createdAt: d.firstSeen || dLastActive,
+        lastActive: dLastActive,
+        lastActiveAgo: isOnline ? 'Active Now' : formatRelativeTime(dLastActive),
         isOnline,
-        status: isOnline ? 'Online Now' : (isRecent ? 'Active Recently' : 'Offline')
-      };
-    })
-  ];
+        currentMedia: pres?.currentMedia || null,
+        isBlocked: isBlocked(d.id, cleanIp),
+        status: isOnline ? 'Online Now' : formatRelativeTime(dLastActive)
+      });
+    }
+  }
 
-  // Prioritize Real Verified Members with Gmail, then Online users, then newest active
+  const guestAudience = Array.from(guestDevicesMap.values());
+  const combinedList = [...deduplicatedUsers, ...guestAudience];
+
+  // Sort: Online users first, then Registered members, then newest active
   combinedList.sort((a, b) => {
-    const isRealMemberA = (a.type === 'Registered Member' && a.email && a.email.includes('@')) ? 1 : 0;
-    const isRealMemberB = (b.type === 'Registered Member' && b.email && b.email.includes('@')) ? 1 : 0;
-    if (isRealMemberB !== isRealMemberA) return isRealMemberB - isRealMemberA;
-
-    const onlineA = a.isOnline ? 1 : 0;
-    const onlineB = b.isOnline ? 1 : 0;
-    if (onlineB !== onlineA) return onlineB - onlineA;
-
+    if (b.isOnline !== a.isOnline) return (b.isOnline ? 1 : 0) - (a.isOnline ? 1 : 0);
+    const aReg = (a.type === 'Registered Member' && a.email && a.email.includes('@')) ? 1 : 0;
+    const bReg = (b.type === 'Registered Member' && b.email && b.email.includes('@')) ? 1 : 0;
+    if (bReg !== aReg) return bReg - aReg;
     return new Date(b.lastActive).getTime() - new Date(a.lastActive).getTime();
   });
 
-  const compliantDevices = devices.length;
+  const totalRegistered = deduplicatedUsers.filter(u => u.hasEmail).length;
+  const totalDevices = claimedDeviceIds.size + guestAudience.length;
+  const totalUsers = combinedList.length;
+  const compliantDevices = totalDevices;
   const outdatedDevices = 0;
 
   return {
@@ -417,7 +596,7 @@ async function getUserStats() {
     totalDevices,
     compliantDevices,
     outdatedDevices,
-    devices,
+    devices: guestAudience,
     users: combinedList
   };
 }
@@ -2046,6 +2225,14 @@ module.exports = {
   saveSpecialSectionsMongo,
   getSpecialSectionsMongo,
   bulkUpsertCatalogMongo,
+  recordPresence,
+  recordLeave,
+  sendUserAlert,
+  popPendingAlerts,
+  toggleBlockUser,
+  isBlocked,
+  presenceEmitter,
+  userPresenceMap,
   isMongoConnected: () => isMongoConnected,
   isRedisConnected: () => isRedisConnected
 };

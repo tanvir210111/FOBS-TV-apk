@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.6.9 (Frame-Perfect Remarried Empress Subtitle Alignment & Sync Lock)
+// FOBS TV Live OTA Patch Bundle v2.7.0 (Real-Time Messenger-Grade Presence & Live Watching Engine)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.6.9 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.6.9';
+  console.log('⚡ FOBS TV Live Patch v2.7.0 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.7.0';
 
   // 0. Auto-switch APK traffic to fobstv.mediascopeit.tech with Cloudflare Tunnel fallback
   try {
@@ -10019,5 +10019,152 @@ window.renderDownloadsList = renderDownloadsList;;
     console.warn('Special sections OTA hook error:', spErr);
   }
 
-  console.log('✅ FOBS TV Live Patch v2.6.6 active: Bangla Subtitle, FOBS Team Special, Fast Image Proxy & Ongoing.');
+  // 11. Real-Time Messenger-Grade Presence, Live Watching Tracker & Direct In-App Alert System
+  try {
+    (function initRealtimePresenceClient() {
+      if (window._fobsPresenceLoopStarted) return;
+      window._fobsPresenceLoopStarted = true;
+
+      function getLivePingData() {
+        let viewerId = localStorage.getItem('fobs_viewer_id');
+        if (!viewerId) {
+          viewerId = 'v_' + Math.random().toString(36).substring(2, 10);
+          localStorage.setItem('fobs_viewer_id', viewerId);
+        }
+
+        let userObj = null;
+        try {
+          const raw = localStorage.getItem('fobs_user') || localStorage.getItem('user') || sessionStorage.getItem('fobs_user');
+          if (raw) userObj = JSON.parse(raw);
+        } catch (_) {}
+
+        const ua = navigator.userAgent || '';
+        let platform = 'Android Mobile';
+        if (ua.includes('FOBS-TV-PC-App') || ua.includes('Electron') || ua.includes('Windows')) platform = 'EXE (Windows PC)';
+        else if (ua.includes('Android TV') || ua.includes('Leanback') || ua.includes('SmartTV')) platform = 'Android TV';
+
+        let currentMedia = null;
+        const video = document.getElementById('mainVideoPlayer') || document.querySelector('video');
+        if (typeof appState !== 'undefined' && appState.currentMedia) {
+          const cm = appState.currentMedia;
+          const isPlaying = Boolean(video && !video.paused && !video.ended && video.readyState > 2);
+          currentMedia = {
+            id: cm.id,
+            title: cm.title || 'Playing Content',
+            type: cm.type || 'series',
+            season: appState.currentSeason || 1,
+            episode: appState.currentEpisodeNumber || (appState.currentEpisode?.episode || 1),
+            currentTime: Math.floor(video?.currentTime || 0),
+            duration: Math.floor(video?.duration || 0),
+            isPlaying
+          };
+        }
+
+        return {
+          viewerId,
+          platform,
+          appVersion: '3.2.0',
+          userId: userObj?.googleId || userObj?.id || '',
+          userEmail: userObj?.email || '',
+          userName: userObj?.name || '',
+          currentMedia
+        };
+      }
+
+      function sendLivePing() {
+        const baseUrl = window.API_BASE_URL || '';
+        const body = getLivePingData();
+        fetch(`${baseUrl}/api/app-ping`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-app-version': '3.2.0' },
+          body: JSON.stringify(body)
+        })
+        .then(r => r.json())
+        .then(data => {
+          if (!data) return;
+          if (Array.isArray(data.alerts) && data.alerts.length > 0) {
+            data.alerts.forEach(alt => showInAppAlertModal(alt));
+          }
+          if (data.blocked) {
+            handleAccountSuspended(data.reason);
+          }
+        })
+        .catch(() => {});
+      }
+
+      function sendLeaveSignal() {
+        const baseUrl = window.API_BASE_URL || '';
+        const viewerId = localStorage.getItem('fobs_viewer_id') || '';
+        let userId = '';
+        try {
+          const raw = localStorage.getItem('fobs_user') || sessionStorage.getItem('fobs_user');
+          if (raw) userId = JSON.parse(raw)?.googleId || '';
+        } catch (_) {}
+
+        const payload = JSON.stringify({ viewerId, userId });
+        if (navigator.sendBeacon) {
+          navigator.sendBeacon(`${baseUrl}/api/app-leave`, payload);
+        } else {
+          fetch(`${baseUrl}/api/app-leave`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: payload,
+            keepalive: true
+          }).catch(() => {});
+        }
+      }
+
+      function showInAppAlertModal(alt) {
+        if (!alt || !alt.message) return;
+        const existing = document.getElementById('fobs-inapp-alert-modal');
+        if (existing) existing.remove();
+
+        const modal = document.createElement('div');
+        modal.id = 'fobs-inapp-alert-modal';
+        modal.style.cssText = `
+          position: fixed; inset: 0; z-index: 99999999; display: flex; align-items: center; justify-content: center;
+          background: rgba(10, 15, 29, 0.85); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); padding: 20px;
+        `;
+        modal.innerHTML = `
+          <div style="background: linear-gradient(145deg, #1e293b, #0f172a); border: 1.5px solid rgba(56, 189, 248, 0.4); border-radius: 20px; max-width: 440px; width: 100%; padding: 24px 22px; box-shadow: 0 25px 60px rgba(0,0,0,0.8), 0 0 35px rgba(56, 189, 248, 0.2); text-align: center; color: #fff;">
+            <div style="width: 52px; height: 52px; border-radius: 50%; background: rgba(56, 189, 248, 0.15); color: #38bdf8; display: flex; align-items: center; justify-content: center; font-size: 24px; margin: 0 auto 16px; border: 1px solid rgba(56, 189, 248, 0.3);">
+              <i class="fa-solid fa-bell"></i>
+            </div>
+            <h3 style="font-size: 18px; font-weight: 800; margin-bottom: 8px; color: #f8fafc;">${alt.title || 'Message from FOBS TV Admin'}</h3>
+            <p style="font-size: 14px; color: #cbd5e1; line-height: 1.5; margin-bottom: 22px;">${alt.message}</p>
+            <button onclick="document.getElementById('fobs-inapp-alert-modal').remove()" style="background: linear-gradient(135deg, #00f2fe, #4facfe); border: none; color: #000; font-weight: 800; font-size: 14px; padding: 12px 30px; border-radius: 12px; cursor: pointer; box-shadow: 0 4px 15px rgba(0, 242, 254, 0.4); width: 100%;">
+              OK, Got it
+            </button>
+          </div>
+        `;
+        document.body.appendChild(modal);
+      }
+
+      function handleAccountSuspended(reason) {
+        const video = document.getElementById('mainVideoPlayer') || document.querySelector('video');
+        if (video) video.pause();
+        alert('Notice from Administrator: ' + (reason || 'Your session has been terminated.'));
+        localStorage.removeItem('fobs_user');
+        sessionStorage.removeItem('fobs_user');
+        window.location.reload();
+      }
+
+      setTimeout(sendLivePing, 1000);
+      setInterval(sendLivePing, 25000);
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          sendLeaveSignal();
+        } else {
+          sendLivePing();
+        }
+      });
+      window.addEventListener('pagehide', sendLeaveSignal);
+      window.addEventListener('beforeunload', sendLeaveSignal);
+    })();
+  } catch (presErr) {
+    console.warn('Realtime presence OTA error:', presErr);
+  }
+
+  console.log('✅ FOBS TV Live Patch v2.7.0 active: Real-Time Presence, Live Watching Tracker & In-App Messaging.');
 })();

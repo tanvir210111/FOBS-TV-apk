@@ -5039,13 +5039,18 @@ app.get('/api/admin/users', adminService.authenticate, async (req, res) => {
   }
 });
 
-// App Launch Ping & Active Device Registration
+// App Launch & Continuous Real-Time Heartbeat Ping
 app.post('/api/app-ping', async (req, res) => {
   try {
-    let { viewerId, platform, appVersion, userId, userEmail, userName } = req.body;
+    let { viewerId, platform, appVersion, userId, userEmail, userName, currentMedia } = req.body;
     const vId = viewerId || req.headers['x-viewer-id'] || ('v_' + Math.random().toString(36).substring(2, 10));
     const clientIp = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.ip || req.connection?.remoteAddress || '';
     const userAgent = req.headers['user-agent'] || '';
+
+    // Check if user or device or IP is blocked
+    if (typeof dbService.isBlocked === 'function' && dbService.isBlocked(userId || vId, clientIp)) {
+      return res.json({ success: false, blocked: true, reason: 'Your access has been suspended by administrator.' });
+    }
 
     // Auto-detect and classify platform: PC (EXE), Android TV, or Android Mobile
     if (req.headers['x-fobs-client'] === 'pc-app' || userAgent.includes('FOBS-TV-PC-App') || userAgent.includes('Electron') || (platform && (platform.toLowerCase().includes('exe') || platform.toLowerCase().includes('pc') || platform.toLowerCase().includes('win')))) {
@@ -5067,6 +5072,20 @@ app.post('/api/app-ping', async (req, res) => {
       userName: userName || ''
     });
 
+    // Record Real-Time Presence & Live Watching Status
+    if (typeof dbService.recordPresence === 'function') {
+      dbService.recordPresence({
+        viewerId: vId,
+        userId: userId || '',
+        userEmail: userEmail || '',
+        userName: userName || '',
+        platform,
+        appVersion: appVersion || '3.2.0',
+        currentMedia: currentMedia || null,
+        ip: clientIp
+      });
+    }
+
     if (userId && userEmail && userEmail.includes('@')) {
       await dbService.syncUserEmail({
         userId,
@@ -5076,9 +5095,101 @@ app.post('/api/app-ping', async (req, res) => {
       }).catch(() => { });
     }
 
-    res.json({ success: true, viewerId: vId });
+    // Check for pending in-app alerts sent by Admin
+    let pendingAlerts = [];
+    if (typeof dbService.popPendingAlerts === 'function') {
+      if (userId) pendingAlerts = pendingAlerts.concat(dbService.popPendingAlerts(userId));
+      if (vId) pendingAlerts = pendingAlerts.concat(dbService.popPendingAlerts(vId));
+    }
+
+    res.json({
+      success: true,
+      viewerId: vId,
+      alerts: pendingAlerts,
+      blocked: false
+    });
   } catch (e) {
     res.json({ success: true });
+  }
+});
+
+// App Leave / Background / Disconnect Ping
+app.post('/api/app-leave', (req, res) => {
+  try {
+    const { viewerId, userId } = req.body || {};
+    if (typeof dbService.recordLeave === 'function') {
+      dbService.recordLeave({ viewerId, userId });
+    }
+  } catch (e) { }
+  res.json({ success: true });
+});
+
+// Real-Time Server-Sent Events (SSE) Stream for Admin Dashboard
+app.get('/api/admin/live-presence-stream', adminService.authenticate, (req, res) => {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+
+  // Send initial presence snapshot
+  try {
+    const initialList = [];
+    if (dbService.userPresenceMap) {
+      for (const pres of dbService.userPresenceMap.values()) {
+        if (pres && pres.isOnline) initialList.push(pres);
+      }
+    }
+    res.write(`data: ${JSON.stringify({ type: 'initial_snapshot', onlineUsers: initialList, timestamp: Date.now() })}\n\n`);
+  } catch (e) { }
+
+  const onUpdate = (presenceData) => {
+    try {
+      res.write(`data: ${JSON.stringify({ type: 'presence_update', presence: presenceData, timestamp: Date.now() })}\n\n`);
+    } catch (_) { }
+  };
+
+  if (dbService.presenceEmitter) {
+    dbService.presenceEmitter.on('presence_update', onUpdate);
+  }
+
+  const keepAlive = setInterval(() => {
+    try {
+      res.write(': keepalive\n\n');
+    } catch (e) {
+      clearInterval(keepAlive);
+    }
+  }, 15000);
+
+  req.on('close', () => {
+    clearInterval(keepAlive);
+    if (dbService.presenceEmitter) {
+      dbService.presenceEmitter.off('presence_update', onUpdate);
+    }
+  });
+});
+
+// Admin Direct In-App Alert to Specific User
+app.post('/api/admin/users/:id/alert', adminService.authenticate, async (req, res) => {
+  try {
+    const { title, message, type } = req.body;
+    if (!message) return res.status(400).json({ success: false, error: 'Message content is required' });
+    const targetId = req.params.id;
+    const alertItem = dbService.sendUserAlert(targetId, { title, message, type });
+    res.json({ success: true, alert: alertItem });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Admin Kick / Block Toggle for Specific User / Device
+app.post('/api/admin/users/:id/toggle-block', adminService.authenticate, async (req, res) => {
+  try {
+    const { blocked, reason } = req.body;
+    const result = dbService.toggleBlockUser(req.params.id, blocked !== false, reason);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
   }
 });
 
