@@ -2093,7 +2093,7 @@ async function loadUsers() {
 }
 
 let usersCurrentPage = 1;
-const USERS_PAGE_SIZE = 50;
+const USERS_PAGE_SIZE = 10;
 
 function changeUsersPage(delta) {
   usersCurrentPage += delta;
@@ -2114,6 +2114,64 @@ function toggleUserRowDetails(userId) {
   }
 }
 window.toggleUserRowDetails = toggleUserRowDetails;
+
+function toggleUserActionDropdown(event, userId) {
+  if (event) {
+    event.stopPropagation();
+    event.preventDefault();
+  }
+  const menu = document.getElementById(`user-actions-menu-${userId}`);
+  if (!menu) return;
+  const isAlreadyActive = menu.classList.contains('active');
+  closeAllUserActionDropdowns();
+  if (!isAlreadyActive) {
+    const btn = event ? (event.currentTarget || event.target) : null;
+    if (btn && btn.getBoundingClientRect) {
+      const rect = btn.getBoundingClientRect();
+      if (rect.bottom + 230 > window.innerHeight) {
+        menu.classList.add('dropup');
+      } else {
+        menu.classList.remove('dropup');
+      }
+    }
+    menu.classList.add('active');
+  }
+}
+window.toggleUserActionDropdown = toggleUserActionDropdown;
+
+function closeAllUserActionDropdowns() {
+  document.querySelectorAll('.user-actions-dropdown-menu.active').forEach(m => {
+    m.classList.remove('active');
+  });
+}
+window.closeAllUserActionDropdowns = closeAllUserActionDropdowns;
+
+// Global outside-click dismiss for user action menus
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.user-action-dropdown-wrap')) {
+    closeAllUserActionDropdowns();
+  }
+});
+
+function handleUserAction(action, userId) {
+  closeAllUserActionDropdowns();
+  if (action === 'history') {
+    openUserHistoryModal(userId);
+  } else if (action === 'alert') {
+    openSendUserAlertModal(userId);
+  } else if (action === 'email') {
+    adminEditUserEmail(userId);
+  } else if (action === 'block') {
+    confirmToggleBlockUser(userId);
+  } else if (action === 'copy') {
+    const u = (state.users || []).find(x => String(x.id) === String(userId) || String(x.googleId) === String(userId)) || {};
+    const textToCopy = (u.email && u.email.includes('@') && u.email !== 'Google User')
+      ? u.email
+      : (u.ip || u.id || u.googleId || userId);
+    copyToClipboard(textToCopy);
+  }
+}
+window.handleUserAction = handleUserAction;
 
 function getUserCategoryLabel(u) {
   const cat = getUserCategory(u);
@@ -2312,25 +2370,25 @@ function renderUsersTable(usersList) {
 
             <!-- Touch Action Buttons on Mobile -->
             <div class="user-mobile-actions-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(65px, 1fr)); gap: 6px;">
-              <button type="button" class="btn-mobile-act" onclick="openUserHistoryModal('${escapeHtml(safeUserId)}')" style="background: rgba(168, 85, 247, 0.15); border: 1px solid rgba(168, 85, 247, 0.35); color: #c084fc; border-radius: 8px; padding: 7px 4px; font-size: 11px; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;">
+              <button type="button" class="btn-mobile-act" onclick="handleUserAction('history', '${escapeHtml(safeUserId)}')" style="background: rgba(168, 85, 247, 0.15); border: 1px solid rgba(168, 85, 247, 0.35); color: #c084fc; border-radius: 8px; padding: 7px 4px; font-size: 11px; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;">
                 <i class="fa-solid fa-clock-rotate-left" style="font-size: 13px;"></i>
                 <span>History</span>
               </button>
-              <button type="button" class="btn-mobile-act" onclick="openSendUserAlertModal('${escapeHtml(safeUserId)}')" style="background: rgba(56, 189, 248, 0.15); border: 1px solid rgba(56, 189, 248, 0.35); color: #38bdf8; border-radius: 8px; padding: 7px 4px; font-size: 11px; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;">
+              <button type="button" class="btn-mobile-act" onclick="handleUserAction('alert', '${escapeHtml(safeUserId)}')" style="background: rgba(56, 189, 248, 0.15); border: 1px solid rgba(56, 189, 248, 0.35); color: #38bdf8; border-radius: 8px; padding: 7px 4px; font-size: 11px; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;">
                 <i class="fa-solid fa-paper-plane" style="font-size: 13px;"></i>
                 <span>Message</span>
               </button>
               ${isReg ? `
-                <button type="button" class="btn-mobile-act" onclick="adminEditUserEmail('${escapeHtml(safeUserId)}')" style="background: rgba(192, 132, 252, 0.15); border: 1px solid rgba(192, 132, 252, 0.35); color: #e9d5ff; border-radius: 8px; padding: 7px 4px; font-size: 11px; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;">
+                <button type="button" class="btn-mobile-act" onclick="handleUserAction('email', '${escapeHtml(safeUserId)}')" style="background: rgba(192, 132, 252, 0.15); border: 1px solid rgba(192, 132, 252, 0.35); color: #e9d5ff; border-radius: 8px; padding: 7px 4px; font-size: 11px; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;">
                   <i class="fa-solid fa-user-pen" style="font-size: 13px;"></i>
                   <span>Edit</span>
                 </button>
               ` : ''}
-              <button type="button" class="btn-mobile-act" onclick="confirmToggleBlockUser('${escapeHtml(safeUserId)}')" style="background: ${u.isBlocked ? 'rgba(34, 197, 94, 0.15)' : 'rgba(239, 68, 68, 0.15)'}; border: 1px solid ${u.isBlocked ? 'rgba(34, 197, 94, 0.35)' : 'rgba(239, 68, 68, 0.35)'}; color: ${u.isBlocked ? '#4ade80' : '#f87171'}; border-radius: 8px; padding: 7px 4px; font-size: 11px; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;">
+              <button type="button" class="btn-mobile-act" onclick="handleUserAction('block', '${escapeHtml(safeUserId)}')" style="background: ${u.isBlocked ? 'rgba(34, 197, 94, 0.15)' : 'rgba(239, 68, 68, 0.15)'}; border: 1px solid ${u.isBlocked ? 'rgba(34, 197, 94, 0.35)' : 'rgba(239, 68, 68, 0.35)'}; color: ${u.isBlocked ? '#4ade80' : '#f87171'}; border-radius: 8px; padding: 7px 4px; font-size: 11px; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;">
                 <i class="fa-solid ${u.isBlocked ? 'fa-unlock' : 'fa-ban'}" style="font-size: 13px;"></i>
                 <span>${u.isBlocked ? 'Unblock' : 'Suspend'}</span>
               </button>
-              <button type="button" class="btn-mobile-act" onclick="copyToClipboard('${escapeHtml(displayEmail || rawIp || safeUserId)}')" style="background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.12); color: #cbd5e1; border-radius: 8px; padding: 7px 4px; font-size: 11px; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;">
+              <button type="button" class="btn-mobile-act" onclick="handleUserAction('copy', '${escapeHtml(safeUserId)}')" style="background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.12); color: #cbd5e1; border-radius: 8px; padding: 7px 4px; font-size: 11px; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;">
                 <i class="fa-regular fa-copy" style="font-size: 13px;"></i>
                 <span>Copy</span>
               </button>
@@ -2440,24 +2498,38 @@ function renderUsersTable(usersList) {
                 ? '<span class="status-pill-recent"><i class="fa-solid fa-clock"></i> Recent</span>'
                 : '<span class="status-pill-offline">Offline</span>')}
         </td>
-        <td class="desktop-only-cell" style="text-align: right; white-space: nowrap;">
-          <button type="button" class="btn-action-icon" onclick="openUserHistoryModal('${escapeHtml(safeUserId)}')" title="View Watch & Browsing History" style="margin-right: 4px; color: #c084fc;">
-            <i class="fa-solid fa-clock-rotate-left"></i>
-          </button>
-          <button type="button" class="btn-action-icon" onclick="openSendUserAlertModal('${escapeHtml(safeUserId)}')" title="Send Direct In-App Message" style="margin-right: 4px; color: #38bdf8;">
-            <i class="fa-solid fa-paper-plane"></i>
-          </button>
-          ${isReg ? `
-            <button type="button" class="btn-action-icon" onclick="adminEditUserEmail('${escapeHtml(safeUserId)}')" title="Edit/Set User Email" style="margin-right: 4px; color: #c084fc;">
-              <i class="fa-solid fa-user-pen"></i>
+        <td class="desktop-only-cell" style="text-align: right; position: relative;">
+          <div class="user-action-dropdown-wrap">
+            <button type="button" class="btn-action-dropdown-trigger" onclick="toggleUserActionDropdown(event, '${escapeHtml(safeUserId)}')" title="User Actions">
+              <i class="fa-solid fa-ellipsis-vertical" style="color: #38bdf8;"></i>
+              <span>Action</span>
+              <i class="fa-solid fa-chevron-down" style="font-size: 9px; opacity: 0.75;"></i>
             </button>
-          ` : ''}
-          <button type="button" class="btn-action-icon ${u.isBlocked ? '' : 'danger'}" onclick="confirmToggleBlockUser('${escapeHtml(safeUserId)}')" title="${u.isBlocked ? 'Unblock User' : 'Suspend / Kick User'}" style="margin-right: 4px;">
-            <i class="fa-solid ${u.isBlocked ? 'fa-unlock' : 'fa-ban'}"></i>
-          </button>
-          <button type="button" class="btn-action-icon" onclick="copyToClipboard('${escapeHtml(displayEmail || rawIp || safeUserId)}')" title="Copy Email / ID">
-            <i class="fa-regular fa-copy"></i>
-          </button>
+            <div id="user-actions-menu-${escapeHtml(safeUserId)}" class="user-actions-dropdown-menu">
+              <button type="button" class="user-actions-item" onclick="handleUserAction('history', '${escapeHtml(safeUserId)}')">
+                <i class="fa-solid fa-clock-rotate-left" style="color: #c084fc; width: 16px;"></i>
+                <span>Watch History</span>
+              </button>
+              <button type="button" class="user-actions-item" onclick="handleUserAction('alert', '${escapeHtml(safeUserId)}')">
+                <i class="fa-solid fa-paper-plane" style="color: #38bdf8; width: 16px;"></i>
+                <span>Direct Message</span>
+              </button>
+              ${isReg ? `
+                <button type="button" class="user-actions-item" onclick="handleUserAction('email', '${escapeHtml(safeUserId)}')">
+                  <i class="fa-solid fa-user-pen" style="color: #e9d5ff; width: 16px;"></i>
+                  <span>Edit Email</span>
+                </button>
+              ` : ''}
+              <button type="button" class="user-actions-item ${u.isBlocked ? 'unblock' : 'danger'}" onclick="handleUserAction('block', '${escapeHtml(safeUserId)}')">
+                <i class="fa-solid ${u.isBlocked ? 'fa-unlock' : 'fa-ban'}" style="width: 16px; color: ${u.isBlocked ? '#4ade80' : '#f87171'};"></i>
+                <span>${u.isBlocked ? 'Unblock User' : 'Suspend / Kick'}</span>
+              </button>
+              <button type="button" class="user-actions-item" onclick="handleUserAction('copy', '${escapeHtml(safeUserId)}')">
+                <i class="fa-regular fa-copy" style="color: #94a3b8; width: 16px;"></i>
+                <span>Copy ID / Email</span>
+              </button>
+            </div>
+          </div>
         </td>
       </tr>
     `;
@@ -2590,17 +2662,20 @@ function openSendUserAlertModal(userId) {
   if (!modal) return;
   const u = (state.users || []).find(x => String(x.id) === String(userId) || String(x.googleId) === String(userId)) || {};
   const targetName = u.name || (u.email ? u.email.split('@')[0] : (u.deviceModel || 'Viewer'));
-  document.getElementById('alert-target-id').value = userId || '';
-  document.getElementById('alert-target-name').value = targetName;
-  document.getElementById('alert-msg-title').value = '';
-  document.getElementById('alert-msg-body').value = '';
-  modal.style.display = 'flex';
+  const targetIdInput = document.getElementById('alert-target-id');
+  const targetNameInput = document.getElementById('alert-target-name');
+  const titleInput = document.getElementById('alert-msg-title');
+  const bodyInput = document.getElementById('alert-msg-body');
+  if (targetIdInput) targetIdInput.value = userId || '';
+  if (targetNameInput) targetNameInput.value = targetName;
+  if (titleInput) titleInput.value = '';
+  if (bodyInput) bodyInput.value = '';
+  openModal('modal-user-alert');
 }
 window.openSendUserAlertModal = openSendUserAlertModal;
 
 function closeUserAlertModal() {
-  const modal = document.getElementById('modal-user-alert');
-  if (modal) modal.style.display = 'none';
+  closeModal('modal-user-alert');
 }
 window.closeUserAlertModal = closeUserAlertModal;
 
@@ -2691,18 +2766,18 @@ async function openUserHistoryModal(userId) {
 
   const u = (state.users || []).find(x => String(x.id) === String(userId) || String(x.googleId) === String(userId)) || {};
   const userName = u.name || (u.email ? u.email.split('@')[0] : (u.deviceModel || 'User'));
-  const userEmail = u.email || '';
+  const userEmail = (u.email && u.email.includes('@') && u.email !== 'Google User') ? u.email : '';
 
-  titleEl.innerHTML = `<i class="fa-solid fa-clock-rotate-left" style="color: #a855f7; margin-right: 6px;"></i> Watch History: ${escapeHtml(userName)}`;
-  subEl.textContent = userEmail ? `Account: ${userEmail} • ID: ${userId}` : `User ID: ${userId}`;
-  countEl.textContent = 'Loading history...';
+  if (titleEl) titleEl.innerHTML = `<i class="fa-solid fa-clock-rotate-left" style="color: #a855f7; margin-right: 6px;"></i> Watch History: ${escapeHtml(userName)}`;
+  if (subEl) subEl.textContent = userEmail ? `Account: ${userEmail} • ID: ${userId}` : `User ID: ${userId}`;
+  if (countEl) countEl.textContent = 'Loading history...';
   bodyEl.innerHTML = `
     <div style="text-align: center; padding: 40px; color: #94a3b8;">
       <i class="fa-solid fa-spinner fa-spin" style="font-size: 24px; color: #38bdf8; margin-bottom: 12px;"></i>
       <p>Fetching viewing history from database...</p>
     </div>
   `;
-  modal.style.display = 'flex';
+  openModal('modal-user-history');
 
   try {
     const res = await authFetch(`${API_BASE}/api/admin/users/${encodeURIComponent(userId)}/history`);
@@ -2785,8 +2860,7 @@ async function openUserHistoryModal(userId) {
 window.openUserHistoryModal = openUserHistoryModal;
 
 function closeUserHistoryModal() {
-  const modal = document.getElementById('modal-user-history');
-  if (modal) modal.style.display = 'none';
+  closeModal('modal-user-history');
 }
 window.closeUserHistoryModal = closeUserHistoryModal;
 

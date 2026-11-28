@@ -3210,6 +3210,8 @@ body.sidebar-open-locked {
   }
 
   /* Modals on Mobile */
+  #modal-user-history .modal-card,
+  #modal-user-alert .modal-card,
   #modal-user-history .modal,
   #modal-user-alert .modal {
     width: 95vw !important;
@@ -3219,6 +3221,108 @@ body.sidebar-open-locked {
     border-radius: 12px !important;
   }
 }
+
+/* ============================================================
+   USER ACTIONS DROPDOWN MENU (PC & DESKTOP)
+   ============================================================ */
+.user-action-dropdown-wrap {
+  position: relative;
+  display: inline-block;
+}
+
+.btn-action-dropdown-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.btn-action-dropdown-trigger:hover,
+.btn-action-dropdown-trigger:focus {
+  background: rgba(56, 189, 248, 0.15);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #38bdf8;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.2);
+}
+
+.user-actions-dropdown-menu {
+  display: none;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 999;
+  min-width: 175px;
+  background: #0b1329;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.8), 0 0 14px rgba(56, 189, 248, 0.1);
+  padding: 6px;
+  backdrop-filter: blur(20px);
+}
+
+.user-actions-dropdown-menu.dropup {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+.user-actions-dropdown-menu.active {
+  display: flex !important;
+  flex-direction: column;
+  gap: 3px;
+  animation: fadeInDown 0.15s ease-out;
+}
+
+.user-actions-dropdown-menu.dropup.active {
+  animation: fadeInUp 0.15s ease-out;
+}
+
+.user-actions-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 12px;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.user-actions-item:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+  transform: translateX(2px);
+}
+
+.user-actions-item.danger:hover {
+  background: rgba(239, 68, 68, 0.18);
+  color: #f87171;
+}
+
+.user-actions-item.unblock:hover {
+  background: rgba(34, 197, 94, 0.18);
+  color: #4ade80;
+}
+
+#tab-users .table-responsive {
+  min-height: 440px;
+}
+
 
 
 
