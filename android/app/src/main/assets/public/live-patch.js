@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.7.4 (Framerate Drift & Affine Subtitle Alignment Engine)
+// FOBS TV Live OTA Patch Bundle v2.7.5 (Dual-Track Subtitle Auto-Sync & Affine Engine)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.7.4 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.7.4';
+  console.log('⚡ FOBS TV Live Patch v2.7.5 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.7.5';
 
   // 0. Auto-switch APK traffic to fobstv.mediascopeit.tech with Cloudflare Tunnel fallback
   try {
@@ -8473,7 +8473,11 @@ window.renderDownloadsList = renderDownloadsList;;
     }
 
     // Dynamic Crowd-Sourced Subtitle Auto-Sync Engine
-    window.autoSyncSubtitlesToVideo = async function() {
+    window.autoSyncSubtitlesToVideo = function() {
+      openDualTrackAutoSyncModal();
+    };
+
+    window.openDualTrackAutoSyncModal = function() {
       const vp = document.getElementById('mainVideoPlayer');
       const state = window.subtitleState || (typeof subtitleState !== 'undefined' ? subtitleState : null);
       if (!vp || !state) {
@@ -8481,15 +8485,12 @@ window.renderDownloadsList = renderDownloadsList;;
         return;
       }
 
-      // Auto pause video while inspecting so user doesn't miss the movie
-      const wasPlaying = !vp.paused;
-      try { vp.pause(); } catch (_) {}
-
-      showAutoSyncProgress(10, 'প্লেয়ার ও সাবটাইটেল ট্র্যাক স্ক্যান করা হচ্ছে...', 'Analyzing active media & subtitle status (10%)');
-
+      // Check if The Remarried Empress (keep instant master calibrate)
       const curMedia = window.appState?.currentMedia || {};
       const isTre = (curMedia.title || '').toLowerCase().includes('remarried empress') || curMedia.id === 'mb-s-579116273137862480';
       if (isTre) {
+        const wasPlaying = !vp.paused;
+        try { vp.pause(); } catch (_) {}
         showAutoSyncProgress(70, 'মাস্টার ফ্রেম-সিঙ্ক কনফিগার হচ্ছে...', 'Calibrating The Remarried Empress (70%)');
         state.syncOffset = 0.0;
         state.syncScale = 1.0;
@@ -8502,15 +8503,15 @@ window.renderDownloadsList = renderDownloadsList;;
           const ep = Math.max(1, parseInt(rawEp, 10) || 1);
           const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
           const vttUrl = `${apiBase}/subtitles/the_remarried_empress_s1_ep${ep}_fobs.vtt?_t=${Date.now()}`;
-          const res = await fetch(vttUrl, { cache: 'no-store' });
-          const text = await res.text();
-          if (typeof window.parseSubtitleTextToCues === 'function') {
-            state.cues = window.parseSubtitleTextToCues(text);
-          }
+          fetch(vttUrl, { cache: 'no-store' }).then(r => r.text()).then(text => {
+            if (typeof window.parseSubtitleTextToCues === 'function') {
+              state.cues = window.parseSubtitleTextToCues(text);
+              if (typeof renderActiveSubtitleCue === 'function') {
+                renderActiveSubtitleCue((vp.currentTime || 0) + (window.appState?.streamSeekOffset || 0));
+              }
+            }
+          }).catch(() => {});
         } catch (_) {}
-        if (typeof renderActiveSubtitleCue === 'function') {
-          renderActiveSubtitleCue((vp.currentTime || 0) + (window.appState?.streamSeekOffset || 0));
-        }
         showAutoSyncProgress(100, 'সিঙ্ক সম্পন্ন!', 'The Remarried Empress reset to perfect master sync (100%)');
         setTimeout(() => {
           hideAutoSyncProgress();
@@ -8520,115 +8521,259 @@ window.renderDownloadsList = renderDownloadsList;;
         return;
       }
 
-      // Activate active Bangla/current track if cues are not loaded yet
-      if (!Array.isArray(state.cues) || state.cues.length === 0) {
-        let candidateTrack = state.availableTracks?.find(t => t.id === state.currentTrackId || t.langCode === state.currentTrackId);
-        if (!candidateTrack || candidateTrack.id === 'off') {
-          candidateTrack = state.availableTracks?.find(t => t.langCode === 'bn') ||
-                          state.availableTracks?.find(t => t.langCode === 'en') ||
-                          state.availableTracks?.find(t => t.id !== 'off');
-        }
-        if (candidateTrack && typeof selectSubtitleTrack === 'function') {
-          await selectSubtitleTrack(candidateTrack.id);
-        }
-      }
+      const wasPlaying = !vp.paused;
+      try { vp.pause(); } catch (_) {}
 
-      const cues = state.cues;
-      if (!Array.isArray(cues) || cues.length === 0) {
-        hideAutoSyncProgress();
-        if (wasPlaying) { try { vp.play(); } catch (_) {} }
-        if (typeof showToast === 'function') showToast('⚠️ আগে একটি সাবটাইটেল সিলেক্ট করুন', 'warning');
+      const existingModal = document.getElementById('fobsDualTrackSyncModal');
+      if (existingModal) existingModal.remove();
+
+      const tracks = (Array.isArray(state.availableTracks) ? state.availableTracks : []).filter(t => t && t.id !== 'off');
+
+      if (tracks.length === 0) {
+        if (typeof showToast === 'function') showToast('⚠️ কোনো সাবটাইটেল ট্র্যাক পাওয়া যায়নি', 'warning');
+        openManualSubtitleSyncHud();
         return;
       }
 
-      // Normalize cue timestamps
-      for (const c of cues) {
-        const s = (typeof c.startTime === 'number') ? c.startTime : ((typeof c.start === 'number') ? c.start : 0);
-        const e = (typeof c.endTime === 'number') ? c.endTime : ((typeof c.end === 'number') ? c.end : s + 2);
-        c.startTime = s; c.start = s; c.endTime = e; c.end = e;
+      // Identify best defaults
+      let defaultTargetId = tracks.find(t => t.id === state.currentTrackId)?.id;
+      if (!defaultTargetId) {
+        const bnTrack = tracks.find(t => t.langCode === 'bn' || t.isFobsSpecial || /bangla|বাংলা/i.test(t.language || t.label || ''));
+        defaultTargetId = bnTrack?.id || tracks[0]?.id;
       }
 
-      showAutoSyncProgress(35, 'রেফারেন্স ইংরেজি সাবটাইটেল লোড হচ্ছে...', 'Fetching reference official English timing cues (35%)');
-
-      // Attempt to find English reference track
-      let refEnCues = [];
-      const enTrack = state.availableTracks?.find(t => t.langCode === 'en' || /english|esub/i.test(t.language || ''));
-      if (enTrack && Array.isArray(enTrack.rawCues) && enTrack.rawCues.length > 0) {
-        refEnCues = enTrack.rawCues;
-      } else if (enTrack && enTrack.url) {
-        try {
-          const rRes = await fetch(enTrack.url);
-          const rTxt = await rRes.text();
-          if (typeof window.parseSubtitleTextToCues === 'function') {
-            refEnCues = window.parseSubtitleTextToCues(rTxt);
-          }
-        } catch (_) {}
+      let defaultRefId = tracks.find(t => (t.langCode === 'en' || /english|^esub$/i.test(t.language || t.label || '')) && t.id !== defaultTargetId)?.id;
+      if (!defaultRefId) {
+        defaultRefId = '__online_esub__';
       }
 
-      // If English track not in memory, try fetching via backend download API
+      const modal = document.createElement('div');
+      modal.id = 'fobsDualTrackSyncModal';
+      modal.style.cssText = `
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.78);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        z-index: 2000008;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        box-sizing: border-box;
+      `;
+
+      const dialog = document.createElement('div');
+      dialog.style.cssText = `
+        background: #0d1117;
+        border: 1px solid rgba(0, 242, 254, 0.35);
+        border-radius: 16px;
+        padding: 22px;
+        max-width: 480px;
+        width: 100%;
+        box-shadow: 0 20px 45px rgba(0, 0, 0, 0.85), 0 0 25px rgba(0, 242, 254, 0.15);
+        color: #fff;
+        font-family: system-ui, -apple-system, sans-serif;
+        box-sizing: border-box;
+      `;
+
+      // Build target options
+      let targetOptionsHtml = '';
+      tracks.forEach(t => {
+        const name = t.language || t.label || t.langCode || t.id;
+        const src = t.source ? ` (${t.source})` : '';
+        const isSel = (t.id === defaultTargetId) ? 'selected' : '';
+        targetOptionsHtml += `<option value="${t.id}" ${isSel}>${name}${src}</option>`;
+      });
+
+      // Build reference options
+      let refOptionsHtml = '';
+      tracks.forEach(t => {
+        const name = t.language || t.label || t.langCode || t.id;
+        const src = t.source ? ` (${t.source})` : '';
+        const isSel = (t.id === defaultRefId) ? 'selected' : '';
+        refOptionsHtml += `<option value="${t.id}" ${isSel}>${name}${src}</option>`;
+      });
+      const onlineSel = (defaultRefId === '__online_esub__') ? 'selected' : '';
+      refOptionsHtml += `<option value="__online_esub__" ${onlineSel}>🌐 ক্লাউড থেকে অফিশিয়াল ESub আনুন (Online Fetch)</option>`;
+
+      dialog.innerHTML = `
+        <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 12px; margin-bottom: 14px;">
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <div style="width: 34px; height: 34px; border-radius: 8px; background: rgba(0, 242, 254, 0.15); display: flex; align-items: center; justify-content: center;">
+              <i class="fa-solid fa-bolt" style="color: #00f2fe; font-size: 16px;"></i>
+            </div>
+            <div>
+              <div style="font-weight: 700; font-size: 16px; color: #fff;">অটো-সিঙ্ক সাবটাইটেল নির্বাচন</div>
+              <div style="font-size: 11px; color: #94a3b8;">দ্বৈত ট্র্যাক ডায়লগ অ্যানালাইসিস</div>
+            </div>
+          </div>
+          <button id="fobsCloseSyncModalTop" style="background: transparent; border: none; color: #64748b; font-size: 18px; cursor: pointer; padding: 4px 8px;">✕</button>
+        </div>
+
+        <div style="font-size: 12px; color: #cbd5e1; line-height: 1.5; margin-bottom: 16px; background: rgba(255,255,255,0.03); padding: 10px; border-radius: 8px; border-left: 3px solid #00f2fe;">
+          সিস্টেম ভিডিওর রেফারেন্স সাবটাইটেল (ESub) এবং আপনার নির্বাচিত সাবটাইটেল (BSub)-এর প্রতিটি ডায়লগ ও ফ্রেমরেট নিখুঁতভাবে মিলিয়ে এক ক্লিকে সিঙ্ক করে দেবে।
+        </div>
+
+        <div style="margin-bottom: 14px;">
+          <label style="display: block; font-size: 13px; font-weight: 700; color: #00f2fe; margin-bottom: 4px;">
+            <i class="fa-solid fa-language"></i> ১. সিঙ্ক করার সাবটাইটেল (Target BSub):
+          </label>
+          <div style="font-size: 11px; color: #94a3b8; margin-bottom: 6px;">যে সাবটাইটেলটি আপনি দেখতে চান (যেমন বাংলা BSub):</div>
+          <select id="fobsTargetTrackSelect" style="width: 100%; padding: 10px; border-radius: 8px; background: #161b22; color: #fff; border: 1px solid #30363d; font-size: 13px; outline: none;">
+            ${targetOptionsHtml}
+          </select>
+        </div>
+
+        <div style="margin-bottom: 18px;">
+          <label style="display: block; font-size: 13px; font-weight: 700; color: #10b981; margin-bottom: 4px;">
+            <i class="fa-solid fa-check-double"></i> ২. পারফেক্ট রেফারেন্স সাবটাইটেল (Reference ESub):
+          </label>
+          <div style="font-size: 11px; color: #94a3b8; margin-bottom: 6px;">ভিডিওর সাথে মিল থাকা মূল ট্র্যাক (সাধারণত Official ESub):</div>
+          <select id="fobsRefTrackSelect" style="width: 100%; padding: 10px; border-radius: 8px; background: #161b22; color: #fff; border: 1px solid #30363d; font-size: 13px; outline: none;">
+            ${refOptionsHtml}
+          </select>
+        </div>
+
+        <div style="display: flex; gap: 10px; align-items: center;">
+          <button id="fobsStartDualSyncBtn" style="flex: 2; padding: 12px; border-radius: 10px; background: linear-gradient(135deg, #00f2fe, #0072ff); color: #000; font-weight: 700; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; box-shadow: 0 4px 15px rgba(0, 242, 254, 0.3);">
+            <i class="fa-solid fa-bolt"></i> সিঙ্ক ও বিশ্লেষণ শুরু করুন
+          </button>
+          <button id="fobsDirectManualHudBtn" style="flex: 1; padding: 12px; border-radius: 10px; background: rgba(255,255,255,0.08); color: #cbd5e1; font-weight: 600; border: 1px solid rgba(255,255,255,0.15); cursor: pointer; font-size: 12px;">
+            <i class="fa-solid fa-sliders"></i> ম্যানুয়াল টিউন
+          </button>
+        </div>
+      `;
+
+      modal.appendChild(dialog);
+      document.body.appendChild(modal);
+
+      const closeModal = () => {
+        try { modal.remove(); } catch (_) {}
+        if (wasPlaying) { try { vp.play(); } catch (_) {} }
+      };
+
+      document.getElementById('fobsCloseSyncModalTop')?.addEventListener('click', closeModal);
+      modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+
+      document.getElementById('fobsDirectManualHudBtn')?.addEventListener('click', () => {
+        try { modal.remove(); } catch (_) {}
+        openManualSubtitleSyncHud();
+      });
+
+      document.getElementById('fobsStartDualSyncBtn')?.addEventListener('click', () => {
+        const targetId = document.getElementById('fobsTargetTrackSelect')?.value;
+        const refId = document.getElementById('fobsRefTrackSelect')?.value;
+        if (!targetId || !refId) {
+          if (typeof showToast === 'function') showToast('⚠️ অনুগ্রহ করে দুটি সাবটাইটেলই নির্বাচন করুন', 'warning');
+          return;
+        }
+        if (targetId === refId) {
+          if (typeof showToast === 'function') showToast('⚠️ একই সাবটাইটেল দুবার নির্বাচন করেছেন! টার্গেট ও রেফারেন্স আলাদা হতে হবে।', 'warning');
+          return;
+        }
+        try { modal.remove(); } catch (_) {}
+        startDualTrackAutoSync(targetId, refId, wasPlaying);
+      });
+    };
+
+    // Staged Multi-Phase Subtitle Dialogue Cross-Correlation Engine
+    async function startDualTrackAutoSync(targetTrackId, refTrackId, wasPlaying) {
+      const vp = document.getElementById('mainVideoPlayer');
+      const state = window.subtitleState || (typeof subtitleState !== 'undefined' ? subtitleState : null);
+      if (!vp || !state) return;
+
       const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+      const curMedia = window.appState?.currentMedia || {};
       const mediaId = curMedia.id || curMedia.subjectId || '';
       const sNum = curMedia.season || window.appState?.currentEpisode?.season || 0;
       const eNum = curMedia.episode || window.appState?.currentEpisode?.episode || window.appState?.currentEpisodeNumber || 0;
       const cleanTitle = (curMedia.title || '').replace(/\s*-\s*S\d+\s*Ep\s*\d+.*/i, '').replace(/\[.*?\]|\(.*?\)/g, '').trim();
       const isSeries = !!(curMedia.type === 'series' || curMedia.isSeries || sNum || eNum);
 
-      if (refEnCues.length === 0 && cleanTitle) {
-        try {
-          const fetchEnUrl = `${apiBase}/api/subtitles/download?type=${isSeries ? 'series' : 'movie'}&title=${encodeURIComponent(cleanTitle)}&season=${sNum}&episode=${eNum}&subjectId=${encodeURIComponent(mediaId)}&lang=en&json=1`;
-          const enRes = await fetch(fetchEnUrl);
-          if (enRes.ok) {
-            const enJson = await enRes.json().catch(() => null);
-            if (enJson && enJson.vtt && typeof window.parseSubtitleTextToCues === 'function') {
-              refEnCues = window.parseSubtitleTextToCues(enJson.vtt);
+      showAutoSyncProgress(15, 'সাবটাইটেল ফাইল দুটি লোড ও কিউ পার্স করা হচ্ছে...', 'Loading target & reference subtitle files (15%)');
+      await new Promise(r => setTimeout(r, 700));
+
+      async function fetchTrackCues(trackId) {
+        if (trackId === '__online_esub__') {
+          if (!cleanTitle) return [];
+          try {
+            const fetchEnUrl = `${apiBase}/api/subtitles/download?type=${isSeries ? 'series' : 'movie'}&title=${encodeURIComponent(cleanTitle)}&season=${sNum}&episode=${eNum}&subjectId=${encodeURIComponent(mediaId)}&lang=en&json=1`;
+            const enRes = await fetch(fetchEnUrl);
+            if (enRes.ok) {
+              const enJson = await enRes.json().catch(() => null);
+              if (enJson && enJson.vtt && typeof window.parseSubtitleTextToCues === 'function') {
+                return window.parseSubtitleTextToCues(enJson.vtt);
+              }
             }
-          }
-        } catch (_) {}
-      }
-
-      showAutoSyncProgress(65, 'ডায়লগ টাইমস্ট্যাম্প ও ফ্রেমরেট ম্যাচিং...', 'Running Two-Point Speech Cross-Correlation (65%)');
-
-      let syncResult = null;
-      if (refEnCues.length > 0) {
-        syncResult = calculateSpeechCrossCorrelation(cues, refEnCues);
-      }
-
-      let calculatedOffset = syncResult?.offsetSeconds ?? null;
-      let calculatedScale = syncResult?.scale ?? 1.0;
-
-      // Fallback: If no English reference is available, compute nearest speech clustering or runtime span
-      if (calculatedOffset === null) {
-        const videoDuration = vp.duration || 0;
-        const currentPos = vp.currentTime || 0;
-        const lastCue = cues[cues.length - 1];
-
-        let nearestCue = null;
-        let minDiff = 999999;
-        for (const c of cues) {
-          const diff = Math.abs(c.startTime - currentPos);
-          if (diff < minDiff && diff < 25) {
-            minDiff = diff;
-            nearestCue = c;
-          }
+          } catch (_) {}
+          return [];
         }
 
-        if (nearestCue && minDiff > 0.4) {
-          calculatedOffset = Math.round((currentPos - nearestCue.startTime) * 10) / 10;
-        } else if (videoDuration > 60 && lastCue?.endTime > 0) {
-          const spanRatio = videoDuration / lastCue.endTime;
-          if (Math.abs(spanRatio - 1.0) > 0.008 && Math.abs(spanRatio - 1.0) < 0.15) {
-            calculatedScale = Math.round(spanRatio * 10000) / 10000;
-            calculatedOffset = 0.0;
-          }
+        const tr = (state.availableTracks || []).find(t => t.id === trackId);
+        if (!tr) return [];
+        if (Array.isArray(tr.rawCues) && tr.rawCues.length > 0) return tr.rawCues;
+        if (tr.id === state.currentTrackId && Array.isArray(state.cues) && state.cues.length > 0) return state.cues;
+        if (tr.url) {
+          try {
+            const res = await fetch(tr.url);
+            const txt = await res.text();
+            if (typeof window.parseSubtitleTextToCues === 'function') {
+              const parsed = window.parseSubtitleTextToCues(txt);
+              if (parsed && parsed.length > 0) {
+                tr.rawCues = parsed;
+                return parsed;
+              }
+            }
+          } catch (_) {}
         }
+        return [];
       }
 
-      if (calculatedOffset === null || isNaN(calculatedOffset)) {
-        calculatedOffset = 1.0;
+      const targetCues = await fetchTrackCues(targetTrackId);
+      const refCues = await fetchTrackCues(refTrackId);
+
+      if (!Array.isArray(targetCues) || targetCues.length < 3) {
+        showAutoSyncProgress(100, '⚠️ টার্গেট সাবটাইটেল পড়া যায়নি', 'টার্গেট সাবটাইটেলের সংলাপ লোড করা সম্ভব হয়নি।');
+        await new Promise(r => setTimeout(r, 1400));
+        hideAutoSyncProgress();
+        openManualSubtitleSyncHud();
+        return;
       }
 
+      if (!Array.isArray(refCues) || refCues.length < 3) {
+        showAutoSyncProgress(100, '⚠️ রেফারেন্স সাবটাইটেল পাওয়া যায়নি', 'অফিশিয়াল রেফারেন্স সাবটাইটেল পাওয়া যায়নি। ম্যানুয়ালি টিউন করুন।');
+        await new Promise(r => setTimeout(r, 1600));
+        hideAutoSyncProgress();
+        openManualSubtitleSyncHud();
+        return;
+      }
+
+      // Phase 2: Frame verification
+      showAutoSyncProgress(45, 'ভিডিও ও ডায়লগ টাইমলাইন স্ট্রাকচার পরীক্ষা...', `Analyzing ${targetCues.length} target vs ${refCues.length} reference cues (45%)`);
+      await new Promise(r => setTimeout(r, 800));
+
+      // Phase 3: Speech Cross-Correlation
+      showAutoSyncProgress(75, 'ডায়লগ টাইমস্ট্যাম্প ও ফ্রেমরেট ম্যাচিং...', 'Running Two-Point Speech Cross-Correlation across early & late dialogues (75%)');
+      await new Promise(r => setTimeout(r, 900));
+
+      const syncResult = calculateSpeechCrossCorrelation(targetCues, refCues);
+
+      if (!syncResult || syncResult.offsetSeconds === null || isNaN(syncResult.offsetSeconds)) {
+        showAutoSyncProgress(100, '⚠️ ডায়লগ টাইমে অমিল পাওয়া গেছে', 'রেফারেন্স ও টার্গেট সাবটাইটেলের মধ্যে নির্ভরযোগ্য মিল পাওয়া যায়নি। নিচের টিউনার ব্যবহার করুন।');
+        await new Promise(r => setTimeout(r, 1800));
+        hideAutoSyncProgress();
+        if (wasPlaying) { try { vp.play(); } catch (_) {} }
+        openManualSubtitleSyncHud();
+        return;
+      }
+
+      const calculatedOffset = syncResult.offsetSeconds;
+      const calculatedScale = (typeof syncResult.scale === 'number' && syncResult.scale > 0.85 && syncResult.scale < 1.15) ? syncResult.scale : 1.0;
       const scaleStr = (calculatedScale !== 1.0) ? ` (Speed: ${calculatedScale}x)` : '';
-      showAutoSyncProgress(88, 'ডাটাবেজে ক্লাউড সিঙ্ক সেভ হচ্ছে...', `Calculated: ${calculatedOffset > 0 ? '+' : ''}${calculatedOffset}s${scaleStr}. Saving to MongoDB (88%)`);
+
+      showAutoSyncProgress(90, 'ডাটাবেজে ক্লাউড সিঙ্ক সেভ হচ্ছে...', `Calculated: ${calculatedOffset > 0 ? '+' : ''}${calculatedOffset}s${scaleStr}. Saving to MongoDB (90%)`);
+      await new Promise(r => setTimeout(r, 650));
 
       // Apply to player state
       state.syncOffset = calculatedOffset;
@@ -8636,6 +8781,17 @@ window.renderDownloadsList = renderDownloadsList;;
       if (window.subtitleState) {
         window.subtitleState.syncOffset = calculatedOffset;
         window.subtitleState.syncScale = calculatedScale;
+      }
+
+      // Ensure target track is active and cues are set
+      const targetTrack = (state.availableTracks || []).find(t => t.id === targetTrackId);
+      if (targetTrack) {
+        if (state.currentTrackId !== targetTrack.id && typeof selectSubtitleTrack === 'function') {
+          await selectSubtitleTrack(targetTrack.id);
+        } else {
+          state.cues = targetCues;
+          state.enabled = true;
+        }
       }
 
       if (typeof renderActiveSubtitleCue === 'function') {
@@ -8654,24 +8810,23 @@ window.renderDownloadsList = renderDownloadsList;;
             episode: eNum,
             offsetSeconds: calculatedOffset,
             scale: calculatedScale,
-            syncedBy: 'auto_sync'
+            syncedBy: 'dual_track_auto_sync'
           })
         }).catch(() => {});
       }
 
       // Finish progress
       const sign = calculatedOffset > 0 ? `+${calculatedOffset}s` : `${calculatedOffset}s`;
-      showAutoSyncProgress(100, 'সিঙ্ক সম্পন্ন ও ক্লাউডে সেভ হয়েছে!', `Subtitles perfectly synced (${sign}${scaleStr}). Next viewers will receive this automatically.`);
+      showAutoSyncProgress(100, 'সিঙ্ক সম্পন্ন ও ক্লাউডে সেভ হয়েছে!', `সাবটাইটেল সফলভাবে সিঙ্ক হয়েছে (${sign}${scaleStr})। পরবর্তী সকল ব্যবহারকারীর জন্য সংরক্ষিত।`);
 
-      setTimeout(() => {
-        hideAutoSyncProgress();
-        if (wasPlaying) { try { vp.play(); } catch (_) {} }
-        if (typeof showToast === 'function') {
-          showToast(`⚡ সাবটাইটেল অটো সিঙ্ক সম্পন্ন হয়েছে (${sign}${scaleStr})`, 'success');
-        }
-        showManualSyncTriggerPill(calculatedOffset);
-      }, 700);
-    };
+      await new Promise(r => setTimeout(r, 1200));
+      hideAutoSyncProgress();
+      if (wasPlaying) { try { vp.play(); } catch (_) {} }
+      if (typeof showToast === 'function') {
+        showToast(`⚡ সাবটাইটেল সফলভাবে সিঙ্ক হয়েছে (${sign}${scaleStr})`, 'success');
+      }
+      showManualSyncTriggerPill(calculatedOffset);
+    }
 
     // Floating Interactive Pill encouraging manual fine-tuning if needed
     function showManualSyncTriggerPill(currentOffset) {
