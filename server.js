@@ -4857,7 +4857,7 @@ app.get('/api/subtitles/download', async (req, res) => {
 
     if (subsourceLink) {
       try {
-        const sResult = await subtitleService.downloadSubsourceByLink(subsourceLink);
+        const sResult = await subtitleService.downloadSubsourceByLink(subsourceLink, parseInt(episode, 10) || 0);
         if (sResult && sResult.vtt && sResult.vtt.trim().length > 20) {
           subVtt = sResult.vtt;
         }

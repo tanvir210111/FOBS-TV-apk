@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.7.5 (Dual-Track Subtitle Auto-Sync & Affine Engine)
+// FOBS TV Live OTA Patch Bundle v2.7.6 (Resilient SubSource Cross-Correlation & Voting Engine)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.7.5 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.7.5';
+  console.log('⚡ FOBS TV Live Patch v2.7.6 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.7.6';
 
   // 0. Auto-switch APK traffic to fobstv.mediascopeit.tech with Cloudflare Tunnel fallback
   try {
@@ -8386,7 +8386,7 @@ window.renderDownloadsList = renderDownloadsList;;
       }
     }
 
-    // Mathematical Cross-Correlation & Affine Framerate Alignment between Target & Reference Subtitles
+    // Mathematical Histogram Maximum-Likelihood Cross-Correlation & Affine Framerate Alignment
     function calculateSpeechCrossCorrelation(targetCues, refCues) {
       if (!Array.isArray(targetCues) || targetCues.length === 0 || !Array.isArray(refCues) || refCues.length === 0) {
         return null;
@@ -8396,60 +8396,75 @@ window.renderDownloadsList = renderDownloadsList;;
         return (typeof c.startTime === 'number') ? c.startTime : ((typeof c.start === 'number') ? c.start : 0);
       }
 
-      // 1. Early cues matching (first 40 cues)
-      const earlyDeltas = [];
-      const earlyTargetSample = targetCues.slice(0, Math.min(40, targetCues.length));
-      for (const tc of earlyTargetSample) {
-        const tStart = getCueStart(tc);
-        if (tStart <= 0) continue;
-        let bestGap = 999999;
-        let diff = null;
-        for (let j = 0; j < Math.min(80, refCues.length); j++) {
-          const rStart = getCueStart(refCues[j]);
-          if (rStart <= 0) continue;
-          const gap = Math.abs(rStart - tStart);
-          if (gap < 20 && gap < bestGap) {
-            bestGap = gap;
-            diff = rStart - tStart;
-          }
-        }
-        if (diff !== null && Math.abs(diff) < 18) earlyDeltas.push(diff);
+      function isCreditCue(c) {
+        const txt = (c.text || c.rawText || '').toLowerCase();
+        return /subtitles?\s*by|translated\s*by|translat(or|ed)|synced?\s*by|fobs|subsource|opensubtitles|subscene|www\.|https?:|\.com|\.net|\.org|telegram|whatsapp|join\s*us|download\s*from|অনুবাদ|সাবটাইটেল|উপস্থাপনা/i.test(txt);
       }
 
-      if (earlyDeltas.length < 2) return null;
-      earlyDeltas.sort((a, b) => a - b);
-      const earlyOffset = earlyDeltas[Math.floor(earlyDeltas.length / 2)];
+      // Filter out non-dialogue credit lines from early sampling
+      const cleanTarget = targetCues.filter(c => getCueStart(c) > 0 && !isCreditCue(c));
+      const cleanRef = refCues.filter(c => getCueStart(c) > 0 && !isCreditCue(c));
 
-      // 2. Late cues matching (last 40 cues to detect framerate drift / stretch across movie!)
+      if (cleanTarget.length < 3 || cleanRef.length < 3) return null;
+
+      // Robust Histogram Maximum-Likelihood Peak Finder (±180s window)
+      function findPeakOffset(tSample, rSample) {
+        const binCounts = new Map();
+        const binDeltas = new Map();
+
+        for (const tc of tSample) {
+          const tStart = getCueStart(tc);
+          for (const rc of rSample) {
+            const rStart = getCueStart(rc);
+            const delta = rStart - tStart;
+            if (Math.abs(delta) <= 180) { // search within ±3 minutes!
+              const bin = Math.round(delta * 2) / 2; // 0.5s resolution
+              binCounts.set(bin, (binCounts.get(bin) || 0) + 1);
+              if (!binDeltas.has(bin)) binDeltas.set(bin, []);
+              binDeltas.get(bin).push(delta);
+            }
+          }
+        }
+
+        let bestBin = null;
+        let maxVotes = 0;
+        for (const [bin, votes] of binCounts.entries()) {
+          const smoothedVotes = votes + (binCounts.get(bin - 0.5) || 0) * 0.5 + (binCounts.get(bin + 0.5) || 0) * 0.5;
+          if (smoothedVotes > maxVotes) {
+            maxVotes = smoothedVotes;
+            bestBin = bin;
+          }
+        }
+
+        if (bestBin === null || maxVotes < 2) return null;
+
+        const closeDeltas = [];
+        [-0.5, 0, 0.5].forEach(offset => {
+          const list = binDeltas.get(bestBin + offset);
+          if (list) closeDeltas.push(...list);
+        });
+
+        if (closeDeltas.length === 0) return bestBin;
+        closeDeltas.sort((a, b) => a - b);
+        return closeDeltas[Math.floor(closeDeltas.length / 2)];
+      }
+
+      const earlyTargetSample = cleanTarget.slice(0, Math.min(60, cleanTarget.length));
+      const earlyRefSample = cleanRef.slice(0, Math.min(90, cleanRef.length));
+      const earlyOffset = findPeakOffset(earlyTargetSample, earlyRefSample);
+
+      if (earlyOffset === null) return null;
+
+      // 2. Late Cues Alignment for Framerate Drift Detection (FPS stretch)
       let detectedScale = 1.0;
       let finalOffset = earlyOffset;
 
-      if (targetCues.length > 25 && refCues.length > 25) {
-        const lateTargetSample = targetCues.slice(-Math.min(40, Math.floor(targetCues.length / 2)));
-        const lateRefSample = refCues.slice(-Math.min(80, Math.floor(refCues.length / 2)));
-        const lateDeltas = [];
+      if (cleanTarget.length > 25 && cleanRef.length > 25) {
+        const lateTargetSample = cleanTarget.slice(-Math.min(60, Math.floor(cleanTarget.length / 2)));
+        const lateRefSample = cleanRef.slice(-Math.min(90, Math.floor(cleanRef.length / 2)));
+        const lateOffset = findPeakOffset(lateTargetSample, lateRefSample);
 
-        for (const tc of lateTargetSample) {
-          const tStart = getCueStart(tc);
-          if (tStart <= 0) continue;
-          let bestGap = 999999;
-          let diff = null;
-          for (const rc of lateRefSample) {
-            const rStart = getCueStart(rc);
-            if (rStart <= 0) continue;
-            const gap = Math.abs(rStart - tStart);
-            if (gap < 30 && gap < bestGap) {
-              bestGap = gap;
-              diff = rStart - tStart;
-            }
-          }
-          if (diff !== null && Math.abs(diff) < 25) lateDeltas.push(diff);
-        }
-
-        if (lateDeltas.length >= 3) {
-          lateDeltas.sort((a, b) => a - b);
-          const lateOffset = lateDeltas[Math.floor(lateDeltas.length / 2)];
-
+        if (lateOffset !== null) {
           const tEarlyAvg = getCueStart(earlyTargetSample[Math.floor(earlyTargetSample.length / 2)]) || 120;
           const tLateAvg = getCueStart(lateTargetSample[Math.floor(lateTargetSample.length / 2)]) || 3600;
 
@@ -8458,7 +8473,7 @@ window.renderDownloadsList = renderDownloadsList;;
             const rLateTime = tLateAvg + lateOffset;
             const computedScale = (rLateTime - rEarlyTime) / (tLateAvg - tEarlyAvg);
 
-            if (computedScale > 0.90 && computedScale < 1.10 && Math.abs(computedScale - 1.0) > 0.002) {
+            if (computedScale > 0.85 && computedScale < 1.15 && Math.abs(computedScale - 1.0) > 0.002) {
               detectedScale = Math.round(computedScale * 10000) / 10000;
               finalOffset = Math.round((rEarlyTime - (detectedScale * tEarlyAvg)) * 10) / 10;
             }
@@ -8702,6 +8717,7 @@ window.renderDownloadsList = renderDownloadsList;;
             const enRes = await fetch(fetchEnUrl);
             if (enRes.ok) {
               const enJson = await enRes.json().catch(() => null);
+              if (enJson && Array.isArray(enJson.cues) && enJson.cues.length > 0) return enJson.cues;
               if (enJson && enJson.vtt && typeof window.parseSubtitleTextToCues === 'function') {
                 return window.parseSubtitleTextToCues(enJson.vtt);
               }
@@ -8714,10 +8730,45 @@ window.renderDownloadsList = renderDownloadsList;;
         if (!tr) return [];
         if (Array.isArray(tr.rawCues) && tr.rawCues.length > 0) return tr.rawCues;
         if (tr.id === state.currentTrackId && Array.isArray(state.cues) && state.cues.length > 0) return state.cues;
-        if (tr.url) {
+
+        let targetUrl = tr.url || tr.downloadUrl || '';
+        if (targetUrl) {
+          if (targetUrl.startsWith('/')) targetUrl = `${apiBase}${targetUrl}`;
+          // 1. Try with json=1 for fast structured cues from backend
           try {
-            const res = await fetch(tr.url);
+            const jsonSep = targetUrl.includes('?') ? '&' : '?';
+            const jRes = await fetch(`${targetUrl}${jsonSep}json=1&_t=${Date.now()}`, { cache: 'no-store' });
+            if (jRes.ok) {
+              const jData = await jRes.json().catch(() => null);
+              if (jData && Array.isArray(jData.cues) && jData.cues.length > 0) {
+                tr.rawCues = jData.cues;
+                return jData.cues;
+              }
+              if (jData && jData.vtt && typeof window.parseSubtitleTextToCues === 'function') {
+                const parsed = window.parseSubtitleTextToCues(jData.vtt);
+                if (parsed.length > 0) {
+                  tr.rawCues = parsed;
+                  return parsed;
+                }
+              }
+            }
+          } catch (_) {}
+
+          // 2. Direct fetch fallback
+          try {
+            const subSep = targetUrl.includes('?') ? '&' : '?';
+            const res = await fetch(`${targetUrl}${subSep}_t=${Date.now()}`, { cache: 'no-store' });
             const txt = await res.text();
+            if (txt.trim().startsWith('{')) {
+              try {
+                const j = JSON.parse(txt);
+                if (Array.isArray(j.cues) && j.cues.length > 0) { tr.rawCues = j.cues; return j.cues; }
+                if (j.vtt && typeof window.parseSubtitleTextToCues === 'function') {
+                  const parsed = window.parseSubtitleTextToCues(j.vtt);
+                  if (parsed.length > 0) { tr.rawCues = parsed; return parsed; }
+                }
+              } catch (_) {}
+            }
             if (typeof window.parseSubtitleTextToCues === 'function') {
               const parsed = window.parseSubtitleTextToCues(txt);
               if (parsed && parsed.length > 0) {

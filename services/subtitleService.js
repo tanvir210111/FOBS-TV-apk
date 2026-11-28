@@ -698,9 +698,9 @@ class SubtitleService {
   /**
    * Download, unzip and parse subtitle directly from Subsource by page link
    */
-  async downloadSubsourceByLink(subsourceLink) {
+  async downloadSubsourceByLink(subsourceLink, epHint = 0) {
     if (!subsourceLink) throw new Error('Missing subsource link');
-    const safeHash = crypto.createHash('md5').update(subsourceLink).digest('hex');
+    const safeHash = crypto.createHash('md5').update(`${subsourceLink}_ep${epHint || 0}`).digest('hex');
     const cacheFile = path.join(__dirname, '..', 'data', 'subtitles', `subsource_${safeHash}.vtt`);
     if (fs.existsSync(cacheFile)) {
       const text = fs.readFileSync(cacheFile, 'utf8');
@@ -749,13 +749,25 @@ class SubtitleService {
     let rawText = '';
 
     // Check if ZIP archive (0x04034b50 / PK)
-    const zipExtracted = extractZipSubtitle(rawBuf);
-    if (zipExtracted && zipExtracted.text) {
-      rawText = zipExtracted.text;
-    } else if (rawBuf.length >= 2 && rawBuf[0] === 0x1f && rawBuf[1] === 0x8b) {
-      rawText = zlib.gunzipSync(rawBuf).toString('utf8');
+    const allSubs = extractAllZipSubtitles(rawBuf);
+    if (Array.isArray(allSubs) && allSubs.length > 0) {
+      if (epHint > 0) {
+        const epRegex = new RegExp(`(?:episode|ep|e)[\\s._-]*0*${epHint}(?:[^0-9]|$)`, 'i');
+        const matched = allSubs.find(s => epRegex.test(s.fileName) || epRegex.test(s.fullPath));
+        rawText = matched ? matched.text : allSubs[0].text;
+      } else {
+        allSubs.sort((a, b) => (b.text?.length || 0) - (a.text?.length || 0));
+        rawText = allSubs[0].text;
+      }
     } else {
-      rawText = rawBuf.toString('utf8');
+      const zipExtracted = extractZipSubtitle(rawBuf);
+      if (zipExtracted && zipExtracted.text) {
+        rawText = zipExtracted.text;
+      } else if (rawBuf.length >= 2 && rawBuf[0] === 0x1f && rawBuf[1] === 0x8b) {
+        rawText = zlib.gunzipSync(rawBuf).toString('utf8');
+      } else {
+        rawText = rawBuf.toString('utf8');
+      }
     }
 
     rawText = rawText.replace(/^\uFEFF/, '').trim();
@@ -790,13 +802,17 @@ class SubtitleService {
     if (url.includes('subsourceLink=') || url.includes('/api/subtitles/download?subsourceLink=')) {
       const match = url.match(/[?&]subsourceLink=([^&]+)/);
       const link = match ? decodeURIComponent(match[1]) : '';
+      const epM = url.match(/[?&]episode=([^&]+)/);
+      const epHint = epM ? parseInt(epM[1], 10) : 0;
       if (link) {
-        return await this.downloadSubsourceByLink(link);
+        return await this.downloadSubsourceByLink(link, epHint);
       }
     }
     if (url.includes('subsource.net/subtitle/')) {
       const link = url.replace(/^https?:\/\/subsource\.net\/subtitle\//, '');
-      return await this.downloadSubsourceByLink(link);
+      const epM = url.match(/[?&]episode=([^&]+)/);
+      const epHint = epM ? parseInt(epM[1], 10) : 0;
+      return await this.downloadSubsourceByLink(link, epHint);
     }
 
     // 2. If it's an AI translate endpoint
