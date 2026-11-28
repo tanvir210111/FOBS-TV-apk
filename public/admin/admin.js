@@ -492,7 +492,7 @@ function renderMoviesTable(moviesList) {
       <td>
         ${m.isComingSoon || (!m.streamUrl && (!m.servers || m.servers.length === 0))
           ? '<span class="badge-tag coming-soon"><i class="fa-solid fa-hourglass-half"></i> Coming Soon</span>'
-          : '<span class="badge-tag permanent"><i class="fa-solid fa-shield-check"></i> Permanent</span>'
+          : `<span class="badge-tag permanent" style="background: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.3);"><i class="fa-solid fa-shield-check"></i> ${m.streamUrl && (m.streamUrl.includes('hakunaymatata') || m.streamUrl.includes('moviebox') || m.streamUrl.includes('bcdn')) ? 'CDN' : 'Permanent'}</span>`
         }
       </td>
       <td class="row-actions">
@@ -817,10 +817,15 @@ function renderSeriesTable(seriesList) {
         <td>⭐ ${s.rating || s.imdbRating || '8.4'}</td>
         <td><i class="fa-solid fa-eye" style="color: #64748b;"></i> ${(s.views || 0).toLocaleString()}</td>
         <td>
-          ${s.isComingSoon || (!s.episodes || s.episodes.length === 0)
-            ? '<span class="badge-tag coming-soon"><i class="fa-solid fa-hourglass-half"></i> Coming Soon</span>'
-            : '<span class="badge-tag permanent"><i class="fa-solid fa-shield-check"></i> Permanent</span>'
-          }
+          ${(() => {
+            const hasEps = (Array.isArray(s.episodes) && s.episodes.length > 0) ||
+              (Array.isArray(s.seasons) && s.seasons.some(sn => Array.isArray(sn.episodes) && sn.episodes.length > 0));
+            if (s.isComingSoon || !hasEps) {
+              return '<span class="badge-tag coming-soon"><i class="fa-solid fa-hourglass-half"></i> Coming Soon</span>';
+            }
+            const isCDN = s.streamUrl && (s.streamUrl.includes('hakunaymatata') || s.streamUrl.includes('moviebox') || s.streamUrl.includes('bcdn'));
+            return `<span class="badge-tag permanent" style="background: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.3);"><i class="fa-solid fa-shield-check"></i> ${isCDN ? 'Permanent (CDN)' : 'Permanent'}</span>`;
+          })()}
         </td>
         <td class="row-actions">
           <button class="btn-sm-secondary" style="margin-right: 6px; color: #00f2fe; border-color: rgba(0, 242, 254, 0.4);" onclick="checkSeriesUpdates('${s.id}')" title="Check &amp; Sync New Released Episodes">

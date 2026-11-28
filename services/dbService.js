@@ -504,10 +504,37 @@ const CommentSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now }
 });
 
+const MovieSchema = new mongoose.Schema({
+  id: { type: String, required: true, unique: true, index: true },
+  title: { type: String, required: true, index: true },
+  type: { type: String, default: 'movie' },
+  isCustom: { type: Boolean, default: false },
+  addedAt: { type: Date, default: Date.now }
+}, { strict: false, versionKey: false });
+
+const SeriesSchema = new mongoose.Schema({
+  id: { type: String, required: true, unique: true, index: true },
+  title: { type: String, required: true, index: true },
+  type: { type: String, default: 'series' },
+  isCustom: { type: Boolean, default: false },
+  addedAt: { type: Date, default: Date.now }
+}, { strict: false, versionKey: false });
+
+const SpecialSectionSchema = new mongoose.Schema({
+  key: { type: String, required: true, unique: true, index: true },
+  banglaSubtitle: [{ type: String }],
+  fobsSpecial: [{ type: String }],
+  badges: { type: Object, default: {} },
+  updatedAt: { type: Date, default: Date.now }
+}, { strict: false, versionKey: false });
+
 let User = null;
 let Feedback = null;
 let Booking = null;
 let Comment = null;
+let Movie = null;
+let Series = null;
+let SpecialSection = null;
 const memoryFeedback = [];
 
 async function initMongoDB() {
@@ -521,6 +548,9 @@ async function initMongoDB() {
     Booking = mongoose.model('Booking', BookingSchema);
     Comment = mongoose.model('Comment', CommentSchema);
     Report = mongoose.model('Report', ReportSchema);
+    Movie = mongoose.models.Movie || mongoose.model('Movie', MovieSchema);
+    Series = mongoose.models.Series || mongoose.model('Series', SeriesSchema);
+    SpecialSection = mongoose.models.SpecialSection || mongoose.model('SpecialSection', SpecialSectionSchema);
     console.log('🍃 MongoDB connected successfully: fobstv database online');
   } catch (err) {
     console.warn(`⚠️ MongoDB connection warning (${err.message}). Using resilient fallback.`);
@@ -1817,6 +1847,160 @@ async function purgeOldVersionUsers(targetVersion = '3.2.0') {
   };
 }
 
+// ----------------------------------------------------
+// 10. CATALOG PERSISTENCE & MONGODB STORAGE
+// ----------------------------------------------------
+async function upsertMovie(movie) {
+  if (!movie || !movie.id) return null;
+  if (isMongoConnected && Movie) {
+    try {
+      const clean = { ...movie };
+      delete clean._id;
+      return await Movie.findOneAndUpdate({ id: movie.id }, { $set: clean }, { upsert: true, new: true, lean: true });
+    } catch (e) {
+      console.warn('[dbService] upsertMovie error:', e.message);
+    }
+  }
+  return null;
+}
+
+async function deleteMovie(id) {
+  if (!id) return false;
+  if (isMongoConnected && Movie) {
+    try {
+      await Movie.deleteOne({ id });
+      return true;
+    } catch (e) {
+      console.warn('[dbService] deleteMovie error:', e.message);
+    }
+  }
+  return false;
+}
+
+async function upsertSeries(series) {
+  if (!series || !series.id) return null;
+  if (isMongoConnected && Series) {
+    try {
+      const clean = { ...series };
+      delete clean._id;
+      return await Series.findOneAndUpdate({ id: series.id }, { $set: clean }, { upsert: true, new: true, lean: true });
+    } catch (e) {
+      console.warn('[dbService] upsertSeries error:', e.message);
+    }
+  }
+  return null;
+}
+
+async function deleteSeries(id) {
+  if (!id) return false;
+  if (isMongoConnected && Series) {
+    try {
+      await Series.deleteOne({ id });
+      return true;
+    } catch (e) {
+      console.warn('[dbService] deleteSeries error:', e.message);
+    }
+  }
+  return false;
+}
+
+async function getAllMoviesFromMongo() {
+  if (isMongoConnected && Movie) {
+    try {
+      return await Movie.find({}, { _id: 0 }).lean();
+    } catch (e) {
+      console.warn('[dbService] getAllMovies error:', e.message);
+    }
+  }
+  return [];
+}
+
+async function getAllSeriesFromMongo() {
+  if (isMongoConnected && Series) {
+    try {
+      return await Series.find({}, { _id: 0 }).lean();
+    } catch (e) {
+      console.warn('[dbService] getAllSeries error:', e.message);
+    }
+  }
+  return [];
+}
+
+async function saveSpecialSectionsMongo(sectionsData) {
+  if (!sectionsData) return null;
+  if (isMongoConnected && SpecialSection) {
+    try {
+      return await SpecialSection.findOneAndUpdate(
+        { key: 'special_sections' },
+        { $set: { ...sectionsData, updatedAt: new Date() } },
+        { upsert: true, new: true, lean: true }
+      );
+    } catch (e) {
+      console.warn('[dbService] saveSpecialSections error:', e.message);
+    }
+  }
+  return null;
+}
+
+async function getSpecialSectionsMongo() {
+  if (isMongoConnected && SpecialSection) {
+    try {
+      return await SpecialSection.findOne({ key: 'special_sections' }, { _id: 0 }).lean();
+    } catch (e) {
+      console.warn('[dbService] getSpecialSections error:', e.message);
+    }
+  }
+  return null;
+}
+
+async function bulkUpsertCatalogMongo(catalog) {
+  if (!isMongoConnected || !Movie || !Series) {
+    return { success: false, reason: 'MongoDB not connected' };
+  }
+  try {
+    let moviesCount = 0;
+    let seriesCount = 0;
+    if (Array.isArray(catalog.movies) && catalog.movies.length > 0) {
+      const ops = catalog.movies.filter(m => m && m.id).map(m => {
+        const clean = { ...m };
+        delete clean._id;
+        return {
+          updateOne: {
+            filter: { id: m.id },
+            update: { $set: clean },
+            upsert: true
+          }
+        };
+      });
+      if (ops.length > 0) {
+        const res = await Movie.bulkWrite(ops, { ordered: false });
+        moviesCount = (res.upsertedCount || 0) + (res.modifiedCount || 0) + (res.matchedCount || 0);
+      }
+    }
+    if (Array.isArray(catalog.series) && catalog.series.length > 0) {
+      const ops = catalog.series.filter(s => s && s.id).map(s => {
+        const clean = { ...s };
+        delete clean._id;
+        return {
+          updateOne: {
+            filter: { id: s.id },
+            update: { $set: clean },
+            upsert: true
+          }
+        };
+      });
+      if (ops.length > 0) {
+        const res = await Series.bulkWrite(ops, { ordered: false });
+        seriesCount = (res.upsertedCount || 0) + (res.modifiedCount || 0) + (res.matchedCount || 0);
+      }
+    }
+    return { success: true, moviesCount, seriesCount };
+  } catch (err) {
+    console.error('[dbService] bulkUpsertCatalogMongo error:', err);
+    return { success: false, error: err.message };
+  }
+}
+
 // Initialize connections
 initMongoDB();
 initRedis();
@@ -1853,6 +2037,15 @@ module.exports = {
   getUnreadReportReplies,
   getAllUserReportReplies,
   markReportReplyRead,
+  upsertMovie,
+  deleteMovie,
+  upsertSeries,
+  deleteSeries,
+  getAllMoviesFromMongo,
+  getAllSeriesFromMongo,
+  saveSpecialSectionsMongo,
+  getSpecialSectionsMongo,
+  bulkUpsertCatalogMongo,
   isMongoConnected: () => isMongoConnected,
   isRedisConnected: () => isRedisConnected
 };

@@ -368,6 +368,13 @@ function writeContent(content) {
       atomicWriteFile(CONTENT_LOCAL_FILE, jsonStr);
     } catch (e) { }
 
+    // 4. Auto-sync catalog to MongoDB in background for 100% permanence
+    try {
+      if (typeof dbService.bulkUpsertCatalogMongo === 'function') {
+        dbService.bulkUpsertCatalogMongo(content).catch(e => console.warn('[writeContent] Mongo sync error:', e.message));
+      }
+    } catch (_) { }
+
     try {
       if (fs.existsSync(CONTENT_FILE)) {
         _cachedMtimeMs = fs.statSync(CONTENT_FILE).mtimeMs;
@@ -2925,6 +2932,13 @@ class AdminService {
       writeCustomCatalog(custom);
     } catch (e) { }
 
+    // Persist to MongoDB for absolute permanence
+    try {
+      if (typeof dbService.upsertMovie === 'function') {
+        dbService.upsertMovie(movie).catch(e => console.warn('[adminService] Mongo upsertMovie error:', e.message));
+      }
+    } catch (e) { }
+
     writeContent(content);
     return { success: true, movie };
   }
@@ -2942,6 +2956,13 @@ class AdminService {
         writeCustomCatalog(custom);
       }
     } catch (e) { }
+
+    try {
+      if (typeof dbService.deleteMovie === 'function') {
+        dbService.deleteMovie(id).catch(e => console.warn('[adminService] Mongo deleteMovie error:', e.message));
+      }
+    } catch (e) { }
+
     writeContent(content);
     return { success: true };
   }
@@ -3045,6 +3066,13 @@ class AdminService {
       writeCustomCatalog(custom);
     } catch (e) { }
 
+    // Persist to MongoDB for absolute permanence
+    try {
+      if (typeof dbService.upsertSeries === 'function') {
+        dbService.upsertSeries(series).catch(e => console.warn('[adminService] Mongo upsertSeries error:', e.message));
+      }
+    } catch (e) { }
+
     writeContent(content);
     return { success: true, series };
   }
@@ -3062,6 +3090,13 @@ class AdminService {
         writeCustomCatalog(custom);
       }
     } catch (e) { }
+
+    try {
+      if (typeof dbService.deleteSeries === 'function') {
+        dbService.deleteSeries(id).catch(e => console.warn('[adminService] Mongo deleteSeries error:', e.message));
+      }
+    } catch (e) { }
+
     writeContent(content);
     return { success: true };
   }
@@ -4311,6 +4346,7 @@ class AdminService {
           ep.episode = ep.episode !== undefined ? parseInt(ep.episode, 10) : (eIdx + 1);
           ep.episodeNumber = ep.episode;
           ep.number = ep.number || String(ep.episode).padStart(2, '0');
+          ep.id = ep.id || `s_${series.id}_s${season.seasonNumber}_e${ep.episode}`;
           ep.title = ep.title || `Episode ${ep.episode}`;
           ep.season = season.seasonNumber;
           if (!ep.servers || !Array.isArray(ep.servers) || ep.servers.length === 0) {
@@ -4348,6 +4384,13 @@ class AdminService {
     } catch (e) { }
 
     writeContent(content);
+
+    try {
+      if (typeof dbService.upsertSeries === 'function') {
+        dbService.upsertSeries(series).catch(e => console.warn('[adminService] Mongo upsertSeries error:', e.message));
+      }
+    } catch (_) { }
+
     return { success: true, series, totalEpisodes: totalEps, seasonsCount: seasons.length };
   }
 
@@ -4847,6 +4890,11 @@ class AdminService {
       updatedAt: new Date().toISOString()
     };
     atomicWriteFile(specialFile, JSON.stringify(next, null, 2));
+    try {
+      if (typeof dbService.saveSpecialSectionsMongo === 'function') {
+        dbService.saveSpecialSectionsMongo(next).catch(e => console.warn('[adminService] Mongo saveSpecialSections error:', e.message));
+      }
+    } catch (_) { }
     return this.getSpecialSections();
   }
 
