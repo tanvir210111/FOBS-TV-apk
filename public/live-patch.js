@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.7.3 (Intelligent Dynamic Auto-Sync & Cloud Subtitle Calibration)
+// FOBS TV Live OTA Patch Bundle v2.7.4 (Framerate Drift & Affine Subtitle Alignment Engine)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.7.3 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.7.3';
+  console.log('⚡ FOBS TV Live Patch v2.7.4 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.7.4';
 
   // 0. Auto-switch APK traffic to fobstv.mediascopeit.tech with Cloudflare Tunnel fallback
   try {
@@ -8386,41 +8386,90 @@ window.renderDownloadsList = renderDownloadsList;;
       }
     }
 
-    // Mathematical Cross-Correlation between Target Subtitle (Bangla) and Reference Subtitle (English)
+    // Mathematical Cross-Correlation & Affine Framerate Alignment between Target & Reference Subtitles
     function calculateSpeechCrossCorrelation(targetCues, refCues) {
       if (!Array.isArray(targetCues) || targetCues.length === 0 || !Array.isArray(refCues) || refCues.length === 0) {
         return null;
       }
-      const deltas = [];
-      const sampleSize = Math.min(60, targetCues.length);
-      for (let i = 0; i < sampleSize; i++) {
-        const tc = targetCues[i];
-        const tStart = (typeof tc.startTime === 'number') ? tc.startTime : ((typeof tc.start === 'number') ? tc.start : 0);
+
+      function getCueStart(c) {
+        return (typeof c.startTime === 'number') ? c.startTime : ((typeof c.start === 'number') ? c.start : 0);
+      }
+
+      // 1. Early cues matching (first 40 cues)
+      const earlyDeltas = [];
+      const earlyTargetSample = targetCues.slice(0, Math.min(40, targetCues.length));
+      for (const tc of earlyTargetSample) {
+        const tStart = getCueStart(tc);
         if (tStart <= 0) continue;
-
-        let bestMatchGap = 999999;
-        let matchedDiff = null;
-        for (let j = 0; j < Math.min(100, refCues.length); j++) {
-          const rc = refCues[j];
-          const rStart = (typeof rc.startTime === 'number') ? rc.startTime : ((typeof rc.start === 'number') ? rc.start : 0);
+        let bestGap = 999999;
+        let diff = null;
+        for (let j = 0; j < Math.min(80, refCues.length); j++) {
+          const rStart = getCueStart(refCues[j]);
           if (rStart <= 0) continue;
-
           const gap = Math.abs(rStart - tStart);
-          if (gap < 20 && gap < bestMatchGap) {
-            bestMatchGap = gap;
-            matchedDiff = rStart - tStart;
+          if (gap < 20 && gap < bestGap) {
+            bestGap = gap;
+            diff = rStart - tStart;
           }
         }
+        if (diff !== null && Math.abs(diff) < 18) earlyDeltas.push(diff);
+      }
 
-        if (matchedDiff !== null && Math.abs(matchedDiff) < 18) {
-          deltas.push(matchedDiff);
+      if (earlyDeltas.length < 2) return null;
+      earlyDeltas.sort((a, b) => a - b);
+      const earlyOffset = earlyDeltas[Math.floor(earlyDeltas.length / 2)];
+
+      // 2. Late cues matching (last 40 cues to detect framerate drift / stretch across movie!)
+      let detectedScale = 1.0;
+      let finalOffset = earlyOffset;
+
+      if (targetCues.length > 25 && refCues.length > 25) {
+        const lateTargetSample = targetCues.slice(-Math.min(40, Math.floor(targetCues.length / 2)));
+        const lateRefSample = refCues.slice(-Math.min(80, Math.floor(refCues.length / 2)));
+        const lateDeltas = [];
+
+        for (const tc of lateTargetSample) {
+          const tStart = getCueStart(tc);
+          if (tStart <= 0) continue;
+          let bestGap = 999999;
+          let diff = null;
+          for (const rc of lateRefSample) {
+            const rStart = getCueStart(rc);
+            if (rStart <= 0) continue;
+            const gap = Math.abs(rStart - tStart);
+            if (gap < 30 && gap < bestGap) {
+              bestGap = gap;
+              diff = rStart - tStart;
+            }
+          }
+          if (diff !== null && Math.abs(diff) < 25) lateDeltas.push(diff);
+        }
+
+        if (lateDeltas.length >= 3) {
+          lateDeltas.sort((a, b) => a - b);
+          const lateOffset = lateDeltas[Math.floor(lateDeltas.length / 2)];
+
+          const tEarlyAvg = getCueStart(earlyTargetSample[Math.floor(earlyTargetSample.length / 2)]) || 120;
+          const tLateAvg = getCueStart(lateTargetSample[Math.floor(lateTargetSample.length / 2)]) || 3600;
+
+          if (tLateAvg - tEarlyAvg > 120) {
+            const rEarlyTime = tEarlyAvg + earlyOffset;
+            const rLateTime = tLateAvg + lateOffset;
+            const computedScale = (rLateTime - rEarlyTime) / (tLateAvg - tEarlyAvg);
+
+            if (computedScale > 0.90 && computedScale < 1.10 && Math.abs(computedScale - 1.0) > 0.002) {
+              detectedScale = Math.round(computedScale * 10000) / 10000;
+              finalOffset = Math.round((rEarlyTime - (detectedScale * tEarlyAvg)) * 10) / 10;
+            }
+          }
         }
       }
 
-      if (deltas.length < 2) return null;
-      deltas.sort((a, b) => a - b);
-      const median = deltas[Math.floor(deltas.length / 2)];
-      return Math.round(median * 10) / 10;
+      return {
+        offsetSeconds: Math.round(finalOffset * 10) / 10,
+        scale: detectedScale
+      };
     }
 
     // Dynamic Crowd-Sourced Subtitle Auto-Sync Engine
@@ -8443,7 +8492,11 @@ window.renderDownloadsList = renderDownloadsList;;
       if (isTre) {
         showAutoSyncProgress(70, 'মাস্টার ফ্রেম-সিঙ্ক কনফিগার হচ্ছে...', 'Calibrating The Remarried Empress (70%)');
         state.syncOffset = 0.0;
-        if (window.subtitleState) window.subtitleState.syncOffset = 0.0;
+        state.syncScale = 1.0;
+        if (window.subtitleState) {
+          window.subtitleState.syncOffset = 0.0;
+          window.subtitleState.syncScale = 1.0;
+        }
         try {
           const rawEp = window.appState?.currentEpisode?.episode || window.appState?.currentEpisodeNumber || 1;
           const ep = Math.max(1, parseInt(rawEp, 10) || 1);
@@ -8533,12 +8586,15 @@ window.renderDownloadsList = renderDownloadsList;;
         } catch (_) {}
       }
 
-      showAutoSyncProgress(65, 'ডায়লগ টাইমস্ট্যাম্প ক্রস-ম্যাচ করা হচ্ছে...', 'Running Speech Cross-Correlation analysis (65%)');
+      showAutoSyncProgress(65, 'ডায়লগ টাইমস্ট্যাম্প ও ফ্রেমরেট ম্যাচিং...', 'Running Two-Point Speech Cross-Correlation (65%)');
 
-      let calculatedOffset = null;
+      let syncResult = null;
       if (refEnCues.length > 0) {
-        calculatedOffset = calculateSpeechCrossCorrelation(cues, refEnCues);
+        syncResult = calculateSpeechCrossCorrelation(cues, refEnCues);
       }
+
+      let calculatedOffset = syncResult?.offsetSeconds ?? null;
+      let calculatedScale = syncResult?.scale ?? 1.0;
 
       // Fallback: If no English reference is available, compute nearest speech clustering or runtime span
       if (calculatedOffset === null) {
@@ -8561,7 +8617,8 @@ window.renderDownloadsList = renderDownloadsList;;
         } else if (videoDuration > 60 && lastCue?.endTime > 0) {
           const spanRatio = videoDuration / lastCue.endTime;
           if (Math.abs(spanRatio - 1.0) > 0.008 && Math.abs(spanRatio - 1.0) < 0.15) {
-            calculatedOffset = Math.round((videoDuration - lastCue.endTime) * 0.05 * 10) / 10;
+            calculatedScale = Math.round(spanRatio * 10000) / 10000;
+            calculatedOffset = 0.0;
           }
         }
       }
@@ -8570,11 +8627,16 @@ window.renderDownloadsList = renderDownloadsList;;
         calculatedOffset = 1.0;
       }
 
-      showAutoSyncProgress(88, 'ডাটাবেজে ক্লাউড সিঙ্ক সেভ হচ্ছে...', `Calculated offset: ${calculatedOffset > 0 ? '+' : ''}${calculatedOffset}s. Saving to MongoDB (88%)`);
+      const scaleStr = (calculatedScale !== 1.0) ? ` (Speed: ${calculatedScale}x)` : '';
+      showAutoSyncProgress(88, 'ডাটাবেজে ক্লাউড সিঙ্ক সেভ হচ্ছে...', `Calculated: ${calculatedOffset > 0 ? '+' : ''}${calculatedOffset}s${scaleStr}. Saving to MongoDB (88%)`);
 
       // Apply to player state
       state.syncOffset = calculatedOffset;
-      if (window.subtitleState) window.subtitleState.syncOffset = calculatedOffset;
+      state.syncScale = calculatedScale;
+      if (window.subtitleState) {
+        window.subtitleState.syncOffset = calculatedOffset;
+        window.subtitleState.syncScale = calculatedScale;
+      }
 
       if (typeof renderActiveSubtitleCue === 'function') {
         renderActiveSubtitleCue((vp.currentTime || 0) + (window.appState?.streamSeekOffset || 0));
@@ -8591,6 +8653,7 @@ window.renderDownloadsList = renderDownloadsList;;
             season: sNum,
             episode: eNum,
             offsetSeconds: calculatedOffset,
+            scale: calculatedScale,
             syncedBy: 'auto_sync'
           })
         }).catch(() => {});
@@ -8598,13 +8661,13 @@ window.renderDownloadsList = renderDownloadsList;;
 
       // Finish progress
       const sign = calculatedOffset > 0 ? `+${calculatedOffset}s` : `${calculatedOffset}s`;
-      showAutoSyncProgress(100, 'সিঙ্ক সম্পন্ন ও ক্লাউডে সেভ হয়েছে!', `Subtitles perfectly synced (${sign}). Next viewers will receive this automatically.`);
+      showAutoSyncProgress(100, 'সিঙ্ক সম্পন্ন ও ক্লাউডে সেভ হয়েছে!', `Subtitles perfectly synced (${sign}${scaleStr}). Next viewers will receive this automatically.`);
 
       setTimeout(() => {
         hideAutoSyncProgress();
         if (wasPlaying) { try { vp.play(); } catch (_) {} }
         if (typeof showToast === 'function') {
-          showToast(`⚡ সাবটাইটেল অটো সিঙ্ক সম্পন্ন হয়েছে (${sign})`, 'success');
+          showToast(`⚡ সাবটাইটেল অটো সিঙ্ক সম্পন্ন হয়েছে (${sign}${scaleStr})`, 'success');
         }
         showManualSyncTriggerPill(calculatedOffset);
       }, 700);
@@ -8619,15 +8682,15 @@ window.renderDownloadsList = renderDownloadsList;;
       pill.id = 'fobsManualSyncPill';
       pill.style.cssText = `
         position: fixed; bottom: 82px; right: 16px; z-index: 2000008;
-        background: rgba(15, 23, 42, 0.92); border: 1px solid rgba(0, 242, 254, 0.4);
-        box-shadow: 0 10px 25px rgba(0,0,0,0.6), 0 0 15px rgba(0, 242, 254, 0.2);
+        background: rgba(15, 23, 42, 0.94); border: 1px solid rgba(0, 242, 254, 0.45);
+        box-shadow: 0 10px 25px rgba(0,0,0,0.6), 0 0 15px rgba(0, 242, 254, 0.25);
         backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
         padding: 8px 14px; border-radius: 20px; display: flex; align-items: center; gap: 8px;
         color: #f1f5f9; font-size: 12px; font-weight: 600; cursor: pointer; animation: fobsPillPop 0.3s ease;
       `;
       pill.innerHTML = `
         <span style="color: #00f2fe;">💬</span>
-        <span>আরও নিখুঁত করবেন?</span>
+        <span>কিছু ডায়লগ মিলছে না?</span>
         <span style="background: rgba(0, 242, 254, 0.18); color: #00f2fe; padding: 2px 8px; border-radius: 12px; font-weight: 700;">ম্যানুয়াল সিঙ্ক</span>
         <span id="fobsClosePillBtn" style="color: #94a3b8; font-size: 14px; margin-left: 4px; padding: 0 2px;">&times;</span>
       `;
@@ -8643,10 +8706,10 @@ window.renderDownloadsList = renderDownloadsList;;
       });
 
       document.body.appendChild(pill);
-      setTimeout(() => { if (document.getElementById('fobsManualSyncPill')) pill.remove(); }, 14000);
+      setTimeout(() => { if (document.getElementById('fobsManualSyncPill')) pill.remove(); }, 16000);
     }
 
-    // MX Player Style Live Floating Fine-Tuner HUD
+    // MX Player Style Live Floating Fine-Tuner HUD with Framerate Drift Correction
     window.openManualSubtitleSyncHud = function() {
       let hud = document.getElementById('fobsManualSubSyncHud');
       const state = window.subtitleState || (typeof subtitleState !== 'undefined' ? subtitleState : null);
@@ -8663,10 +8726,10 @@ window.renderDownloadsList = renderDownloadsList;;
       hud.id = 'fobsManualSubSyncHud';
       hud.style.cssText = `
         position: fixed; bottom: 85px; left: 50%; transform: translateX(-50%); z-index: 2000009;
-        background: rgba(15, 23, 42, 0.94); border: 1.5px solid rgba(0, 242, 254, 0.45);
-        box-shadow: 0 16px 36px rgba(0,0,0,0.8), 0 0 25px rgba(0, 242, 254, 0.25);
-        backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-        padding: 12px 18px; border-radius: 18px; color: #fff; max-width: 480px; width: 92%;
+        background: rgba(15, 23, 42, 0.95); border: 1.5px solid rgba(0, 242, 254, 0.45);
+        box-shadow: 0 16px 36px rgba(0,0,0,0.85), 0 0 25px rgba(0, 242, 254, 0.25);
+        backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+        padding: 14px 18px; border-radius: 18px; color: #fff; max-width: 500px; width: 94%;
         display: flex; flex-direction: column; gap: 10px; font-family: inherit; user-select: none;
       `;
 
@@ -8674,31 +8737,63 @@ window.renderDownloadsList = renderDownloadsList;;
         <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 6px;">
           <div style="display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; color: #f8fafc;">
             <i class="fa-solid fa-sliders" style="color: #00f2fe;"></i>
-            <span>Subtitle Live Fine-Tuning</span>
+            <span>Subtitle Live Fine-Tuning (MX Player Engine)</span>
           </div>
-          <button id="fobsManualHudClose" style="background: none; border: none; color: #94a3b8; font-size: 16px; cursor: pointer; padding: 0 4px;">&times;</button>
+          <button id="fobsManualHudClose" style="background: none; border: none; color: #94a3b8; font-size: 18px; cursor: pointer; padding: 0 4px;">&times;</button>
         </div>
 
-        <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;">
-          <div style="display: flex; gap: 4px;">
-            <button class="fobs-sync-step-btn" data-step="-1.0" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); color: #f1f5f9; padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer;">-1.0s</button>
-            <button class="fobs-sync-step-btn" data-step="-0.5" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); color: #f1f5f9; padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer;">-0.5s</button>
-            <button class="fobs-sync-step-btn" data-step="-0.1" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); color: #f1f5f9; padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer;">-0.1s</button>
+        <!-- 1. Delay / Advance Stepper -->
+        <div>
+          <div style="display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; color: #94a3b8; margin-bottom: 4px;">
+            <span>⏱️ DELAY / ADVANCE (আগে-পিছে শিফট)</span>
+            <span id="fobsManualHudOffsetVal" style="color: #00f2fe;">0.0s</span>
           </div>
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 5px;">
+            <div style="display: flex; gap: 4px;">
+              <button class="fobs-sync-step-btn" data-step="-1.0" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); color: #f1f5f9; padding: 6px 9px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer;">-1.0s</button>
+              <button class="fobs-sync-step-btn" data-step="-0.5" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); color: #f1f5f9; padding: 6px 9px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer;">-0.5s</button>
+              <button class="fobs-sync-step-btn" data-step="-0.1" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); color: #f1f5f9; padding: 6px 9px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer;">-0.1s</button>
+            </div>
 
-          <div id="fobsManualHudOffsetBadge" style="background: rgba(0, 242, 254, 0.15); border: 1px solid rgba(0, 242, 254, 0.4); color: #00f2fe; padding: 6px 12px; border-radius: 10px; font-size: 13px; font-weight: 800; text-align: center; cursor: pointer;" title="Click to reset to 0.0s">
-            0.0s
-          </div>
+            <div id="fobsManualHudResetBadge" style="background: rgba(0, 242, 254, 0.15); border: 1px solid rgba(0, 242, 254, 0.4); color: #00f2fe; padding: 5px 10px; border-radius: 8px; font-size: 12px; font-weight: 800; text-align: center; cursor: pointer;" title="Reset Offset">
+              Reset 0s
+            </div>
 
-          <div style="display: flex; gap: 4px;">
-            <button class="fobs-sync-step-btn" data-step="0.1" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); color: #f1f5f9; padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer;">+0.1s</button>
-            <button class="fobs-sync-step-btn" data-step="0.5" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); color: #f1f5f9; padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer;">+0.5s</button>
-            <button class="fobs-sync-step-btn" data-step="1.0" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); color: #f1f5f9; padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer;">+1.0s</button>
+            <div style="display: flex; gap: 4px;">
+              <button class="fobs-sync-step-btn" data-step="0.1" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); color: #f1f5f9; padding: 6px 9px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer;">+0.1s</button>
+              <button class="fobs-sync-step-btn" data-step="0.5" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); color: #f1f5f9; padding: 6px 9px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer;">+0.5s</button>
+              <button class="fobs-sync-step-btn" data-step="1.0" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); color: #f1f5f9; padding: 6px 9px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer;">+1.0s</button>
+            </div>
           </div>
         </div>
 
-        <div style="display: flex; gap: 8px; margin-top: 2px;">
-          <button id="fobsManualSaveCloudBtn" style="flex: 1; background: linear-gradient(135deg, #00f2fe, #4facfe); border: none; color: #000; font-weight: 800; font-size: 12.5px; padding: 8px 14px; border-radius: 10px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; box-shadow: 0 4px 15px rgba(0, 242, 254, 0.35);">
+        <!-- 2. Framerate Drift Correction (কিছু মিললে আর কিছু না মিললে সমাধান) -->
+        <div style="border-top: 1px solid rgba(255,255,255,0.08); padding-top: 8px;">
+          <div style="display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; color: #94a3b8; margin-bottom: 5px;">
+            <span>⚡ FRAMERATE DRIFT (শুরুতে মিললেও শেষে অমিল ফিক্স)</span>
+            <span id="fobsManualHudScaleVal" style="color: #a78bfa;">1.000x</span>
+          </div>
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px;">
+            <button id="fobsFpsToggleBtn" style="background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.4); color: #c4b5fd; padding: 6px 12px; border-radius: 8px; font-size: 11.5px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 5px;">
+              <i class="fa-solid fa-arrows-rotate"></i>
+              <span>⇄ 23.976 / 25 FPS</span>
+            </button>
+
+            <button id="fobsSnapDialogueBtn" style="background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.4); color: #6ee7b7; padding: 6px 12px; border-radius: 8px; font-size: 11.5px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 5px;" title="বর্তমান ডায়লগে সাবটাইটেল লক করুন">
+              <i class="fa-solid fa-bullseye"></i>
+              <span>🎯 বর্তমান ডায়লগে লক</span>
+            </button>
+
+            <div style="display: flex; gap: 3px;">
+              <button id="fobsSpeedMinusBtn" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); color: #f1f5f9; padding: 6px 8px; border-radius: 8px; font-size: 11px; font-weight: 700; cursor: pointer;">-0.2%</button>
+              <button id="fobsSpeedPlusBtn" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); color: #f1f5f9; padding: 6px 8px; border-radius: 8px; font-size: 11px; font-weight: 700; cursor: pointer;">+0.2%</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. Save for Everyone Button -->
+        <div style="display: flex; gap: 8px; margin-top: 4px;">
+          <button id="fobsManualSaveCloudBtn" style="flex: 1; background: linear-gradient(135deg, #00f2fe, #4facfe); border: none; color: #000; font-weight: 800; font-size: 12.5px; padding: 9px 14px; border-radius: 10px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; box-shadow: 0 4px 15px rgba(0, 242, 254, 0.35);">
             <i class="fa-solid fa-cloud-arrow-up"></i>
             <span>Save for Everyone (ক্লাউডে সেভ করুন)</span>
           </button>
@@ -8708,14 +8803,19 @@ window.renderDownloadsList = renderDownloadsList;;
       document.body.appendChild(hud);
 
       function updateManualHudDisplay() {
-        const badge = document.getElementById('fobsManualHudOffsetBadge');
-        if (badge) {
+        const offVal = document.getElementById('fobsManualHudOffsetVal');
+        const scaleVal = document.getElementById('fobsManualHudScaleVal');
+        if (offVal) {
           const off = Math.round((state.syncOffset || 0) * 10) / 10;
-          const sign = off > 0 ? `+${off.toFixed(1)}s` : `${off.toFixed(1)}s`;
-          badge.innerText = `Offset: ${sign}`;
+          offVal.innerText = `${off > 0 ? '+' : ''}${off.toFixed(1)}s`;
+        }
+        if (scaleVal) {
+          const sc = Math.round((state.syncScale || 1.0) * 1000) / 1000;
+          scaleVal.innerText = `${sc.toFixed(3)}x`;
         }
       }
 
+      // Step Buttons (Offset)
       hud.querySelectorAll('.fobs-sync-step-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           const step = parseFloat(btn.dataset.step) || 0;
@@ -8730,9 +8830,10 @@ window.renderDownloadsList = renderDownloadsList;;
         });
       });
 
-      const badge = document.getElementById('fobsManualHudOffsetBadge');
-      if (badge) {
-        badge.addEventListener('click', () => {
+      // Reset Offset
+      const resetBadge = document.getElementById('fobsManualHudResetBadge');
+      if (resetBadge) {
+        resetBadge.addEventListener('click', () => {
           state.syncOffset = 0.0;
           if (window.subtitleState) window.subtitleState.syncOffset = 0.0;
           updateManualHudDisplay();
@@ -8744,6 +8845,100 @@ window.renderDownloadsList = renderDownloadsList;;
         });
       }
 
+      // 1-Click 23.976 <-> 25 FPS Toggle
+      const fpsBtn = document.getElementById('fobsFpsToggleBtn');
+      if (fpsBtn) {
+        fpsBtn.addEventListener('click', () => {
+          const curSc = state.syncScale || 1.0;
+          // Toggle between 1.000, 1.0427 (23.976 to 25 FPS) and 0.9590 (25 to 23.976 FPS)
+          let newSc = 1.0;
+          if (Math.abs(curSc - 1.0) < 0.005) {
+            newSc = 1.0427;
+          } else if (Math.abs(curSc - 1.0427) < 0.005) {
+            newSc = 0.9590;
+          } else {
+            newSc = 1.0;
+          }
+
+          state.syncScale = newSc;
+          if (window.subtitleState) window.subtitleState.syncScale = newSc;
+          updateManualHudDisplay();
+
+          if (vp && typeof renderActiveSubtitleCue === 'function') {
+            renderActiveSubtitleCue((vp.currentTime || 0) + (window.appState?.streamSeekOffset || 0));
+          }
+          if (typeof showToast === 'function') {
+            const label = newSc === 1.0427 ? '25.0 FPS (PAL)' : (newSc === 0.9590 ? '23.976 FPS (FILM)' : '1.000x (Normal)');
+            showToast(`⚡ ফ্রেমরেট স্কেল: ${label} সক্রিয়! (ড্রিফ্ট ফিক্সড)`);
+          }
+        });
+      }
+
+      // 🎯 Snap & Align at Current Dialogue Button
+      const snapBtn = document.getElementById('fobsSnapDialogueBtn');
+      if (snapBtn) {
+        snapBtn.addEventListener('click', () => {
+          if (!vp || !Array.isArray(state.cues) || state.cues.length === 0) {
+            if (typeof showToast === 'function') showToast('⚠️ সাবটাইটেল পাওয়া যায়নি');
+            return;
+          }
+
+          const curPos = (vp.currentTime || 0) + (window.appState?.streamSeekOffset || 0);
+          let nearestCue = null;
+          let minDiff = 999999;
+
+          for (const c of state.cues) {
+            const s = (typeof c.startTime === 'number') ? c.startTime : c.start;
+            const diff = Math.abs(s - curPos);
+            if (diff < minDiff && diff < 30) {
+              minDiff = diff;
+              nearestCue = c;
+            }
+          }
+
+          if (nearestCue) {
+            const cueStart = (typeof nearestCue.startTime === 'number') ? nearestCue.startTime : nearestCue.start;
+            state.syncOffset = Math.round((curPos - cueStart) * 10) / 10;
+            if (window.subtitleState) window.subtitleState.syncOffset = state.syncOffset;
+            updateManualHudDisplay();
+
+            if (typeof renderActiveSubtitleCue === 'function') {
+              renderActiveSubtitleCue(curPos);
+            }
+            if (typeof showToast === 'function') {
+              showToast(`🎯 বর্তমান ডায়লগের সাথে নিখুঁতভাবে লক করা হয়েছে! (${state.syncOffset > 0 ? '+' : ''}${state.syncOffset}s)`);
+            }
+          } else {
+            if (typeof showToast === 'function') showToast('⚠️ বর্তমান টাইমে কাছাকাছি কোনো ডায়লগ পাওয়া যায়নি');
+          }
+        });
+      }
+
+      // Fine Speed Steppers (-0.2% / +0.2%)
+      const spdMinus = document.getElementById('fobsSpeedMinusBtn');
+      if (spdMinus) {
+        spdMinus.addEventListener('click', () => {
+          state.syncScale = Math.round(((state.syncScale || 1.0) - 0.002) * 10000) / 10000;
+          if (window.subtitleState) window.subtitleState.syncScale = state.syncScale;
+          updateManualHudDisplay();
+          if (vp && typeof renderActiveSubtitleCue === 'function') {
+            renderActiveSubtitleCue((vp.currentTime || 0) + (window.appState?.streamSeekOffset || 0));
+          }
+        });
+      }
+      const spdPlus = document.getElementById('fobsSpeedPlusBtn');
+      if (spdPlus) {
+        spdPlus.addEventListener('click', () => {
+          state.syncScale = Math.round(((state.syncScale || 1.0) + 0.002) * 10000) / 10000;
+          if (window.subtitleState) window.subtitleState.syncScale = state.syncScale;
+          updateManualHudDisplay();
+          if (vp && typeof renderActiveSubtitleCue === 'function') {
+            renderActiveSubtitleCue((vp.currentTime || 0) + (window.appState?.streamSeekOffset || 0));
+          }
+        });
+      }
+
+      // Save for Everyone Button (Cloud Database)
       const saveBtn = document.getElementById('fobsManualSaveCloudBtn');
       if (saveBtn) {
         saveBtn.addEventListener('click', async () => {
@@ -8765,11 +8960,12 @@ window.renderDownloadsList = renderDownloadsList;;
                 season: s,
                 episode: ep,
                 offsetSeconds: state.syncOffset || 0,
+                scale: state.syncScale || 1.0,
                 syncedBy: 'manual_calibration'
               })
             });
             if (typeof showToast === 'function') {
-              showToast('☁️ অফসেট ক্লাউড ডাটাবেজে সেভ হয়েছে! সকল ব্যবহারকারী এটি পাবে।', 'success');
+              showToast('☁️ নিখুঁত সিঙ্ক ক্লাউড ডাটাবেজে সেভ হয়েছে! সকল ব্যবহারকারী এটি পাবে।', 'success');
             }
           } catch (_) {
             if (typeof showToast === 'function') showToast('⚠️ ক্লাউডে সেভ হতে পারেনি, লোকাল মেমরিতে সক্রিয় আছে');
@@ -8791,7 +8987,7 @@ window.renderDownloadsList = renderDownloadsList;;
       updateManualHudDisplay();
     };
 
-    // Auto-Apply Cloud Saved Subtitle Offset when media loads
+    // Auto-Apply Cloud Saved Subtitle Offset & Framerate Scale when media loads
     async function loadCloudSubtitleOffsetForCurrentMedia() {
       try {
         const curM = window.appState?.currentMedia;
@@ -8806,11 +9002,12 @@ window.renderDownloadsList = renderDownloadsList;;
         const res = await fetch(`${apiBase}/api/subtitles/offset?mediaId=${encodeURIComponent(mId)}&season=${s}&episode=${ep}`);
         if (res.ok) {
           const data = await res.json();
-          if (data && typeof data.offsetSeconds === 'number' && data.offsetSeconds !== 0) {
+          if (data && ((typeof data.offsetSeconds === 'number' && data.offsetSeconds !== 0) || (typeof data.scale === 'number' && data.scale !== 1.0))) {
             const state = window.subtitleState;
             if (state && (!state.syncOffset || state.syncOffset === 0)) {
-              state.syncOffset = data.offsetSeconds;
-              console.log(`⚡ [FOBS Cloud Subtitle] Applied saved cloud offset: ${data.offsetSeconds}s`);
+              state.syncOffset = data.offsetSeconds || 0.0;
+              state.syncScale = data.scale || 1.0;
+              console.log(`⚡ [FOBS Cloud Subtitle] Applied saved cloud offset: ${data.offsetSeconds}s, scale: ${state.syncScale}`);
               if (typeof window.updateSyncUI === 'function') window.updateSyncUI();
             }
           }
@@ -9232,13 +9429,18 @@ window.renderDownloadsList = renderDownloadsList;;
           }
 
           const isTre = (window.appState?.currentMedia?.title || '').toLowerCase().includes('remarried empress') || window.appState?.currentMedia?.id === 'mb-s-579116273137862480';
-          if (isTre && state.syncOffset !== 0.0) {
+          if (isTre && (state.syncOffset !== 0.0 || (state.syncScale && state.syncScale !== 1.0))) {
             state.syncOffset = 0.0;
-            if (window.subtitleState) window.subtitleState.syncOffset = 0.0;
+            state.syncScale = 1.0;
+            if (window.subtitleState) {
+              window.subtitleState.syncOffset = 0.0;
+              window.subtitleState.syncScale = 1.0;
+            }
           }
 
           const vTime = (typeof currentTime === 'number') ? currentTime : ((vp ? vp.currentTime : 0) + (window.appState?.streamSeekOffset || 0));
-          const syncedTime = vTime - (state.syncOffset || 0);
+          const syncScale = (typeof state.syncScale === 'number' && state.syncScale > 0.5 && state.syncScale < 2.0) ? state.syncScale : 1.0;
+          const syncedTime = (vTime - (state.syncOffset || 0)) / syncScale;
 
           const activeCue = state.cues.find(c => {
             const s = (typeof c.startTime === 'number') ? c.startTime : c.start;

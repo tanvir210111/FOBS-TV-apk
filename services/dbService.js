@@ -830,6 +830,7 @@ const SubtitleOffsetSchema = new mongoose.Schema({
   season: { type: Number, default: 0 },
   episode: { type: Number, default: 0 },
   offsetSeconds: { type: Number, required: true },
+  scale: { type: Number, default: 1.0 },
   syncedBy: { type: String, default: 'user' },
   updatedAt: { type: Date, default: Date.now }
 }, { strict: false, versionKey: false });
@@ -2342,11 +2343,12 @@ async function bulkUpsertCatalogMongo(catalog) {
 // ----------------------------------------------------
 // SUBTITLE DYNAMIC SYNC & CLOUD OFFSET PERSISTENCE
 // ----------------------------------------------------
-async function saveSubtitleOffset(mediaId, season = 0, episode = 0, offsetSeconds = 0, syncedBy = 'user') {
+async function saveSubtitleOffset(mediaId, season = 0, episode = 0, offsetSeconds = 0, scale = 1.0, syncedBy = 'user') {
   if (!mediaId) return null;
   const sNum = parseInt(season, 10) || 0;
   const eNum = parseInt(episode, 10) || 0;
   const offNum = parseFloat(offsetSeconds) || 0.0;
+  const scaleNum = (typeof scale === 'number' && scale > 0.5 && scale < 2.0) ? Math.round(scale * 10000) / 10000 : 1.0;
   const cleanId = String(mediaId).trim();
   const key = `${cleanId}_s${sNum}_e${eNum}`;
 
@@ -2363,6 +2365,7 @@ async function saveSubtitleOffset(mediaId, season = 0, episode = 0, offsetSecond
     season: sNum,
     episode: eNum,
     offsetSeconds: Math.round(offNum * 100) / 100,
+    scale: scaleNum,
     syncedBy: String(syncedBy || 'user').trim(),
     updatedAt: new Date().toISOString()
   };
@@ -2381,7 +2384,7 @@ async function saveSubtitleOffset(mediaId, season = 0, episode = 0, offsetSecond
     try {
       await SubtitleOffset.findOneAndUpdate(
         { mediaId: cleanId, season: sNum, episode: eNum },
-        { offsetSeconds: record.offsetSeconds, syncedBy: record.syncedBy, updatedAt: new Date() },
+        { offsetSeconds: record.offsetSeconds, scale: record.scale, syncedBy: record.syncedBy, updatedAt: new Date() },
         { upsert: true, new: true }
       );
     } catch (mErr) {
@@ -2393,7 +2396,7 @@ async function saveSubtitleOffset(mediaId, season = 0, episode = 0, offsetSecond
 }
 
 async function getSubtitleOffset(mediaId, season = 0, episode = 0) {
-  if (!mediaId) return 0.0;
+  if (!mediaId) return { offsetSeconds: 0.0, scale: 1.0 };
   const sNum = parseInt(season, 10) || 0;
   const eNum = parseInt(episode, 10) || 0;
   const cleanId = String(mediaId).trim();
@@ -2404,7 +2407,10 @@ async function getSubtitleOffset(mediaId, season = 0, episode = 0) {
     try {
       const doc = await SubtitleOffset.findOne({ mediaId: cleanId, season: sNum, episode: eNum }).lean();
       if (doc && typeof doc.offsetSeconds === 'number') {
-        return doc.offsetSeconds;
+        return {
+          offsetSeconds: doc.offsetSeconds,
+          scale: typeof doc.scale === 'number' && doc.scale > 0.5 ? doc.scale : 1.0
+        };
       }
     } catch (_) {}
   }
@@ -2414,12 +2420,15 @@ async function getSubtitleOffset(mediaId, season = 0, episode = 0) {
     if (fs.existsSync(SUBTITLE_OFFSETS_FILE)) {
       const localOffsets = JSON.parse(fs.readFileSync(SUBTITLE_OFFSETS_FILE, 'utf8') || '{}');
       if (localOffsets[key] && typeof localOffsets[key].offsetSeconds === 'number') {
-        return localOffsets[key].offsetSeconds;
+        return {
+          offsetSeconds: localOffsets[key].offsetSeconds,
+          scale: typeof localOffsets[key].scale === 'number' && localOffsets[key].scale > 0.5 ? localOffsets[key].scale : 1.0
+        };
       }
     }
   } catch (_) {}
 
-  return 0.0;
+  return { offsetSeconds: 0.0, scale: 1.0 };
 }
 
 // Initialize connections

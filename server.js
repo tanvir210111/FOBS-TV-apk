@@ -4956,7 +4956,7 @@ app.get('/api/subtitles/download', async (req, res) => {
 // Dynamic Crowd-Sourced Subtitle Offset Storage (Cloud & Local Sync)
 app.post('/api/subtitles/offset', async (req, res) => {
   try {
-    const { mediaId, season = 0, episode = 0, offsetSeconds = 0, syncedBy = 'user' } = req.body || {};
+    const { mediaId, season = 0, episode = 0, offsetSeconds = 0, scale = 1.0, syncedBy = 'user' } = req.body || {};
     if (!mediaId) {
       return res.status(400).json({ success: false, message: 'mediaId is required' });
     }
@@ -4964,7 +4964,8 @@ app.post('/api/subtitles/offset', async (req, res) => {
     if (isNaN(off)) {
       return res.status(400).json({ success: false, message: 'Invalid offsetSeconds' });
     }
-    const record = await dbService.saveSubtitleOffset(mediaId, season, episode, off, syncedBy);
+    const sc = parseFloat(scale) || 1.0;
+    const record = await dbService.saveSubtitleOffset(mediaId, season, episode, off, sc, syncedBy);
     res.json({ success: true, data: record });
   } catch (err) {
     console.warn('saveSubtitleOffset error:', err.message);
@@ -4976,12 +4977,14 @@ app.get('/api/subtitles/offset', async (req, res) => {
   try {
     const { mediaId, season = 0, episode = 0 } = req.query || {};
     if (!mediaId) {
-      return res.json({ success: true, offsetSeconds: 0.0 });
+      return res.json({ success: true, offsetSeconds: 0.0, scale: 1.0 });
     }
-    const off = await dbService.getSubtitleOffset(mediaId, season, episode);
-    res.json({ success: true, offsetSeconds: off });
+    const data = await dbService.getSubtitleOffset(mediaId, season, episode);
+    const off = (data && typeof data === 'object') ? data.offsetSeconds : (data || 0.0);
+    const sc = (data && typeof data === 'object') ? (data.scale || 1.0) : 1.0;
+    res.json({ success: true, offsetSeconds: off, scale: sc });
   } catch (err) {
-    res.json({ success: true, offsetSeconds: 0.0 });
+    res.json({ success: true, offsetSeconds: 0.0, scale: 1.0 });
   }
 });
 

@@ -7525,10 +7525,9 @@ function renderActiveSubtitleCue(currentTime) {
     ? currentTime
     : ((document.getElementById('mainVideoPlayer')?.currentTime || 0) + (appState.streamSeekOffset || 0));
 
-  // MX Player Sync Offset:
-  // Positive offset (+s) DELAYS subtitle so it appears later when dialogue is delayed.
-  // Negative offset (-s) ADVANCES subtitle so it appears earlier.
-  const syncedTime = vTime - (subtitleState.syncOffset || 0);
+  // MX Player Sync Offset & Framerate Drift Scale:
+  const syncScale = (typeof subtitleState.syncScale === 'number' && subtitleState.syncScale > 0.5) ? subtitleState.syncScale : 1.0;
+  const syncedTime = (vTime - (subtitleState.syncOffset || 0)) / syncScale;
   const activeCue = subtitleState.cues.find(c => {
     const s = (typeof c.startTime === 'number') ? c.startTime : c.start;
     const e = (typeof c.endTime === 'number') ? c.endTime : c.end;
