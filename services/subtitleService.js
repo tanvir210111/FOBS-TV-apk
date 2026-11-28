@@ -909,6 +909,10 @@ class SubtitleService {
    */
   srtToVtt(srtText) {
     if (!srtText) return 'WEBVTT\n\n';
+    const trimmed = srtText.trim();
+    if (trimmed.startsWith('WEBVTT')) {
+      return trimmed.replace(/\r\n|\r/g, '\n').replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2');
+    }
     let vtt = 'WEBVTT\n\n' + srtText
       .replace(/\r\n|\r/g, '\n')
       .replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2'); // replace comma with period for milliseconds

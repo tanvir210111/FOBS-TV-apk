@@ -58,28 +58,103 @@ function atomicWriteFile(targetFile, dataStr) {
   fs.renameSync(tmpFile, targetFile);
 }
 
-function readCustomCatalog() {
-  try {
-    if (fs.existsSync(CUSTOM_CATALOG_FILE)) {
-      const data = JSON.parse(fs.readFileSync(CUSTOM_CATALOG_FILE, 'utf8'));
-      if (data && typeof data === 'object') return data;
+function normalizeCatalog(raw) {
+  if (!raw) return { movies: [], series: [], liveTv: [], upcoming: [] };
+  if (Array.isArray(raw)) {
+    const norm = { movies: [], series: [], liveTv: [], upcoming: [] };
+    for (const item of raw) {
+      if (!item) continue;
+      if (item.type === 'movie' || (!item.seasons && !item.episodes)) {
+        norm.movies.push(item);
+      } else {
+        norm.series.push(item);
+      }
     }
-  } catch (e) { }
+    return norm;
+  }
+  return {
+    movies: Array.isArray(raw.movies) ? raw.movies : [],
+    series: Array.isArray(raw.series) ? raw.series : [],
+    liveTv: Array.isArray(raw.liveTv) ? raw.liveTv : [],
+    upcoming: Array.isArray(raw.upcoming) ? raw.upcoming : []
+  };
+}
+
+function readCustomCatalog() {
+  const merged = { movies: [], series: [], liveTv: [], upcoming: [] };
+  const mergeIn = (source) => {
+    const norm = normalizeCatalog(source);
+    for (const m of norm.movies) {
+      if (!m || !m.id) continue;
+      const idx = merged.movies.findIndex(x => x.id === m.id || (m.title && x.title && m.title.trim().toLowerCase() === x.title.trim().toLowerCase()));
+      if (idx >= 0) merged.movies[idx] = { ...merged.movies[idx], ...m };
+      else merged.movies.push(m);
+    }
+    for (const s of norm.series) {
+      if (!s || !s.id) continue;
+      const idx = merged.series.findIndex(x => x.id === s.id || (s.title && x.title && s.title.trim().toLowerCase() === x.title.trim().toLowerCase()));
+      if (idx >= 0) {
+        const ex = merged.series[idx];
+        const exEps = ex.episodesCount || (ex.seasons ? ex.seasons.reduce((a, b) => a + (b.episodes?.length || 0), 0) : ex.episodes?.length || 0);
+        const newEps = s.episodesCount || (s.seasons ? s.seasons.reduce((a, b) => a + (b.episodes?.length || 0), 0) : s.episodes?.length || 0);
+        merged.series[idx] = {
+          ...ex,
+          ...s,
+          seasons: (newEps >= exEps) ? (s.seasons || ex.seasons) : (ex.seasons || s.seasons),
+          episodes: (newEps >= exEps) ? (s.episodes || ex.episodes) : (ex.episodes || s.episodes),
+          episodesCount: Math.max(exEps, newEps)
+        };
+      } else {
+        merged.series.push(s);
+      }
+    }
+    for (const t of norm.liveTv) {
+      if (!t || !t.id) continue;
+      const idx = merged.liveTv.findIndex(x => x.id === t.id);
+      if (idx >= 0) merged.liveTv[idx] = { ...merged.liveTv[idx], ...t };
+      else merged.liveTv.push(t);
+    }
+    for (const u of norm.upcoming) {
+      if (!u || !u.id) continue;
+      const idx = merged.upcoming.findIndex(x => x.id === u.id);
+      if (idx >= 0) merged.upcoming[idx] = { ...merged.upcoming[idx], ...u };
+      else merged.upcoming.push(u);
+    }
+  };
+
+  // 1. Read from backup file first (base truth)
   try {
     if (fs.existsSync(CUSTOM_CATALOG_BACKUP)) {
       const data = JSON.parse(fs.readFileSync(CUSTOM_CATALOG_BACKUP, 'utf8'));
-      if (data && typeof data === 'object') return data;
+      mergeIn(data);
     }
   } catch (e) { }
-  return { movies: [], series: [], liveTv: [], upcoming: [] };
+
+  // 2. Read from active local file and merge (newer additions take precedence)
+  try {
+    if (fs.existsSync(CUSTOM_CATALOG_FILE)) {
+      const data = JSON.parse(fs.readFileSync(CUSTOM_CATALOG_FILE, 'utf8'));
+      mergeIn(data);
+    }
+  } catch (e) { }
+
+  return merged;
 }
 
 function writeCustomCatalog(catalog) {
   if (!catalog || typeof catalog !== 'object') return;
+  const norm = normalizeCatalog(catalog);
   try {
-    const jsonStr = JSON.stringify(catalog, null, 2);
+    const jsonStr = JSON.stringify(norm, null, 2);
     atomicWriteFile(CUSTOM_CATALOG_FILE, jsonStr);
     try { atomicWriteFile(CUSTOM_CATALOG_BACKUP, jsonStr); } catch (e) { }
+    // Rolling timestamped backup
+    try {
+      const bDir = path.join(__dirname, '..', 'data', 'backups');
+      if (!fs.existsSync(bDir)) fs.mkdirSync(bDir, { recursive: true });
+      const bPath = path.join(bDir, `custom_catalog_${new Date().toISOString().split('T')[0]}.json`);
+      atomicWriteFile(bPath, jsonStr);
+    } catch (_) {}
   } catch (e) {
     console.error('[writeCustomCatalog] Error saving custom catalog:', e.message);
   }

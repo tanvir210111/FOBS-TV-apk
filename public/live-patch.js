@@ -116,14 +116,17 @@
 
   function patchTreEpisodes(target) {
     if (!target) return;
-    target.episodes = REMARRIED_ALL_EPS.slice();
-    if (target.seasons && target.seasons[0]) {
-      target.seasons[0].episodes = REMARRIED_ALL_EPS.slice();
-      target.seasons[0].episodesCount = REMARRIED_ALL_EPS.length;
+    const existingCount = (target.episodes && target.episodes.length) || (target.seasons && target.seasons[0] && target.seasons[0].episodes && target.seasons[0].episodes.length) || 0;
+    if (existingCount < REMARRIED_ALL_EPS.length) {
+      target.episodes = REMARRIED_ALL_EPS.slice();
+      if (target.seasons && target.seasons[0]) {
+        target.seasons[0].episodes = REMARRIED_ALL_EPS.slice();
+        target.seasons[0].episodesCount = REMARRIED_ALL_EPS.length;
+      }
+      target.totalEpisodes = REMARRIED_ALL_EPS.length;
+      target.episodesCount = REMARRIED_ALL_EPS.length;
+      target.duration = `${REMARRIED_ALL_EPS.length} Episodes`;
     }
-    target.totalEpisodes = REMARRIED_ALL_EPS.length;
-    target.episodesCount = REMARRIED_ALL_EPS.length;
-    target.duration = `${REMARRIED_ALL_EPS.length} Episodes`;
     target.isOngoing = true;
     target.badgeRight = 'ONGOING';
     target.status = 'Ongoing';
@@ -4449,6 +4452,14 @@
               try {
                 const rawEp = window.appState?.currentEpisode?.episode || window.appState?.currentEpisodeNumber || 1;
                 const ep = Math.max(1, parseInt(rawEp, 10) || 1);
+                if (window.subtitleState) {
+                  window.subtitleState.syncOffset = 0.0;
+                  try {
+                    const saved = JSON.parse(localStorage.getItem('fobs_subtitle_settings') || '{}');
+                    if (saved.syncOffset) { saved.syncOffset = 0.0; localStorage.setItem('fobs_subtitle_settings', JSON.stringify(saved)); }
+                  } catch (_) {}
+                }
+                if (typeof window.updateSyncUI === 'function') window.updateSyncUI();
                 const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
                 const vttUrl = `${apiBase}/subtitles/the_remarried_empress_s1_ep${ep}_fobs.vtt?_t=${Date.now()}`;
                 const directRes = await fetch(vttUrl, { cache: 'no-store' });
@@ -4456,6 +4467,7 @@
                 const freshCues = (typeof window.parseSubtitleTextToCues === 'function') ? window.parseSubtitleTextToCues(directText) : [];
                 if (freshCues.length > 0) {
                   state.cues = freshCues;
+                  state.syncOffset = 0.0;
                   state.enabled = true;
                   if (subBtnLabel) subBtnLabel.innerText = 'FOBS Sub';
                   const vp = document.getElementById('mainVideoPlayer');
@@ -8378,26 +8390,15 @@ window.renderDownloadsList = renderDownloadsList;;
       }
 
       if (Math.abs(syncAdjustment) < 0.1) {
-        syncAdjustment = 1.5;
+        syncAdjustment = 1.0;
       }
 
+      // Clean single-source sync adjustment via state.syncOffset (without mutating base cue timestamps)
       state.syncOffset = (state.syncOffset || 0) + syncAdjustment;
-      for (const c of cues) {
-        c.startTime += syncAdjustment;
-        c.start = c.startTime;
-        c.endTime += syncAdjustment;
-        c.end = c.endTime;
-      }
 
       if (typeof renderActiveSubtitleCue === 'function') {
         renderActiveSubtitleCue(currentPos + (window.appState?.streamSeekOffset || 0));
       }
-
-      try {
-        const saved = JSON.parse(localStorage.getItem('fobs_subtitle_settings') || '{}');
-        saved.syncOffset = state.syncOffset;
-        localStorage.setItem('fobs_subtitle_settings', JSON.stringify(saved));
-      } catch (_) {}
 
       if (typeof window.updateSyncUI === 'function') window.updateSyncUI();
 
