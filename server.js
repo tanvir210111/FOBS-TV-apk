@@ -4820,7 +4820,11 @@ app.get('/api/subtitles', async (req, res) => {
 
     const combined = [...customSubs, ...(list || [])];
     const finalSubs = adminService.applySubtitleOverrides(itemId, subjectId, combined);
-    res.json({ success: true, subtitles: finalSubs });
+    let savedOffset = 0.0;
+    try {
+      savedOffset = await dbService.getSubtitleOffset(itemId || subjectId, req.query.season || 0, req.query.episode || 0);
+    } catch (_) {}
+    res.json({ success: true, subtitles: finalSubs, savedOffset });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -4946,6 +4950,38 @@ app.get('/api/subtitles/download', async (req, res) => {
     }
     res.setHeader('Content-Type', 'text/vtt; charset=utf-8');
     res.send(`WEBVTT\n\n1\n00:00:01.000 --> 00:00:05.000\n[${req.query.lang === 'en' ? 'Subtitle unavailable' : 'সাবটাইটেল পাওয়া যায়নি'}]`);
+  }
+});
+
+// Dynamic Crowd-Sourced Subtitle Offset Storage (Cloud & Local Sync)
+app.post('/api/subtitles/offset', async (req, res) => {
+  try {
+    const { mediaId, season = 0, episode = 0, offsetSeconds = 0, syncedBy = 'user' } = req.body || {};
+    if (!mediaId) {
+      return res.status(400).json({ success: false, message: 'mediaId is required' });
+    }
+    const off = parseFloat(offsetSeconds);
+    if (isNaN(off)) {
+      return res.status(400).json({ success: false, message: 'Invalid offsetSeconds' });
+    }
+    const record = await dbService.saveSubtitleOffset(mediaId, season, episode, off, syncedBy);
+    res.json({ success: true, data: record });
+  } catch (err) {
+    console.warn('saveSubtitleOffset error:', err.message);
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.get('/api/subtitles/offset', async (req, res) => {
+  try {
+    const { mediaId, season = 0, episode = 0 } = req.query || {};
+    if (!mediaId) {
+      return res.json({ success: true, offsetSeconds: 0.0 });
+    }
+    const off = await dbService.getSubtitleOffset(mediaId, season, episode);
+    res.json({ success: true, offsetSeconds: off });
+  } catch (err) {
+    res.json({ success: true, offsetSeconds: 0.0 });
   }
 });
 

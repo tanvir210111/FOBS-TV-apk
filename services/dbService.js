@@ -180,6 +180,7 @@ const USERS_FILE = path.join(__dirname, '..', 'data', 'users.json');
 const USERS_LOCAL_FILE = path.join(__dirname, '..', 'data', 'users.local.json');
 const DEVICES_FILE = path.join(__dirname, '..', 'data', 'devices.json');
 const DEVICES_LOCAL_FILE = path.join(__dirname, '..', 'data', 'devices.local.json');
+const SUBTITLE_OFFSETS_FILE = path.join(__dirname, '..', 'data', 'subtitle_offsets.json');
 
 function getLocalUsersMap() {
   try {
@@ -824,6 +825,16 @@ const SpecialSectionSchema = new mongoose.Schema({
   updatedAt: { type: Date, default: Date.now }
 }, { strict: false, versionKey: false });
 
+const SubtitleOffsetSchema = new mongoose.Schema({
+  mediaId: { type: String, required: true, index: true },
+  season: { type: Number, default: 0 },
+  episode: { type: Number, default: 0 },
+  offsetSeconds: { type: Number, required: true },
+  syncedBy: { type: String, default: 'user' },
+  updatedAt: { type: Date, default: Date.now }
+}, { strict: false, versionKey: false });
+SubtitleOffsetSchema.index({ mediaId: 1, season: 1, episode: 1 }, { unique: true });
+
 let User = null;
 let Feedback = null;
 let Booking = null;
@@ -831,6 +842,7 @@ let Comment = null;
 let Movie = null;
 let Series = null;
 let SpecialSection = null;
+let SubtitleOffset = null;
 const memoryFeedback = [];
 
 async function initMongoDB() {
@@ -847,6 +859,7 @@ async function initMongoDB() {
     Movie = mongoose.models.Movie || mongoose.model('Movie', MovieSchema);
     Series = mongoose.models.Series || mongoose.model('Series', SeriesSchema);
     SpecialSection = mongoose.models.SpecialSection || mongoose.model('SpecialSection', SpecialSectionSchema);
+    SubtitleOffset = mongoose.models.SubtitleOffset || mongoose.model('SubtitleOffset', SubtitleOffsetSchema);
     console.log('🍃 MongoDB connected successfully: fobstv database online');
   } catch (err) {
     console.warn(`⚠️ MongoDB connection warning (${err.message}). Using resilient fallback.`);
@@ -2326,6 +2339,89 @@ async function bulkUpsertCatalogMongo(catalog) {
   }
 }
 
+// ----------------------------------------------------
+// SUBTITLE DYNAMIC SYNC & CLOUD OFFSET PERSISTENCE
+// ----------------------------------------------------
+async function saveSubtitleOffset(mediaId, season = 0, episode = 0, offsetSeconds = 0, syncedBy = 'user') {
+  if (!mediaId) return null;
+  const sNum = parseInt(season, 10) || 0;
+  const eNum = parseInt(episode, 10) || 0;
+  const offNum = parseFloat(offsetSeconds) || 0.0;
+  const cleanId = String(mediaId).trim();
+  const key = `${cleanId}_s${sNum}_e${eNum}`;
+
+  // 1. Local JSON file storage for instant offline / cache recovery
+  let localOffsets = {};
+  try {
+    if (fs.existsSync(SUBTITLE_OFFSETS_FILE)) {
+      localOffsets = JSON.parse(fs.readFileSync(SUBTITLE_OFFSETS_FILE, 'utf8') || '{}');
+    }
+  } catch (_) {}
+
+  const record = {
+    mediaId: cleanId,
+    season: sNum,
+    episode: eNum,
+    offsetSeconds: Math.round(offNum * 100) / 100,
+    syncedBy: String(syncedBy || 'user').trim(),
+    updatedAt: new Date().toISOString()
+  };
+
+  localOffsets[key] = record;
+  try {
+    const parentDir = path.dirname(SUBTITLE_OFFSETS_FILE);
+    if (!fs.existsSync(parentDir)) fs.mkdirSync(parentDir, { recursive: true });
+    fs.writeFileSync(SUBTITLE_OFFSETS_FILE, JSON.stringify(localOffsets, null, 2), 'utf8');
+  } catch (fErr) {
+    console.warn('Local subtitle offsets file write warning:', fErr.message);
+  }
+
+  // 2. Cloud MongoDB permanent storage for all other users
+  if (isMongoConnected && SubtitleOffset) {
+    try {
+      await SubtitleOffset.findOneAndUpdate(
+        { mediaId: cleanId, season: sNum, episode: eNum },
+        { offsetSeconds: record.offsetSeconds, syncedBy: record.syncedBy, updatedAt: new Date() },
+        { upsert: true, new: true }
+      );
+    } catch (mErr) {
+      console.warn('MongoDB saveSubtitleOffset warning:', mErr.message);
+    }
+  }
+
+  return record;
+}
+
+async function getSubtitleOffset(mediaId, season = 0, episode = 0) {
+  if (!mediaId) return 0.0;
+  const sNum = parseInt(season, 10) || 0;
+  const eNum = parseInt(episode, 10) || 0;
+  const cleanId = String(mediaId).trim();
+  const key = `${cleanId}_s${sNum}_e${eNum}`;
+
+  // Try MongoDB first for latest cloud value
+  if (isMongoConnected && SubtitleOffset) {
+    try {
+      const doc = await SubtitleOffset.findOne({ mediaId: cleanId, season: sNum, episode: eNum }).lean();
+      if (doc && typeof doc.offsetSeconds === 'number') {
+        return doc.offsetSeconds;
+      }
+    } catch (_) {}
+  }
+
+  // Fallback to local file
+  try {
+    if (fs.existsSync(SUBTITLE_OFFSETS_FILE)) {
+      const localOffsets = JSON.parse(fs.readFileSync(SUBTITLE_OFFSETS_FILE, 'utf8') || '{}');
+      if (localOffsets[key] && typeof localOffsets[key].offsetSeconds === 'number') {
+        return localOffsets[key].offsetSeconds;
+      }
+    }
+  } catch (_) {}
+
+  return 0.0;
+}
+
 // Initialize connections
 initMongoDB();
 initRedis();
@@ -2379,6 +2475,8 @@ module.exports = {
   isBlocked,
   getUserHistory,
   updateUserLastActive,
+  saveSubtitleOffset,
+  getSubtitleOffset,
   presenceEmitter,
   userPresenceMap,
   isMongoConnected: () => isMongoConnected,
