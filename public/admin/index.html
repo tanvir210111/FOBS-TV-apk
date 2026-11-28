@@ -1203,7 +1203,34 @@
               <input type="text" id="users-search-input" placeholder="Search by name, email, device model, IP, UUID..."
                 oninput="filterUsersTable()">
             </div>
-            <div style="display: flex; align-items: center; gap: 8px;">
+
+            <!-- MOBILE ONLY: AUDIENCE & VERSION DUAL DROPDOWNS -->
+            <div class="users-mobile-select-bar">
+              <div style="flex: 1; min-width: 140px;">
+                <select id="users-mobile-category-select" class="custom-select"
+                  style="width: 100%; padding: 8px 10px; font-size: 12.5px; font-weight: 700; color: #38bdf8; background: rgba(15, 23, 42, 0.95); border: 1px solid rgba(56, 189, 248, 0.4); border-radius: 8px;"
+                  onchange="setUserAudienceFilter(this.value)">
+                  <option value="all" selected>🌐 All Audience</option>
+                  <option value="app">📱 Mobile App</option>
+                  <option value="tv">📺 Android TV</option>
+                  <option value="exe">💻 Windows PC</option>
+                  <option value="registered">🛡️ Members</option>
+                  <option value="online">🟢 Online Now</option>
+                </select>
+              </div>
+              <div style="flex: 1; min-width: 120px;">
+                <select id="users-mobile-version-select" class="custom-select"
+                  style="width: 100%; padding: 8px 10px; font-size: 12.5px; font-weight: 700; color: #38bdf8; background: rgba(15, 23, 42, 0.95); border: 1px solid rgba(56, 189, 248, 0.4); border-radius: 8px;"
+                  onchange="setUserVersionFilter(this.value)">
+                  <option value="all" selected>⚡ All Versions</option>
+                  <option value="3.2.0">⚡ v3.2.0 Only</option>
+                  <option value="older">🕒 Older (&lt; 3.2.0)</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- DESKTOP VERSION SELECT -->
+            <div class="users-desktop-filter-wrap" style="display: flex; align-items: center; gap: 8px;">
               <label for="users-version-filter"
                 style="font-size: 12.5px; color: #94a3b8; font-weight: 600; white-space: nowrap;">
                 <i class="fa-solid fa-code-branch" style="color: #38bdf8;"></i> Version:

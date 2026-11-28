@@ -3034,5 +3034,191 @@ body.sidebar-open-locked {
   background: linear-gradient(90deg, #38bdf8, #818cf8);
 }
 
+/* ========================================================
+   AUDIENCE SECTION MOBILE RESPONSIVE ENGINE (<= 768px)
+   ======================================================== */
+@media (min-width: 769px) {
+  .user-mobile-card-td {
+    display: none !important;
+  }
+  .desktop-only-cell {
+    display: table-cell !important;
+  }
+  .users-mobile-select-bar {
+    display: none !important;
+  }
+}
+
+@media (max-width: 768px) {
+  /* Top Bar & Top Actions */
+  #tab-users .section-top-bar {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    padding: 12px !important;
+    gap: 10px !important;
+    margin-bottom: 12px !important;
+  }
+  #tab-users .section-desc h3 {
+    font-size: 14.5px !important;
+    flex-wrap: wrap !important;
+  }
+  #tab-users .section-desc p {
+    font-size: 11px !important;
+    margin-top: 3px !important;
+  }
+  #tab-users .section-top-actions {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+    width: 100% !important;
+  }
+  #tab-users .section-top-actions button {
+    flex: 1 1 calc(50% - 4px) !important;
+    min-width: 0 !important;
+    padding: 7px 8px !important;
+    font-size: 11.5px !important;
+    justify-content: center !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+  #tab-users .section-top-actions #btn-users-fullscreen {
+    flex: 1 1 100% !important;
+  }
+
+  /* Metrics Grid: 2 Columns instead of 1 */
+  #tab-users .metrics-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 8px !important;
+    margin-bottom: 12px !important;
+  }
+  #tab-users .metric-card {
+    padding: 8px 10px !important;
+    gap: 8px !important;
+    min-height: auto !important;
+  }
+  #tab-users .metric-icon {
+    width: 32px !important;
+    height: 32px !important;
+    font-size: 12px !important;
+    border-radius: 8px !important;
+  }
+  #tab-users .metric-label {
+    font-size: 10.5px !important;
+  }
+  #tab-users .metric-number {
+    font-size: 16px !important;
+    margin: 2px 0 !important;
+  }
+  #tab-users .metric-hint {
+    display: none !important;
+  }
+  #tab-users .metric-card:last-child {
+    grid-column: span 2 !important;
+  }
+
+  /* Toolbar: Search + Dropdowns */
+  #tab-users .table-toolbar {
+    padding: 12px 10px !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+  }
+  #tab-users .toolbar-search {
+    width: 100% !important;
+    min-width: 100% !important;
+  }
+  #tab-users .toolbar-search input {
+    width: 100% !important;
+    font-size: 13px !important;
+  }
+  #tab-users .users-desktop-filter-wrap {
+    display: none !important;
+  }
+  #tab-users .users-filter-tabs {
+    display: none !important;
+  }
+  #tab-users .users-mobile-select-bar {
+    display: flex !important;
+    width: 100% !important;
+    gap: 8px !important;
+    flex-wrap: wrap !important;
+  }
+
+  /* Table Container -> Card List */
+  #tab-users .table-responsive {
+    border: none !important;
+    background: transparent !important;
+    overflow: visible !important;
+    margin-bottom: 8px !important;
+  }
+  #tab-users .data-table {
+    display: block !important;
+    width: 100% !important;
+    min-width: 100% !important;
+  }
+  #tab-users .data-table thead {
+    display: none !important;
+  }
+  #tab-users .data-table tbody {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+    width: 100% !important;
+  }
+  #tab-users .data-table tr.user-data-row {
+    display: block !important;
+    width: 100% !important;
+    background: rgba(15, 23, 42, 0.75) !important;
+    border: 1px solid rgba(255, 255, 255, 0.09) !important;
+    border-radius: 12px !important;
+    margin-bottom: 0 !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+    transition: border-color 0.2s, background 0.2s !important;
+  }
+  #tab-users .data-table tr.user-data-row:hover {
+    background: rgba(30, 41, 59, 0.8) !important;
+    border-color: rgba(56, 189, 248, 0.3) !important;
+  }
+  #tab-users .user-mobile-card-td {
+    display: block !important;
+    padding: 12px 14px !important;
+    border: none !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  #tab-users .desktop-only-cell {
+    display: none !important;
+  }
+
+  /* Pagination Bar on Mobile */
+  #users-pagination-bar {
+    padding: 12px 10px !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    gap: 10px !important;
+    text-align: center !important;
+  }
+  #users-pagination-info {
+    font-size: 11.5px !important;
+  }
+  #btn-users-prev,
+  #btn-users-next {
+    padding: 6px 14px !important;
+    font-size: 11.5px !important;
+  }
+
+  /* Modals on Mobile */
+  #modal-user-history .modal,
+  #modal-user-alert .modal {
+    width: 95vw !important;
+    max-width: 95vw !important;
+    max-height: 90dvh !important;
+    margin: auto !important;
+    border-radius: 12px !important;
+  }
+}
+
 
 

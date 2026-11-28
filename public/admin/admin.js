@@ -2062,6 +2062,18 @@ function updateUserStatsCounts() {
   if (document.getElementById('chip-count-exe')) document.getElementById('chip-count-exe').innerText = exeCount;
   if (document.getElementById('chip-count-registered')) document.getElementById('chip-count-registered').innerText = regCount;
   if (document.getElementById('chip-count-online')) document.getElementById('chip-count-online').innerText = onlineCount;
+
+  // Sync mobile category dropdown options
+  const mSelect = document.getElementById('users-mobile-category-select');
+  if (mSelect) {
+    const opts = mSelect.options;
+    if (opts[0]) opts[0].text = `🌐 All Audience (${list.length})`;
+    if (opts[1]) opts[1].text = `📱 Mobile App (${appCount})`;
+    if (opts[2]) opts[2].text = `📺 Android TV (${tvCount})`;
+    if (opts[3]) opts[3].text = `💻 Windows PC (${exeCount})`;
+    if (opts[4]) opts[4].text = `🛡️ Members (${regCount})`;
+    if (opts[5]) opts[5].text = `🟢 Online Now (${onlineCount})`;
+  }
 }
 
 async function loadUsers() {
@@ -2090,13 +2102,46 @@ function changeUsersPage(delta) {
 }
 window.changeUsersPage = changeUsersPage;
 
+function toggleUserRowDetails(userId) {
+  const drawer = document.getElementById(`drawer-${userId}`);
+  const btn = document.getElementById(`btn-toggle-${userId}`);
+  if (!drawer) return;
+  const isHidden = (drawer.style.display === 'none' || !drawer.style.display);
+  drawer.style.display = isHidden ? 'block' : 'none';
+  if (btn) {
+    const icon = btn.querySelector('i');
+    if (icon) icon.style.transform = isHidden ? 'rotate(180deg)' : 'rotate(0deg)';
+  }
+}
+window.toggleUserRowDetails = toggleUserRowDetails;
+
+function getUserCategoryLabel(u) {
+  const cat = getUserCategory(u);
+  if (cat === 'exe') return '<i class="fa-brands fa-windows" style="color: #c084fc;"></i> EXE';
+  if (cat === 'tv') return '<i class="fa-solid fa-tv" style="color: #fbbf24;"></i> TV';
+  return '<i class="fa-brands fa-android" style="color: #38bdf8;"></i> App';
+}
+window.getUserCategoryLabel = getUserCategoryLabel;
+
 function setUserAudienceFilter(type) {
   userAudienceFilter = type;
   document.querySelectorAll('#tab-users .btn-filter-chip').forEach(btn => btn.classList.remove('active'));
   const activeBtn = document.getElementById(`chip-users-${type}`);
   if (activeBtn) activeBtn.classList.add('active');
+  const mSelect = document.getElementById('users-mobile-category-select');
+  if (mSelect && mSelect.value !== type) mSelect.value = type;
   filterUsersTable(true);
 }
+
+function setUserVersionFilter(val) {
+  userVersionFilter = val;
+  const dSelect = document.getElementById('users-version-filter');
+  const mSelect = document.getElementById('users-mobile-version-select');
+  if (dSelect && dSelect.value !== val) dSelect.value = val;
+  if (mSelect && mSelect.value !== val) mSelect.value = val;
+  filterUsersTable(true);
+}
+window.setUserVersionFilter = setUserVersionFilter;
 
 function filterUsersTable(resetPage = true) {
   if (resetPage) usersCurrentPage = 1;
@@ -2200,8 +2245,101 @@ function renderUsersTable(usersList) {
     const safeUserId = String(u.id || u.googleId || '').replace(/['"]/g, '');
 
     return `
-      <tr id="user-row-${escapeHtml(safeUserId)}">
-        <td>
+      <tr id="user-row-${escapeHtml(safeUserId)}" class="user-data-row">
+        <!-- MOBILE CARD VIEW (Active on screens <= 768px) -->
+        <td class="user-mobile-card-td" colspan="9">
+          <div class="user-mobile-card-header" onclick="toggleUserRowDetails('${escapeHtml(safeUserId)}')">
+            <div style="display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1;">
+              ${avatarHtml}
+              <div style="min-width: 0; flex: 1;">
+                <div class="table-title-bold" style="font-size: 13.5px; color: ${isReg ? '#f8fafc' : '#e2e8f0'}; display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                  <span style="overflow: hidden; text-overflow: ellipsis;">${escapeHtml(displayName)}</span>
+                  ${u.isBlocked ? '<span style="font-size: 9px; background: rgba(239, 68, 68, 0.2); color: #f87171; padding: 1px 5px; border-radius: 4px; font-weight: 800;">BANNED</span>' : ''}
+                </div>
+                <div style="display: flex; align-items: center; gap: 6px; margin-top: 3px; flex-wrap: wrap;">
+                  <span class="badge-tag" style="background: ${isV320 ? 'rgba(34, 197, 94, 0.15)' : 'rgba(234, 179, 8, 0.15)'}; color: ${isV320 ? '#4ade80' : '#facc15'}; border: 1px solid ${isV320 ? 'rgba(34, 197, 94, 0.35)' : 'rgba(234, 179, 8, 0.35)'}; font-size: 10px; padding: 1px 6px;">
+                    ${escapeHtml(cleanVer)}
+                  </span>
+                  <span class="badge-tag" style="font-size: 10px; padding: 1px 6px;">
+                    ${getUserCategoryLabel(u)}
+                  </span>
+                </div>
+              </div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+              <span class="user-mobile-status-pill">
+                ${isOnline
+                  ? '<span class="status-pill-online" style="padding: 3px 8px; font-size: 11px;"><span class="pulse-dot-green"></span> Online</span>'
+                  : '<span class="status-pill-offline" style="padding: 3px 8px; font-size: 11px;">Offline</span>'}
+              </span>
+              <button type="button" class="btn-accordion-toggle" id="btn-toggle-${escapeHtml(safeUserId)}" style="width: 28px; height: 28px; border-radius: 6px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.1); color: #94a3b8; display: flex; align-items: center; justify-content: center; cursor: pointer;">
+                <i class="fa-solid fa-chevron-down" style="font-size: 11px; transition: transform 0.2s;"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Active Media strip on mobile -->
+          <div class="user-mobile-media-strip" style="margin-top: 8px; padding: 6px 10px; background: rgba(0, 0, 0, 0.25); border-radius: 6px; font-size: 11.5px;">
+            ${u.currentMedia ? `
+              <span style="color: #38bdf8; font-weight: 700;">
+                <i class="fa-solid fa-play" style="font-size: 9.5px; color: #00f2fe; margin-right: 4px;"></i>
+                ${escapeHtml(u.currentMedia.title)} ${u.currentMedia.season ? 'S' + u.currentMedia.season : ''}${u.currentMedia.episode ? 'E' + u.currentMedia.episode : ''}
+              </span>
+              <span style="color: #94a3b8; font-size: 10.5px; margin-left: 6px;">(${u.currentMedia.isPlaying ? 'Watching' : 'Paused'})</span>
+            ` : `
+              <span style="color: #64748b;">
+                <i class="fa-regular fa-compass" style="font-size: 10px; margin-right: 4px;"></i> Browsing Catalog
+              </span>
+            `}
+          </div>
+
+          <!-- Collapsible Dropdown Details (Toggled on click) -->
+          <div class="user-mobile-drawer" id="drawer-${escapeHtml(safeUserId)}" style="display: none; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.08);">
+            <div style="display: grid; grid-template-columns: 1fr; gap: 8px; font-size: 12px; margin-bottom: 12px;">
+              <div style="display: flex; justify-content: space-between; align-items: center;">
+                <span style="color: #94a3b8;"><i class="fa-solid fa-envelope" style="color: #c084fc; width: 16px;"></i> Email:</span>
+                <span style="font-weight: 600; color: #f1f5f9; user-select: all;">${escapeHtml(displayEmail || 'Guest Profile')}</span>
+              </div>
+              <div style="display: flex; justify-content: space-between; align-items: center;">
+                <span style="color: #94a3b8;"><i class="fa-solid fa-network-wired" style="color: #38bdf8; width: 16px;"></i> IP &amp; Device:</span>
+                <span style="color: #cbd5e1; font-family: var(--font-mono); font-size: 11px;">${escapeHtml(rawIp || 'Direct')} &bull; ${escapeHtml(u.deviceModel || 'Mobile')}</span>
+              </div>
+              <div style="display: flex; justify-content: space-between; align-items: center;">
+                <span style="color: #94a3b8;"><i class="fa-solid fa-clock" style="color: #fbbf24; width: 16px;"></i> Last Active:</span>
+                <span style="color: #cbd5e1;">${u.lastActiveAgo || formatTimeAgo(u.lastActive)}</span>
+              </div>
+            </div>
+
+            <!-- Touch Action Buttons on Mobile -->
+            <div class="user-mobile-actions-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(65px, 1fr)); gap: 6px;">
+              <button type="button" class="btn-mobile-act" onclick="openUserHistoryModal('${escapeHtml(safeUserId)}')" style="background: rgba(168, 85, 247, 0.15); border: 1px solid rgba(168, 85, 247, 0.35); color: #c084fc; border-radius: 8px; padding: 7px 4px; font-size: 11px; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;">
+                <i class="fa-solid fa-clock-rotate-left" style="font-size: 13px;"></i>
+                <span>History</span>
+              </button>
+              <button type="button" class="btn-mobile-act" onclick="openSendUserAlertModal('${escapeHtml(safeUserId)}')" style="background: rgba(56, 189, 248, 0.15); border: 1px solid rgba(56, 189, 248, 0.35); color: #38bdf8; border-radius: 8px; padding: 7px 4px; font-size: 11px; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;">
+                <i class="fa-solid fa-paper-plane" style="font-size: 13px;"></i>
+                <span>Message</span>
+              </button>
+              ${isReg ? `
+                <button type="button" class="btn-mobile-act" onclick="adminEditUserEmail('${escapeHtml(safeUserId)}')" style="background: rgba(192, 132, 252, 0.15); border: 1px solid rgba(192, 132, 252, 0.35); color: #e9d5ff; border-radius: 8px; padding: 7px 4px; font-size: 11px; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;">
+                  <i class="fa-solid fa-user-pen" style="font-size: 13px;"></i>
+                  <span>Edit</span>
+                </button>
+              ` : ''}
+              <button type="button" class="btn-mobile-act" onclick="confirmToggleBlockUser('${escapeHtml(safeUserId)}')" style="background: ${u.isBlocked ? 'rgba(34, 197, 94, 0.15)' : 'rgba(239, 68, 68, 0.15)'}; border: 1px solid ${u.isBlocked ? 'rgba(34, 197, 94, 0.35)' : 'rgba(239, 68, 68, 0.35)'}; color: ${u.isBlocked ? '#4ade80' : '#f87171'}; border-radius: 8px; padding: 7px 4px; font-size: 11px; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;">
+                <i class="fa-solid ${u.isBlocked ? 'fa-unlock' : 'fa-ban'}" style="font-size: 13px;"></i>
+                <span>${u.isBlocked ? 'Unblock' : 'Suspend'}</span>
+              </button>
+              <button type="button" class="btn-mobile-act" onclick="copyToClipboard('${escapeHtml(displayEmail || rawIp || safeUserId)}')" style="background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.12); color: #cbd5e1; border-radius: 8px; padding: 7px 4px; font-size: 11px; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;">
+                <i class="fa-regular fa-copy" style="font-size: 13px;"></i>
+                <span>Copy</span>
+              </button>
+            </div>
+          </div>
+        </td>
+
+        <!-- DESKTOP CELLS (Hidden <= 768px) -->
+        <td class="desktop-only-cell">
           <div style="display: flex; align-items: center; gap: 12px;">
             ${avatarHtml}
             <div>
@@ -2226,7 +2364,7 @@ function renderUsersTable(usersList) {
             </div>
           </div>
         </td>
-        <td>
+        <td class="desktop-only-cell">
           <div style="display: flex; flex-direction: column; gap: 3px;">
             ${hasEmail ? `
               <div style="font-size: 13px; font-weight: 700; color: #f1f5f9; display: flex; align-items: center; gap: 6px;">
@@ -2245,12 +2383,12 @@ function renderUsersTable(usersList) {
             `}
           </div>
         </td>
-        <td>
+        <td class="desktop-only-cell">
           <span class="badge-tag" style="background: ${isV320 ? 'rgba(34, 197, 94, 0.15)' : 'rgba(234, 179, 8, 0.15)'}; color: ${isV320 ? '#4ade80' : '#facc15'}; border: 1px solid ${isV320 ? 'rgba(34, 197, 94, 0.35)' : 'rgba(234, 179, 8, 0.35)'}; font-weight: 700; font-size: 11px;">
             <i class="fa-solid fa-code-branch" style="font-size: 9.5px; margin-right: 3px;"></i>${escapeHtml(cleanVer)}
           </span>
         </td>
-        <td>
+        <td class="desktop-only-cell">
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <span class="badge-tag" style="background: ${isReg ? 'rgba(168, 85, 247, 0.18)' : 'rgba(56, 189, 248, 0.12)'}; color: ${isReg ? '#c084fc' : '#38bdf8'}; font-weight: 700; border: 1px solid ${isReg ? 'rgba(168, 85, 247, 0.35)' : 'rgba(56, 189, 248, 0.25)'}; width: fit-content;">
               ${isReg ? '<i class="fa-solid fa-user-shield"></i> Member' : '<i class="fa-brands fa-android"></i> Guest'}
@@ -2262,7 +2400,7 @@ function renderUsersTable(usersList) {
             ` : ''}
           </div>
         </td>
-        <td class="user-live-media-cell">
+        <td class="desktop-only-cell user-live-media-cell">
           ${u.currentMedia ? `
             <div style="font-size: 12px; color: #38bdf8; font-weight: 700; display: flex; align-items: center; gap: 6px;">
               <i class="fa-solid fa-play" style="color: #00f2fe; font-size: 10px;"></i>
@@ -2279,7 +2417,7 @@ function renderUsersTable(usersList) {
             </span>
           `}
         </td>
-        <td>
+        <td class="desktop-only-cell">
           ${(() => {
             const cat = getUserCategory(u);
             if (cat === 'exe') {
@@ -2291,18 +2429,18 @@ function renderUsersTable(usersList) {
             }
           })()}
         </td>
-        <td>
+        <td class="desktop-only-cell">
           <div style="font-size: 12.5px; font-weight: 600; color: #f1f5f9;" title="${u.lastActive}">${u.lastActiveAgo || formatTimeAgo(u.lastActive)}</div>
           <div class="table-meta-sub" style="font-size: 10.5px;">${formatDate(u.lastActive)}</div>
         </td>
-        <td class="user-live-status-cell">
+        <td class="desktop-only-cell user-live-status-cell">
           ${isOnline
             ? '<span class="status-pill-online"><span class="pulse-dot-green"></span> Online Now</span>'
             : (u.status === 'Active Recently'
                 ? '<span class="status-pill-recent"><i class="fa-solid fa-clock"></i> Recent</span>'
                 : '<span class="status-pill-offline">Offline</span>')}
         </td>
-        <td style="text-align: right; white-space: nowrap;">
+        <td class="desktop-only-cell" style="text-align: right; white-space: nowrap;">
           <button type="button" class="btn-action-icon" onclick="openUserHistoryModal('${escapeHtml(safeUserId)}')" title="View Watch & Browsing History" style="margin-right: 4px; color: #c084fc;">
             <i class="fa-solid fa-clock-rotate-left"></i>
           </button>
