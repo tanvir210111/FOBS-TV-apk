@@ -31,6 +31,7 @@ dist-pc/
 *.zip
 
 # Local persistent runtime data (immune to git stash/pull)
+data/backups/
 data/*.local.json
 data/*.backup.json
 data/*.log.jsonl
