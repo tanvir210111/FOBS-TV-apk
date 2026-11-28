@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.6.6 (Restored Client-side Auto-Sync & Admin Responsive Layout)
+// FOBS TV Live OTA Patch Bundle v2.6.8 (Full Catalog Recovery & Immediate Client Cache Flush)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.6.6 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.6.6';
+  console.log('⚡ FOBS TV Live Patch v2.6.8 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.6.8';
 
   // 0. Auto-switch APK traffic to fobstv.mediascopeit.tech with Cloudflare Tunnel fallback
   try {
@@ -82,10 +82,14 @@
     }
   } catch (_) {}
   try {
-    if (localStorage.getItem('fobs_patch_cleared_v253') !== '1') {
+    if (localStorage.getItem('fobs_patch_cleared_v268') !== '1') {
       localStorage.removeItem('fobs_tv_content_cache_v83');
       localStorage.removeItem('fobs_content_cache');
-      localStorage.setItem('fobs_patch_cleared_v253', '1');
+      localStorage.removeItem('fobs_tv_last_sync_time');
+      localStorage.setItem('fobs_patch_cleared_v268', '1');
+      if (typeof window.syncContentWithBackend === 'function') {
+        window.syncContentWithBackend({ force: true });
+      }
     }
   } catch (_) { }
 
