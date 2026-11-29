@@ -1117,7 +1117,7 @@
       }
     }
     showConnectingLoader();
-    if (media) prefetchStream(media, 0, 0);
+    if (media && media.type !== 'liveTv') prefetchStream(media, 0, 0);
     return baseOpenPlayer(media, episodeIndex, resumeSeekTime);
   };
   window.openPlayer._hasLoaderHook = true;
@@ -4618,6 +4618,10 @@
     let autoHealAttempts = 0;
     vp.addEventListener('error', async (e) => {
       const curM = getActiveMedia() || window.appState?.currentMedia;
+      if (curM?.type === 'liveTv') {
+        if (typeof hideConnectingLoader === 'function') hideConnectingLoader();
+        return; // Never run MovieBox token renewal or series fallback for Live TV
+      }
       if (curM?.isOffline || vp._isClosing || vp._ignoreErrors || vp.style.display === 'none') return;
       if (vp.error && vp.error.code === 1) return; // MEDIA_ERR_ABORTED
 

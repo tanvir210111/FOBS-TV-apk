@@ -161,6 +161,11 @@
           <span>Popup Notices</span>
           <span id="badge-popup-active" class="badge-pill live">Active</span>
         </a>
+        <a href="#running-notices" class="nav-item highlight-red" data-tab="running-notices">
+          <i class="fa-solid fa-newspaper" style="color: #ef4444;"></i>
+          <span>Running Notice</span>
+          <span id="badge-running-active" class="badge-pill live" style="background: #dc2626; display: none;">Live</span>
+        </a>
         <a href="#requests" class="nav-item" data-tab="requests">
           <i class="fa-solid fa-inbox" style="color: #eab308;"></i>
           <span>User Requests</span>
@@ -1076,6 +1081,58 @@
 
         <div id="announcements-cards-grid" class="announcements-grid">
           <!-- Populated via JS -->
+        </div>
+      </section>
+
+      <!-- TAB: RUNNING NOTICES (BREAKING NEWS MARQUEE TICKER) -->
+      <section id="tab-running-notices" class="tab-content">
+        <div class="section-top-bar glass">
+          <div class="section-desc">
+            <h3><i class="fa-solid fa-newspaper" style="color: #ef4444;"></i> Running Notice (Breaking News Ticker) Manager</h3>
+            <p>অ্যাপের উপরের লাল বারে ডান থেকে বামে স্ক্রল করার জন্য রানিং নোটিশ তৈরি করুন। যেকোনো নোটিশে ক্লিক করলে বিস্তারিত পপআপ ওপেন হবে। টগল দিয়ে সক্রিয় নোটিশ সিলেক্ট করুন।</p>
+          </div>
+          <button class="btn-primary glow" onclick="openNewRunningNoticeModal()" style="background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);">
+            <i class="fa-solid fa-plus"></i>
+            <span>Create Running Notice</span>
+          </button>
+        </div>
+
+        <!-- Active Running Notice Preview Card -->
+        <div class="table-container glass" style="margin-bottom: 24px; padding: 18px 20px; border-left: 4px solid #ef4444;">
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <span class="badge-pill live" style="background: #dc2626;">LIVE IN APP</span>
+              <strong style="color: #ffffff; font-size: 15px;">Currently Active Running Notice on Ticker</strong>
+            </div>
+            <span id="overview-running-badge" class="badge-pill" style="background: rgba(239,68,68,0.15); color: #fca5a5; border: 1px solid rgba(239,68,68,0.3);">Active Now</span>
+          </div>
+          <div id="active-running-notice-preview">
+            <div class="empty-state-mini" style="color: #94a3b8; font-size: 13px;">Loading active running notice...</div>
+          </div>
+        </div>
+
+        <!-- All Running Notices Table -->
+        <div class="table-container glass">
+          <div style="display: flex; align-items: center; justify-content: space-between; padding: 16px 20px 12px; border-bottom: 1px solid rgba(255,255,255,0.06);">
+            <h4 style="margin: 0; font-size: 15px; font-weight: 700; color: #fff;">All Running Notices</h4>
+            <span id="running-notices-total-badge" class="badge-pill" style="background: rgba(255,255,255,0.08); color: #cbd5e1;">0 Notices</span>
+          </div>
+          <div class="table-responsive">
+            <table class="data-table" id="running-notices-table">
+              <thead>
+                <tr>
+                  <th style="width: 90px; text-align: center;">Active Toggle</th>
+                  <th style="width: 220px;">Notice Title</th>
+                  <th>Marquee Ticker Headline (Right-to-Left)</th>
+                  <th style="width: 140px;">Created</th>
+                  <th style="text-align: right; width: 110px;">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="running-notices-tbody">
+                <tr><td colspan="5" style="text-align:center; padding: 24px; color: #94a3b8;">Loading notices...</td></tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </section>
 
@@ -2222,6 +2279,49 @@
         <div class="modal-footer">
           <button type="button" class="btn-secondary" onclick="closeModal('notification-modal')">Cancel</button>
           <button type="submit" class="btn-primary glow"><i class="fa-solid fa-paper-plane"></i> Publish Notice</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================================================== -->
+  <!-- MODAL: CREATE / EDIT RUNNING NOTICE (TICKER)            -->
+  <!-- ======================================================== -->
+  <div id="running-notice-modal" class="modal-backdrop">
+    <div class="modal-card glass" style="max-width: 580px;">
+      <div class="modal-header">
+        <h3 id="running-notice-modal-title"><i class="fa-solid fa-newspaper" style="color: #ef4444;"></i> Create Running Notice</h3>
+        <button class="modal-close-btn" onclick="closeModal('running-notice-modal')"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form id="running-notice-form" onsubmit="handleSaveRunningNotice(event)">
+        <input type="hidden" id="rn-id">
+        <div class="modal-body" style="display: flex; flex-direction: column; gap: 16px; padding: 20px;">
+          <div>
+            <label style="display: block; font-size: 13px; font-weight: 700; color: #e2e8f0; margin-bottom: 6px;">Notice Title (শিরোনাম)</label>
+            <input type="text" id="rn-title" class="form-input" placeholder="e.g. জরুরি নোটিশ বা অ্যাপ আপডেট" required style="width: 100%; box-sizing: border-box; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; padding: 10px 14px; color: #fff; font-size: 14px;">
+          </div>
+          <div>
+            <label style="display: block; font-size: 13px; font-weight: 700; color: #e2e8f0; margin-bottom: 6px;">Ticker Headline (ডান থেকে বামে স্ক্রল করবে)</label>
+            <textarea id="rn-ticker-text" class="form-input" rows="2" placeholder="e.g. ⚡ FOBS TV-তে যুক্ত হয়েছে আল্ট্রা স্পিড ও নতুন লাইভ টিভি চ্যানেল! বিস্তারিত জানতে এখানে ক্লিক করুন।" required style="width: 100%; box-sizing: border-box; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; padding: 10px 14px; color: #fff; font-size: 13.5px; resize: vertical;"></textarea>
+            <small style="color: #94a3b8; font-size: 11.5px; margin-top: 4px; display: block;">এই টেক্সটটি লাল বারে খবরের হেডলাইনের মতো ডান থেকে বামে চলমান থাকবে।</small>
+          </div>
+          <div>
+            <label style="display: block; font-size: 13px; font-weight: 700; color: #e2e8f0; margin-bottom: 6px;">Full Details / Description (ক্লিক করলে বিস্তারিত দেখাবে)</label>
+            <textarea id="rn-content" class="form-input" rows="5" placeholder="ব্যবহারকারী নোটিশে ক্লিক করলে যে বিস্তারিত বার্তা দেখতে পাবেন তা এখানে লিখুন..." style="width: 100%; box-sizing: border-box; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; padding: 10px 14px; color: #fff; font-size: 13.5px; resize: vertical;"></textarea>
+          </div>
+          <div style="display: flex; align-items: center; justify-content: space-between; background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.3); border-radius: 10px; padding: 12px 16px;">
+            <div>
+              <strong style="color: #ffffff; font-size: 14px; display: block;">Make this notice Active on Ticker (টগল)</strong>
+              <small style="color: #94a3b8; font-size: 12px;">টগল অন থাকলে এটি অ্যাপের লাল বারে চলবে।</small>
+            </div>
+            <label class="toggle-control" style="cursor: pointer; display: flex; align-items: center;">
+              <input type="checkbox" id="rn-is-active" checked style="width: 20px; height: 20px; accent-color: #ef4444; cursor: pointer;">
+            </label>
+          </div>
+        </div>
+        <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px; padding: 16px 20px;">
+          <button type="button" class="btn-secondary" onclick="closeModal('running-notice-modal')">Cancel</button>
+          <button type="submit" class="btn-primary glow" style="background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);"><i class="fa-solid fa-check"></i> Save Notice</button>
         </div>
       </form>
     </div>

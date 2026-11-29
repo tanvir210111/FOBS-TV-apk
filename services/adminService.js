@@ -17,6 +17,8 @@ const VIEWS_FILE = path.join(__dirname, '..', 'data', 'views.json');
 const REQUESTS_FILE = path.join(__dirname, '..', 'data', 'requests.json');
 const NOTIFICATIONS_FILE = path.join(__dirname, '..', 'data', 'notifications.json');
 const NOTIFICATIONS_LOCAL_FILE = path.join(__dirname, '..', 'data', 'notifications.local.json');
+const RUNNING_NOTICES_FILE = path.join(__dirname, '..', 'data', 'running_notices.json');
+const RUNNING_NOTICES_LOCAL_FILE = path.join(__dirname, '..', 'data', 'running_notices.local.json');
 const REQUESTS_LOCAL_FILE = path.join(__dirname, '..', 'data', 'requests.local.json');
 const VIEWS_LOCAL_FILE = path.join(__dirname, '..', 'data', 'views.local.json');
 const CUSTOM_CATALOG_FILE = path.join(__dirname, '..', 'data', 'custom_catalog.local.json');
@@ -502,6 +504,32 @@ function writeNotifications(list) {
     return true;
   } catch (e) {
     console.error('Error writing notifications.json:', e);
+  }
+  return false;
+}
+
+function readRunningNotices() {
+  try {
+    if (fs.existsSync(RUNNING_NOTICES_LOCAL_FILE)) {
+      const localData = JSON.parse(fs.readFileSync(RUNNING_NOTICES_LOCAL_FILE, 'utf8'));
+      if (Array.isArray(localData)) return localData;
+    }
+  } catch (e) { }
+  try {
+    if (fs.existsSync(RUNNING_NOTICES_FILE)) {
+      return JSON.parse(fs.readFileSync(RUNNING_NOTICES_FILE, 'utf8'));
+    }
+  } catch (e) { }
+  return [];
+}
+
+function writeRunningNotices(list) {
+  try {
+    fs.writeFileSync(RUNNING_NOTICES_FILE, JSON.stringify(list, null, 2), 'utf8');
+    fs.writeFileSync(RUNNING_NOTICES_LOCAL_FILE, JSON.stringify(list, null, 2), 'utf8');
+    return true;
+  } catch (e) {
+    console.error('Error writing running_notices.json:', e);
   }
   return false;
 }
@@ -3339,6 +3367,78 @@ class AdminService {
     item.isPopup = !item.isPopup;
     writeNotifications(list);
     return { success: true, isPopup: item.isPopup };
+  }
+
+  // ==========================================
+  // RUNNING NOTICE (BREAKING NEWS TICKER)
+  // ==========================================
+  getRunningNotices() {
+    return { success: true, notices: readRunningNotices() };
+  }
+
+  getActiveRunningNotice() {
+    const list = readRunningNotices();
+    const active = list.find(n => n.isActive === true);
+    return { success: true, notice: active || null };
+  }
+
+  saveRunningNotice(notice) {
+    if (!notice.title || !notice.tickerText) throw new Error('Title and Ticker Headline are required');
+    const list = readRunningNotices();
+    const id = notice.id || `rn_${Date.now()}`;
+    const existingIndex = list.findIndex(n => n.id === id);
+    const existing = existingIndex !== -1 ? list[existingIndex] : null;
+
+    const isActive = notice.isActive !== undefined ? !!notice.isActive : true;
+
+    // If making active, deactivate other notices so only one runs on the ticker
+    if (isActive) {
+      list.forEach(n => { n.isActive = false; });
+    }
+
+    const newNotice = {
+      id,
+      title: notice.title.trim(),
+      tickerText: notice.tickerText.trim(),
+      content: (notice.content || notice.details || '').trim(),
+      isActive,
+      createdAt: existing?.createdAt || new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+
+    if (existingIndex !== -1) {
+      list[existingIndex] = { ...list[existingIndex], ...newNotice };
+    } else {
+      list.unshift(newNotice);
+    }
+
+    writeRunningNotices(list);
+    return { success: true, notice: newNotice };
+  }
+
+  deleteRunningNotice(id) {
+    let list = readRunningNotices();
+    list = list.filter(n => n.id !== id);
+    writeRunningNotices(list);
+    return { success: true };
+  }
+
+  toggleRunningNotice(id, forcedStatus = null) {
+    const list = readRunningNotices();
+    const item = list.find(n => n.id === id);
+    if (!item) return { success: false, error: 'Notice not found' };
+
+    const targetStatus = forcedStatus !== null ? !!forcedStatus : !item.isActive;
+    if (targetStatus) {
+      // Deactivate all others so only one is active at a time
+      list.forEach(n => { n.isActive = false; });
+      item.isActive = true;
+    } else {
+      item.isActive = false;
+    }
+
+    writeRunningNotices(list);
+    return { success: true, isActive: item.isActive, id: item.id };
   }
 
   reactToNotification(id, userId, reactionType, userName = '') {

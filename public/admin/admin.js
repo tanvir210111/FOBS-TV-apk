@@ -15,6 +15,7 @@ const state = {
   channels: [],
   reports: [],
   announcements: [],
+  runningNotices: [],
   comments: [],
   users: [],
   requests: [],
@@ -106,7 +107,7 @@ function showApp() {
   document.getElementById('login-modal').classList.remove('active');
   document.getElementById('app').style.display = 'flex';
   const initialHash = (window.location.hash || '').replace('#', '').trim();
-  if (initialHash && ['movies', 'series', 'livetv', 'reports', 'announcements', 'comments', 'users', 'requests', 'importer', 'appcontrol'].includes(initialHash)) {
+  if (initialHash && ['movies', 'series', 'livetv', 'reports', 'announcements', 'running-notices', 'comments', 'users', 'requests', 'importer', 'appcontrol'].includes(initialHash)) {
     switchAdminTab(initialHash);
   } else {
     loadDashboardData();
@@ -225,6 +226,7 @@ function switchAdminTab(tabName) {
     livetv: { title: 'Live TV Channels', sub: 'Manage regional, sports, and international streaming channels' },
     reports: { title: 'Video Issue Reports & Diagnostics', sub: 'Live player stream issue reports submitted by viewers' },
     announcements: { title: 'Popup Notices & Announcements', sub: 'Manage in-app popups, view real-time likes, dislikes, and viewer comments' },
+    'running-notices': { title: 'Running Notice (Breaking News Ticker)', sub: 'Manage live marquee ticker running at top of app and detailed view modal' },
     comments: { title: 'User Comments & Community', sub: 'Moderate viewer comments across movies and series' },
     users: { title: 'v3.2.0 Verified Audience', sub: 'Active devices and registered members running FOBS TV v3.2.0' },
     requests: { title: 'User Requests & Pre-Bookings', sub: 'Viewer submitted requests for movies and series' },
@@ -263,6 +265,9 @@ function switchAdminTab(tabName) {
       break;
     case 'announcements':
       loadAnnouncements();
+      break;
+    case 'running-notices':
+      loadRunningNotices();
       break;
     case 'comments':
       loadAllComments();
@@ -1644,6 +1649,222 @@ async function confirmDeleteNotification(id, title) {
     }
   } catch (err) {
     showToast(err.message, 'error');
+  }
+}
+
+// ============================================================
+// RUNNING NOTICE (BREAKING NEWS MARQUEE TICKER) MANAGEMENT
+// ============================================================
+
+async function loadRunningNotices() {
+  const tbody = document.getElementById('running-notices-tbody');
+  if (tbody) {
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding: 24px; color: #94a3b8;"><i class="fa-solid fa-spinner fa-spin"></i> Loading running notices...</td></tr>';
+  }
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/running-notices`);
+    const data = await res.json();
+    state.runningNotices = (data && data.notices) || [];
+    renderRunningNotices(state.runningNotices);
+  } catch (err) {
+    if (tbody) {
+      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding: 24px; color: #ef4444;">Failed to load running notices.</td></tr>';
+    }
+  }
+}
+
+function renderRunningNotices(list) {
+  const tbody = document.getElementById('running-notices-tbody');
+  const countBadge = document.getElementById('running-notices-total-badge');
+  const previewContainer = document.getElementById('active-running-notice-preview');
+  const navBadge = document.getElementById('badge-running-active');
+
+  if (countBadge) {
+    countBadge.innerText = `${list.length} Notices`;
+  }
+
+  const activeNotice = list.find(n => n.isActive === true);
+
+  if (navBadge) {
+    navBadge.style.display = activeNotice ? 'inline-block' : 'none';
+  }
+
+  // Render preview card
+  if (previewContainer) {
+    if (activeNotice) {
+      previewContainer.innerHTML = `
+        <div style="background: rgba(220, 38, 38, 0.15); border: 1px solid rgba(220, 38, 38, 0.4); border-radius: 12px; padding: 14px 18px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+            <strong style="color: #ffffff; font-size: 15px;">${escapeHtml(activeNotice.title)}</strong>
+            <span style="font-size: 11.5px; color: #fca5a5;">${formatDate(activeNotice.createdAt)}</span>
+          </div>
+          <div style="background: rgba(0,0,0,0.3); border-left: 3px solid #ef4444; padding: 8px 12px; border-radius: 6px; font-size: 13px; color: #fecaca; margin-bottom: 8px; font-family: monospace;">
+            <i class="fa-solid fa-bullhorn" style="margin-right: 6px; color: #ef4444;"></i>${escapeHtml(activeNotice.tickerText)}
+          </div>
+          ${activeNotice.content ? `<p style="font-size: 13px; color: #cbd5e1; margin: 0; line-height: 1.5; white-space: pre-wrap;">${escapeHtml(activeNotice.content)}</p>` : ''}
+        </div>
+      `;
+    } else {
+      previewContainer.innerHTML = `
+        <div style="text-align: center; padding: 16px; color: #94a3b8;">
+          <i class="fa-solid fa-bell-slash" style="font-size: 20px; margin-bottom: 6px; display: block; opacity: 0.5;"></i>
+          <span>No running notice is currently active on the ticker. Toggle one active below.</span>
+        </div>
+      `;
+    }
+  }
+
+  if (!tbody) return;
+
+  if (!list || list.length === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="5" style="text-align: center; padding: 36px 16px; color: #94a3b8;">
+          <p style="margin-bottom: 12px; font-size: 14px;">No running notices created yet.</p>
+          <button class="btn-primary" onclick="openNewRunningNoticeModal()" style="background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);">
+            <i class="fa-solid fa-plus"></i> Create First Running Notice
+          </button>
+        </td>
+      </tr>
+    `;
+    return;
+  }
+
+  tbody.innerHTML = list.map(item => {
+    const isActive = !!item.isActive;
+    return `
+      <tr style="${isActive ? 'background: rgba(239, 68, 68, 0.08);' : ''}">
+        <td style="text-align: center; vertical-align: middle;">
+          <label style="cursor: pointer; display: inline-flex; align-items: center; justify-content: center;">
+            <input type="checkbox" ${isActive ? 'checked' : ''} onchange="toggleRunningNoticeActive('${item.id}', this.checked)" style="width: 18px; height: 18px; accent-color: #ef4444; cursor: pointer;">
+          </label>
+        </td>
+        <td style="vertical-align: middle;">
+          <strong style="color: #ffffff; font-size: 13.5px; display: block;">${escapeHtml(item.title)}</strong>
+          ${isActive ? '<span style="display: inline-block; font-size: 10.5px; font-weight: 800; background: #dc2626; color: #fff; padding: 1px 6px; border-radius: 4px; margin-top: 3px;">ACTIVE ON TICKER</span>' : ''}
+        </td>
+        <td style="vertical-align: middle; color: #e2e8f0; font-size: 13px;">
+          <div style="max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+            ${escapeHtml(item.tickerText)}
+          </div>
+          ${item.content ? `<small style="color: #94a3b8; font-size: 11.5px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(item.content)}</small>` : ''}
+        </td>
+        <td style="vertical-align: middle; color: #94a3b8; font-size: 12.5px;">
+          ${formatDate(item.createdAt)}
+        </td>
+        <td style="text-align: right; vertical-align: middle;">
+          <div style="display: flex; align-items: center; justify-content: flex-end; gap: 6px;">
+            <button class="btn-sm-secondary" onclick="openEditRunningNoticeModal('${item.id}')" title="Edit Notice" style="padding: 6px 10px; border-radius: 6px; background: rgba(255,255,255,0.08); color: #fff; border: none; cursor: pointer;">
+              <i class="fa-solid fa-pen-to-square"></i>
+            </button>
+            <button class="btn-sm-danger" onclick="deleteRunningNotice('${item.id}')" title="Delete Notice" style="padding: 6px 10px; border-radius: 6px; background: rgba(239,68,68,0.2); color: #fca5a5; border: 1px solid rgba(239,68,68,0.3); cursor: pointer;">
+              <i class="fa-solid fa-trash"></i>
+            </button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function openNewRunningNoticeModal() {
+  const form = document.getElementById('running-notice-form');
+  if (form) form.reset();
+  document.getElementById('rn-id').value = '';
+  document.getElementById('rn-is-active').checked = true;
+  document.getElementById('running-notice-modal-title').innerHTML = '<i class="fa-solid fa-newspaper" style="color: #ef4444;"></i> Create Running Notice';
+  openModal('running-notice-modal');
+}
+
+function openEditRunningNoticeModal(id) {
+  const notice = (state.runningNotices || []).find(n => n.id === id);
+  if (!notice) return;
+
+  document.getElementById('rn-id').value = notice.id;
+  document.getElementById('rn-title').value = notice.title || '';
+  document.getElementById('rn-ticker-text').value = notice.tickerText || '';
+  document.getElementById('rn-content').value = notice.content || notice.details || '';
+  document.getElementById('rn-is-active').checked = !!notice.isActive;
+  document.getElementById('running-notice-modal-title').innerHTML = '<i class="fa-solid fa-pen-to-square" style="color: #ef4444;"></i> Edit Running Notice';
+  openModal('running-notice-modal');
+}
+
+async function handleSaveRunningNotice(e) {
+  e.preventDefault();
+  const id = document.getElementById('rn-id').value.trim();
+  const title = document.getElementById('rn-title').value.trim();
+  const tickerText = document.getElementById('rn-ticker-text').value.trim();
+  const content = document.getElementById('rn-content').value.trim();
+  const isActive = document.getElementById('rn-is-active').checked;
+
+  if (!title || !tickerText) {
+    showToast('Title and Ticker Headline are required', 'error');
+    return;
+  }
+
+  const payload = {
+    id: id || undefined,
+    title,
+    tickerText,
+    content,
+    isActive
+  };
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/running-notices`, {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (data && data.success) {
+      showToast('Running Notice saved successfully!');
+      closeModal('running-notice-modal');
+      loadRunningNotices();
+    } else {
+      showToast(data.error || 'Failed to save notice', 'error');
+    }
+  } catch (err) {
+    showToast('Error saving notice: ' + err.message, 'error');
+  }
+}
+
+async function toggleRunningNoticeActive(id, forcedStatus) {
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/running-notices/${id}/toggle`, {
+      method: 'PATCH',
+      body: JSON.stringify({ isActive: forcedStatus })
+    });
+    const data = await res.json();
+    if (data && data.success) {
+      showToast(forcedStatus ? 'Notice set as active on ticker!' : 'Notice deactivated.');
+      loadRunningNotices();
+    } else {
+      showToast(data.error || 'Failed to toggle status', 'error');
+      loadRunningNotices();
+    }
+  } catch (err) {
+    showToast('Error updating status: ' + err.message, 'error');
+    loadRunningNotices();
+  }
+}
+
+async function deleteRunningNotice(id) {
+  if (!confirm('Are you sure you want to delete this running notice?')) return;
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/running-notices/${id}`, {
+      method: 'DELETE'
+    });
+    const data = await res.json();
+    if (data && data.success) {
+      showToast('Notice deleted successfully.');
+      loadRunningNotices();
+    } else {
+      showToast(data.error || 'Failed to delete notice', 'error');
+    }
+  } catch (err) {
+    showToast('Error deleting notice: ' + err.message, 'error');
   }
 }
 

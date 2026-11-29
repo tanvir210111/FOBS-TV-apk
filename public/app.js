@@ -686,6 +686,7 @@ function playAppIntroAndSync() {
 
   let _syncFinished = false;
   let _videoFinished = false;
+  let _stallCheckTimer = null;
 
   // Update progress bar as video plays
   video.ontimeupdate = () => {
@@ -699,6 +700,7 @@ function playAppIntroAndSync() {
   video.onended = () => {
     _videoFinished = true;
     if (progressFill) progressFill.style.width = '100%';
+    if (_stallCheckTimer) clearInterval(_stallCheckTimer);
     if (_syncFinished) {
       // Intro video completed AND content sync finished -> reveal app!
       finishIntroAndShowApp();
@@ -711,15 +713,47 @@ function playAppIntroAndSync() {
   video.onerror = () => {
     console.warn('Intro video playback notice, proceeding to app');
     _videoFinished = true;
+    if (_stallCheckTimer) clearInterval(_stallCheckTimer);
     if (_syncFinished) finishIntroAndShowApp();
   };
 
   // Auto-resume protection: If video is paused prematurely before end, resume smoothly
   video.onpause = () => {
-    if (!_introFinished && video.currentTime < ((video.duration || 7.9) - 0.2)) {
-      video.play().catch(() => {});
+    if (!_introFinished && video.currentTime < ((video.duration || 7.9) - 0.25)) {
+      const p = video.play();
+      if (p !== undefined) {
+        p.catch(() => {
+          video.muted = true;
+          video.play().catch(() => {});
+        });
+      }
     }
   };
+
+  // Watchdog: ensures video does not stall waiting forever if mobile pauses playback
+  _stallCheckTimer = setInterval(() => {
+    if (_introFinished) {
+      if (_stallCheckTimer) clearInterval(_stallCheckTimer);
+      return;
+    }
+    if (video.ended || (video.duration && video.currentTime >= (video.duration - 0.3))) {
+      _videoFinished = true;
+      if (progressFill) progressFill.style.width = '100%';
+      if (_syncFinished) {
+        if (_stallCheckTimer) clearInterval(_stallCheckTimer);
+        finishIntroAndShowApp();
+      }
+    } else if (video.paused && !_introFinished) {
+      video.muted = true;
+      video.play().catch(() => {
+        _videoFinished = true;
+        if (_syncFinished) {
+          if (_stallCheckTimer) clearInterval(_stallCheckTimer);
+          finishIntroAndShowApp();
+        }
+      });
+    }
+  }, 450);
 
   // Background refresh: Fetch latest fresh content from backend while video plays!
   (async () => {
@@ -730,12 +764,16 @@ function playAppIntroAndSync() {
       if (statusText) statusText.innerText = 'Fresh content loaded!';
       // User requirement: Intro MUST complete! Do not dismiss until intro video finishes!
       if (_videoFinished) {
+        if (_stallCheckTimer) clearInterval(_stallCheckTimer);
         finishIntroAndShowApp();
       }
     } catch (err) {
       console.warn('Intro background sync notice:', err.message);
       _syncFinished = true;
-      if (_videoFinished) finishIntroAndShowApp();
+      if (_videoFinished) {
+        if (_stallCheckTimer) clearInterval(_stallCheckTimer);
+        finishIntroAndShowApp();
+      }
     }
   })();
 
@@ -897,8 +935,86 @@ async function initApp() {
       }
     }
   } catch (e) {}
+
+  // 5. Load Active Red Running Notice (Breaking News Ticker)
+  try {
+    loadActiveRunningNotice();
+    setInterval(loadActiveRunningNotice, 45000);
+  } catch (e) {}
 }
 window.initApp = initApp;
+
+// ==========================================
+// RED RUNNING NOTICE TICKER & DETAIL MODAL
+// ==========================================
+window.activeRunningNoticeData = null;
+
+async function loadActiveRunningNotice() {
+  try {
+    const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || '');
+    const res = await fetch(`${apiBase}/api/running-notices/active?_t=${Date.now()}`);
+    if (!res.ok) return;
+    const data = await res.json();
+    const noticeBar = document.getElementById('runningNoticeBar');
+    const tickerTextEl = document.getElementById('runningNoticeTickerText');
+
+    if (data && data.success && data.notice && data.notice.isActive) {
+      window.activeRunningNoticeData = data.notice;
+      if (tickerTextEl) {
+        tickerTextEl.innerText = data.notice.tickerText || data.notice.title || '';
+      }
+      if (noticeBar) {
+        noticeBar.style.display = 'flex';
+      }
+    } else {
+      window.activeRunningNoticeData = null;
+      if (noticeBar) {
+        noticeBar.style.display = 'none';
+      }
+    }
+  } catch (err) {
+    console.warn('Failed to load active running notice:', err.message);
+  }
+}
+window.loadActiveRunningNotice = loadActiveRunningNotice;
+
+function openRunningNoticeDetail() {
+  const notice = window.activeRunningNoticeData;
+  if (!notice) return;
+
+  const modal = document.getElementById('runningNoticeDetailModal');
+  const titleEl = document.getElementById('rnModalTitle');
+  const dateEl = document.getElementById('rnModalDate');
+  const contentEl = document.getElementById('rnModalContent');
+
+  if (titleEl) titleEl.innerText = notice.title || 'নোটিশ';
+  if (dateEl) {
+    let dateStr = '';
+    try {
+      const d = new Date(notice.createdAt || Date.now());
+      dateStr = d.toLocaleDateString('bn-BD', { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    } catch (_) {
+      dateStr = notice.createdAt || '';
+    }
+    dateEl.innerHTML = `<i class="fa-regular fa-clock"></i> ${dateStr}`;
+  }
+  if (contentEl) {
+    contentEl.innerText = notice.content || notice.tickerText || '';
+  }
+
+  if (modal) {
+    modal.style.display = 'flex';
+  }
+}
+window.openRunningNoticeDetail = openRunningNoticeDetail;
+
+function closeRunningNoticeDetail() {
+  const modal = document.getElementById('runningNoticeDetailModal');
+  if (modal) {
+    modal.style.display = 'none';
+  }
+}
+window.closeRunningNoticeDetail = closeRunningNoticeDetail;
 
 // Normalize content data structures
 function normalizeContentData(data) {
@@ -1000,6 +1116,7 @@ async function loadSeedContent() {
       if (data && (data.movies?.length || data.series?.length)) {
         normalizeContentData(data);
         appState.content = data;
+        window._cachedSearchCatalog = null;
         saveContentToCache(data);
         return true;
       }
@@ -1110,6 +1227,7 @@ async function syncContentWithBackend({ force = false, isBackground = false, isI
 
     normalizeContentData(data);
     appState.content = data;
+    window._cachedSearchCatalog = null;
     saveContentToCache(data);
 
     try {
@@ -4626,7 +4744,15 @@ function openPlayerById(type, id) {
 // Open Live TV Player
 function openLiveTvPlayer(id) {
   const channel = (appState.content.liveTv || []).find(t => t.id === id);
-  if (!channel) return;
+  if (!channel) {
+    showToast('চ্যানেলটি পাওয়া যায়নি।');
+    return;
+  }
+
+  const rawUrl = channel.streamUrl || (channel.servers && channel.servers[0]?.url) || '';
+  const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || '');
+  const proxiedHls = `${apiBase}/api/live-proxy?url=${encodeURIComponent(rawUrl)}`;
+  const proxiedTs = `${apiBase}/api/live-proxy?url=${encodeURIComponent(rawUrl.replace(/\.m3u8$/i, '.ts'))}`;
 
   const mockMedia = {
     id: channel.id,
@@ -4638,11 +4764,13 @@ function openLiveTvPlayer(id) {
     genre: channel.category || 'Live TV',
     rating: '9.9',
     imdbRating: '9.9',
-    streamUrl: channel.streamUrl,
-    poster: channel.logo || channel.poster,
-    servers: channel.servers || [
-      { name: 'Server 1 (HLS Live Stream)', url: channel.streamUrl, isDirect: true },
-      { name: 'Server 2 (MPEG-TS Live Stream)', url: channel.streamUrl.replace(/\.m3u8$/i, '.ts'), isDirect: true }
+    streamUrl: proxiedHls,
+    rawStreamUrl: rawUrl,
+    poster: channel.logo || channel.poster || 'assets/channels/channels.svg',
+    servers: [
+      { name: 'Server 1 (High-Speed HLS)', url: proxiedHls, isDirect: true },
+      { name: 'Server 2 (MPEG-TS Live)', url: proxiedTs, isDirect: true },
+      { name: 'Server 3 (Direct Raw Stream)', url: rawUrl, isDirect: true }
     ],
     audioTracks: ['Live Audio']
   };
@@ -9540,10 +9668,19 @@ function setupVideoListeners() {
       return;
     }
 
-    console.error('Video load error, attempting silent self-healing fallback:', e);
-
     const curEp = appState.currentEpisode;
     const curM = appState.currentMedia;
+
+    // Strict Live TV Isolation: NEVER fall back to series or MovieBox if a live channel errors out
+    if (curM && curM.type === 'liveTv') {
+      if (loader) loader.classList.remove('active');
+      console.warn('Live TV channel stream load error. Strictly isolated from series fallback.');
+      showToast('এই লাইভ চ্যানেলটি লোড হতে সমস্যা হচ্ছে। অনুগ্রহ করে অন্য চ্যানেল সিলেক্ট করুন।', 4000);
+      return;
+    }
+
+    console.error('Video load error, attempting silent self-healing fallback:', e);
+
     const rawUrl = getActiveEpisodeStream(curEp, appState.currentAudioTrack) || curEp?.streamUrl || curM?.streamUrl;
 
     const isIframeTarget = (u) => typeof u === 'string' && (
@@ -13214,17 +13351,21 @@ function handleSearch(customQuery = null) {
 
   if (titleEl) titleEl.innerHTML = `<i class="fa-solid fa-magnifying-glass" style="color: #00f2fe; margin-right: 8px;"></i> Search: "${query}"`;
 
-  const movies = appState.content.movies || [];
-  const series = appState.content.series || [];
-  const upcoming = appState.content.upcoming || [];
-  const liveTv = appState.content.liveTv || [];
+  let allItems = window._cachedSearchCatalog;
+  if (!allItems) {
+    const movies = appState.content.movies || [];
+    const series = appState.content.series || [];
+    const upcoming = appState.content.upcoming || [];
+    const liveTv = appState.content.liveTv || [];
 
-  const allItems = [
-    ...movies.map(m => ({ ...m, type: 'movie' })),
-    ...series.map(s => ({ ...s, type: 'series' })),
-    ...upcoming.map(u => ({ ...u, type: 'upcoming' })),
-    ...liveTv.map(t => ({ ...t, type: 'liveTv' }))
-  ];
+    allItems = [
+      ...movies.map(m => ({ ...m, type: 'movie' })),
+      ...series.map(s => ({ ...s, type: 'series' })),
+      ...upcoming.map(u => ({ ...u, type: 'upcoming' })),
+      ...liveTv.map(t => ({ ...t, type: 'liveTv' }))
+    ];
+    window._cachedSearchCatalog = allItems;
+  }
 
   // Smart search normalizer (removes accents, hyphens, colons, punctuation, spaces)
   const normalize = (str) => {

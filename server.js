@@ -3329,6 +3329,102 @@ app.all('/api/stream', async (req, res) => {
 });
 
 // ============================================================
+// HIGH-SPEED LIVE TV PROXY & HLS M3U8 REWRITER ENGINE
+// Bridges HTTP Xtream-Codes streams to HTTPS-compliant HLS
+// ============================================================
+app.all('/api/live-proxy', async (req, res) => {
+  let targetUrl = req.query.url;
+  if (!targetUrl) return res.status(400).send('Missing url parameter');
+
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', '*');
+  res.setHeader('X-Accel-Buffering', 'no');
+
+  if (req.method === 'OPTIONS') return res.status(200).end();
+
+  const upstreamHeaders = {
+    'User-Agent': 'VLC/3.0.18 LibVLC/3.0.18',
+    'Accept': '*/*'
+  };
+
+  try {
+    const isM3u8Request = targetUrl.includes('.m3u8') || (req.headers.accept && req.headers.accept.includes('mpegurl'));
+
+    if (isM3u8Request) {
+      // Fetch M3U8 text and rewrite relative segment URLs to proxied HTTPS URLs
+      const m3u8Resp = await axios.get(targetUrl, {
+        headers: upstreamHeaders,
+        timeout: 10000,
+        maxRedirects: 5,
+        responseType: 'text',
+        validateStatus: (s) => s >= 200 && s < 400
+      });
+
+      const finalUrl = m3u8Resp.request?.res?.responseUrl || targetUrl;
+      const parsed = new URL(finalUrl);
+      const finalOrigin = parsed.origin;
+      const finalBasePath = parsed.pathname.substring(0, parsed.pathname.lastIndexOf('/') + 1);
+
+      res.setHeader('Content-Type', 'application/vnd.apple.mpegurl');
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+
+      const lines = String(m3u8Resp.data).split('\n');
+      const rewritten = lines.map(line => {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith('#')) return line;
+        let segUrl = trimmed;
+        if (trimmed.startsWith('/')) {
+          segUrl = `${finalOrigin}${trimmed}`;
+        } else if (!trimmed.startsWith('http')) {
+          segUrl = `${finalOrigin}${finalBasePath}${trimmed}`;
+        }
+        return `/api/live-proxy?url=${encodeURIComponent(segUrl)}`;
+      }).join('\n');
+
+      return res.send(rewritten);
+    } else {
+      // Continuous TS stream or individual TS segment: stream directly to client
+      const streamResp = await axios.get(targetUrl, {
+        headers: upstreamHeaders,
+        timeout: 15000,
+        maxRedirects: 5,
+        responseType: 'stream',
+        validateStatus: (s) => s >= 200 && s < 400
+      });
+
+      res.setHeader('Content-Type', streamResp.headers['content-type'] || 'video/mp2t');
+      res.setHeader('Cache-Control', 'public, max-age=120');
+      if (streamResp.headers['content-length']) {
+        res.setHeader('Content-Length', streamResp.headers['content-length']);
+      }
+
+      req.on('close', () => {
+        try { streamResp.data.destroy(); } catch (_) {}
+      });
+
+      streamResp.data.pipe(res);
+    }
+  } catch (err) {
+    if (!res.headersSent) {
+      console.warn(`[LiveProxy] Stream error (${targetUrl.slice(0, 80)}):`, err.message);
+      res.status(502).send('Live stream upstream error: ' + err.message);
+    }
+  }
+});
+
+// Active Running Notice API for FOBS TV App Ticker
+app.get('/api/running-notices/active', (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    const result = adminService.getActiveRunningNotice();
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ============================================================
 // ZERO-APK LIVE UPDATE & REMOTE SCRIPT ENGINE (OTA API)
 // Allows instant UI/bug fixes live from server without rebuilding APK!
 // ============================================================
@@ -5747,6 +5843,41 @@ app.delete('/api/admin/notifications/:id', adminService.authenticate, (req, res)
 app.patch('/api/admin/notifications/:id/toggle-popup', adminService.authenticate, (req, res) => {
   try {
     const result = adminService.toggleNotificationPopup(req.params.id);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ==========================================
+// RUNNING NOTICE ADMIN ENDPOINTS
+// ==========================================
+app.get('/api/admin/running-notices', adminService.authenticate, (req, res) => {
+  res.json(adminService.getRunningNotices());
+});
+
+app.post('/api/admin/running-notices', adminService.authenticate, (req, res) => {
+  try {
+    const result = adminService.saveRunningNotice(req.body);
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.delete('/api/admin/running-notices/:id', adminService.authenticate, (req, res) => {
+  try {
+    const result = adminService.deleteRunningNotice(req.params.id);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.patch('/api/admin/running-notices/:id/toggle', adminService.authenticate, (req, res) => {
+  try {
+    const forced = (req.body && req.body.isActive !== undefined) ? req.body.isActive : null;
+    const result = adminService.toggleRunningNotice(req.params.id, forced);
     res.json(result);
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
