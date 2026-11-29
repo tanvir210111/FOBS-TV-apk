@@ -80,6 +80,107 @@ function normalizeCatalog(raw) {
   };
 }
 
+/**
+ * Ironclad Deep Union Merge for Series & Episodes
+ * Guarantees that episodes, seasons, subtitles, and streams can NEVER be truncated, downgraded, or wiped.
+ */
+function deepMergeSeries(existing, incoming) {
+  if (!existing && !incoming) return null;
+  if (!existing) return { ...incoming };
+  if (!incoming) return { ...existing };
+
+  const merged = { ...existing, ...incoming };
+
+  const existingSeasons = Array.isArray(existing.seasons) ? existing.seasons : [];
+  const incomingSeasons = Array.isArray(incoming.seasons) ? incoming.seasons : [];
+
+  const seasonMap = new Map();
+
+  // 1. Index existing seasons
+  for (const s of existingSeasons) {
+    const sNum = parseInt(s.seasonNumber || s.season || 1, 10);
+    seasonMap.set(sNum, {
+      ...s,
+      seasonNumber: sNum,
+      episodes: Array.isArray(s.episodes) ? [...s.episodes] : []
+    });
+  }
+
+  // 2. Merge incoming seasons & individual episodes
+  for (const s of incomingSeasons) {
+    const sNum = parseInt(s.seasonNumber || s.season || 1, 10);
+    if (!seasonMap.has(sNum)) {
+      seasonMap.set(sNum, {
+        ...s,
+        seasonNumber: sNum,
+        episodes: Array.isArray(s.episodes) ? [...s.episodes] : []
+      });
+    } else {
+      const targetSeason = seasonMap.get(sNum);
+      const epMap = new Map();
+      for (const ep of (targetSeason.episodes || [])) {
+        const epNum = parseInt(ep.episode || ep.episodeNumber || ep.number, 10);
+        if (epNum) epMap.set(epNum, ep);
+      }
+      for (const ep of (s.episodes || [])) {
+        const epNum = parseInt(ep.episode || ep.episodeNumber || ep.number, 10);
+        if (epNum) {
+          if (!epMap.has(epNum)) {
+            epMap.set(epNum, ep);
+          } else {
+            const oldEp = epMap.get(epNum);
+            epMap.set(epNum, {
+              ...oldEp,
+              ...ep,
+              streamUrl: ep.streamUrl || oldEp.streamUrl,
+              directStreamUrl: ep.directStreamUrl || oldEp.directStreamUrl,
+              captions: (Array.isArray(ep.captions) && ep.captions.length > 0) ? ep.captions : (oldEp.captions || [])
+            });
+          }
+        }
+      }
+      targetSeason.episodes = Array.from(epMap.values()).sort((a, b) => (a.episode || parseInt(a.number, 10) || 0) - (b.episode || parseInt(b.number, 10) || 0));
+      targetSeason.episodesCount = targetSeason.episodes.length;
+    }
+  }
+
+  // Also harvest any loose flat episodes from incoming or existing
+  const looseEps = [...(Array.isArray(existing.episodes) ? existing.episodes : []), ...(Array.isArray(incoming.episodes) ? incoming.episodes : [])];
+  for (const lep of looseEps) {
+    const sNum = parseInt(lep.seasonNumber || lep.season || 1, 10);
+    const epNum = parseInt(lep.episode || lep.episodeNumber || lep.number, 10);
+    if (epNum) {
+      if (!seasonMap.has(sNum)) {
+        seasonMap.set(sNum, { seasonNumber: sNum, name: `Season ${sNum}`, episodes: [] });
+      }
+      const sObj = seasonMap.get(sNum);
+      if (!Array.isArray(sObj.episodes)) sObj.episodes = [];
+      const hasEp = sObj.episodes.some(e => parseInt(e.episode || e.episodeNumber || e.number, 10) === epNum);
+      if (!hasEp) {
+        sObj.episodes.push(lep);
+        sObj.episodes.sort((a, b) => (a.episode || parseInt(a.number, 10) || 0) - (b.episode || parseInt(b.number, 10) || 0));
+        sObj.episodesCount = sObj.episodes.length;
+      }
+    }
+  }
+
+  const allSeasons = Array.from(seasonMap.values()).sort((a, b) => (a.seasonNumber || 1) - (b.seasonNumber || 1));
+  merged.seasons = allSeasons;
+  merged.seasonsCount = allSeasons.length;
+
+  // Flatten top-level episodes
+  const allEps = [];
+  for (const s of allSeasons) {
+    for (const ep of (s.episodes || [])) {
+      allEps.push({ ...ep, season: s.seasonNumber || 1 });
+    }
+  }
+  merged.episodes = allEps;
+  merged.episodesCount = allEps.length;
+
+  return merged;
+}
+
 function readCustomCatalog() {
   const merged = { movies: [], series: [], liveTv: [], upcoming: [] };
   const mergeIn = (source) => {
@@ -94,16 +195,7 @@ function readCustomCatalog() {
       if (!s || !s.id) continue;
       const idx = merged.series.findIndex(x => x.id === s.id || (s.title && x.title && s.title.trim().toLowerCase() === x.title.trim().toLowerCase()));
       if (idx >= 0) {
-        const ex = merged.series[idx];
-        const exEps = ex.episodesCount || (ex.seasons ? ex.seasons.reduce((a, b) => a + (b.episodes?.length || 0), 0) : ex.episodes?.length || 0);
-        const newEps = s.episodesCount || (s.seasons ? s.seasons.reduce((a, b) => a + (b.episodes?.length || 0), 0) : s.episodes?.length || 0);
-        merged.series[idx] = {
-          ...ex,
-          ...s,
-          seasons: (newEps >= exEps) ? (s.seasons || ex.seasons) : (ex.seasons || s.seasons),
-          episodes: (newEps >= exEps) ? (s.episodes || ex.episodes) : (ex.episodes || s.episodes),
-          episodesCount: Math.max(exEps, newEps)
-        };
+        merged.series[idx] = deepMergeSeries(merged.series[idx], s);
       } else {
         merged.series.push(s);
       }
@@ -224,31 +316,7 @@ function readContent() {
       for (const cs of custom.series) {
         const idx = mainData.series.findIndex(s => s.id === cs.id || (cs.title && s.title && s.title.trim().toLowerCase() === cs.title.trim().toLowerCase()));
         if (idx >= 0) {
-          const mainS = mainData.series[idx];
-          // Smart deep merge: NEVER overwrite or downgrade episodes/seasons with stale custom catalog copies!
-          const mainEpCount = mainS.episodesCount || (mainS.seasons ? mainS.seasons.reduce((acc, sea) => acc + (sea.episodes ? sea.episodes.length : 0), 0) : (mainS.episodes ? mainS.episodes.length : 0));
-          const csEpCount = cs.episodesCount || (cs.seasons ? cs.seasons.reduce((acc, sea) => acc + (sea.episodes ? sea.episodes.length : 0), 0) : (cs.episodes ? cs.episodes.length : 0));
-          const mainSeasonCount = mainS.seasonsCount || (mainS.seasons ? mainS.seasons.length : 1);
-          const csSeasonCount = cs.seasonsCount || (cs.seasons ? cs.seasons.length : 1);
-
-          let finalSeasons = mainS.seasons;
-          let finalEpisodes = mainS.episodes;
-          if (csSeasonCount > mainSeasonCount || csEpCount > mainEpCount) {
-            finalSeasons = cs.seasons || mainS.seasons;
-            finalEpisodes = cs.episodes || mainS.episodes;
-          } else if (mainSeasonCount > csSeasonCount || mainEpCount >= csEpCount) {
-            finalSeasons = mainS.seasons || cs.seasons;
-            finalEpisodes = mainS.episodes || cs.episodes;
-          }
-
-          mainData.series[idx] = {
-            ...mainS,
-            ...cs,
-            seasons: finalSeasons,
-            episodes: finalEpisodes,
-            seasonsCount: Math.max(mainSeasonCount, csSeasonCount),
-            episodesCount: Math.max(mainEpCount, csEpCount)
-          };
+          mainData.series[idx] = deepMergeSeries(mainData.series[idx], cs);
         } else {
           mainData.series.unshift(cs);
         }
@@ -303,6 +371,23 @@ function writeContent(content) {
       console.warn(`[writeContent] Blocked suspicious reduction in movies: from ${current.movies.length} down to ${content.movies.length}`);
       return false;
     }
+    // Deep-merge all series from current on-disk catalog into content so NO series can EVER lose episodes!
+    if (Array.isArray(current.series) && Array.isArray(content.series)) {
+      for (let i = 0; i < content.series.length; i++) {
+        const s = content.series[i];
+        const cur = current.series.find(x => x.id === s.id || (x.title && s.title && x.title.trim().toLowerCase() === s.title.trim().toLowerCase()));
+        if (cur) {
+          content.series[i] = deepMergeSeries(cur, s);
+        }
+      }
+      // Also ensure any series present in current but missing in content is preserved
+      for (const cur of current.series) {
+        const has = content.series.some(x => x.id === cur.id || (x.title && cur.title && x.title.trim().toLowerCase() === cur.title.trim().toLowerCase()));
+        if (!has) {
+          content.series.unshift(cur);
+        }
+      }
+    }
   } catch (e) { }
 
   // Auto-sync custom/newly added movies and series to custom_catalog.local.json
@@ -329,13 +414,17 @@ function writeContent(content) {
     }
 
     if (Array.isArray(content.series)) {
-      for (const s of content.series) {
+      for (let i = 0; i < content.series.length; i++) {
+        const s = content.series[i];
         const isCustom = s.isCustom ||
           (s.id && (String(s.id).startsWith('series_') || String(s.id).startsWith('mb-s-') || String(s.id).startsWith('custom_')));
         if (isCustom) {
           const idx = custom.series.findIndex(x => x.id === s.id || (x.title && s.title && x.title.trim().toLowerCase() === s.title.trim().toLowerCase()));
           if (idx >= 0) {
-            custom.series[idx] = { ...custom.series[idx], ...s, isCustom: true };
+            const merged = deepMergeSeries(custom.series[idx], s);
+            merged.isCustom = true;
+            custom.series[idx] = merged;
+            content.series[i] = merged; // Guarantee content.series keeps the complete merged episodes!
           } else {
             custom.series.unshift({ ...s, isCustom: true });
           }
@@ -3495,25 +3584,15 @@ class AdminService {
   }
 
   /**
-   * Automated 15-Minute CDN Token Background Auto-Refresh Engine
-   * Continuously fetches fresh MovieBox CDN signatures in parallel batches so links NEVER expire.
+   * Automated CDN Token Auto-Refresh Engine (Fast Active Items Only)
+   * Refreshes active featured spotlight & ongoing items in seconds, NEVER overwriting disk with stale content.
    */
   async refreshAllCdnTokens() {
-    console.log('[CDN Refresher] ⚡ Starting active 15-minute background refresh of all MovieBox CDN streams...');
-    const content = readContent();
+    console.log('[CDN Refresher] ⚡ Refreshing active spotlight & ongoing MovieBox CDN streams...');
     let refreshedMovies = 0;
     let refreshedEpisodes = 0;
 
-    async function runBatch(tasks, concurrency = 8) {
-      const results = [];
-      for (let i = 0; i < tasks.length; i += concurrency) {
-        const chunk = tasks.slice(i, i + concurrency);
-        const chunkResults = await Promise.all(chunk.map(fn => fn().catch(() => null)));
-        results.push(...chunkResults);
-      }
-      return results;
-    }
-
+    const content = readContent();
     const tasks = [];
 
     // 1. Featured Spotlight
@@ -3537,66 +3616,42 @@ class AdminService {
       }
     }
 
-    // 2. Movies
-    for (const m of (content.movies || [])) {
-      const sId = m.subjectId || (m.id && m.id.startsWith('mb-m-') ? m.id.replace('mb-m-', '') : null);
-      if (sId) {
-        tasks.push(async () => {
-          const media = await movieboxService.resolveMedia(sId, m.detailPath || '', 0, 0);
-          if (media && media.streamUrl) {
-            m.streamUrl = media.streamUrl;
-            m.directStreamUrl = media.streamUrl;
-            const autoUrl = `/api/moviebox/stream?id=${sId}&path=${encodeURIComponent(m.detailPath || '')}&se=0&ep=0`;
-            m.servers = [
-              { name: 'Server 1 (Direct Fast CDN)', url: media.streamUrl, quality: '1080p', audio: m.dubLanguage || 'Hindi dub', isDirect: true },
-              { name: 'Server 2 (HD - Auto-Renewing 1080p)', url: autoUrl, quality: '1080p', audio: m.dubLanguage || 'Hindi dub', isDirect: true }
-            ];
-            refreshedMovies++;
-          }
-        });
-      }
-    }
-
-    // 3. Series Episodes
-    for (const s of (content.series || [])) {
-      const sId = s.subjectId || (s.id && s.id.startsWith('mb-s-') ? s.id.replace('mb-s-', '') : null);
-      if (sId && Array.isArray(s.seasons)) {
-        for (const season of s.seasons) {
-          const seNum = season.seasonNumber || season.season || 1;
-          if (Array.isArray(season.episodes)) {
-            for (const ep of season.episodes) {
-              const epNum = ep.number || ep.episode || 1;
-              tasks.push(async () => {
-                const media = await movieboxService.resolveMedia(sId, s.detailPath || '', seNum, epNum);
-                if (media && media.streamUrl) {
-                  ep.streamUrl = media.streamUrl;
-                  ep.directStreamUrl = media.streamUrl;
-                  const autoUrl = `/api/moviebox/stream?id=${sId}&path=${encodeURIComponent(s.detailPath || '')}&se=${seNum}&ep=${epNum}`;
-                  ep.servers = [
-                    { name: 'Server 1 (Direct Fast CDN)', url: media.streamUrl, quality: '1080p', audio: s.dubLanguage || 'Hindi dub', isDirect: true },
-                    { name: 'Server 2 (HD - Auto-Renewing 1080p)', url: autoUrl, quality: '1080p', audio: s.dubLanguage || 'Hindi dub', isDirect: true }
-                  ];
-                  refreshedEpisodes++;
-                }
-              });
-            }
+    // 2. Active Ongoing items (only refresh latest episode of currently active ongoing series)
+    try {
+      const ongoing = this.getOngoingRankings();
+      for (const oItem of (ongoing || [])) {
+        const oId = String(oItem.id || oItem).replace(/^mb-s-/, '');
+        const targetSeries = (content.series || []).find(s => s.id === oItem.id || String(s.id).replace(/^mb-s-/, '') === oId || String(s.subjectId) === oId);
+        if (targetSeries && Array.isArray(targetSeries.seasons) && targetSeries.seasons.length > 0) {
+          const lastSeason = targetSeries.seasons[targetSeries.seasons.length - 1];
+          if (Array.isArray(lastSeason.episodes) && lastSeason.episodes.length > 0) {
+            const lastEp = lastSeason.episodes[lastSeason.episodes.length - 1];
+            const sNum = lastSeason.seasonNumber || 1;
+            const epNum = lastEp.episode || lastEp.number || 1;
+            tasks.push(async () => {
+              const media = await movieboxService.resolveMedia(oId, targetSeries.detailPath || '', sNum, epNum);
+              if (media && media.streamUrl) {
+                lastEp.streamUrl = media.streamUrl;
+                lastEp.directStreamUrl = media.streamUrl;
+                refreshedEpisodes++;
+              }
+            });
           }
         }
       }
+    } catch (_) { }
+
+    // Execute in fast parallel batch
+    for (let i = 0; i < tasks.length; i += 6) {
+      await Promise.all(tasks.slice(i, i + 6).map(fn => fn().catch(() => null)));
     }
 
-    // Execute in parallel batches
-    await runBatch(tasks, 8);
+    // Always re-read fresh content from disk to avoid stale data race conditions!
+    const fresh = readContent();
+    if (content.featured) fresh.featured = content.featured;
+    writeContent(fresh);
 
-    // Sync top-level episodes
-    for (const s of (content.series || [])) {
-      if (s.seasons && s.seasons[0] && s.seasons[0].episodes) {
-        s.episodes = s.seasons[0].episodes;
-      }
-    }
-
-    writeContent(content);
-    console.log(`[CDN Refresher] ✅ Finished 15-min background refresh: ${refreshedMovies} movies & ${refreshedEpisodes} episodes refreshed at ${new Date().toLocaleTimeString()}`);
+    console.log(`[CDN Refresher] ✅ Finished refresh: ${refreshedMovies} movies & ${refreshedEpisodes} episodes refreshed at ${new Date().toLocaleTimeString()}`);
     return { success: true, refreshedMovies, refreshedEpisodes };
   }
 

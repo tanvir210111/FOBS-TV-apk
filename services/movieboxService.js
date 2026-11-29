@@ -663,8 +663,9 @@ class MovieBoxService {
       } catch (err) {}
     }
 
-    // Modern MovieBox endpoint fallback (e.g. moviebox01.com /wefeed-h5api-bff/detail)
-    if (!d && detailPath) {
+    // Modern MovieBox endpoint check: if initial domain failed OR returned series with 0/1 episodes, check moviebox01.com for full season release!
+    const needsMb01Check = !d || (detailPath && d?.subject?.subjectType === 2 && (!d.resource?.seasons || d.resource.seasons.length === 0 || (d.resource.seasons[0]?.maxEp || 0) <= 1));
+    if (needsMb01Check && detailPath) {
       try {
         const mb01Url = `https://moviebox01.com/wefeed-h5api-bff/detail?detailPath=${encodeURIComponent(detailPath)}`;
         const res01 = await axios.get(mb01Url, {
@@ -678,7 +679,13 @@ class MovieBoxService {
           timeout: 7000
         });
         if (res01.data?.data?.subject) {
-          d = res01.data.data;
+          const mb01Seasons = res01.data.data.resource?.seasons || [];
+          const curSeasons = d?.resource?.seasons || [];
+          const mb01MaxEp = mb01Seasons[0]?.maxEp || 0;
+          const curMaxEp = curSeasons[0]?.maxEp || 0;
+          if (!d || mb01MaxEp > curMaxEp || mb01Seasons.length > curSeasons.length) {
+            d = res01.data.data;
+          }
         }
       } catch (err01) {}
     }

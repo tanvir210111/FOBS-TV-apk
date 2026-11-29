@@ -6043,18 +6043,10 @@ app.listen(PORT, () => {
 
 
 // ============================================================
-// AUTOMATIC CDN TOKEN AUTO-REFRESH WORKER (EVERY 15 MIN)
+// AUTOMATIC CDN TOKEN AUTO-REFRESH WORKER (DISABLED - ON-DEMAND AUTO-RENEW ACTIVE)
+// Streams are dynamically renewed on-demand via /api/moviebox/stream.
+// Automatic multi-hour batch cycles are disabled to prevent database overwrite race conditions.
 // ============================================================
-const AUTO_REFRESH_INTERVAL_MS = 15 * 60 * 1000; // Runs every 15 minutes continuously
-if (isPrimaryWorker) setInterval(async () => {
-  try {
-    console.log('[Auto-Refresh Worker] 🔄 Running automatic 15-min CDN token refresh cycle...');
-    const result = await adminService.refreshAllCdnTokens();
-    console.log(`[Auto-Refresh Worker] ✓ Refreshed & verified ${result.refreshedMovies} movies & ${result.refreshedEpisodes} episodes at ${new Date().toLocaleTimeString()}`);
-  } catch (err) {
-    console.error('[Auto-Refresh Worker] Error during automatic CDN token refresh:', err.message);
-  }
-}, AUTO_REFRESH_INTERVAL_MS);
 
 // Pre-seed MovieBox importer regional & trending feeds for instantaneous admin tab browsing
 if (isPrimaryWorker) setTimeout(async () => {
@@ -6071,17 +6063,6 @@ if (isPrimaryWorker) setTimeout(async () => {
     console.error('[MovieBox Feeds] Pre-seed warning:', e.message);
   }
 }, 1000);
-
-// Also run initial CDN refresh on server startup after 3 seconds
-if (isPrimaryWorker) setTimeout(async () => {
-  try {
-    console.log('[Auto-Refresh Worker] 🚀 Initial CDN token auto-refresh starting...');
-    const res = await adminService.refreshAllCdnTokens();
-    console.log(`[Auto-Refresh Worker] 🚀 Initial refresh done: ${res.refreshedMovies} movies, ${res.refreshedEpisodes} episodes renewed.`);
-  } catch (e) {
-    console.error('[Auto-Refresh Worker] Initial refresh error:', e.message);
-  }
-}, 3000);
 
 // In-Memory Active Stream Token Keeper + Top-15 First-Chunk RAM Pre-Warmer
 setInterval(async () => {
