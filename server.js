@@ -1562,9 +1562,7 @@ app.get('/api/content', async (req, res) => {
       }
       data.curatedTrending = curated;
       const ongoing = adminService.getOngoingItems();
-      data.ongoing = Array.isArray(ongoing)
-        ? ongoing.filter(it => !fobsIdSet.has(String(it && typeof it === 'object' ? it.id : it)))
-        : ongoing;
+      data.ongoing = Array.isArray(ongoing) ? ongoing : [];
       data.homeSections = adminService.getHomeLayout();
       data.banglaSubtitle = special.banglaSubtitle;
       data.fobsSpecial = special.fobsSpecial;

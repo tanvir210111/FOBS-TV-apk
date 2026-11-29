@@ -4834,6 +4834,22 @@ class AdminService {
         result.push(clone);
       }
     });
+
+    // Also automatically include any series in catalog with isOngoing or Ongoing badge that isn't yet in rawItems
+    all.forEach(item => {
+      const isOg = item.isOngoing === true ||
+        (item.badgeLeft && item.badgeLeft.toLowerCase().includes('ongoing')) ||
+        (item.status && item.status.toLowerCase().includes('ongoing'));
+      if (isOg && item.id && !seen.has(item.id)) {
+        seen.add(item.id);
+        const clone = { ...item, isOngoing: true };
+        clone.badgeLeft = clone.badgeLeft || 'Ongoing';
+        clone.badgeRight = clone.badgeRight || (clone.isHindi ? 'Hindi' : (clone.dubLanguage || 'Original Audio'));
+        const epsCount = clone.episodes ? `${clone.episodes.length} Episodes` : (clone.duration || 'Full Series');
+        clone.badgeBottom = clone.badgeBottom || epsCount;
+        result.push(clone);
+      }
+    });
     return result;
   }
 
