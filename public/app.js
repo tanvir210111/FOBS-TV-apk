@@ -655,29 +655,26 @@ function playAppIntroAndSync() {
     loadSeedContent().catch(() => {});
   }
 
-  // Intro Sound: Unmute audio by default for cinematic FOBS TV intro experience
-  try {
-    video.muted = false;
-    video.volume = 1.0;
-  } catch (e) {}
+  // Intro Sound & Playback: Start muted to ensure zero mobile autoplay block, then safely attempt unmute
+  video.muted = true;
 
-  // Smooth playback: If already playing via HTML autoplay, keep playing without resetting currentTime!
   const startPlay = () => {
-    try {
-      video.muted = false;
-      video.volume = 1.0;
-    } catch (e) {}
-
-    if (!video.paused && video.currentTime > 0) {
-      return; // Already playing smoothly
-    }
     const playPromise = video.play();
     if (playPromise !== undefined) {
-      playPromise.catch((err) => {
-        console.warn('Intro sound autoplay policy fallback, retrying:', err);
+      playPromise.then(() => {
+        // Gently attempt unmute once playback is running
+        try {
+          video.muted = false;
+          video.volume = 1.0;
+        } catch (_) {
+          video.muted = true;
+        }
+      }).catch((err) => {
+        console.warn('Intro muted autoplay fallback:', err);
         video.muted = true;
         video.play().catch(() => {
-          finishIntroAndShowApp();
+          _videoFinished = true;
+          if (_syncFinished) finishIntroAndShowApp();
         });
       });
     }
@@ -687,6 +684,8 @@ function playAppIntroAndSync() {
   let _syncFinished = false;
   let _videoFinished = false;
   let _stallCheckTimer = null;
+  let _lastCurrentTime = -1;
+  let _stuckDurationMs = 0;
 
   // Update progress bar as video plays
   video.ontimeupdate = () => {
@@ -720,40 +719,69 @@ function playAppIntroAndSync() {
   // Auto-resume protection: If video is paused prematurely before end, resume smoothly
   video.onpause = () => {
     if (!_introFinished && video.currentTime < ((video.duration || 7.9) - 0.25)) {
+      video.muted = true; // Always mute when resuming so Android doesn't reject
       const p = video.play();
       if (p !== undefined) {
-        p.catch(() => {
-          video.muted = true;
-          video.play().catch(() => {});
-        });
+        p.catch(() => {});
       }
     }
   };
 
-  // Watchdog: ensures video does not stall waiting forever if mobile pauses playback
+  // Watchdog: ensures video does not stall waiting forever if mobile pauses playback or decoder stalls
   _stallCheckTimer = setInterval(() => {
     if (_introFinished) {
       if (_stallCheckTimer) clearInterval(_stallCheckTimer);
       return;
     }
-    if (video.ended || (video.duration && video.currentTime >= (video.duration - 0.3))) {
+    const curTime = video.currentTime || 0;
+    const dur = video.duration || 7.9;
+
+    // Detect if playback reached natural completion
+    if (video.ended || (dur > 0 && curTime >= (dur - 0.3))) {
       _videoFinished = true;
       if (progressFill) progressFill.style.width = '100%';
       if (_syncFinished) {
         if (_stallCheckTimer) clearInterval(_stallCheckTimer);
         finishIntroAndShowApp();
       }
-    } else if (video.paused && !_introFinished) {
-      video.muted = true;
-      video.play().catch(() => {
+      return;
+    }
+
+    // Detect stalled playback (time not advancing for > 1.2s)
+    if (Math.abs(curTime - _lastCurrentTime) < 0.05) {
+      _stuckDurationMs += 350;
+      if (_stuckDurationMs >= 1400) {
+        // Video paused or stalled on frame, resume it
+        video.muted = true;
+        const p = video.play();
+        if (p !== undefined) {
+          p.catch(() => {
+            _videoFinished = true;
+            if (_syncFinished) {
+              if (_stallCheckTimer) clearInterval(_stallCheckTimer);
+              finishIntroAndShowApp();
+            }
+          });
+        }
+      }
+      if (_stuckDurationMs >= 3000) {
+        // If stuck for over 3 seconds despite retries, safely complete intro
         _videoFinished = true;
         if (_syncFinished) {
           if (_stallCheckTimer) clearInterval(_stallCheckTimer);
           finishIntroAndShowApp();
         }
-      });
+      }
+    } else {
+      _stuckDurationMs = 0;
+      _lastCurrentTime = curTime;
     }
-  }, 450);
+
+    if (video.paused && !_introFinished) {
+      video.muted = true;
+      video.play().catch(() => {});
+    }
+  }, 350);
 
   // Background refresh: Fetch latest fresh content from backend while video plays!
   (async () => {
@@ -777,12 +805,12 @@ function playAppIntroAndSync() {
     }
   })();
 
-  // Fail-safe crash safety (14 seconds max - only triggers if device hardware fails to decode video)
+  // Fail-safe crash safety (8.5 seconds max - video is ~7.9s, only triggers if device freezes completely)
   setTimeout(() => {
     if (!_introFinished) {
       finishIntroAndShowApp();
     }
-  }, 14000);
+  }, 8500);
 }
 window.playAppIntroAndSync = playAppIntroAndSync;
 
