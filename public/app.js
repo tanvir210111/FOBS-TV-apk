@@ -698,13 +698,27 @@ function playAppIntroAndSync() {
   // Video runs full duration, then coordinates smoothly with background sync!
   video.onended = () => {
     _videoFinished = true;
-    finishIntroAndShowApp();
+    if (progressFill) progressFill.style.width = '100%';
+    if (_syncFinished) {
+      // Intro video completed AND content sync finished -> reveal app!
+      finishIntroAndShowApp();
+    } else {
+      // Intro video completed, waiting for background sync to finalize
+      if (statusText) statusText.innerText = 'Loading latest movies & series...';
+    }
   };
 
   video.onerror = () => {
     console.warn('Intro video playback notice, proceeding to app');
     _videoFinished = true;
-    finishIntroAndShowApp();
+    if (_syncFinished) finishIntroAndShowApp();
+  };
+
+  // Auto-resume protection: If video is paused prematurely before end, resume smoothly
+  video.onpause = () => {
+    if (!_introFinished && video.currentTime < ((video.duration || 7.9) - 0.2)) {
+      video.play().catch(() => {});
+    }
   };
 
   // Background refresh: Fetch latest fresh content from backend while video plays!
@@ -714,24 +728,23 @@ function playAppIntroAndSync() {
       const syncResult = await syncContentWithBackend({ isBackground: false, force: true });
       _syncFinished = true;
       if (statusText) statusText.innerText = 'Fresh content loaded!';
-      if (progressFill) progressFill.style.width = '100%';
-      // Fresh content loaded! Reveal app immediately with zero delay
-      setTimeout(() => {
+      // User requirement: Intro MUST complete! Do not dismiss until intro video finishes!
+      if (_videoFinished) {
         finishIntroAndShowApp();
-      }, 300);
+      }
     } catch (err) {
       console.warn('Intro background sync notice:', err.message);
       _syncFinished = true;
-      finishIntroAndShowApp();
+      if (_videoFinished) finishIntroAndShowApp();
     }
   })();
 
-  // Natural timeout safety (3.5 seconds max)
+  // Fail-safe crash safety (14 seconds max - only triggers if device hardware fails to decode video)
   setTimeout(() => {
     if (!_introFinished) {
       finishIntroAndShowApp();
     }
-  }, 3500);
+  }, 14000);
 }
 window.playAppIntroAndSync = playAppIntroAndSync;
 
@@ -1100,8 +1113,11 @@ async function syncContentWithBackend({ force = false, isBackground = false, isI
     saveContentToCache(data);
 
     try {
-      renderAllViews();
-      checkAppUpdate(data);
+      // If intro video is currently playing, avoid CPU spike so intro video plays smoothly at 60 FPS
+      if (_introFinished) {
+        renderAllViews();
+        checkAppUpdate(data);
+      }
     } catch (renderErr) {
       console.error('Error rendering views after content sync:', renderErr);
     }
