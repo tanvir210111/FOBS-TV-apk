@@ -119,7 +119,7 @@
   <!-- ============================================== -->
   <!-- APP STARTUP CINEMATIC INTRO VIDEO SPLASH       -->
   <!-- ============================================== -->
-  <div id="appIntroOverlay" class="app-intro-overlay">
+  <div id="appIntroOverlay" class="app-intro-overlay" onclick="if (typeof window.finishIntroAndShowApp === 'function') window.finishIntroAndShowApp(); else { this.style.setProperty('display', 'none', 'important'); this.remove(); }">
     <video id="appIntroVideo" class="app-intro-video" poster="assets/intro_poster.png" autoplay playsinline webkit-playsinline preload="auto">
       <source src="assets/intro.mp4" type="video/mp4">
     </video>
@@ -137,7 +137,7 @@
   </div>
 
   <script>
-    // Fail-safe: Always dismiss intro splash within 6.5 seconds max so PC/Mobile/TV never gets stuck
+    // Fail-safe: Always dismiss intro splash within 3.5 seconds max so PC/Mobile/TV never gets stuck
     window._introInlineFailsafe = setTimeout(function() {
       try {
         var ov = document.getElementById('appIntroOverlay');
@@ -152,7 +152,7 @@
           }
         }
       } catch(e) {}
-    }, 6500);
+    }, 3500);
   </script>
 
   <!-- Mobile Frame Container -->

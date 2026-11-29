@@ -698,27 +698,13 @@ function playAppIntroAndSync() {
   // Video runs full duration, then coordinates smoothly with background sync!
   video.onended = () => {
     _videoFinished = true;
-    if (_syncFinished) {
-      finishIntroAndShowApp();
-    } else {
-      // Intro video reached end, hold on last frame while background sync completes
-      try { video.pause(); } catch(e){}
-      if (progressFill) progressFill.style.width = '100%';
-      if (statusText) statusText.innerText = 'Loading latest movies & series...';
-      setTimeout(() => {
-        if (!_introFinished) finishIntroAndShowApp();
-      }, 2800);
-    }
+    finishIntroAndShowApp();
   };
 
   video.onerror = () => {
     console.warn('Intro video playback notice, proceeding to app');
     _videoFinished = true;
-    if (_syncFinished) {
-      finishIntroAndShowApp();
-    } else {
-      setTimeout(() => { if (!_introFinished) finishIntroAndShowApp(); }, 2000);
-    }
+    finishIntroAndShowApp();
   };
 
   // Background refresh: Fetch latest fresh content from backend while video plays!
@@ -728,23 +714,24 @@ function playAppIntroAndSync() {
       const syncResult = await syncContentWithBackend({ isBackground: false, force: true });
       _syncFinished = true;
       if (statusText) statusText.innerText = 'Fresh content loaded!';
-      if (_videoFinished) {
-        // Video already finished, content is ready -> reveal fresh app NOW!
+      if (progressFill) progressFill.style.width = '100%';
+      // Fresh content loaded! Reveal app immediately with zero delay
+      setTimeout(() => {
         finishIntroAndShowApp();
-      }
+      }, 300);
     } catch (err) {
       console.warn('Intro background sync notice:', err.message);
       _syncFinished = true;
-      if (_videoFinished) finishIntroAndShowApp();
+      finishIntroAndShowApp();
     }
   })();
 
-  // Natural timeout safety
+  // Natural timeout safety (3.5 seconds max)
   setTimeout(() => {
     if (!_introFinished) {
       finishIntroAndShowApp();
     }
-  }, 6800);
+  }, 3500);
 }
 window.playAppIntroAndSync = playAppIntroAndSync;
 
@@ -756,13 +743,6 @@ function finishIntroAndShowApp() {
   if (window._introInlineFailsafe) {
     try { clearTimeout(window._introInlineFailsafe); } catch(e){}
   }
-
-  // Pre-render all views before fading out so all feeds have fresh content instantly!
-  try {
-    if (typeof renderAllViews === 'function') {
-      renderAllViews();
-    }
-  } catch(e) {}
 
   const overlay = document.getElementById('appIntroOverlay');
   const video = document.getElementById('appIntroVideo');
@@ -785,6 +765,7 @@ function finishIntroAndShowApp() {
     document.documentElement.style.setProperty('overflow-y', 'auto', 'important');
   } catch(e) {}
 
+  // IMMEDIATELY HIDE & REMOVE OVERLAY
   if (overlay) {
     overlay.classList.add('fade-out');
     overlay.style.pointerEvents = 'none';
@@ -811,8 +792,11 @@ function finishIntroAndShowApp() {
     _pendingNavBarInset = null;
   }
 
+  // Pre-render all views smoothly
   try {
-    renderAllViews();
+    if (typeof renderAllViews === 'function') {
+      renderAllViews();
+    }
   } catch (err) {
     console.error('renderAllViews error during startup:', err);
   }
@@ -967,19 +951,23 @@ window.loadCachedContent = loadCachedContent;
 
 function saveContentToCache(data) {
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify(data));
+    const cachedData = {
+      ...data,
+      liveTv: Array.isArray(data.liveTv) ? data.liveTv.slice(0, 150) : []
+    };
+    localStorage.setItem(CACHE_KEY, JSON.stringify(cachedData));
     localStorage.setItem(SYNC_KEY, Date.now().toString());
   } catch (e) {
     console.warn('Full cache exceeded quota, saving lightweight catalog:', e);
     try {
       const light = {
         featured: data.featured,
-        movies: data.movies,
-        series: (data.series || []).map(s => {
+        movies: (data.movies || []).slice(0, 100),
+        series: (data.series || []).slice(0, 100).map(s => {
           const { seasons, episodes, ...rest } = s;
           return rest;
         }),
-        liveTv: data.liveTv,
+        liveTv: (data.liveTv || []).slice(0, 50),
         upcoming: data.upcoming
       };
       localStorage.setItem(CACHE_KEY, JSON.stringify(light));
