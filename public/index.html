@@ -744,14 +744,25 @@
           <span class="count-badge live-pulse-badge" id="liveTvCountBadge"><span class="pulse-dot"></span> 24/7 LIVE</span>
         </div>
 
+        <!-- Live TV Search & Filter -->
+        <div class="livetv-search-box" style="margin: 6px 16px 12px 16px; position: relative;">
+          <i class="fa-solid fa-magnifying-glass" style="position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: rgba(255,255,255,0.4); font-size: 13px; pointer-events: none;"></i>
+          <input type="text" id="liveTvSearchInput" placeholder="Search 13,000+ live channels by name..." oninput="handleLiveTvSearch(this.value)" style="width: 100%; box-sizing: border-box; padding: 10px 14px 10px 38px; border-radius: 20px; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12); color: #fff; font-size: 13px; outline: none;">
+        </div>
+
         <!-- Live TV Category Pills Filter -->
         <div class="livetv-category-bar" id="liveTvCategoryBar">
           <button class="livetv-cat-pill active" onclick="filterLiveTvCategory('All')">All</button>
           <button class="livetv-cat-pill" onclick="filterLiveTvCategory('Bangladesh')">🇧🇩 Bangladesh</button>
           <button class="livetv-cat-pill" onclick="filterLiveTvCategory('Sports')">⚽ Sports</button>
-          <button class="livetv-cat-pill" onclick="filterLiveTvCategory('News')">📰 News</button>
           <button class="livetv-cat-pill" onclick="filterLiveTvCategory('Entertainment')">🎬 Entertainment</button>
+          <button class="livetv-cat-pill" onclick="filterLiveTvCategory('News')">📰 News</button>
+          <button class="livetv-cat-pill" onclick="filterLiveTvCategory('India')">🇮🇳 India</button>
+          <button class="livetv-cat-pill" onclick="filterLiveTvCategory('Kids')">👶 Kids</button>
           <button class="livetv-cat-pill" onclick="filterLiveTvCategory('Music')">🎵 Music</button>
+          <button class="livetv-cat-pill" onclick="filterLiveTvCategory('Islamic')">🕌 Islamic</button>
+          <button class="livetv-cat-pill" onclick="filterLiveTvCategory('USA')">🇺🇸 USA</button>
+          <button class="livetv-cat-pill" onclick="filterLiveTvCategory('UK')">🇬🇧 UK</button>
         </div>
 
         <div class="live-tv-grid" id="liveTvGrid">

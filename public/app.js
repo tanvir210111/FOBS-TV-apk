@@ -2744,7 +2744,9 @@ function renderHomeFeeds() {
   const homeLiveTvContainer = document.getElementById('homeLiveTvList');
   if (homeLiveTvContainer) {
     if (liveTv.length > 0) {
-      homeLiveTvContainer.innerHTML = liveTv.map(item => `
+      const featuredHomeLive = liveTv.filter(c => c.category === 'Bangladesh' || c.category === 'Sports').slice(0, 30);
+      const listToShow = featuredHomeLive.length > 0 ? featuredHomeLive : liveTv.slice(0, 30);
+      homeLiveTvContainer.innerHTML = listToShow.map(item => `
         <div class="media-card" onclick='openLiveTvPlayer("${item.id}")'>
           <div class="card-poster-wrap" style="height: 120px; display: flex; align-items: center; justify-content: center; background: #1c1d27;">
             <img src="${item.logo || 'assets/fobs_logo.png'}" alt="${item.title}" class="channel-logo-img" style="width: 52px; height: 52px; margin-bottom: 0;" data-name="${encodeURIComponent(item.title || '')}" onerror="handleLiveChannelImgError(this)">
@@ -3886,12 +3888,26 @@ function renderAllAnime() {
 }
 
 let currentLiveTvCategory = 'All';
+let currentLiveTvSearchQuery = '';
+let liveTvDisplayLimit = 120;
+
+function handleLiveTvSearch(val) {
+  currentLiveTvSearchQuery = (val || '').trim().toLowerCase();
+  liveTvDisplayLimit = 120;
+  renderLiveTv();
+}
 
 function filterLiveTvCategory(cat) {
   currentLiveTvCategory = cat;
+  liveTvDisplayLimit = 120;
   document.querySelectorAll('#liveTvCategoryBar .livetv-cat-pill').forEach(btn => {
     btn.classList.toggle('active', btn.innerText.includes(cat) || (cat === 'All' && btn.innerText.trim() === 'All'));
   });
+  renderLiveTv();
+}
+
+function loadMoreLiveTvChannels() {
+  liveTvDisplayLimit += 120;
   renderLiveTv();
 }
 
@@ -3943,32 +3959,69 @@ function renderLiveTv() {
   const grid = document.getElementById('liveTvGrid');
   if (!grid) return;
 
-  const filtered = currentLiveTvCategory === 'All' 
-    ? liveTv 
-    : liveTv.filter(c => (c.category && c.category.toLowerCase().includes(currentLiveTvCategory.toLowerCase())) || 
-                         (currentLiveTvCategory === 'Bangladesh' && (c.country === 'bd' || c.language === 'Bangla')) ||
-                         (currentLiveTvCategory === 'India' && (c.country === 'in' || c.language === 'Hindi')));
+  let filtered = liveTv;
+  if (currentLiveTvCategory !== 'All') {
+    const cLower = currentLiveTvCategory.toLowerCase();
+    filtered = filtered.filter(c => {
+      const cat = (c.category || '').toLowerCase();
+      const grp = (c.groupTitle || '').toLowerCase();
+      if (cat.includes(cLower) || grp.includes(cLower)) return true;
+      if (currentLiveTvCategory === 'Bangladesh' && (c.country === 'bd' || c.language === 'Bangla')) return true;
+      if (currentLiveTvCategory === 'India' && (c.country === 'in' || c.language === 'Hindi')) return true;
+      if (currentLiveTvCategory === 'Sports' && (cat.includes('sport') || grp.includes('sport'))) return true;
+      if (currentLiveTvCategory === 'News' && (cat.includes('news') || grp.includes('news'))) return true;
+      if (currentLiveTvCategory === 'Entertainment' && (cat.includes('entertainment') || grp.includes('movie') || grp.includes('cinema'))) return true;
+      if (currentLiveTvCategory === 'Kids' && (cat.includes('kids') || grp.includes('kids') || grp.includes('cartoon') || grp.includes('animation'))) return true;
+      if (currentLiveTvCategory === 'Music' && (cat.includes('music') || grp.includes('music'))) return true;
+      if (currentLiveTvCategory === 'Islamic' && (cat.includes('islamic') || grp.includes('islamic') || grp.includes('quran'))) return true;
+      if (currentLiveTvCategory === 'USA' && (c.country === 'us' || grp.includes('usa'))) return true;
+      if (currentLiveTvCategory === 'UK' && (c.country === 'uk' || grp.includes('uk'))) return true;
+      return false;
+    });
+  }
+
+  if (currentLiveTvSearchQuery) {
+    const q = currentLiveTvSearchQuery;
+    filtered = filtered.filter(c => 
+      (c.title && c.title.toLowerCase().includes(q)) || 
+      (c.name && c.name.toLowerCase().includes(q)) ||
+      (c.groupTitle && c.groupTitle.toLowerCase().includes(q))
+    );
+  }
 
   const countBadge = document.getElementById('liveTvCountBadge');
   if (countBadge) {
     countBadge.innerHTML = `<span class="pulse-dot"></span> ${filtered.length} Channels LIVE`;
   }
 
-  if (filtered.length > 0) {
-    grid.innerHTML = filtered.map(item => {
-      const logoUrl = item.logo || item.poster || 'assets/fobs_logo.png';
-      return `
-        <div class="live-channel-card" onclick='openLiveTvPlayer("${item.id}")'>
-          <span class="live-tag-pill">● LIVE</span>
-          <img src="${logoUrl}" alt="${item.title}" class="channel-logo-img" loading="lazy" data-name="${encodeURIComponent(item.title || '')}" onerror="handleLiveChannelImgError(this)">
-          <div class="channel-title">${item.title}</div>
-          <div class="channel-sub">${item.category || 'Live TV'} • ${item.language || 'HD'}</div>
-        </div>
-      `;
-    }).join('');
-  } else {
-    grid.innerHTML = `<div class="empty-category-msg"><i class="fa-solid fa-satellite-dish"></i> No channels found in this category</div>`;
+  if (filtered.length === 0) {
+    grid.innerHTML = `<div class="empty-category-msg"><i class="fa-solid fa-satellite-dish"></i> No channels found${currentLiveTvSearchQuery ? ` matching "${currentLiveTvSearchQuery}"` : ' in this category'}</div>`;
+    return;
   }
+
+  const visibleChannels = filtered.slice(0, liveTvDisplayLimit);
+  const cardsHtml = visibleChannels.map(item => {
+    const logoUrl = item.logo || item.poster || 'assets/channels/channels.svg';
+    return `
+      <div class="live-channel-card" onclick='openLiveTvPlayer("${item.id}")'>
+        <span class="live-tag-pill">● LIVE</span>
+        <img src="${logoUrl}" alt="${item.title}" class="channel-logo-img" loading="lazy" data-name="${encodeURIComponent(item.title || '')}" onerror="handleLiveChannelImgError(this)">
+        <div class="channel-title">${item.title}</div>
+        <div class="channel-sub">${item.category || 'Live TV'} • ${item.language || 'HD'}</div>
+      </div>
+    `;
+  }).join('');
+
+  const hasMore = filtered.length > liveTvDisplayLimit;
+  const loadMoreBtn = hasMore ? `
+    <div style="grid-column: 1 / -1; display: flex; justify-content: center; padding: 24px 0 36px 0;">
+      <button class="btn-primary" onclick="loadMoreLiveTvChannels()" style="padding: 12px 28px; border-radius: 24px; font-weight: 600; font-size: 14px; cursor: pointer; display: flex; align-items: center; gap: 8px;">
+        <i class="fa-solid fa-angles-down"></i> Load More Channels (Showing ${visibleChannels.length} of ${filtered.length})
+      </button>
+    </div>
+  ` : '';
+
+  grid.innerHTML = cardsHtml + loadMoreBtn;
 }
 
 // Filter helper
@@ -4568,22 +4621,26 @@ function openPlayerById(type, id) {
 
 // Open Live TV Player
 function openLiveTvPlayer(id) {
-  const channel = appState.content.liveTv.find(t => t.id === id);
+  const channel = (appState.content.liveTv || []).find(t => t.id === id);
   if (!channel) return;
 
   const mockMedia = {
     id: channel.id,
     type: 'liveTv',
     title: `${channel.title} [LIVE]`,
-    language: channel.language,
+    language: channel.language || 'HD',
     year: '2026',
     country: 'Live Stream',
-    genre: channel.category,
+    genre: channel.category || 'Live TV',
     rating: '9.9',
     imdbRating: '9.9',
     streamUrl: channel.streamUrl,
-    poster: channel.logo,
-    audioTracks: ['Hindi dub']
+    poster: channel.logo || channel.poster,
+    servers: channel.servers || [
+      { name: 'Server 1 (HLS Live Stream)', url: channel.streamUrl, isDirect: true },
+      { name: 'Server 2 (MPEG-TS Live Stream)', url: channel.streamUrl.replace(/\.m3u8$/i, '.ts'), isDirect: true }
+    ],
+    audioTracks: ['Live Audio']
   };
 
   openPlayer(mockMedia);
