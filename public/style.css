@@ -1164,7 +1164,8 @@ body {
 }
 
 .player-view-overlay.open {
-  display: flex;
+  display: flex !important;
+  z-index: 9999999 !important;
 }
 
 body:not(.is-fullscreen) .player-view-overlay.open {

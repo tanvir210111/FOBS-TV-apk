@@ -3153,9 +3153,6 @@ function renderHomeFeeds() {
         else if (sec.type === 'anime') listId = 'homeAnimeList';
         else if (sec.type === 'series') listId = 'homeSeriesList';
         else if (sec.type === 'movies') listId = 'homeMoviesList';
-        else if (sec.id === 'korean-drama') listId = 'homeKdramaList';
-        else if (sec.id === 'hollywood-movies') listId = 'homeHollywoodList';
-        else if (sec.id === 'bollywood-movies') listId = 'homeBollywoodList';
 
         const listEl = listId ? document.getElementById(listId) : null;
         const sectionEl = listEl ? listEl.closest('.content-section') : null;
@@ -3165,11 +3162,6 @@ function renderHomeFeeds() {
             sectionEl.style.display = 'none';
           } else {
             sectionEl.style.display = 'block';
-            const titleEl = sectionEl.querySelector('.section-title');
-            if (titleEl && sec.title) {
-              titleEl.textContent = sec.title;
-            }
-            homeTab.appendChild(sectionEl);
           }
         } else if (sec.enabled !== false && sec.type === 'category') {
           const keyword = (sec.category || sec.title || '').trim().toLowerCase();
@@ -3202,7 +3194,12 @@ function renderHomeFeeds() {
                   ${matched.map(it => it._isMovie ? renderMovieCardItem(it) : renderSeriesCardItem(it)).join('')}
                 </div>
               `;
-              homeTab.appendChild(dynSec);
+              const commBanner = homeTab.querySelector('.home-community-banner');
+              if (commBanner) {
+                homeTab.insertBefore(dynSec, commBanner);
+              } else {
+                homeTab.appendChild(dynSec);
+              }
             }
           }
         }
@@ -12335,7 +12332,11 @@ async function findOfflineMediaRecord(id, storedItem) {
 }
 
 async function playDownloadedMedia(id) {
-  closeDownloadsView();
+  const dlOverlay = document.getElementById('downloadsOverlay');
+  if (dlOverlay) {
+    dlOverlay.classList.remove('open');
+    dlOverlay.style.display = 'none';
+  }
   if (typeof hideConnectingLoader === 'function') hideConnectingLoader();
   const cOverlay = document.getElementById('fobsConnectingOverlay');
   if (cOverlay) { cOverlay.style.display = 'none'; cOverlay.style.opacity = '0'; }
@@ -12359,15 +12360,18 @@ async function playDownloadedMedia(id) {
     } catch (_) {}
   }
 
-  let offlineItem = await findOfflineMediaRecord(id, storedItem);
+  let offlineItem = storedItem ? { ...storedItem } : null;
+  let videoBlob = null;
 
-  if (storedItem) {
-    offlineItem = { ...storedItem, ...(offlineItem || {}) };
-  }
-
-  let videoBlob = offlineItem ? (offlineItem.videoBlob || offlineItem.chunks || offlineItem.blob) : null;
-  if (videoBlob && !(videoBlob instanceof Blob)) {
-    videoBlob = new Blob([videoBlob], { type: 'video/mp4' });
+  if (!isNativeReady) {
+    offlineItem = await findOfflineMediaRecord(id, storedItem);
+    if (storedItem) {
+      offlineItem = { ...storedItem, ...(offlineItem || {}) };
+    }
+    videoBlob = offlineItem ? (offlineItem.videoBlob || offlineItem.chunks || offlineItem.blob) : null;
+    if (videoBlob && !(videoBlob instanceof Blob)) {
+      videoBlob = new Blob([videoBlob], { type: 'video/mp4' });
+    }
   }
 
   if (!videoUrl && offlineItem && videoBlob) {
@@ -13112,9 +13116,6 @@ function closeDownloadsView(e) {
   if (overlay) {
     overlay.classList.remove('open');
     overlay.style.display = 'none';
-  }
-  if (typeof switchMainTab === 'function') {
-    switchMainTab('me');
   }
 }
 window.closeDownloadsView = closeDownloadsView;

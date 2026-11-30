@@ -3793,8 +3793,8 @@ app.get('/api/download', async (req, res) => {
     downloadHeaders['Referer'] = 'https://pkembed.site/';
   }
 
-  // For /api/download, enable buffer-assisted acceleration for maximum throughput
-  res.setHeader('X-Accel-Buffering', 'yes');
+  // For /api/download, disable proxy buffering so packets stream immediately without disk stall
+  res.setHeader('X-Accel-Buffering', 'no');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
 
   if (req.socket && typeof req.socket.setNoDelay === 'function') {

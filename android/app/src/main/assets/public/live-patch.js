@@ -2920,7 +2920,11 @@
 
   // Full standalone override of playDownloadedMedia with robust offline playback & dual subtitles
   window.playDownloadedMedia = async function (id) {
-    if (typeof closeDownloadsView === 'function') closeDownloadsView();
+    const dlOverlay = document.getElementById('downloadsOverlay');
+    if (dlOverlay) {
+      dlOverlay.classList.remove('open');
+      dlOverlay.style.display = 'none';
+    }
 
     const cOverlay = document.getElementById('fobsConnectingOverlay');
     if (cOverlay) { cOverlay.style.display = 'none'; cOverlay.style.opacity = '0'; }
@@ -2945,15 +2949,18 @@
       } catch (_) { }
     }
 
-    let offlineItem = await findOfflineMediaRecord(id, storedItem);
+    let offlineItem = storedItem ? { ...storedItem } : null;
+    let videoBlob = null;
 
-    if (storedItem) {
-      offlineItem = { ...storedItem, ...(offlineItem || {}) };
-    }
-
-    let videoBlob = offlineItem ? (offlineItem.videoBlob || offlineItem.chunks || offlineItem.blob) : null;
-    if (videoBlob && !(videoBlob instanceof Blob)) {
-      try { videoBlob = new Blob([videoBlob], { type: 'video/mp4' }); } catch (_) { videoBlob = null; }
+    if (!isNativeReady) {
+      offlineItem = await findOfflineMediaRecord(id, storedItem);
+      if (storedItem) {
+        offlineItem = { ...storedItem, ...(offlineItem || {}) };
+      }
+      videoBlob = offlineItem ? (offlineItem.videoBlob || offlineItem.chunks || offlineItem.blob) : null;
+      if (videoBlob && !(videoBlob instanceof Blob)) {
+        try { videoBlob = new Blob([videoBlob], { type: 'video/mp4' }); } catch (_) { videoBlob = null; }
+      }
     }
 
     const videoPlayer = document.getElementById('mainVideoPlayer');
@@ -3921,7 +3928,7 @@
 
   // Trigger force update popup smoothly AFTER intro has concluded
   setTimeout(enforceForceUpdatePopup, 5500);
-  setInterval(cleanOldAppUpdateModal, 1000);
+  setTimeout(cleanOldAppUpdateModal, 6000);
 
   // 17. Fix Mobile App Video Reports API endpoint
   window.submitVideoReport = async function () {
@@ -10231,20 +10238,20 @@ window.renderDownloadsList = renderDownloadsList;;
         if (!res.ok) return;
         const data = await res.json();
         if (data && data.success && data.data) {
+          const newJson = JSON.stringify(data.data);
+          if (window._lastCuratedTrendingJson === newJson) return; // No change, prevent blinking!
+          window._lastCuratedTrendingJson = newJson;
           window.curatedTrending = data.data;
           if (window.appState && window.appState.content) {
             window.appState.content.curatedTrending = data.data;
           }
           renderCuratedHomeTrending();
-          if (typeof renderHomeFeeds === 'function') {
-            try { renderHomeFeeds(); } catch (_) {}
-          }
         }
       } catch (_) {}
     }
 
     setTimeout(loadCuratedTrendingForApp, 600);
-    setInterval(loadCuratedTrendingForApp, 45000);
+    setInterval(loadCuratedTrendingForApp, 180000);
 
     // Hook renderHomeFeeds to ALWAYS force curated Home trending immediately after
     if (typeof window.renderHomeFeeds === 'function') {
