@@ -3367,6 +3367,10 @@ app.all('/api/live-proxy', async (req, res) => {
       res.setHeader('Content-Type', 'application/vnd.apple.mpegurl');
       res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
 
+      const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'https';
+      const host = req.headers['x-forwarded-host'] || req.get('host') || 'fobstv.duckdns.org';
+      const proxyBase = `${protocol}://${host}/api/live-proxy?url=`;
+
       const lines = String(m3u8Resp.data).split('\n');
       const rewritten = lines.map(line => {
         const trimmed = line.trim();
@@ -3377,7 +3381,7 @@ app.all('/api/live-proxy', async (req, res) => {
         } else if (!trimmed.startsWith('http')) {
           segUrl = `${finalOrigin}${finalBasePath}${trimmed}`;
         }
-        return `/api/live-proxy?url=${encodeURIComponent(segUrl)}`;
+        return `${proxyBase}${encodeURIComponent(segUrl)}`;
       }).join('\n');
 
       return res.send(rewritten);

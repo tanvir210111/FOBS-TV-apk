@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.8.0 (MovieBox Official ESub Proxy & Universal Auto-Sync & Running Notice Ticker)
+// FOBS TV Live OTA Patch Bundle v2.8.1 (Live TV Playback & Dynamic Audio & Subtitle Suppression & Running Notice Ticker)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.8.0 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.8.0';
+  console.log('⚡ FOBS TV Live Patch v2.8.1 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.8.1';
 
   // 0. Auto-switch APK traffic to fobstv.mediascopeit.tech with Cloudflare Tunnel fallback
   try {
@@ -9452,26 +9452,10 @@ window.renderDownloadsList = renderDownloadsList;;
       window.addEventListener('touchcancel', onTouchEnd, { capture: true, passive: true });
     }
 
-    // 39.4 Dynamic Injection of Sub Auto-Sync Button
+    // 39.4 Sub Auto-Sync Button Completely Removed per user request
     function injectSubAutoSyncButton() {
-      const reportBtn = document.getElementById('btnReportIssue');
-      if (!reportBtn) return;
-      if (document.getElementById('btnSubAutoSync')) return;
-
-      const btn = document.createElement('button');
-      btn.className = 'action-strip-btn auto-sync-btn';
-      btn.id = 'btnSubAutoSync';
-      btn.title = 'Auto Sync Subtitles to Video Runtime';
-      btn.style.cssText = 'background: rgba(0, 242, 254, 0.08); border-color: rgba(0, 242, 254, 0.25);';
-      btn.onclick = () => { if (typeof window.autoSyncSubtitlesToVideo === 'function') window.autoSyncSubtitlesToVideo(); };
-      btn.innerHTML = `
-        <i class="fa-solid fa-bolt" style="color: #00f2fe;"></i>
-        <span style="color: #00f2fe; font-weight: 600;">Auto Sync</span>
-      `;
-
-      if (reportBtn.parentNode) {
-        reportBtn.parentNode.insertBefore(btn, reportBtn.nextSibling);
-      }
+      const existing = document.getElementById('btnSubAutoSync');
+      if (existing) existing.remove();
     }
 
     // 39.5 In-Video Subtitles (Touch-Free: Zero Seek / Runtime Conflict)
@@ -11384,7 +11368,10 @@ window.renderDownloadsList = renderDownloadsList;;
       // Fetch Active Notice from Backend
       window.fetchAndApplyRunningNotice = async function() {
         try {
-          const baseUrl = window.API_BASE_URL || (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '');
+          let baseUrl = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || '';
+          if (!baseUrl && (window.location.hostname === 'localhost' || window.location.protocol === 'file:' || window.location.protocol === 'capacitor:')) {
+            baseUrl = 'https://fobstv.duckdns.org';
+          }
           const res = await fetch(`${baseUrl}/api/running-notices/active?_t=${Date.now()}`);
           if (!res.ok) return;
           const data = await res.json();
@@ -11412,7 +11399,8 @@ window.renderDownloadsList = renderDownloadsList;;
       };
 
       // Poll immediately and periodically
-      setTimeout(window.fetchAndApplyRunningNotice, 1000);
+      setTimeout(window.fetchAndApplyRunningNotice, 300);
+      setTimeout(window.fetchAndApplyRunningNotice, 1500);
       setInterval(window.fetchAndApplyRunningNotice, 25000);
 
       // Re-check whenever page gains visibility
@@ -11426,5 +11414,106 @@ window.renderDownloadsList = renderDownloadsList;;
     }
   })();
 
-  console.log('✅ FOBS TV Live Patch v2.8.0 active: Real-Time Presence, Watch History Sync, Offline Fixes & Running Notice Ticker.');
+  // ============================================================
+  // 38. LIVE TV DYNAMIC AUDIO & SUBTITLE SUPPRESSION & AUTO-SYNC REMOVAL
+  // ============================================================
+  (function initLiveTvAndAutoSyncController() {
+    try {
+      // 1. Remove Auto-Sync buttons everywhere
+      function removeAutoSyncButtons() {
+        const btns = document.querySelectorAll('#btnSubAutoSync, .auto-sync-btn');
+        btns.forEach(b => b.remove());
+      }
+      removeAutoSyncButtons();
+      setInterval(removeAutoSyncButtons, 2000);
+
+      // 2. Wrap openLiveTvPlayer
+      const origOpenLiveTv = window.openLiveTvPlayer;
+      window.openLiveTvPlayer = function(id) {
+        const channel = (window.appState?.content?.liveTv || []).find(t => t.id === id);
+        if (!channel) {
+          if (typeof origOpenLiveTv === 'function') origOpenLiveTv(id);
+          return;
+        }
+
+        const rawUrl = channel.streamUrl || (channel.servers && channel.servers[0]?.url) || '';
+        const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.duckdns.org';
+        const proxiedHls = `${apiBase}/api/live-proxy?url=${encodeURIComponent(rawUrl)}`;
+        const proxiedTs = `${apiBase}/api/live-proxy?url=${encodeURIComponent(rawUrl.replace(/\.m3u8$/i, '.ts'))}`;
+
+        const langLabel = channel.language ? (channel.language.toLowerCase().includes('audio') ? channel.language : `${channel.language} Audio`) : 'Live Audio';
+        const isHttps = rawUrl.startsWith('https://');
+
+        const mockMedia = {
+          id: channel.id,
+          type: 'liveTv',
+          title: `${channel.title} [LIVE]`,
+          language: channel.language || 'Bangla',
+          year: '2026',
+          country: channel.country || 'Live Stream',
+          genre: channel.category || 'Live TV',
+          rating: '9.9',
+          imdbRating: '9.9',
+          streamUrl: isHttps ? rawUrl : proxiedHls,
+          rawStreamUrl: rawUrl,
+          poster: channel.logo || channel.poster || 'assets/channels/channels.svg',
+          servers: isHttps ? [
+            { name: 'Server 1 (Direct Stream)', url: rawUrl, isDirect: true },
+            { name: 'Server 2 (High-Speed Proxy)', url: proxiedHls, isDirect: true },
+            { name: 'Server 3 (MPEG-TS Live)', url: proxiedTs, isDirect: true }
+          ] : [
+            { name: 'Server 1 (High-Speed Proxy)', url: proxiedHls, isDirect: true },
+            { name: 'Server 2 (MPEG-TS Live)', url: proxiedTs, isDirect: true },
+            { name: 'Server 3 (Direct Raw Stream)', url: rawUrl, isDirect: true }
+          ],
+          audioTracks: [langLabel],
+          selectedAudio: langLabel
+        };
+
+        if (window.appState) {
+          window.appState.currentAudioTrack = langLabel;
+        }
+        const dubText = document.getElementById('currentDubText');
+        if (dubText) dubText.innerText = langLabel;
+
+        if (typeof window.openPlayer === 'function') {
+          window.openPlayer(mockMedia);
+        }
+      };
+
+      // 3. Wrap openPlayer to enforce Live TV rules (no subtitles, dynamic audio)
+      if (typeof window.openPlayer === 'function') {
+        const prevOpen = window.openPlayer;
+        window.openPlayer = function(media, episodeIndex, resumeSeekTime) {
+          const ret = prevOpen.apply(this, arguments);
+          if (media && media.type === 'liveTv') {
+            // Disable subtitles completely
+            const subBtns = document.querySelectorAll('#playerSubtitleBtnLabel, #actionSubBtn, #lsSubtitleBtn, .player-sub-btn, #subTrackBtn');
+            subBtns.forEach(b => b.style.setProperty('display', 'none', 'important'));
+            const subOverlay = document.getElementById('customSubtitleOverlay');
+            if (subOverlay) subOverlay.innerHTML = '';
+            const subTrack = document.getElementById('mainSubtitleTrack');
+            if (subTrack) subTrack.src = '';
+            const inVidSub = document.getElementById('inVideoSubContainer');
+            if (inVidSub) inVidSub.innerHTML = '';
+
+            // Dynamic Audio label
+            const liveAudio = media.language ? (media.language.toLowerCase().includes('audio') ? media.language : `${media.language} Audio`) : 'Live Audio';
+            const dubText = document.getElementById('currentDubText');
+            if (dubText) dubText.innerText = liveAudio;
+            if (window.appState) window.appState.currentAudioTrack = liveAudio;
+          } else {
+            // Restore subtitle buttons for Movies/Series
+            const subBtns = document.querySelectorAll('#playerSubtitleBtnLabel, #actionSubBtn, #lsSubtitleBtn, .player-sub-btn, #subTrackBtn');
+            subBtns.forEach(b => b.style.removeProperty('display'));
+          }
+          return ret;
+        };
+      }
+    } catch (e) {
+      console.warn('Live TV OTA controller warning:', e);
+    }
+  })();
+
+  console.log('✅ FOBS TV Live Patch v2.8.1 active: Real-Time Presence, Live TV Playback, Dynamic Audio, Subtitle Suppression & Running Notice Ticker.');
 })();

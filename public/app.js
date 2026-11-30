@@ -4786,30 +4786,42 @@ function openLiveTvPlayer(id) {
   }
 
   const rawUrl = channel.streamUrl || (channel.servers && channel.servers[0]?.url) || '';
-  const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || '');
+  const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.duckdns.org';
   const proxiedHls = `${apiBase}/api/live-proxy?url=${encodeURIComponent(rawUrl)}`;
   const proxiedTs = `${apiBase}/api/live-proxy?url=${encodeURIComponent(rawUrl.replace(/\.m3u8$/i, '.ts'))}`;
+
+  const langLabel = channel.language ? (channel.language.toLowerCase().includes('audio') ? channel.language : `${channel.language} Audio`) : 'Live Audio';
+  const isHttps = rawUrl.startsWith('https://');
 
   const mockMedia = {
     id: channel.id,
     type: 'liveTv',
     title: `${channel.title} [LIVE]`,
-    language: channel.language || 'HD',
+    language: channel.language || 'Bangla',
     year: '2026',
-    country: 'Live Stream',
+    country: channel.country || 'Live Stream',
     genre: channel.category || 'Live TV',
     rating: '9.9',
     imdbRating: '9.9',
-    streamUrl: proxiedHls,
+    streamUrl: isHttps ? rawUrl : proxiedHls,
     rawStreamUrl: rawUrl,
     poster: channel.logo || channel.poster || 'assets/channels/channels.svg',
-    servers: [
-      { name: 'Server 1 (High-Speed HLS)', url: proxiedHls, isDirect: true },
+    servers: isHttps ? [
+      { name: 'Server 1 (Direct Stream)', url: rawUrl, isDirect: true },
+      { name: 'Server 2 (High-Speed Proxy)', url: proxiedHls, isDirect: true },
+      { name: 'Server 3 (MPEG-TS Live)', url: proxiedTs, isDirect: true }
+    ] : [
+      { name: 'Server 1 (High-Speed Proxy)', url: proxiedHls, isDirect: true },
       { name: 'Server 2 (MPEG-TS Live)', url: proxiedTs, isDirect: true },
       { name: 'Server 3 (Direct Raw Stream)', url: rawUrl, isDirect: true }
     ],
-    audioTracks: ['Live Audio']
+    audioTracks: [langLabel],
+    selectedAudio: langLabel
   };
+
+  appState.currentAudioTrack = langLabel;
+  const dubText = document.getElementById('currentDubText');
+  if (dubText) dubText.innerText = langLabel;
 
   openPlayer(mockMedia);
 }
@@ -7211,6 +7223,18 @@ async function setupSubtitlesForMedia(media) {
   subtitleState.currentTrackId = 'off';
   subtitleState.enabled = false;
   hideSubtitleOverlay();
+
+  // If Live TV, completely disable and hide subtitles!
+  const subActionBtn = subBtnLabel?.closest('button') || document.getElementById('actionSubBtn');
+  const lsSubBtn = document.getElementById('lsSubtitleBtn');
+  if (media.type === 'liveTv') {
+    if (subActionBtn) subActionBtn.style.setProperty('display', 'none', 'important');
+    if (lsSubBtn) lsSubBtn.style.setProperty('display', 'none', 'important');
+    return;
+  } else {
+    if (subActionBtn) subActionBtn.style.removeProperty('display');
+    if (lsSubBtn) lsSubBtn.style.removeProperty('display');
+  }
 
   // Reset landscape sub-views to tracks list
   showLandscapeSubView('tracks');
@@ -12801,6 +12825,22 @@ window.findPairedMedia = findPairedMedia;
 // Render Dynamic Audio Tracks for Active Media
 function renderAudioTrackOptions(media) {
   if (!media) return;
+
+  if (media.type === 'liveTv') {
+    const liveLang = media.language ? (media.language.toLowerCase().includes('audio') ? media.language : `${media.language} Audio`) : (appState.currentAudioTrack || 'Live Audio');
+    appState.currentAudioTrack = liveLang;
+    const dubText = document.getElementById('currentDubText');
+    if (dubText) dubText.innerText = liveLang;
+    const sheetList = document.getElementById('languageOptionsList');
+    if (sheetList) {
+      sheetList.innerHTML = `<button class="sheet-option-btn selected" onclick="selectLanguage('${liveLang}')"><span>${liveLang}</span> <span style="font-size: 11px; opacity: 0.7; margin-left: 6px;">(Live Stream)</span></button>`;
+    }
+    const lsList = document.getElementById('lsAudioOptionsList');
+    if (lsList) {
+      lsList.innerHTML = `<div class="ls-lang-item active" onclick="selectLandscapeAudio('${liveLang}')"><span>${liveLang}</span> <i class="fa-solid fa-check ls-check-icon"></i></div>`;
+    }
+    return;
+  }
 
   const titleLower = (media.title || '').toLowerCase();
   const isHindiCurrent = titleLower.includes('hindi') || media.dubLanguage === 'Hindi' || media.isHindi === true;
