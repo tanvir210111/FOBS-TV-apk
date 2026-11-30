@@ -116,21 +116,14 @@ function restore() {
     } catch (_) {}
   }
 
-  // Restore liveTv (strictly filter out dead filex.me streams)
-  if (Array.isArray(custom.liveTv) && custom.liveTv.length > 0) {
-    custom.liveTv = custom.liveTv.filter(t => {
-      const u = t.streamUrl || (t.servers && t.servers[0]?.url) || '';
-      return !u.includes('filex.me');
-    });
-    if (!Array.isArray(content.liveTv)) content.liveTv = [];
-    for (const ct of custom.liveTv) {
-      const idx = content.liveTv.findIndex(t => t.id === ct.id || (ct.name && t.name && t.name.trim().toLowerCase() === ct.name.trim().toLowerCase()));
-      if (idx >= 0) {
-        content.liveTv[idx] = { ...content.liveTv[idx], ...ct };
-      } else {
-        content.liveTv.unshift(ct);
-      }
-      mergedCount++;
+  // Restore liveTv: content.json's verified channels are the single source of truth
+  if (Array.isArray(content.liveTv) && content.liveTv.length > 0) {
+    if (custom) {
+      custom.liveTv = content.liveTv;
+      try {
+        if (fs.existsSync(CUSTOM_FILE)) fs.writeFileSync(CUSTOM_FILE, JSON.stringify(custom, null, 2), 'utf8');
+        if (fs.existsSync(CUSTOM_BACKUP)) fs.writeFileSync(CUSTOM_BACKUP, JSON.stringify(custom, null, 2), 'utf8');
+      } catch (_) {}
     }
   }
 
