@@ -2243,21 +2243,21 @@ app.get('/api/app-update', (req, res) => {
   const data = getContentData();
   const defaultUpdate = {
     enabled: true,
-    latestVersionCode: 17,
-    latestVersionName: '3.2.0',
-    minVersionCode: 17,
+    latestVersionCode: 18,
+    latestVersionName: '3.2.1',
+    minVersionCode: 18,
     forceUpdate: true,
-    title: 'জরুরি আপডেট: FOBS TV v3.2.0',
-    message: 'নতুন v3.2.0 ভার্সনে ডাউনলোড পজ, রেজ্যুম এবং স্মার্ট সিরিয়াল কিউ ইঞ্জিন সম্পূর্ণ ঠিক করা হয়েছে। এখনই আপডেট করুন!',
+    title: 'জরুরি আপডেট: FOBS TV v3.2.1',
+    message: 'নতুন v3.2.1 ভার্সনে লাইভ টিভি ডিরেক্ট স্ট্রিমিং ফিক্স, নোটিশ ইন্টারেকশন এবং পারফরম্যান্স আপগ্রেড করা হয়েছে। এখনই আপডেট করুন!',
     releaseNotes: [
-      '⚡ নতুন অফলাইন ডাউনলোড পজ এবং রেজ্যুম সিস্টেম',
-      '📥 স্মার্ট ব্যাকগ্রাউন্ড সিরিয়াল ডাউনলোড কিউ ইঞ্জিন',
+      '⚡ লাইভ টিভি সরাসরি ডিরেক্ট স্ট্রিমিং ও ফাস্ট প্লেব্যাক',
+      '📢 ইন্টারেক্টিভ নোটিশ ও রিয়্যাকশন সিস্টেম',
       '🎬 বাংলা ও ইংলিশ ডুয়াল সাবটাইটেল সাপোর্ট',
       '🛡️ সম্পূর্ণ ক্লিন প্যাকেজ ও গুগল প্লে প্রোটেক্ট ভেরিফাইড'
     ],
     downloadUrl: 'https://fobstv.duckdns.org/download/apk',
     fallbackUrl: 'https://fobstv.duckdns.org/download',
-    fileSize: '7.4 MB'
+    fileSize: '10.9 MB'
   };
   res.json(data.appUpdate || defaultUpdate);
 });
@@ -2285,6 +2285,7 @@ app.get(['/download', '/download/'], (req, res) => {
 // Direct APK Download route
 app.get('/download/apk', (req, res) => {
   const candidates = [
+    path.join(__dirname, 'public', 'download', 'FOBS_TV_v3.2.1.apk'),
     path.join(__dirname, 'public', 'download', 'FOBS_TV_v3.2.0.apk'),
     path.join(__dirname, 'public', 'download', 'FOBS_TV_latest.apk'),
     path.join(__dirname, 'public', 'download', 'app-release.apk'),
@@ -2294,7 +2295,7 @@ app.get('/download/apk', (req, res) => {
   ];
   for (const apkPath of candidates) {
     if (fs.existsSync(apkPath)) {
-      res.setHeader('Content-Disposition', 'attachment; filename="FOBS_TV_v3.2.0.apk"');
+      res.setHeader('Content-Disposition', 'attachment; filename="FOBS_TV_v3.2.1.apk"');
       return res.sendFile(apkPath);
     }
   }
