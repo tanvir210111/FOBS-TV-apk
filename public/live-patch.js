@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.7.8 (MovieBox Official ESub Proxy & Universal Auto-Sync)
+// FOBS TV Live OTA Patch Bundle v2.7.9 (MovieBox Official ESub Proxy & Universal Auto-Sync)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.7.8 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.7.8';
+  console.log('⚡ FOBS TV Live Patch v2.7.9 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.7.9';
 
   // 0. Auto-switch APK traffic to fobstv.mediascopeit.tech with Cloudflare Tunnel fallback
   try {
@@ -3769,6 +3769,17 @@
   } catch (_) { }
 
   // 16. Guarantee Intro Video Dismissal & Safe App Bootstrap on all devices (Never stuck!)
+  try {
+    const introVid = document.getElementById('appIntroVideo');
+    if (introVid) {
+      introVid.muted = true;
+      introVid.defaultMuted = true;
+      if (introVid.paused) {
+        introVid.play().catch(() => {});
+      }
+    }
+  } catch (_) {}
+
   function dismissStuckIntro() {
     try {
       const intro = document.getElementById('appIntroOverlay');

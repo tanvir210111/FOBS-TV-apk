@@ -655,26 +655,17 @@ function playAppIntroAndSync() {
     loadSeedContent().catch(() => {});
   }
 
-  // Intro Sound & Playback: Start muted to ensure zero mobile autoplay block, then safely attempt unmute
+  // Intro Sound & Playback: Keep muted for guaranteed 100% Android WebView autoplay compliance
   video.muted = true;
+  video.defaultMuted = true;
+  video.playsInline = true;
 
-  let _hasAttemptedUnmute = false;
   const startPlay = () => {
+    video.muted = true;
     const playPromise = video.play();
     if (playPromise !== undefined) {
-      playPromise.then(() => {
-        // Gently attempt unmute once playback is running
-        if (!_hasAttemptedUnmute) {
-          _hasAttemptedUnmute = true;
-          try {
-            video.muted = false;
-            video.volume = 1.0;
-          } catch (_) {
-            video.muted = true;
-          }
-        }
-      }).catch((err) => {
-        console.warn('Intro muted autoplay fallback:', err);
+      playPromise.catch((err) => {
+        console.warn('Intro video autoplay retry:', err);
         video.muted = true;
         video.play().catch(() => {
           _videoFinished = true;
@@ -684,6 +675,14 @@ function playAppIntroAndSync() {
     }
   };
   startPlay();
+
+  // Safe gesture-based unmute if user touches anywhere during intro
+  overlay.addEventListener('click', () => {
+    try {
+      video.muted = false;
+      video.volume = 1.0;
+    } catch (_) {}
+  }, { once: true });
 
   let _syncFinished = false;
   let _videoFinished = false;
@@ -742,6 +741,10 @@ function playAppIntroAndSync() {
     const elapsed = Date.now() - _introStartTime;
     const curTime = video.currentTime || 0;
     const dur = (video.duration && isFinite(video.duration) && video.duration > 0) ? video.duration : 7.93;
+
+    // Smooth visual progress update on watchdog tick
+    const curFill = Math.min(99, Math.round((Math.max(curTime, elapsed / 1000) / dur) * 100));
+    if (progressFill && curFill > 0) progressFill.style.width = `${curFill}%`;
 
     // Detect if playback reached natural completion OR full ~8s elapsed
     if (video.ended || (dur > 0 && curTime >= (dur - 0.3)) || elapsed >= INTRO_FULL_DURATION_MS) {
