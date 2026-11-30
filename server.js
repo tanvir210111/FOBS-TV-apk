@@ -6180,24 +6180,18 @@ app.all('/api/deploy', (req, res) => {
 
   const { exec } = require('child_process');
   console.log('🚀 Triggering automated git pull & PM2 restart...');
-  exec('node scripts/backup_custom_catalog.js && git fetch origin main && git reset --hard origin/main && node scripts/restore_working_livetv.js && node scripts/restore_custom_catalog.js && cp -f data/content.json data/content.backup.json && cp -f data/content.json data/content.local.json && node scripts/optimize_content_size.js && (node scripts/optimize_vps_nginx.js || true)', { cwd: __dirname }, (error, stdout, stderr) => {
+  exec('git fetch origin main && git reset --hard origin/main && node scripts/restore_custom_catalog.js && cp -f data/content.json data/content.backup.json && cp -f data/content.json data/content.local.json && (pm2 reload all || pm2 restart all || true)', { cwd: __dirname }, (error, stdout, stderr) => {
     if (error) {
       console.error('❌ Deploy execution error:', error.message);
-      res.status(500).json({ success: false, error: error.message, stderr, stdout });
-      setTimeout(() => {
-        exec('pm2 restart fobs-tv || pm2 reload fobs-tv');
-        setTimeout(() => process.exit(0), 1000);
-      }, 500);
+      if (!res.headersSent) res.status(500).json({ success: false, error: error.message, stderr, stdout });
+      setTimeout(() => process.exit(0), 500);
       return;
     }
     console.log('✅ Deploy output:\n', stdout);
     try { movieboxService.invalidateCache(); subtitleService.cache.clear(); } catch (_) { }
-    res.json({ success: true, message: 'Deploy completed successfully', stdout, stderr });
+    if (!res.headersSent) res.json({ success: true, message: 'Deploy completed successfully', stdout, stderr });
     setTimeout(() => {
-      exec('pm2 restart fobs-tv || pm2 reload fobs-tv');
-      setTimeout(() => {
-        process.exit(0);
-      }, 800);
+      process.exit(0);
     }, 400);
   });
 });
