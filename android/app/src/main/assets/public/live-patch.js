@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.8.6 (Clean Running Notice UI, Stable Auto-Sync & Instant 100 Days Subtitles)
+// FOBS TV Live OTA Patch Bundle v2.8.7 (Live TV High-Speed Stream Proxy, Auto Failover & 4x2 Action Strip Grid)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.8.6 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.8.6';
+  console.log('⚡ FOBS TV Live Patch v2.8.7 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.8.7';
 
   // Purge any legacy cached style rules that aggressively hid Auto-Sync button
   try {
@@ -476,14 +476,9 @@
       }
       .action-buttons-strip {
         display: grid !important;
-        grid-template-columns: repeat(3, 1fr) !important;
+        grid-template-columns: repeat(4, 1fr) !important;
         gap: 8px !important;
         margin-bottom: 14px !important;
-      }
-      @media (min-width: 480px) {
-        .action-buttons-strip {
-          grid-template-columns: repeat(6, 1fr) !important;
-        }
       }
       /* Pure Intro Video Seamless Blend (#020c1c) */
       body.intro-active, .app-intro-overlay, #appIntroOverlay, .app-intro-video {
@@ -11841,6 +11836,28 @@ window.renderDownloadsList = renderDownloadsList;;
   // ============================================================
   (function initLiveTvAndAutoSyncController() {
     try {
+      // Ensure HLS.js is loaded dynamically if not present
+      if (!window.Hls) {
+        const hlsScript = document.createElement('script');
+        hlsScript.src = 'https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.8/hls.min.js';
+        document.head.appendChild(hlsScript);
+      }
+
+      // 1. Wrap playStreamUrl for Live TV HTTPS Upgrade
+      if (typeof window.playStreamUrl === 'function' && !window.playStreamUrl._hasLiveTvProxyHook) {
+        const origPlayStream = window.playStreamUrl;
+        window.playStreamUrl = async function(url, audioIndex, seekTime) {
+          const curM = window.appState?.currentMedia;
+          const isLive = curM && curM.type === 'liveTv';
+          if (isLive && url && url.startsWith('http://')) {
+            const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
+            url = `${apiBase}/api/live-proxy?url=${encodeURIComponent(url)}`;
+          }
+          return origPlayStream.call(this, url, audioIndex, seekTime);
+        };
+        window.playStreamUrl._hasLiveTvProxyHook = true;
+      }
+
       // 2. Wrap openLiveTvPlayer
       const origOpenLiveTv = window.openLiveTvPlayer;
       window.openLiveTvPlayer = function(id) {
@@ -11851,13 +11868,15 @@ window.renderDownloadsList = renderDownloadsList;;
         }
 
         const rawUrl = channel.streamUrl || (channel.servers && channel.servers[0]?.url) || '';
-        const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.duckdns.org';
+        const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
         const proxiedHls = `${apiBase}/api/live-proxy?url=${encodeURIComponent(rawUrl)}`;
         const proxiedTs = `${apiBase}/api/live-proxy?url=${encodeURIComponent(rawUrl.replace(/\.m3u8$/i, '.ts'))}`;
 
         const langLabel = channel.language ? (channel.language.toLowerCase().includes('audio') ? channel.language : `${channel.language} Audio`) : 'Live Audio';
-        const isHttps = rawUrl.startsWith('https://');
 
+        // Server 1 is High-Speed HTTPS Proxy (guaranteed to play on mobile networks & bypass BDIX blocks)
+        // Server 2 is Direct Stream (low latency)
+        // Server 3 is MPEG-TS Live
         const mockMedia = {
           id: channel.id,
           type: 'liveTv',
@@ -11868,17 +11887,13 @@ window.renderDownloadsList = renderDownloadsList;;
           genre: channel.category || 'Live TV',
           rating: '9.9',
           imdbRating: '9.9',
-          streamUrl: isHttps ? rawUrl : proxiedHls,
+          streamUrl: proxiedHls,
           rawStreamUrl: rawUrl,
           poster: channel.logo || channel.poster || 'assets/channels/channels.svg',
-          servers: isHttps ? [
-            { name: 'Server 1 (Direct Stream)', url: rawUrl, isDirect: true },
-            { name: 'Server 2 (High-Speed Proxy)', url: proxiedHls, isDirect: true },
-            { name: 'Server 3 (MPEG-TS Live)', url: proxiedTs, isDirect: true }
-          ] : [
+          servers: [
             { name: 'Server 1 (High-Speed Proxy)', url: proxiedHls, isDirect: true },
-            { name: 'Server 2 (MPEG-TS Live)', url: proxiedTs, isDirect: true },
-            { name: 'Server 3 (Direct Raw Stream)', url: rawUrl, isDirect: true }
+            { name: 'Server 2 (Direct Stream)', url: rawUrl, isDirect: true },
+            { name: 'Server 3 (MPEG-TS Live)', url: proxiedTs, isDirect: true }
           ],
           audioTracks: [langLabel],
           selectedAudio: langLabel
@@ -11939,10 +11954,31 @@ window.renderDownloadsList = renderDownloadsList;;
           return ret;
         };
       }
+
+      // 4. Video Player Error Hook: Live TV Server Auto-Failover
+      const vp = document.getElementById('mainVideoPlayer');
+      if (vp && !vp._hasLiveTvFailoverHook) {
+        vp._hasLiveTvFailoverHook = true;
+        vp.addEventListener('error', () => {
+          const curM = window.appState?.currentMedia;
+          if (curM && curM.type === 'liveTv') {
+            const servers = curM.servers || [];
+            const curIdx = window.appState?.activeServerIndex || 0;
+            if (curIdx + 1 < servers.length) {
+              const nextServer = servers[curIdx + 1];
+              console.log(`Live TV stream error on server ${curIdx + 1}, auto-switching to server ${curIdx + 2}:`, nextServer.name);
+              if (window.appState) window.appState.activeServerIndex = curIdx + 1;
+              if (typeof window.showToast === 'function') window.showToast(`⚡ লাইভ চ্যানেল সার্ভার ${curIdx + 2}-এ সুইচ হচ্ছে...`);
+              if (typeof window.renderServerPills === 'function') window.renderServerPills(curM);
+              if (typeof window.playStreamUrl === 'function') window.playStreamUrl(nextServer.url);
+            }
+          }
+        });
+      }
     } catch (e) {
       console.warn('Live TV OTA controller warning:', e);
     }
   })();
 
-  console.log('✅ FOBS TV Live Patch v2.8.6 active: Real-Time Presence, Live TV Playback, Dynamic Audio, Stable Auto-Sync, Cinematic Intro Sound & Clean Notice UI.');
+  console.log('✅ FOBS TV Live Patch v2.8.7 active: Live TV High-Speed Stream Proxy, Auto Failover & 4x2 Action Strip Grid.');
 })();

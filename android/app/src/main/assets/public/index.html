@@ -282,7 +282,7 @@
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="apple-touch-icon" href="assets/fobs_logo.png">
   <link rel="stylesheet" href="style.css">
-  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
 </head>
 
 <body>
@@ -1805,13 +1805,13 @@
             <i class="fa-solid fa-closed-captioning" id="actionSubIcon"></i>
             <span id="playerSubtitleBtnLabel">Subtitles</span>
           </button>
-          <button class="action-strip-btn report-btn" id="btnReportIssue" onclick="openReportModal()" title="Report problem with video">
-            <i class="fa-solid fa-triangle-exclamation" style="color: #ff4757;"></i>
-            <span>Report</span>
-          </button>
           <button class="action-strip-btn auto-sync-btn" id="btnSubAutoSync" onclick="autoSyncSubtitlesToVideo()" title="Auto Sync Subtitles to Video Runtime" style="background: rgba(0, 242, 254, 0.08); border-color: rgba(0, 242, 254, 0.25);">
             <i class="fa-solid fa-bolt" style="color: #00f2fe;"></i>
             <span style="color: #00f2fe; font-weight: 600;">Auto Sync</span>
+          </button>
+          <button class="action-strip-btn report-btn" id="btnReportIssue" onclick="openReportModal()" title="Report problem with video">
+            <i class="fa-solid fa-triangle-exclamation" style="color: #ff4757;"></i>
+            <span>Report</span>
           </button>
         </div>
 

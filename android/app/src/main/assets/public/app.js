@@ -4985,13 +4985,15 @@ function openLiveTvPlayer(id) {
   }
 
   const rawUrl = channel.streamUrl || (channel.servers && channel.servers[0]?.url) || '';
-  const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.duckdns.org';
+  const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
   const proxiedHls = `${apiBase}/api/live-proxy?url=${encodeURIComponent(rawUrl)}`;
   const proxiedTs = `${apiBase}/api/live-proxy?url=${encodeURIComponent(rawUrl.replace(/\.m3u8$/i, '.ts'))}`;
 
   const langLabel = channel.language ? (channel.language.toLowerCase().includes('audio') ? channel.language : `${channel.language} Audio`) : 'Live Audio';
-  const isHttps = rawUrl.startsWith('https://');
 
+  // Server 1 is High-Speed Proxy (reliable across all mobile carriers and BDIX restrictions)
+  // Server 2 is Direct Stream (for low latency on supporting networks)
+  // Server 3 is MPEG-TS Live Stream
   const mockMedia = {
     id: channel.id,
     type: 'liveTv',
@@ -5002,17 +5004,13 @@ function openLiveTvPlayer(id) {
     genre: channel.category || 'Live TV',
     rating: '9.9',
     imdbRating: '9.9',
-    streamUrl: isHttps ? rawUrl : proxiedHls,
+    streamUrl: proxiedHls,
     rawStreamUrl: rawUrl,
     poster: channel.logo || channel.poster || 'assets/channels/channels.svg',
-    servers: isHttps ? [
-      { name: 'Server 1 (Direct Stream)', url: rawUrl, isDirect: true },
-      { name: 'Server 2 (High-Speed Proxy)', url: proxiedHls, isDirect: true },
-      { name: 'Server 3 (MPEG-TS Live)', url: proxiedTs, isDirect: true }
-    ] : [
+    servers: [
       { name: 'Server 1 (High-Speed Proxy)', url: proxiedHls, isDirect: true },
-      { name: 'Server 2 (MPEG-TS Live)', url: proxiedTs, isDirect: true },
-      { name: 'Server 3 (Direct Raw Stream)', url: rawUrl, isDirect: true }
+      { name: 'Server 2 (Direct Stream)', url: rawUrl, isDirect: true },
+      { name: 'Server 3 (MPEG-TS Live)', url: proxiedTs, isDirect: true }
     ],
     audioTracks: [langLabel],
     selectedAudio: langLabel
@@ -5822,40 +5820,60 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
     window.activeHlsPlayer = null;
   }
 
-  // Native Hls.js playback for .m3u8 live streams (MovieBox / GENGA Player Engine)
-  if (playableUrl.includes('.m3u8') && window.Hls && window.Hls.isSupported()) {
-    console.log('Playing stream via MovieBox HLS.js engine:', playableUrl);
-    const hls = new window.Hls({
-      enableWorker: true,
-      lowLatencyMode: false,
-      startFragPrefetch: true,
-      maxBufferLength: 30,
-      maxMaxBufferLength: 60,
-      maxBufferSize: 30 * 1000 * 1000,
-      manifestLoadingTimeOut: 6000,
-      manifestLoadingMaxRetry: 3,
-      levelLoadingTimeOut: 6000,
-      fragLoadingTimeOut: 10000
-    });
-    hls.loadSource(playableUrl);
-    hls.attachMedia(videoPlayer);
-    hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
-      if (seekTime && seekTime > 0) videoPlayer.currentTime = seekTime;
+  // Live TV & HLS playback engine (.m3u8) with automatic WebKit native fallback
+  const isLiveOrM3u8 = playableUrl.includes('.m3u8') || (appState.currentMedia && appState.currentMedia.type === 'liveTv');
+  if (isLiveOrM3u8) {
+    if (window.Hls && window.Hls.isSupported()) {
+      console.log('Playing stream via HLS.js engine:', playableUrl);
+      const hls = new window.Hls({
+        enableWorker: true,
+        lowLatencyMode: false,
+        startFragPrefetch: true,
+        maxBufferLength: 30,
+        maxMaxBufferLength: 60,
+        maxBufferSize: 30 * 1000 * 1000,
+        manifestLoadingTimeOut: 10000,
+        manifestLoadingMaxRetry: 4,
+        levelLoadingTimeOut: 10000,
+        fragLoadingTimeOut: 15000
+      });
+      hls.loadSource(playableUrl);
+      hls.attachMedia(videoPlayer);
+      hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
+        if (seekTime && seekTime > 0) videoPlayer.currentTime = seekTime;
+        videoPlayer.play().catch(() => {});
+        if (loader) loader.classList.remove('active');
+        if (typeof hideConnectingLoader === 'function') hideConnectingLoader(true);
+      });
+      hls.on(window.Hls.Events.ERROR, (event, data) => {
+        if (data.fatal) {
+          console.warn('HLS.js fatal error encountered:', data.type, data.details);
+          if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR) {
+            hls.startLoad();
+          } else if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) {
+            hls.recoverMediaError();
+          } else {
+            hls.destroy();
+            window.activeHlsPlayer = null;
+            if (videoPlayer) {
+              videoPlayer.src = playableUrl;
+              videoPlayer.load();
+              videoPlayer.play().catch(() => {});
+            }
+          }
+        }
+      });
+      window.activeHlsPlayer = hls;
+      return;
+    } else if (videoPlayer && videoPlayer.canPlayType('application/vnd.apple.mpegurl')) {
+      console.log('Playing stream via native WebKit/Apple HLS:', playableUrl);
+      videoPlayer.src = playableUrl;
+      videoPlayer.load();
       videoPlayer.play().catch(() => {});
       if (loader) loader.classList.remove('active');
-    });
-    hls.on(window.Hls.Events.ERROR, (event, data) => {
-      if (data.fatal) {
-        if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR) {
-          hls.startLoad();
-        } else {
-          hls.destroy();
-          window.activeHlsPlayer = null;
-        }
-      }
-    });
-    window.activeHlsPlayer = hls;
-    return;
+      if (typeof hideConnectingLoader === 'function') hideConnectingLoader(true);
+      return;
+    }
   }
 
   // MovieBox dynamic stream redirect handler: Instant zero-delay playback + background quality discovery
@@ -9962,10 +9980,21 @@ function setupVideoListeners() {
     const curEp = appState.currentEpisode;
     const curM = appState.currentMedia;
 
-    // Strict Live TV Isolation: NEVER fall back to series or MovieBox if a live channel errors out
+    // Live TV Auto-Switch to alternate server (Proxy / Direct / TS)
     if (curM && curM.type === 'liveTv') {
+      const servers = curM.servers || [];
+      const curIdx = appState.activeServerIndex || 0;
+      if (curIdx + 1 < servers.length) {
+        const nextServer = servers[curIdx + 1];
+        console.log(`Live TV stream error on server ${curIdx + 1}, auto-switching to server ${curIdx + 2}:`, nextServer.name);
+        appState.activeServerIndex = curIdx + 1;
+        showToast(`⚡ লাইভ চ্যানেল সার্ভার ${curIdx + 2}-এ সুইচ হচ্ছে...`);
+        if (typeof renderServerPills === 'function') renderServerPills(curM);
+        playStreamUrl(nextServer.url);
+        return;
+      }
       if (loader) loader.classList.remove('active');
-      console.warn('Live TV channel stream load error. Strictly isolated from series fallback.');
+      console.warn('Live TV channel stream load error across all servers.');
       showToast('এই লাইভ চ্যানেলটি লোড হতে সমস্যা হচ্ছে। অনুগ্রহ করে অন্য চ্যানেল সিলেক্ট করুন।', 4000);
       return;
     }
