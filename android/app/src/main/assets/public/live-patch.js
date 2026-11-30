@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.8.2 (Notice Design & Reactions & Comments System & Live TV Playback)
+// FOBS TV Live OTA Patch Bundle v2.8.3 (Permanent Auto-Sync Flicker Suppression & Clean Notice UI)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.8.2 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.8.2';
+  console.log('⚡ FOBS TV Live Patch v2.8.3 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.8.3';
 
   // 0. Auto-switch APK traffic to fobstv.mediascopeit.tech with Cloudflare Tunnel fallback
   try {
@@ -436,6 +436,17 @@
       /* Hide resolution dropdown in portrait mode resources row */
       #currentQualityBtn {
         display: none !important;
+      }
+      /* Completely suppress Auto-Sync button so it never flickers or blinks */
+      #btnSubAutoSync, .auto-sync-btn, #fobsAutoSyncModal {
+        display: none !important;
+        visibility: hidden !important;
+        opacity: 0 !important;
+        pointer-events: none !important;
+        width: 0 !important;
+        height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
       }
       /* Pure Intro Video Seamless Blend (#020c1c) */
       body.intro-active, .app-intro-overlay, #appIntroOverlay, .app-intro-video {
@@ -9871,10 +9882,8 @@ window.renderDownloadsList = renderDownloadsList;;
       }
     }
 
-    setInterval(injectSubAutoSyncButton, 1000);
     setInterval(setupSubtitlePinchResize, 1500);
     setInterval(setupTouchFreeInVideoSubtitles, 1500);
-    setTimeout(injectSubAutoSyncButton, 500);
     setTimeout(setupSubtitlePinchResize, 800);
     setTimeout(setupTouchFreeInVideoSubtitles, 800);
   } catch (err) {
