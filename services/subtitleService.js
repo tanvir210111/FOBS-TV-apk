@@ -502,9 +502,9 @@ class SubtitleService {
         const mbMedia = await movieboxService.resolveMedia(cleanSubjectId, detailPath, isMovie ? 0 : (seNum || 1), isMovie ? 0 : (epNum || 1));
         if (mbMedia && Array.isArray(mbMedia.captions)) {
           mbMedia.captions.forEach((cap, idx) => {
-            const langLower = (cap.language || '').toLowerCase();
-            const isEn = langLower.includes('en');
-            const isBn = langLower.includes('bn') || langLower.includes('bangla') || langLower.includes('bengali');
+            const langStr = `${cap.language || ''} ${cap.lan || ''} ${cap.lanName || ''}`.toLowerCase();
+            const isEn = langStr.includes('en') || langStr.includes('english');
+            const isBn = langStr.includes('bn') || langStr.includes('bangla') || langStr.includes('bengali') || langStr.includes('বাংলা');
             if (isEn || isBn) {
               const item = {
                 id: `mb_sub_${cleanSubjectId}_${idx}`,
@@ -536,15 +536,33 @@ class SubtitleService {
       });
       const resultsList = sRes.data?.results || [];
       if (resultsList.length > 0) {
-        let match = null;
-        if (isMovie) {
-          match = resultsList.find(r => r.type === 'movie' && (!year || String(r.releaseYear) === String(year)))
-               || resultsList.find(r => r.type === 'movie')
-               || resultsList[0];
-        } else {
-          match = resultsList.find(r => r.type === 'tvseries' || r.type === 'series')
-               || resultsList.find(r => (!year || String(r.releaseYear) === String(year)))
-               || resultsList[0];
+        const normQ = cleanTitle.toLowerCase().replace(/[^a-z0-9]/g, '');
+        // Priority 1: Exact or substring title match with appropriate type
+        let match = resultsList.find(r => {
+          const rTitle = (r.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+          const isTv = (r.type === 'tvseries' || r.type === 'series');
+          const typeOk = isMovie ? (r.type === 'movie') : isTv;
+          return typeOk && (rTitle === normQ || rTitle.includes(normQ) || normQ.includes(rTitle));
+        });
+
+        // Priority 2: Title match regardless of type
+        if (!match) {
+          match = resultsList.find(r => {
+            const rTitle = (r.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+            return rTitle === normQ || rTitle.includes(normQ) || normQ.includes(rTitle);
+          });
+        }
+
+        // Priority 3: Word overlap match (at least 2 significant words)
+        if (!match) {
+          const qWords = cleanTitle.toLowerCase().split(/\s+/).filter(w => w.length > 2);
+          if (qWords.length > 0) {
+            match = resultsList.find(r => {
+              const rTitle = (r.title || '').toLowerCase();
+              const hit = qWords.filter(w => rTitle.includes(w));
+              return hit.length >= Math.min(2, qWords.length);
+            });
+          }
         }
 
         if (match && match.link) {
@@ -562,7 +580,7 @@ class SubtitleService {
               if (s.episode && parseInt(s.episode, 10) === epNum) return true;
               return epRegex.test(s.release_info || '');
             });
-            return exact.length > 0 ? exact : list;
+            return exact; // Never return mismatched episodes from another episode!
           };
 
           if (bnRes.status === 'fulfilled' && Array.isArray(bnRes.value.data?.subtitles)) {

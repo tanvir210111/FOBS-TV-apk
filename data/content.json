@@ -294844,7 +294844,7 @@
       "poster": "https://image.tmdb.org/t/p/w500/bZHEU42QynnMrHUWK1Hhvj2cdPA.jpg",
       "backdrop": "https://image.tmdb.org/t/p/w1280/3SvKCITqMtjgPIhFBjRc4yTAc4H.jpg",
       "cover": "https://image.tmdb.org/t/p/w1280/3SvKCITqMtjgPIhFBjRc4yTAc4H.jpg",
-      "duration": "10 Episodes",
+      "duration": "16 Episodes",
       "streamUrl": "/api/moviebox/stream?id=5844444070034161864&path=100-days-of-deception-Mw4TijbCJX6&se=1&ep=1",
       "servers": [
         {
@@ -294862,7 +294862,7 @@
           "isDirect": true
         }
       ],
-      "episodesCount": 15,
+      "episodesCount": 16,
       "category": "Korean Series",
       "industry": "Korean",
       "language": "Korean",
@@ -294885,7 +294885,7 @@
           "title": "Season 1",
           "name": "Season 1",
           "year": "2026",
-          "episodesCount": 15,
+          "episodesCount": 16,
           "season": 1,
           "episodes": [
             {
@@ -295015,6 +295015,16 @@
               "title": "Episode 15",
               "season": 1,
               "streamUrl": "/api/moviebox/stream?id=5844444070034161864&path=100-days-of-deception-Mw4TijbCJX6&se=1&ep=15",
+              "duration": "45 min",
+              "captions": []
+            },
+            {
+              "episode": 16,
+              "episodeNumber": 16,
+              "number": "16",
+              "title": "Episode 16",
+              "season": 1,
+              "streamUrl": "/api/moviebox/stream?id=5844444070034161864&path=100-days-of-deception-Mw4TijbCJX6&se=1&ep=16",
               "duration": "45 min",
               "captions": []
             }
@@ -295153,9 +295163,19 @@
           "streamUrl": "/api/moviebox/stream?id=5844444070034161864&path=100-days-of-deception-Mw4TijbCJX6&se=1&ep=15",
           "duration": "45 min",
           "captions": []
+        },
+        {
+          "episode": 16,
+          "episodeNumber": 16,
+          "number": "16",
+          "title": "Episode 16",
+          "season": 1,
+          "streamUrl": "/api/moviebox/stream?id=5844444070034161864&path=100-days-of-deception-Mw4TijbCJX6&se=1&ep=16",
+          "duration": "45 min",
+          "captions": []
         }
       ],
-      "totalEpisodes": 10,
+      "totalEpisodes": 16,
       "banner": "https://image.tmdb.org/t/p/w1280/3SvKCITqMtjgPIhFBjRc4yTAc4H.jpg",
       "country": "South Korea",
       "type": "series",
