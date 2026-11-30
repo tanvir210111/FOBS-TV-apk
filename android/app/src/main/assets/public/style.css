@@ -1069,17 +1069,25 @@ body {
   color: var(--text-muted);
 }
 
-/* Permanent Auto-Sync Button Suppression */
-#btnSubAutoSync, .auto-sync-btn, #fobsAutoSyncModal {
-  display: none !important;
-  visibility: hidden !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-  width: 0 !important;
-  height: 0 !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  border: none !important;
+/* Subtitle Auto-Sync Action Button (Clean & Stable, Zero Flicker) */
+.auto-sync-btn, #btnSubAutoSync {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: rgba(0, 242, 254, 0.08) !important;
+  border: 1px solid rgba(0, 242, 254, 0.25) !important;
+  color: #00f2fe !important;
+  border-radius: 8px;
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+.auto-sync-btn:active, #btnSubAutoSync:active {
+  transform: scale(0.96);
+  background: rgba(0, 242, 254, 0.18) !important;
 }
 
 /* ============================================================

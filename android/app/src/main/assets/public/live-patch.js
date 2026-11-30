@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.8.3 (Permanent Auto-Sync Flicker Suppression & Clean Notice UI)
+// FOBS TV Live OTA Patch Bundle v2.8.4 (Restore Stable Auto-Sync for Movies/Series, Hide on Live TV, Bangla Notice UI)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.8.3 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.8.3';
+  console.log('⚡ FOBS TV Live Patch v2.8.4 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.8.4';
 
   // 0. Auto-switch APK traffic to fobstv.mediascopeit.tech with Cloudflare Tunnel fallback
   try {
@@ -437,16 +437,11 @@
       #currentQualityBtn {
         display: none !important;
       }
-      /* Completely suppress Auto-Sync button so it never flickers or blinks */
-      #btnSubAutoSync, .auto-sync-btn, #fobsAutoSyncModal {
-        display: none !important;
-        visibility: hidden !important;
-        opacity: 0 !important;
-        pointer-events: none !important;
-        width: 0 !important;
-        height: 0 !important;
-        margin: 0 !important;
-        padding: 0 !important;
+      /* Subtitle Auto-Sync Action Button (Clean & Stable, Zero Flicker) */
+      .auto-sync-btn, #btnSubAutoSync {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
       }
       /* Pure Intro Video Seamless Blend (#020c1c) */
       body.intro-active, .app-intro-overlay, #appIntroOverlay, .app-intro-video {
@@ -9463,10 +9458,41 @@ window.renderDownloadsList = renderDownloadsList;;
       window.addEventListener('touchcancel', onTouchEnd, { capture: true, passive: true });
     }
 
-    // 39.4 Sub Auto-Sync Button Completely Removed per user request
-    function injectSubAutoSyncButton() {
+    // 39.4 Sub Auto-Sync Button Controller (Movies & Series Only, Zero Flicker)
+    function ensureSubAutoSyncButton() {
+      const curMedia = window.appState?.currentMedia;
+      const isLive = curMedia && curMedia.type === 'liveTv';
       const existing = document.getElementById('btnSubAutoSync');
-      if (existing) existing.remove();
+      if (isLive) {
+        if (existing) existing.style.setProperty('display', 'none', 'important');
+        return;
+      }
+      if (!existing) {
+        const reportBtn = document.getElementById('btnReportIssue');
+        const strip = document.querySelector('.action-buttons-strip');
+        const btn = document.createElement('button');
+        btn.className = 'action-strip-btn auto-sync-btn';
+        btn.id = 'btnSubAutoSync';
+        btn.title = 'Auto Sync Subtitles to Video Runtime';
+        btn.style.cssText = 'background: rgba(0, 242, 254, 0.08); border-color: rgba(0, 242, 254, 0.25); display: inline-flex;';
+        btn.onclick = () => { if (typeof window.autoSyncSubtitlesToVideo === 'function') window.autoSyncSubtitlesToVideo(); };
+        btn.innerHTML = `
+          <i class="fa-solid fa-bolt" style="color: #00f2fe;"></i>
+          <span style="color: #00f2fe; font-weight: 600;">Auto Sync</span>
+        `;
+        if (reportBtn && reportBtn.parentNode) {
+          reportBtn.parentNode.insertBefore(btn, reportBtn.nextSibling);
+        } else if (strip) {
+          strip.appendChild(btn);
+        }
+      } else {
+        existing.style.removeProperty('display');
+        existing.style.display = 'inline-flex';
+      }
+    }
+    window.ensureSubAutoSyncButton = ensureSubAutoSyncButton;
+    function injectSubAutoSyncButton() {
+      ensureSubAutoSyncButton();
     }
 
     // 39.5 In-Video Subtitles (Touch-Free: Zero Seek / Runtime Conflict)
@@ -11310,6 +11336,11 @@ window.renderDownloadsList = renderDownloadsList;;
             document.body.prepend(bar);
           }
         } else {
+          bar.onclick = function() {
+            if (typeof window.openRunningNoticeDetail === 'function') {
+              window.openRunningNoticeDetail();
+            }
+          };
           const labelEl = bar.querySelector('.rn-label');
           if (labelEl) labelEl.innerText = '📢 নোটিশ';
           const arrowEl = bar.querySelector('.running-notice-arrow');
@@ -11694,18 +11725,10 @@ window.renderDownloadsList = renderDownloadsList;;
   })();
 
   // ============================================================
-  // 38. LIVE TV DYNAMIC AUDIO & SUBTITLE SUPPRESSION & AUTO-SYNC REMOVAL
+  // 38. LIVE TV DYNAMIC AUDIO & SUBTITLE SUPPRESSION & AUTO-SYNC CONTROLLER
   // ============================================================
   (function initLiveTvAndAutoSyncController() {
     try {
-      // 1. Remove Auto-Sync buttons everywhere
-      function removeAutoSyncButtons() {
-        const btns = document.querySelectorAll('#btnSubAutoSync, .auto-sync-btn');
-        btns.forEach(b => b.remove());
-      }
-      removeAutoSyncButtons();
-      setInterval(removeAutoSyncButtons, 2000);
-
       // 2. Wrap openLiveTvPlayer
       const origOpenLiveTv = window.openLiveTvPlayer;
       window.openLiveTvPlayer = function(id) {
@@ -11760,13 +11783,13 @@ window.renderDownloadsList = renderDownloadsList;;
         }
       };
 
-      // 3. Wrap openPlayer to enforce Live TV rules (no subtitles, dynamic audio)
+      // 3. Wrap openPlayer to enforce Live TV rules vs Movie/Series Auto-Sync rules
       if (typeof window.openPlayer === 'function') {
         const prevOpen = window.openPlayer;
         window.openPlayer = function(media, episodeIndex, resumeSeekTime) {
           const ret = prevOpen.apply(this, arguments);
           if (media && media.type === 'liveTv') {
-            // Disable subtitles completely
+            // Disable subtitles completely on Live TV
             const subBtns = document.querySelectorAll('#playerSubtitleBtnLabel, #actionSubBtn, #lsSubtitleBtn, .player-sub-btn, #subTrackBtn');
             subBtns.forEach(b => b.style.setProperty('display', 'none', 'important'));
             const subOverlay = document.getElementById('customSubtitleOverlay');
@@ -11775,6 +11798,10 @@ window.renderDownloadsList = renderDownloadsList;;
             if (subTrack) subTrack.src = '';
             const inVidSub = document.getElementById('inVideoSubContainer');
             if (inVidSub) inVidSub.innerHTML = '';
+
+            // Hide Auto-Sync on Live TV
+            const autoSyncBtns = document.querySelectorAll('#btnSubAutoSync, .auto-sync-btn');
+            autoSyncBtns.forEach(b => b.style.setProperty('display', 'none', 'important'));
 
             // Dynamic Audio label
             const liveAudio = media.language ? (media.language.toLowerCase().includes('audio') ? media.language : `${media.language} Audio`) : 'Live Audio';
@@ -11785,6 +11812,17 @@ window.renderDownloadsList = renderDownloadsList;;
             // Restore subtitle buttons for Movies/Series
             const subBtns = document.querySelectorAll('#playerSubtitleBtnLabel, #actionSubBtn, #lsSubtitleBtn, .player-sub-btn, #subTrackBtn');
             subBtns.forEach(b => b.style.removeProperty('display'));
+
+            // Restore Auto-Sync button for Movies/Series
+            if (typeof ensureSubAutoSyncButton === 'function') {
+              ensureSubAutoSyncButton();
+            } else {
+              const autoSyncBtns = document.querySelectorAll('#btnSubAutoSync, .auto-sync-btn');
+              autoSyncBtns.forEach(b => {
+                b.style.removeProperty('display');
+                b.style.display = 'inline-flex';
+              });
+            }
           }
           return ret;
         };
@@ -11794,5 +11832,5 @@ window.renderDownloadsList = renderDownloadsList;;
     }
   })();
 
-  console.log('✅ FOBS TV Live Patch v2.8.1 active: Real-Time Presence, Live TV Playback, Dynamic Audio, Subtitle Suppression & Running Notice Ticker.');
+  console.log('✅ FOBS TV Live Patch v2.8.4 active: Real-Time Presence, Live TV Playback, Dynamic Audio, Stable Auto-Sync & Notice UI.');
 })();
