@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.8.7 (Live TV High-Speed Stream Proxy, Auto Failover & 4x2 Action Strip Grid)
+// FOBS TV Live OTA Patch Bundle v2.8.8 (Fix Live TV Player Reset, Subtitle Purge, Clean Notice UI & 4x2 Action Strip Grid)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.8.7 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.8.7';
+  console.log('⚡ FOBS TV Live Patch v2.8.8 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.8.8';
 
   // Purge any legacy cached style rules that aggressively hid Auto-Sync button
   try {
@@ -470,9 +470,38 @@
         width: auto !important;
         height: auto !important;
       }
+      body.is-livetv #btnActionSubtitles,
+      body.is-livetv .action-strip-btn[onclick*="openSubtitleModal"],
+      body.is-livetv #playerSubtitleBtnLabel,
+      body.is-livetv #actionSubIcon,
       body.is-livetv #btnSubAutoSync,
-      body.is-livetv .auto-sync-btn {
+      body.is-livetv .auto-sync-btn,
+      body.is-livetv #btnActionDownload,
+      body.is-livetv .action-strip-btn[onclick*="triggerDownload"],
+      body.is-livetv #lsSubtitleBtn,
+      body.is-livetv .ls-sub-btn,
+      body.is-livetv #lsSubtitleToggle,
+      body.is-livetv #customSubtitleOverlay,
+      body.is-livetv #inVideoSubContainer,
+      body.is-livetv #fobsAutoSyncModal,
+      body.is-livetv #subtitleModal,
+      body.is-livetv #qualityPillsWrapper,
+      body.is-livetv #currentQualityBtn,
+      body.is-livetv .quality-selector {
         display: none !important;
+        visibility: hidden !important;
+        opacity: 0 !important;
+        pointer-events: none !important;
+      }
+      body.is-livetv .action-buttons-strip {
+        display: flex !important;
+        flex-direction: row !important;
+        gap: 10px !important;
+        justify-content: flex-start !important;
+      }
+      body.is-livetv .action-buttons-strip .action-strip-btn {
+        flex: 0 0 calc(33.333% - 7px) !important;
+        max-width: 120px !important;
       }
       .action-buttons-strip {
         display: grid !important;
@@ -11843,15 +11872,34 @@ window.renderDownloadsList = renderDownloadsList;;
         document.head.appendChild(hlsScript);
       }
 
-      // 1. Wrap playStreamUrl for Live TV HTTPS Upgrade
+      // 1. Wrap playStreamUrl for Live TV HTTPS Upgrade & Player Reset
       if (typeof window.playStreamUrl === 'function' && !window.playStreamUrl._hasLiveTvProxyHook) {
         const origPlayStream = window.playStreamUrl;
         window.playStreamUrl = async function(url, audioIndex, seekTime) {
           const curM = window.appState?.currentMedia;
           const isLive = curM && curM.type === 'liveTv';
-          if (isLive && url && url.startsWith('http://')) {
-            const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
-            url = `${apiBase}/api/live-proxy?url=${encodeURIComponent(url)}`;
+          if (isLive) {
+            // Unload old video element src completely so previous movie cannot persist
+            const vp = document.getElementById('mainVideoPlayer');
+            if (vp) {
+              try {
+                vp.pause();
+                vp.removeAttribute('src');
+                vp.load();
+              } catch (_) {}
+            }
+            if (window.activeHlsPlayer) {
+              try {
+                window.activeHlsPlayer.stopLoad();
+                window.activeHlsPlayer.detachMedia();
+                window.activeHlsPlayer.destroy();
+              } catch (_) {}
+              window.activeHlsPlayer = null;
+            }
+            if (url && url.startsWith('http://')) {
+              const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
+              url = `${apiBase}/api/live-proxy?url=${encodeURIComponent(url)}`;
+            }
           }
           return origPlayStream.call(this, url, audioIndex, seekTime);
         };
@@ -11865,6 +11913,25 @@ window.renderDownloadsList = renderDownloadsList;;
         if (!channel) {
           if (typeof origOpenLiveTv === 'function') origOpenLiveTv(id);
           return;
+        }
+
+        // Strictly purge previous movie/series playback before loading Live TV
+        document.body.classList.add('is-livetv');
+        const vp = document.getElementById('mainVideoPlayer');
+        if (vp) {
+          try {
+            vp.pause();
+            vp.removeAttribute('src');
+            vp.load();
+          } catch (_) {}
+        }
+        if (window.activeHlsPlayer) {
+          try {
+            window.activeHlsPlayer.stopLoad();
+            window.activeHlsPlayer.detachMedia();
+            window.activeHlsPlayer.destroy();
+          } catch (_) {}
+          window.activeHlsPlayer = null;
         }
 
         const rawUrl = channel.streamUrl || (channel.servers && channel.servers[0]?.url) || '';
@@ -11901,6 +11968,9 @@ window.renderDownloadsList = renderDownloadsList;;
 
         if (window.appState) {
           window.appState.currentAudioTrack = langLabel;
+          window.appState.currentEpisode = null;
+          window.appState.currentEpisodeNumber = null;
+          window.appState.currentSeason = null;
         }
         const dubText = document.getElementById('currentDubText');
         if (dubText) dubText.innerText = langLabel;
@@ -11914,10 +11984,34 @@ window.renderDownloadsList = renderDownloadsList;;
       if (typeof window.openPlayer === 'function') {
         const prevOpen = window.openPlayer;
         window.openPlayer = function(media, episodeIndex, resumeSeekTime) {
-          const ret = prevOpen.apply(this, arguments);
           if (media && media.type === 'liveTv') {
+            document.body.classList.add('is-livetv');
+            const vp = document.getElementById('mainVideoPlayer');
+            if (vp) {
+              try {
+                vp.pause();
+                vp.removeAttribute('src');
+                vp.load();
+              } catch (_) {}
+            }
+            if (window.activeHlsPlayer) {
+              try {
+                window.activeHlsPlayer.stopLoad();
+                window.activeHlsPlayer.detachMedia();
+                window.activeHlsPlayer.destroy();
+              } catch (_) {}
+              window.activeHlsPlayer = null;
+            }
+          } else {
+            document.body.classList.remove('is-livetv');
+          }
+
+          const ret = prevOpen.apply(this, arguments);
+
+          if (media && media.type === 'liveTv') {
+            document.body.classList.add('is-livetv');
             // Disable subtitles completely on Live TV
-            const subBtns = document.querySelectorAll('#playerSubtitleBtnLabel, #actionSubBtn, #lsSubtitleBtn, .player-sub-btn, #subTrackBtn');
+            const subBtns = document.querySelectorAll('#btnActionSubtitles, .action-strip-btn[onclick*="openSubtitleModal"], #playerSubtitleBtnLabel, #actionSubIcon, #actionSubBtn, #lsSubtitleBtn, .player-sub-btn, #subTrackBtn');
             subBtns.forEach(b => b.style.setProperty('display', 'none', 'important'));
             const subOverlay = document.getElementById('customSubtitleOverlay');
             if (subOverlay) subOverlay.innerHTML = '';
@@ -11926,9 +12020,11 @@ window.renderDownloadsList = renderDownloadsList;;
             const inVidSub = document.getElementById('inVideoSubContainer');
             if (inVidSub) inVidSub.innerHTML = '';
 
-            // Hide Auto-Sync on Live TV
+            // Hide Auto-Sync & Download on Live TV
             const autoSyncBtns = document.querySelectorAll('#btnSubAutoSync, .auto-sync-btn');
             autoSyncBtns.forEach(b => b.style.setProperty('display', 'none', 'important'));
+            const dlBtns = document.querySelectorAll('#btnActionDownload, .action-strip-btn[onclick*="triggerDownload"]');
+            dlBtns.forEach(b => b.style.setProperty('display', 'none', 'important'));
 
             // Dynamic Audio label
             const liveAudio = media.language ? (media.language.toLowerCase().includes('audio') ? media.language : `${media.language} Audio`) : 'Live Audio';
@@ -11936,9 +12032,14 @@ window.renderDownloadsList = renderDownloadsList;;
             if (dubText) dubText.innerText = liveAudio;
             if (window.appState) window.appState.currentAudioTrack = liveAudio;
           } else {
+            document.body.classList.remove('is-livetv');
             // Restore subtitle buttons for Movies/Series
-            const subBtns = document.querySelectorAll('#playerSubtitleBtnLabel, #actionSubBtn, #lsSubtitleBtn, .player-sub-btn, #subTrackBtn');
+            const subBtns = document.querySelectorAll('#btnActionSubtitles, .action-strip-btn[onclick*="openSubtitleModal"], #playerSubtitleBtnLabel, #actionSubIcon, #actionSubBtn, #lsSubtitleBtn, .player-sub-btn, #subTrackBtn');
             subBtns.forEach(b => b.style.removeProperty('display'));
+
+            // Restore Download button for Movies/Series
+            const dlBtns = document.querySelectorAll('#btnActionDownload, .action-strip-btn[onclick*="triggerDownload"]');
+            dlBtns.forEach(b => b.style.removeProperty('display'));
 
             // Restore Auto-Sync button for Movies/Series
             if (typeof window.ensureSubAutoSyncButton === 'function') {
@@ -11980,5 +12081,5 @@ window.renderDownloadsList = renderDownloadsList;;
     }
   })();
 
-  console.log('✅ FOBS TV Live Patch v2.8.7 active: Live TV High-Speed Stream Proxy, Auto Failover & 4x2 Action Strip Grid.');
+  console.log('✅ FOBS TV Live Patch v2.8.8 active: Live TV Player Reset, Subtitle Purge, Clean Notice UI & 4x2 Grid.');
 })();

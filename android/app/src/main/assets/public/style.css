@@ -1702,6 +1702,42 @@ body.is-fullscreen .player-top-header.controls-hidden,
   margin-bottom: 14px !important;
 }
 
+/* On Live TV: Hide Subtitles, Auto Sync, and Download completely */
+body.is-livetv #btnActionSubtitles,
+body.is-livetv .action-strip-btn[onclick*="openSubtitleModal"],
+body.is-livetv #playerSubtitleBtnLabel,
+body.is-livetv #actionSubIcon,
+body.is-livetv #btnSubAutoSync,
+body.is-livetv .auto-sync-btn,
+body.is-livetv #btnActionDownload,
+body.is-livetv .action-strip-btn[onclick*="triggerDownload"],
+body.is-livetv #lsSubtitleBtn,
+body.is-livetv .ls-sub-btn,
+body.is-livetv #lsSubtitleToggle,
+body.is-livetv #customSubtitleOverlay,
+body.is-livetv #inVideoSubContainer,
+body.is-livetv #fobsAutoSyncModal,
+body.is-livetv #subtitleModal,
+body.is-livetv #qualityPillsWrapper,
+body.is-livetv #currentQualityBtn,
+body.is-livetv .quality-selector {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+body.is-livetv .action-buttons-strip {
+  display: flex !important;
+  flex-direction: row !important;
+  gap: 10px !important;
+  justify-content: flex-start !important;
+}
+body.is-livetv .action-buttons-strip .action-strip-btn {
+  flex: 0 0 calc(33.333% - 7px) !important;
+  max-width: 120px !important;
+}
+
 .action-strip-btn {
   background: var(--bg-card);
   border: 1px solid var(--border-color);

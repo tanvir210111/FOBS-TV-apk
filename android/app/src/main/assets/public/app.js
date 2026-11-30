@@ -1013,9 +1013,17 @@ window.activeRunningNoticeData = null;
 
 async function loadActiveRunningNotice() {
   try {
-    const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || '');
-    const res = await fetch(`${apiBase}/api/running-notices/active?_t=${Date.now()}`);
-    if (!res.ok) return;
+    let apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || '';
+    if (!apiBase && (window.location.hostname === 'localhost' || window.location.protocol === 'file:' || window.location.protocol === 'capacitor:')) {
+      apiBase = 'https://fobstv.mediascopeit.tech';
+    }
+    let res = null;
+    try {
+      res = await fetch(`${apiBase}/api/running-notices/active?_t=${Date.now()}`);
+    } catch (_) {
+      res = await fetch(`https://fobstv.duckdns.org/api/running-notices/active?_t=${Date.now()}`);
+    }
+    if (!res || !res.ok) return;
     const data = await res.json();
     const noticeBar = document.getElementById('runningNoticeBar');
     const tickerTextEl = document.getElementById('runningNoticeTickerText');
@@ -1026,12 +1034,12 @@ async function loadActiveRunningNotice() {
         tickerTextEl.innerText = data.notice.tickerText || data.notice.title || '';
       }
       if (noticeBar) {
-        noticeBar.style.display = 'flex';
+        noticeBar.style.setProperty('display', 'flex', 'important');
       }
     } else {
       window.activeRunningNoticeData = null;
       if (noticeBar) {
-        noticeBar.style.display = 'none';
+        noticeBar.style.setProperty('display', 'none', 'important');
       }
     }
   } catch (err) {
@@ -5130,6 +5138,44 @@ function openPlayer(media, episodeIndex = null, resumeSeekTime = null) {
     videoContainer.style.setProperty('background-color', '#000000', 'important');
     videoContainer.style.setProperty('background', '#000000', 'important');
   }
+
+  // Handle Live TV vs Movies/Series state & strict video element purge
+  if (media && media.type === 'liveTv') {
+    document.body.classList.add('is-livetv');
+    if (mainVideo) {
+      mainVideo.pause();
+      mainVideo.removeAttribute('src');
+      try { mainVideo.load(); } catch (_) {}
+    }
+    if (window.activeHlsPlayer) {
+      try {
+        window.activeHlsPlayer.stopLoad();
+        window.activeHlsPlayer.detachMedia();
+        window.activeHlsPlayer.destroy();
+      } catch (_) {}
+      window.activeHlsPlayer = null;
+    }
+    appState.currentEpisode = null;
+    appState.currentEpisodeIndex = 0;
+    appState.currentEpisodeNumber = null;
+    appState.currentSeason = null;
+
+    // Purge any residual subtitle state
+    subtitleState.availableTracks = [];
+    subtitleState.cues = [];
+    subtitleState.currentTrackId = 'off';
+    subtitleState.enabled = false;
+    hideSubtitleOverlay();
+    const subTrack = document.getElementById('mainSubtitleTrack');
+    if (subTrack) subTrack.src = '';
+    const subOverlay = document.getElementById('customSubtitleOverlay');
+    if (subOverlay) subOverlay.innerHTML = '';
+    const inVidSub = document.getElementById('inVideoSubContainer');
+    if (inVidSub) inVidSub.innerHTML = '';
+  } else {
+    document.body.classList.remove('is-livetv');
+  }
+
   if (mainVideo) {
     mainVideo._hasTriedMultiEmbed = false;
     mainVideo._retryCount = 0;
@@ -7441,16 +7487,23 @@ async function setupSubtitlesForMedia(media) {
   subtitleState.enabled = false;
   hideSubtitleOverlay();
 
-  // If Live TV, completely disable and hide subtitles!
-  const subActionBtn = subBtnLabel?.closest('button') || document.getElementById('actionSubBtn');
+  // If Live TV, completely disable and hide subtitles and auto-sync!
+  const subActionBtn = document.getElementById('btnActionSubtitles') || subBtnLabel?.closest('button') || document.getElementById('actionSubBtn');
   const lsSubBtn = document.getElementById('lsSubtitleBtn');
+  const autoSyncBtn = document.getElementById('btnSubAutoSync');
   if (media.type === 'liveTv') {
+    document.body.classList.add('is-livetv');
+    subtitleState.availableTracks = [];
+    subtitleState.cues = [];
     if (subActionBtn) subActionBtn.style.setProperty('display', 'none', 'important');
     if (lsSubBtn) lsSubBtn.style.setProperty('display', 'none', 'important');
+    if (autoSyncBtn) autoSyncBtn.style.setProperty('display', 'none', 'important');
     return;
   } else {
+    document.body.classList.remove('is-livetv');
     if (subActionBtn) subActionBtn.style.removeProperty('display');
     if (lsSubBtn) lsSubBtn.style.removeProperty('display');
+    if (autoSyncBtn) autoSyncBtn.style.removeProperty('display');
   }
 
   // Reset landscape sub-views to tracks list
@@ -10169,6 +10222,15 @@ function closePlayer() {
 
   exitFullscreenMode();
   document.body.classList.remove('player-open');
+  document.body.classList.remove('is-livetv');
+
+  if (videoPlayer) {
+    try {
+      videoPlayer.pause();
+      videoPlayer.removeAttribute('src');
+      videoPlayer.load();
+    } catch (_) {}
+  }
 
   if (appState.viewsPollTimer) {
     clearInterval(appState.viewsPollTimer);
