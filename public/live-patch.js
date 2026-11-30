@@ -7598,83 +7598,6 @@ window.renderDownloadsList = renderDownloadsList;;
 
     // 2. Synchronize playAppIntroAndSync with background sync
     if (typeof window.playAppIntroAndSync === 'function' && !window.playAppIntroAndSync._syncCoordHooked) {
-      const origPlayAppIntroAndSync = window.playAppIntroAndSync;
-      window.playAppIntroAndSync = function() {
-        const overlay = document.getElementById('appIntroOverlay');
-        const video = document.getElementById('appIntroVideo');
-        const statusText = document.getElementById('introStatusText');
-        const progressFill = document.getElementById('introProgressFill');
-
-        let _syncFinished = false;
-        let _videoFinished = false;
-
-        if (video) {
-          video.onended = function() {
-            _videoFinished = true;
-            if (_syncFinished) {
-              if (typeof window.finishIntroAndShowApp === 'function') window.finishIntroAndShowApp();
-            } else {
-              try { video.pause(); } catch(e){}
-              if (progressFill) progressFill.style.width = '100%';
-              if (statusText) statusText.innerText = 'Loading latest movies & series...';
-              setTimeout(() => {
-                if (typeof window.finishIntroAndShowApp === 'function' && !window._introFinished) {
-                  window.finishIntroAndShowApp();
-                }
-              }, 2800);
-            }
-          };
-
-          video.onerror = function() {
-            _videoFinished = true;
-            if (_syncFinished) {
-              if (typeof window.finishIntroAndShowApp === 'function') window.finishIntroAndShowApp();
-            } else {
-              setTimeout(() => {
-                if (typeof window.finishIntroAndShowApp === 'function' && !window._introFinished) {
-                  window.finishIntroAndShowApp();
-                }
-              }, 2000);
-            }
-          };
-        }
-
-        // Trigger background sync immediately while video plays
-        if (typeof window.syncContentWithBackend === 'function') {
-          (async () => {
-            try {
-              if (statusText) statusText.innerText = 'Refreshing latest movies & series...';
-              await window.syncContentWithBackend({ force: true, isBackground: false });
-              _syncFinished = true;
-              if (statusText) statusText.innerText = 'Fresh content loaded!';
-              if (_videoFinished) {
-                if (typeof window.finishIntroAndShowApp === 'function') window.finishIntroAndShowApp();
-              }
-            } catch(e) {
-              _syncFinished = true;
-              if (_videoFinished) {
-                if (typeof window.finishIntroAndShowApp === 'function') window.finishIntroAndShowApp();
-              }
-            }
-          })();
-        }
-
-        // Pre-hook finishIntroAndShowApp to re-render fresh content right before fading
-        if (typeof window.finishIntroAndShowApp === 'function' && !window.finishIntroAndShowApp._preRenderHooked) {
-          const origFinish = window.finishIntroAndShowApp;
-          window.finishIntroAndShowApp = function() {
-            try {
-              if (typeof window.renderAllViews === 'function') {
-                window.renderAllViews();
-              }
-            } catch(_) {}
-            return origFinish.apply(this, arguments);
-          };
-          window.finishIntroAndShowApp._preRenderHooked = true;
-        }
-
-        return origPlayAppIntroAndSync.apply(this, arguments);
-      };
       window.playAppIntroAndSync._syncCoordHooked = true;
     }
   } catch (err) {
@@ -10744,9 +10667,16 @@ window.renderDownloadsList = renderDownloadsList;;
         };
       }
 
-      setInterval(ensureOngoingSectionDom, 1500);
-      setInterval(checkPlayerOngoingBadge, 1000);
       setTimeout(ensureOngoingSectionDom, 400);
+      setTimeout(ensureOngoingSectionDom, 2500);
+      if (typeof window.renderAllViews === 'function' && !window.renderAllViews._ongoingHooked) {
+        const origR = window.renderAllViews;
+        window.renderAllViews = function() {
+          origR.apply(this, arguments);
+          try { ensureOngoingSectionDom(); } catch(_) {}
+        };
+        window.renderAllViews._ongoingHooked = true;
+      }
     })();
   } catch (ongErr) {
     console.warn('Ongoing engine hook error:', ongErr);
@@ -10913,8 +10843,16 @@ window.renderDownloadsList = renderDownloadsList;;
         };
       }
 
-      setInterval(renderOtaSpecialSections, 1500);
       setTimeout(renderOtaSpecialSections, 500);
+      setTimeout(renderOtaSpecialSections, 2500);
+      if (typeof window.renderAllViews === 'function' && !window.renderAllViews._specialHooked) {
+        const origR = window.renderAllViews;
+        window.renderAllViews = function() {
+          origR.apply(this, arguments);
+          try { renderOtaSpecialSections(); } catch(_) {}
+        };
+        window.renderAllViews._specialHooked = true;
+      }
     })();
   } catch (spErr) {
     console.warn('Special sections OTA hook error:', spErr);

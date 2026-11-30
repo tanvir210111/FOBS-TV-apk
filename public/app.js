@@ -658,16 +658,20 @@ function playAppIntroAndSync() {
   // Intro Sound & Playback: Start muted to ensure zero mobile autoplay block, then safely attempt unmute
   video.muted = true;
 
+  let _hasAttemptedUnmute = false;
   const startPlay = () => {
     const playPromise = video.play();
     if (playPromise !== undefined) {
       playPromise.then(() => {
         // Gently attempt unmute once playback is running
-        try {
-          video.muted = false;
-          video.volume = 1.0;
-        } catch (_) {
-          video.muted = true;
+        if (!_hasAttemptedUnmute) {
+          _hasAttemptedUnmute = true;
+          try {
+            video.muted = false;
+            video.volume = 1.0;
+          } catch (_) {
+            video.muted = true;
+          }
         }
       }).catch((err) => {
         console.warn('Intro muted autoplay fallback:', err);
@@ -686,13 +690,15 @@ function playAppIntroAndSync() {
   let _stallCheckTimer = null;
   let _lastCurrentTime = -1;
   let _stuckDurationMs = 0;
+  const _introStartTime = Date.now();
+  const INTRO_FULL_DURATION_MS = 8000; // intro.mp4 natural duration is ~7.93s
 
   // Update progress bar as video plays
   video.ontimeupdate = () => {
-    if (video.duration && isFinite(video.duration) && video.duration > 0) {
-      const pct = Math.min(100, Math.round((video.currentTime / video.duration) * 100));
-      if (progressFill) progressFill.style.width = `${pct}%`;
-    }
+    const dur = (video.duration && isFinite(video.duration) && video.duration > 0) ? video.duration : 7.93;
+    const curTime = video.currentTime || ((Date.now() - _introStartTime) / 1000);
+    const pct = Math.min(100, Math.round((curTime / dur) * 100));
+    if (progressFill) progressFill.style.width = `${pct}%`;
   };
 
   // Video runs full duration, then coordinates smoothly with background sync!
@@ -716,7 +722,7 @@ function playAppIntroAndSync() {
     if (_syncFinished) finishIntroAndShowApp();
   };
 
-  // Auto-resume protection: If video is paused prematurely before end, resume smoothly
+  // Auto-resume protection: If video is paused prematurely before end, resume smoothly (staying muted)
   video.onpause = () => {
     if (!_introFinished && video.currentTime < ((video.duration || 7.9) - 0.25)) {
       video.muted = true; // Always mute when resuming so Android doesn't reject
@@ -733,16 +739,19 @@ function playAppIntroAndSync() {
       if (_stallCheckTimer) clearInterval(_stallCheckTimer);
       return;
     }
+    const elapsed = Date.now() - _introStartTime;
     const curTime = video.currentTime || 0;
-    const dur = video.duration || 7.9;
+    const dur = (video.duration && isFinite(video.duration) && video.duration > 0) ? video.duration : 7.93;
 
-    // Detect if playback reached natural completion
-    if (video.ended || (dur > 0 && curTime >= (dur - 0.3))) {
+    // Detect if playback reached natural completion OR full ~8s elapsed
+    if (video.ended || (dur > 0 && curTime >= (dur - 0.3)) || elapsed >= INTRO_FULL_DURATION_MS) {
       _videoFinished = true;
       if (progressFill) progressFill.style.width = '100%';
+      if (_stallCheckTimer) clearInterval(_stallCheckTimer);
       if (_syncFinished) {
-        if (_stallCheckTimer) clearInterval(_stallCheckTimer);
         finishIntroAndShowApp();
+      } else {
+        if (statusText) statusText.innerText = 'Loading latest movies & series...';
       }
       return;
     }
@@ -764,11 +773,11 @@ function playAppIntroAndSync() {
           });
         }
       }
-      if (_stuckDurationMs >= 3000) {
-        // If stuck for over 3 seconds despite retries, safely complete intro
+      if (_stuckDurationMs >= 2800) {
+        // If stuck for over 2.8 seconds despite retries, safely complete intro
         _videoFinished = true;
+        if (_stallCheckTimer) clearInterval(_stallCheckTimer);
         if (_syncFinished) {
-          if (_stallCheckTimer) clearInterval(_stallCheckTimer);
           finishIntroAndShowApp();
         }
       }
@@ -1108,30 +1117,20 @@ window.loadCachedContent = loadCachedContent;
 
 function saveContentToCache(data) {
   try {
-    const cachedData = {
-      ...data,
-      liveTv: Array.isArray(data.liveTv) ? data.liveTv.slice(0, 150) : []
+    const light = {
+      featured: data.featured,
+      movies: (data.movies || []).slice(0, 100),
+      series: (data.series || []).slice(0, 100).map(s => {
+        const { seasons, episodes, ...rest } = s;
+        return rest;
+      }),
+      liveTv: (data.liveTv || []).slice(0, 60),
+      upcoming: data.upcoming
     };
-    localStorage.setItem(CACHE_KEY, JSON.stringify(cachedData));
+    localStorage.setItem(CACHE_KEY, JSON.stringify(light));
     localStorage.setItem(SYNC_KEY, Date.now().toString());
   } catch (e) {
-    console.warn('Full cache exceeded quota, saving lightweight catalog:', e);
-    try {
-      const light = {
-        featured: data.featured,
-        movies: (data.movies || []).slice(0, 100),
-        series: (data.series || []).slice(0, 100).map(s => {
-          const { seasons, episodes, ...rest } = s;
-          return rest;
-        }),
-        liveTv: (data.liveTv || []).slice(0, 50),
-        upcoming: data.upcoming
-      };
-      localStorage.setItem(CACHE_KEY, JSON.stringify(light));
-      localStorage.setItem(SYNC_KEY, Date.now().toString());
-    } catch (err2) {
-      console.warn('Lightweight cache also failed:', err2);
-    }
+    console.warn('Cache save notice:', e.message);
   }
 }
 

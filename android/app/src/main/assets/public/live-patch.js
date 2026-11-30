@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.7.7 (Universal Custom File & SubSource Auto-Sync)
+// FOBS TV Live OTA Patch Bundle v2.7.8 (MovieBox Official ESub Proxy & Universal Auto-Sync)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.7.7 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.7.7';
+  console.log('⚡ FOBS TV Live Patch v2.7.8 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.7.8';
 
   // 0. Auto-switch APK traffic to fobstv.mediascopeit.tech with Cloudflare Tunnel fallback
   try {
@@ -1117,7 +1117,7 @@
       }
     }
     showConnectingLoader();
-    if (media) prefetchStream(media, 0, 0);
+    if (media && media.type !== 'liveTv') prefetchStream(media, 0, 0);
     return baseOpenPlayer(media, episodeIndex, resumeSeekTime);
   };
   window.openPlayer._hasLoaderHook = true;
@@ -4618,6 +4618,10 @@
     let autoHealAttempts = 0;
     vp.addEventListener('error', async (e) => {
       const curM = getActiveMedia() || window.appState?.currentMedia;
+      if (curM?.type === 'liveTv') {
+        if (typeof hideConnectingLoader === 'function') hideConnectingLoader();
+        return; // Never run MovieBox token renewal or series fallback for Live TV
+      }
       if (curM?.isOffline || vp._isClosing || vp._ignoreErrors || vp.style.display === 'none') return;
       if (vp.error && vp.error.code === 1) return; // MEDIA_ERR_ABORTED
 
@@ -7594,83 +7598,6 @@ window.renderDownloadsList = renderDownloadsList;;
 
     // 2. Synchronize playAppIntroAndSync with background sync
     if (typeof window.playAppIntroAndSync === 'function' && !window.playAppIntroAndSync._syncCoordHooked) {
-      const origPlayAppIntroAndSync = window.playAppIntroAndSync;
-      window.playAppIntroAndSync = function() {
-        const overlay = document.getElementById('appIntroOverlay');
-        const video = document.getElementById('appIntroVideo');
-        const statusText = document.getElementById('introStatusText');
-        const progressFill = document.getElementById('introProgressFill');
-
-        let _syncFinished = false;
-        let _videoFinished = false;
-
-        if (video) {
-          video.onended = function() {
-            _videoFinished = true;
-            if (_syncFinished) {
-              if (typeof window.finishIntroAndShowApp === 'function') window.finishIntroAndShowApp();
-            } else {
-              try { video.pause(); } catch(e){}
-              if (progressFill) progressFill.style.width = '100%';
-              if (statusText) statusText.innerText = 'Loading latest movies & series...';
-              setTimeout(() => {
-                if (typeof window.finishIntroAndShowApp === 'function' && !window._introFinished) {
-                  window.finishIntroAndShowApp();
-                }
-              }, 2800);
-            }
-          };
-
-          video.onerror = function() {
-            _videoFinished = true;
-            if (_syncFinished) {
-              if (typeof window.finishIntroAndShowApp === 'function') window.finishIntroAndShowApp();
-            } else {
-              setTimeout(() => {
-                if (typeof window.finishIntroAndShowApp === 'function' && !window._introFinished) {
-                  window.finishIntroAndShowApp();
-                }
-              }, 2000);
-            }
-          };
-        }
-
-        // Trigger background sync immediately while video plays
-        if (typeof window.syncContentWithBackend === 'function') {
-          (async () => {
-            try {
-              if (statusText) statusText.innerText = 'Refreshing latest movies & series...';
-              await window.syncContentWithBackend({ force: true, isBackground: false });
-              _syncFinished = true;
-              if (statusText) statusText.innerText = 'Fresh content loaded!';
-              if (_videoFinished) {
-                if (typeof window.finishIntroAndShowApp === 'function') window.finishIntroAndShowApp();
-              }
-            } catch(e) {
-              _syncFinished = true;
-              if (_videoFinished) {
-                if (typeof window.finishIntroAndShowApp === 'function') window.finishIntroAndShowApp();
-              }
-            }
-          })();
-        }
-
-        // Pre-hook finishIntroAndShowApp to re-render fresh content right before fading
-        if (typeof window.finishIntroAndShowApp === 'function' && !window.finishIntroAndShowApp._preRenderHooked) {
-          const origFinish = window.finishIntroAndShowApp;
-          window.finishIntroAndShowApp = function() {
-            try {
-              if (typeof window.renderAllViews === 'function') {
-                window.renderAllViews();
-              }
-            } catch(_) {}
-            return origFinish.apply(this, arguments);
-          };
-          window.finishIntroAndShowApp._preRenderHooked = true;
-        }
-
-        return origPlayAppIntroAndSync.apply(this, arguments);
-      };
       window.playAppIntroAndSync._syncCoordHooked = true;
     }
   } catch (err) {
@@ -8554,7 +8481,28 @@ window.renderDownloadsList = renderDownloadsList;;
       const existingModal = document.getElementById('fobsDualTrackSyncModal');
       if (existingModal) existingModal.remove();
 
-      const tracks = (Array.isArray(state.availableTracks) ? state.availableTracks : []).filter(t => t && t.id !== 'off');
+      const tracks = (Array.isArray(state.availableTracks) ? [...state.availableTracks] : []).filter(t => t && t.id !== 'off');
+
+      // Check if direct MovieBox captions exist in active Episode / Media and ensure included
+      const directCaps = window.appState?.currentEpisode?.captions || window.appState?.currentEpisode?.subtitles || window.appState?.currentMedia?.captions || [];
+      if (Array.isArray(directCaps) && directCaps.length > 0) {
+        directCaps.forEach((c, idx) => {
+          const l = (c.label || c.language || '').toLowerCase();
+          const isEn = l.includes('en') || l.includes('eng') || l.includes('english');
+          const isBn = l.includes('bn') || l.includes('bangla') || l.includes('bengali');
+          if ((isEn || isBn) && !tracks.some(t => t.url === (c.url || c.src))) {
+            tracks.push({
+              id: c.id || `direct_mb_${isBn ? 'bn' : 'en'}_${idx}`,
+              language: isBn ? 'MovieBox Official BSub' : 'MovieBox Official ESub',
+              label: isBn ? 'MovieBox Official BSub' : 'MovieBox Official ESub',
+              langCode: isBn ? 'bn' : 'en',
+              source: 'MovieBox Official (ভিডিও ম্যাচ)',
+              isMovieBoxOfficial: true,
+              url: c.src || c.url
+            });
+          }
+        });
+      }
 
       if (tracks.length === 0) {
         if (typeof showToast === 'function') showToast('⚠️ কোনো সাবটাইটেল ট্র্যাক পাওয়া যায়নি', 'warning');
@@ -8574,7 +8522,9 @@ window.renderDownloadsList = renderDownloadsList;;
         }
       }
 
-      let defaultRefId = tracks.find(t => (t.langCode === 'en' || /english|^esub$/i.test(t.language || t.label || '')) && t.id !== defaultTargetId)?.id;
+      // 1. MovieBox Official Reference Priority (matches the video stream 100%)
+      const mbOfficialTrack = tracks.find(t => (t.isMovieBoxOfficial || t.id.startsWith('mb_en') || t.id.startsWith('ep_cap_en') || (t.source && t.source.toLowerCase().includes('moviebox')) || (t.url && t.url.includes('hakunaymatata'))) && t.id !== defaultTargetId);
+      let defaultRefId = mbOfficialTrack ? mbOfficialTrack.id : tracks.find(t => (t.langCode === 'en' || /english|^esub$/i.test(t.language || t.label || '')) && t.id !== defaultTargetId)?.id;
       if (!defaultRefId) {
         defaultRefId = '__online_esub__';
       }
@@ -8621,8 +8571,12 @@ window.renderDownloadsList = renderDownloadsList;;
       // Build reference options
       let refOptionsHtml = '';
       tracks.forEach(t => {
-        const name = t.language || t.label || t.langCode || t.id;
-        const src = t.source ? ` (${t.source})` : '';
+        let name = t.language || t.label || t.langCode || t.id;
+        const isMb = t.isMovieBoxOfficial || t.id.startsWith('mb_en') || t.id.startsWith('ep_cap_en') || (t.source && t.source.toLowerCase().includes('moviebox')) || (t.url && t.url.includes('hakunaymatata'));
+        if (isMb) {
+          name = '🎬 MovieBox Official ESub (ভিডিওর সাথে ১০০% ম্যাচ)';
+        }
+        const src = (!isMb && t.source) ? ` (${t.source})` : '';
         const isSel = (t.id === defaultRefId) ? 'selected' : '';
         refOptionsHtml += `<option value="${t.id}" ${isSel}>${name}${src}</option>`;
       });
@@ -8744,6 +8698,26 @@ window.renderDownloadsList = renderDownloadsList;;
 
       async function fetchTrackCues(trackId) {
         if (trackId === '__online_esub__') {
+          // 1. First priority: Check if MovieBox official caption exists in active Episode / Media
+          const mbCaps = window.appState?.currentEpisode?.captions || window.appState?.currentEpisode?.subtitles || window.appState?.currentMedia?.captions || [];
+          const mbEn = mbCaps.find(c => {
+            const l = (c.label || c.language || '').toLowerCase();
+            return l.includes('en') || l.includes('eng') || l.includes('english');
+          });
+          if (mbEn && (mbEn.url || mbEn.src)) {
+            const mbUrl = mbEn.url || mbEn.src;
+            try {
+              const pRes = await fetch(`${apiBase}/api/subtitles/track?url=${encodeURIComponent(mbUrl)}&_t=${Date.now()}`, { cache: 'no-store' });
+              if (pRes.ok) {
+                const pData = await pRes.json().catch(() => null);
+                if (pData && Array.isArray(pData.cues) && pData.cues.length > 0) return pData.cues;
+                if (pData && pData.vtt && typeof window.parseSubtitleTextToCues === 'function') {
+                  return window.parseSubtitleTextToCues(pData.vtt);
+                }
+              }
+            } catch (_) {}
+          }
+
           if (!cleanTitle) return [];
           try {
             const fetchEnUrl = `${apiBase}/api/subtitles/download?type=${isSeries ? 'series' : 'movie'}&title=${encodeURIComponent(cleanTitle)}&season=${sNum}&episode=${eNum}&subjectId=${encodeURIComponent(mediaId)}&lang=en&json=1`;
@@ -8766,8 +8740,32 @@ window.renderDownloadsList = renderDownloadsList;;
 
         let targetUrl = tr.url || tr.downloadUrl || '';
         if (targetUrl) {
+          // 1. External URLs (MovieBox CDN, etc.): ALWAYS fetch via backend /api/subtitles/track proxy to prevent browser CORS block!
+          if (targetUrl.startsWith('http://') || targetUrl.startsWith('https://')) {
+            try {
+              const proxyUrl = `${apiBase}/api/subtitles/track?url=${encodeURIComponent(targetUrl)}&_t=${Date.now()}`;
+              const pRes = await fetch(proxyUrl, { cache: 'no-store' });
+              if (pRes.ok) {
+                const pData = await pRes.json().catch(() => null);
+                if (pData && Array.isArray(pData.cues) && pData.cues.length > 0) {
+                  tr.rawCues = pData.cues;
+                  return pData.cues;
+                }
+                if (pData && pData.vtt && typeof window.parseSubtitleTextToCues === 'function') {
+                  const parsed = window.parseSubtitleTextToCues(pData.vtt);
+                  if (parsed.length > 0) {
+                    tr.rawCues = parsed;
+                    return parsed;
+                  }
+                }
+              }
+            } catch (err) {
+              console.warn('Backend proxy fetch failed for track:', err);
+            }
+          }
+
           if (targetUrl.startsWith('/')) targetUrl = `${apiBase}${targetUrl}`;
-          // 1. Try with json=1 for fast structured cues from backend
+          // 2. Try with json=1 for fast structured cues from backend
           try {
             const jsonSep = targetUrl.includes('?') ? '&' : '?';
             const jRes = await fetch(`${targetUrl}${jsonSep}json=1&_t=${Date.now()}`, { cache: 'no-store' });
@@ -8787,7 +8785,7 @@ window.renderDownloadsList = renderDownloadsList;;
             }
           } catch (_) {}
 
-          // 2. Direct fetch fallback
+          // 3. Direct fetch fallback
           try {
             const subSep = targetUrl.includes('?') ? '&' : '?';
             const res = await fetch(`${targetUrl}${subSep}_t=${Date.now()}`, { cache: 'no-store' });
@@ -10669,9 +10667,16 @@ window.renderDownloadsList = renderDownloadsList;;
         };
       }
 
-      setInterval(ensureOngoingSectionDom, 1500);
-      setInterval(checkPlayerOngoingBadge, 1000);
       setTimeout(ensureOngoingSectionDom, 400);
+      setTimeout(ensureOngoingSectionDom, 2500);
+      if (typeof window.renderAllViews === 'function' && !window.renderAllViews._ongoingHooked) {
+        const origR = window.renderAllViews;
+        window.renderAllViews = function() {
+          origR.apply(this, arguments);
+          try { ensureOngoingSectionDom(); } catch(_) {}
+        };
+        window.renderAllViews._ongoingHooked = true;
+      }
     })();
   } catch (ongErr) {
     console.warn('Ongoing engine hook error:', ongErr);
@@ -10838,8 +10843,16 @@ window.renderDownloadsList = renderDownloadsList;;
         };
       }
 
-      setInterval(renderOtaSpecialSections, 1500);
       setTimeout(renderOtaSpecialSections, 500);
+      setTimeout(renderOtaSpecialSections, 2500);
+      if (typeof window.renderAllViews === 'function' && !window.renderAllViews._specialHooked) {
+        const origR = window.renderAllViews;
+        window.renderAllViews = function() {
+          origR.apply(this, arguments);
+          try { renderOtaSpecialSections(); } catch(_) {}
+        };
+        window.renderAllViews._specialHooked = true;
+      }
     })();
   } catch (spErr) {
     console.warn('Special sections OTA hook error:', spErr);
