@@ -655,17 +655,19 @@ function playAppIntroAndSync() {
     loadSeedContent().catch(() => {});
   }
 
-  // Intro Sound & Playback: Keep muted for guaranteed 100% Android WebView autoplay compliance
-  video.muted = true;
-  video.defaultMuted = true;
+  // Intro Sound & Playback: Start unmuted with full cinematic audio enabled
+  video.muted = false;
+  video.defaultMuted = false;
+  video.volume = 1.0;
   video.playsInline = true;
 
   const startPlay = () => {
-    video.muted = true;
+    video.muted = false;
+    video.volume = 1.0;
     const playPromise = video.play();
     if (playPromise !== undefined) {
       playPromise.catch((err) => {
-        console.warn('Intro video autoplay retry:', err);
+        console.warn('Intro video unmuted autoplay policy fallback, retrying muted:', err);
         video.muted = true;
         video.play().catch(() => {
           _videoFinished = true;
@@ -676,13 +678,18 @@ function playAppIntroAndSync() {
   };
   startPlay();
 
-  // Safe gesture-based unmute if user touches anywhere during intro
-  overlay.addEventListener('click', () => {
+  // Instant touch / click listener to unmute immediately if browser policy kept it muted
+  const ensureIntroSound = () => {
     try {
-      video.muted = false;
-      video.volume = 1.0;
+      if (video && !video.ended) {
+        video.muted = false;
+        video.volume = 1.0;
+      }
     } catch (_) {}
-  }, { once: true });
+  };
+  window.addEventListener('touchstart', ensureIntroSound, { once: true, passive: true });
+  window.addEventListener('pointerdown', ensureIntroSound, { once: true, passive: true });
+  overlay.addEventListener('click', ensureIntroSound);
 
   let _syncFinished = false;
   let _videoFinished = false;
@@ -721,13 +728,15 @@ function playAppIntroAndSync() {
     if (_syncFinished) finishIntroAndShowApp();
   };
 
-  // Auto-resume protection: If video is paused prematurely before end, resume smoothly (staying muted)
+  // Auto-resume protection: If video is paused prematurely before end, resume smoothly
   video.onpause = () => {
     if (!_introFinished && video.currentTime < ((video.duration || 7.9) - 0.25)) {
-      video.muted = true; // Always mute when resuming so Android doesn't reject
       const p = video.play();
       if (p !== undefined) {
-        p.catch(() => {});
+        p.catch(() => {
+          video.muted = true;
+          video.play().catch(() => {});
+        });
       }
     }
   };
@@ -764,15 +773,17 @@ function playAppIntroAndSync() {
       _stuckDurationMs += 350;
       if (_stuckDurationMs >= 1400) {
         // Video paused or stalled on frame, resume it
-        video.muted = true;
         const p = video.play();
         if (p !== undefined) {
           p.catch(() => {
-            _videoFinished = true;
-            if (_syncFinished) {
-              if (_stallCheckTimer) clearInterval(_stallCheckTimer);
-              finishIntroAndShowApp();
-            }
+            video.muted = true;
+            video.play().catch(() => {
+              _videoFinished = true;
+              if (_syncFinished) {
+                if (_stallCheckTimer) clearInterval(_stallCheckTimer);
+                finishIntroAndShowApp();
+              }
+            });
           });
         }
       }
@@ -790,8 +801,13 @@ function playAppIntroAndSync() {
     }
 
     if (video.paused && !_introFinished) {
-      video.muted = true;
-      video.play().catch(() => {});
+      const p = video.play();
+      if (p !== undefined) {
+        p.catch(() => {
+          video.muted = true;
+          video.play().catch(() => {});
+        });
+      }
     }
   }, 350);
 

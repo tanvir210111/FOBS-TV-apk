@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.8.4 (Restore Stable Auto-Sync for Movies/Series, Hide on Live TV, Bangla Notice UI)
+// FOBS TV Live OTA Patch Bundle v2.8.5 (Restore Intro Video Cinematic Audio & Full Sound Playback)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.8.4 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.8.4';
+  console.log('⚡ FOBS TV Live Patch v2.8.5 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.8.5';
 
   // 0. Auto-switch APK traffic to fobstv.mediascopeit.tech with Cloudflare Tunnel fallback
   try {
@@ -3774,16 +3774,35 @@
     document.head.appendChild(hideNotesStyle);
   } catch (_) { }
 
-  // 16. Guarantee Intro Video Dismissal & Safe App Bootstrap on all devices (Never stuck!)
+  // 16. Guarantee Intro Video Audio & Safe App Bootstrap on all devices (Full Sound Enabled!)
   try {
     const introVid = document.getElementById('appIntroVideo');
-    if (introVid) {
-      introVid.muted = true;
-      introVid.defaultMuted = true;
+    if (introVid && !introVid.ended) {
+      introVid.muted = false;
+      introVid.defaultMuted = false;
+      introVid.volume = 1.0;
       if (introVid.paused) {
-        introVid.play().catch(() => {});
+        const p = introVid.play();
+        if (p !== undefined) {
+          p.catch(() => {
+            introVid.muted = true;
+            introVid.play().catch(() => {});
+          });
+        }
       }
     }
+    const ensureIntroAudio = () => {
+      try {
+        const v = document.getElementById('appIntroVideo');
+        if (v && !v.ended) {
+          v.muted = false;
+          v.volume = 1.0;
+        }
+      } catch (_) {}
+    };
+    window.addEventListener('touchstart', ensureIntroAudio, { once: true, passive: true });
+    window.addEventListener('pointerdown', ensureIntroAudio, { once: true, passive: true });
+    window.addEventListener('click', ensureIntroAudio);
   } catch (_) {}
 
   function dismissStuckIntro() {
@@ -11832,5 +11851,5 @@ window.renderDownloadsList = renderDownloadsList;;
     }
   })();
 
-  console.log('✅ FOBS TV Live Patch v2.8.4 active: Real-Time Presence, Live TV Playback, Dynamic Audio, Stable Auto-Sync & Notice UI.');
+  console.log('✅ FOBS TV Live Patch v2.8.5 active: Real-Time Presence, Live TV Playback, Dynamic Audio, Stable Auto-Sync, Cinematic Intro Sound & Notice UI.');
 })();
