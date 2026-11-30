@@ -3196,12 +3196,15 @@ function renderHomeFeeds() {
                 <div class="section-header">
                   <h2 class="section-title">${sec.title}</h2>
                 </div>
-                <div class="horizontal-scroll-grid">
+                <div class="horizontal-scroll">
                   ${matched.map(it => it._isMovie ? renderMovieCardItem(it) : renderSeriesCardItem(it)).join('')}
                 </div>
               `;
+              const liveTvSec = document.getElementById('homeLiveTvList')?.closest('.content-section');
               const commBanner = homeTab.querySelector('.home-community-banner');
-              if (commBanner) {
+              if (liveTvSec && liveTvSec.parentNode === homeTab) {
+                homeTab.insertBefore(dynSec, liveTvSec);
+              } else if (commBanner) {
                 homeTab.insertBefore(dynSec, commBanner);
               } else {
                 homeTab.appendChild(dynSec);
@@ -3602,6 +3605,10 @@ function renderAllMovies() {
   renderCategoryList('movieOthersList', sortByReleaseDateDesc(othersMovies));
 }
 
+function normalizeDynamicGroupName(name) {
+  return String(name || '').trim().replace(/\s+/g, ' ').replace(/(^|\s|\()([a-z])/g, (m, p1, p2) => p1 + p2.toUpperCase());
+}
+
 function renderDynamicMovieSections(movies) {
   let container = document.getElementById('dynamicMovieSections');
   if (!container) {
@@ -3614,10 +3621,12 @@ function renderDynamicMovieSections(movies) {
   }
   if (!container) return;
 
-  const standardRegex = /bollywood|south|hollywood|korean|chinese|japanese|anime|turkish|trending|recent/i;
+  const standardRegex = /bollywood|south|hollywood|korean|chinese|japanese|anime|turkish|trending|recent|fobs|special|bangla.*sub|bsub|bengali/i;
+  const fobsSet = getFobsSpecialIdSetLocal();
   const customGroups = new Map();
 
   (movies || []).forEach(m => {
+    if (isFobsSpecialItemLocal(m, fobsSet)) return;
     const cat = (m.category || '').trim();
     const ind = (m.industry || '').trim();
     let groupKey = '';
@@ -3627,8 +3636,10 @@ function renderDynamicMovieSections(movies) {
       groupKey = `${ind} Movies`;
     }
     if (groupKey) {
-      if (!customGroups.has(groupKey)) customGroups.set(groupKey, []);
-      customGroups.get(groupKey).push(m);
+      const displayTitle = normalizeDynamicGroupName(groupKey);
+      const mapKey = displayTitle.toLowerCase();
+      if (!customGroups.has(mapKey)) customGroups.set(mapKey, { title: displayTitle, items: [] });
+      customGroups.get(mapKey).items.push(m);
     }
   });
 
@@ -3638,7 +3649,7 @@ function renderDynamicMovieSections(movies) {
   }
 
   let html = '';
-  customGroups.forEach((items, groupName) => {
+  customGroups.forEach(({ title: groupName, items }) => {
     const safeId = 'dyn_movie_' + groupName.replace(/[^a-zA-Z0-9]/g, '_');
     html += `
       <div class="content-section">
@@ -3667,10 +3678,12 @@ function renderDynamicSeriesSections(series) {
   }
   if (!container) return;
 
-  const standardRegex = /bollywood|south|hollywood|korean|chinese|japanese|anime|turkish|trending|recent/i;
+  const standardRegex = /bollywood|south|hollywood|korean|k-drama|kdrama|chinese|c-drama|cdrama|japanese|anime|turkish|trending|recent|fobs|special|bangla.*sub|bsub|bengali/i;
+  const fobsSet = getFobsSpecialIdSetLocal();
   const customGroups = new Map();
 
   (series || []).forEach(s => {
+    if (isFobsSpecialItemLocal(s, fobsSet)) return;
     const cat = (s.category || '').trim();
     const ind = (s.industry || '').trim();
     let groupKey = '';
@@ -3680,8 +3693,10 @@ function renderDynamicSeriesSections(series) {
       groupKey = `${ind} Series`;
     }
     if (groupKey) {
-      if (!customGroups.has(groupKey)) customGroups.set(groupKey, []);
-      customGroups.get(groupKey).push(s);
+      const displayTitle = normalizeDynamicGroupName(groupKey);
+      const mapKey = displayTitle.toLowerCase();
+      if (!customGroups.has(mapKey)) customGroups.set(mapKey, { title: displayTitle, items: [] });
+      customGroups.get(mapKey).items.push(s);
     }
   });
 
@@ -3691,7 +3706,7 @@ function renderDynamicSeriesSections(series) {
   }
 
   let html = '';
-  customGroups.forEach((items, groupName) => {
+  customGroups.forEach(({ title: groupName, items }) => {
     const safeId = 'dyn_series_' + groupName.replace(/[^a-zA-Z0-9]/g, '_');
     html += `
       <div class="content-section">
