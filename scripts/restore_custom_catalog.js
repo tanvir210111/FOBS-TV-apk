@@ -116,8 +116,12 @@ function restore() {
     } catch (_) {}
   }
 
-  // Restore liveTv
+  // Restore liveTv (strictly filter out dead filex.me streams)
   if (Array.isArray(custom.liveTv) && custom.liveTv.length > 0) {
+    custom.liveTv = custom.liveTv.filter(t => {
+      const u = t.streamUrl || (t.servers && t.servers[0]?.url) || '';
+      return !u.includes('filex.me');
+    });
     if (!Array.isArray(content.liveTv)) content.liveTv = [];
     for (const ct of custom.liveTv) {
       const idx = content.liveTv.findIndex(t => t.id === ct.id || (ct.name && t.name && t.name.trim().toLowerCase() === ct.name.trim().toLowerCase()));

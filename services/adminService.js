@@ -325,7 +325,11 @@ function readContent() {
       }
     }
     if (Array.isArray(custom.liveTv) && custom.liveTv.length > 0) {
-      for (const ct of custom.liveTv) {
+      const validLiveTv = custom.liveTv.filter(t => {
+        const u = t.streamUrl || (t.servers && t.servers[0]?.url) || '';
+        return !u.includes('filex.me');
+      });
+      for (const ct of validLiveTv) {
         const idx = mainData.liveTv.findIndex(t => t.id === ct.id || (ct.name && t.name && t.name.trim().toLowerCase() === ct.name.trim().toLowerCase()));
         if (idx >= 0) {
           mainData.liveTv[idx] = { ...mainData.liveTv[idx], ...ct };
