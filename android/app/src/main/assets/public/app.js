@@ -901,6 +901,12 @@ function finishIntroAndShowApp() {
   try {
     loadAllBookingsRealtime();
   } catch (err) {}
+
+  try {
+    if (typeof loadActiveRunningNotice === 'function') {
+      loadActiveRunningNotice();
+    }
+  } catch (err) {}
 }
 window.finishIntroAndShowApp = finishIntroAndShowApp;
 

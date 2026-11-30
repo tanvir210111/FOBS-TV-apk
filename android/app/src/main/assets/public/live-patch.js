@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.7.9 (MovieBox Official ESub Proxy & Universal Auto-Sync)
+// FOBS TV Live OTA Patch Bundle v2.8.0 (MovieBox Official ESub Proxy & Universal Auto-Sync & Running Notice Ticker)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.7.9 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.7.9';
+  console.log('⚡ FOBS TV Live Patch v2.8.0 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.8.0';
 
   // 0. Auto-switch APK traffic to fobstv.mediascopeit.tech with Cloudflare Tunnel fallback
   try {
@@ -11095,5 +11095,336 @@ window.renderDownloadsList = renderDownloadsList;;
     console.warn('Realtime presence OTA error:', presErr);
   }
 
-  console.log('✅ FOBS TV Live Patch v2.7.2 active: Real-Time Presence, Watch History Sync & Offline Fixes.');
+  // ============================================================
+  // 37. OTA MODULE: RED RUNNING NOTICE MARQUEE TICKER & DETAIL MODAL
+  // ============================================================
+  (function initOtaRunningNotice() {
+    try {
+      // 1. Inject Styles if not already present
+      if (!document.getElementById('otaRunningNoticeStyles')) {
+        const style = document.createElement('style');
+        style.id = 'otaRunningNoticeStyles';
+        style.textContent = `
+          .running-notice-bar {
+            display: flex;
+            align-items: center;
+            background: linear-gradient(90deg, #991b1b 0%, #dc2626 40%, #ef4444 100%);
+            color: #ffffff;
+            height: 38px;
+            overflow: hidden;
+            cursor: pointer;
+            z-index: 99;
+            position: relative;
+            box-shadow: 0 2px 10px rgba(220, 38, 38, 0.45);
+            user-select: none;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+            width: 100%;
+            box-sizing: border-box;
+          }
+          .running-notice-badge {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            background: #7f1d1d;
+            color: #ffffff;
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 0.8px;
+            text-transform: uppercase;
+            padding: 0 12px;
+            height: 100%;
+            white-space: nowrap;
+            flex-shrink: 0;
+            box-shadow: 2px 0 8px rgba(0, 0, 0, 0.35);
+            z-index: 2;
+          }
+          .running-notice-badge .rn-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #22c55e;
+            box-shadow: 0 0 8px #22c55e;
+            animation: rnPulse 1.2s infinite;
+          }
+          @keyframes rnPulse {
+            0% { transform: scale(0.9); opacity: 0.8; }
+            50% { transform: scale(1.3); opacity: 1; }
+            100% { transform: scale(0.9); opacity: 0.8; }
+          }
+          .running-notice-track {
+            flex: 1;
+            overflow: hidden;
+            white-space: nowrap;
+            position: relative;
+            display: flex;
+            align-items: center;
+            height: 100%;
+          }
+          .running-notice-text {
+            display: inline-block;
+            white-space: nowrap;
+            font-size: 13px;
+            font-weight: 600;
+            padding-left: 100%;
+            animation: tickerMarquee 24s linear infinite;
+          }
+          .running-notice-bar:hover .running-notice-text,
+          .running-notice-bar:active .running-notice-text {
+            animation-play-state: paused;
+          }
+          @keyframes tickerMarquee {
+            0% { transform: translate3d(0, 0, 0); }
+            100% { transform: translate3d(-100%, 0, 0); }
+          }
+          .running-notice-arrow {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            padding: 0 12px;
+            background: rgba(0, 0, 0, 0.2);
+            height: 100%;
+            font-size: 11px;
+            font-weight: 700;
+            flex-shrink: 0;
+            color: rgba(255, 255, 255, 0.9);
+            letter-spacing: 0.3px;
+          }
+          .running-notice-modal-card {
+            background: #0f172a;
+            border: 1px solid rgba(239, 68, 68, 0.4);
+            border-radius: 18px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.8), 0 0 25px rgba(220, 38, 38, 0.25);
+            max-width: 480px;
+            width: 90%;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            animation: rnModalZoom 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+          }
+          @keyframes rnModalZoom {
+            0% { transform: scale(0.9); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+          }
+          .rn-modal-header {
+            background: linear-gradient(90deg, #991b1b, #dc2626);
+            padding: 14px 18px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+          }
+          .rn-modal-badge {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: #fff;
+            font-weight: 800;
+            font-size: 14px;
+          }
+          .rn-modal-close {
+            background: rgba(0, 0, 0, 0.25);
+            border: none;
+            color: #fff;
+            font-size: 22px;
+            line-height: 1;
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+          }
+          .rn-modal-body {
+            padding: 20px 22px;
+            color: #f1f5f9;
+            max-height: 60vh;
+            overflow-y: auto;
+          }
+          .rn-modal-title {
+            font-size: 18px;
+            font-weight: 800;
+            margin: 0 0 8px 0;
+            color: #ffffff;
+            line-height: 1.4;
+          }
+          .rn-modal-meta {
+            font-size: 12px;
+            color: #94a3b8;
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            padding-bottom: 10px;
+          }
+          .rn-modal-content {
+            font-size: 14px;
+            line-height: 1.7;
+            color: #cbd5e1;
+            white-space: pre-wrap;
+          }
+          .rn-modal-footer {
+            padding: 14px 22px 18px;
+            display: flex;
+            justify-content: flex-end;
+            background: rgba(0, 0, 0, 0.2);
+            border-top: 1px solid rgba(255, 255, 255, 0.06);
+          }
+          .rn-modal-btn {
+            background: linear-gradient(135deg, #dc2626, #ef4444);
+            color: #fff;
+            border: none;
+            padding: 10px 22px;
+            border-radius: 10px;
+            font-weight: 700;
+            font-size: 13px;
+            cursor: pointer;
+            box-shadow: 0 4px 14px rgba(220, 38, 38, 0.4);
+          }
+        `;
+        document.head.appendChild(style);
+      }
+
+      // Helper to ensure DOM elements exist
+      function ensureNoticeElements() {
+        let bar = document.getElementById('runningNoticeBar');
+        if (!bar) {
+          bar = document.createElement('div');
+          bar.id = 'runningNoticeBar';
+          bar.className = 'running-notice-bar';
+          bar.style.display = 'none';
+          bar.onclick = function() {
+            if (typeof window.openRunningNoticeDetail === 'function') {
+              window.openRunningNoticeDetail();
+            }
+          };
+          bar.innerHTML = `
+            <div class="running-notice-badge">
+              <span class="rn-dot"></span>
+              <span class="rn-label">BREAKING NEWS</span>
+            </div>
+            <div class="running-notice-track">
+              <div class="running-notice-text" id="runningNoticeTickerText"></div>
+            </div>
+            <div class="running-notice-arrow">
+              <span>বিস্তারিত</span> <i class="fa-solid fa-chevron-right"></i>
+            </div>
+          `;
+          const mainContent = document.getElementById('mainContent');
+          const header = document.querySelector('.app-header');
+          if (mainContent && mainContent.parentNode) {
+            mainContent.parentNode.insertBefore(bar, mainContent);
+          } else if (header && header.parentNode) {
+            header.parentNode.insertBefore(bar, header.nextSibling);
+          } else {
+            document.body.prepend(bar);
+          }
+        }
+
+        let modal = document.getElementById('runningNoticeDetailModal');
+        if (!modal) {
+          modal = document.createElement('div');
+          modal.id = 'runningNoticeDetailModal';
+          modal.className = 'mb-fullscreen-page-overlay';
+          modal.style.cssText = 'display: none; z-index: 99999998 !important; position: fixed !important; inset: 0 !important; background: rgba(0,0,0,0.85); backdrop-filter: blur(8px); justify-content: center; align-items: center;';
+          modal.innerHTML = `
+            <div class="running-notice-modal-card">
+              <div class="rn-modal-header">
+                <div class="rn-modal-badge">
+                  <i class="fa-solid fa-bullhorn"></i> <span>ব্রেকিং নিউজ ও নোটিশ</span>
+                </div>
+                <button class="rn-modal-close" onclick="window.closeRunningNoticeDetail()">&times;</button>
+              </div>
+              <div class="rn-modal-body">
+                <h3 id="rnModalTitle" class="rn-modal-title">নোটিশ শিরোনাম</h3>
+                <div class="rn-modal-meta">
+                  <span id="rnModalDate"><i class="fa-regular fa-clock"></i> </span>
+                </div>
+                <div id="rnModalContent" class="rn-modal-content"></div>
+              </div>
+              <div class="rn-modal-footer">
+                <button class="rn-modal-btn" onclick="window.closeRunningNoticeDetail()">বন্ধ করুন</button>
+              </div>
+            </div>
+          `;
+          document.body.appendChild(modal);
+        }
+        return { bar, modal };
+      }
+
+      // Detail Open / Close handlers
+      window.openRunningNoticeDetail = function() {
+        const notice = window.activeRunningNoticeData;
+        if (!notice) return;
+        ensureNoticeElements();
+        const m = document.getElementById('runningNoticeDetailModal');
+        const t = document.getElementById('rnModalTitle');
+        const d = document.getElementById('rnModalDate');
+        const c = document.getElementById('rnModalContent');
+        if (t) t.innerText = notice.title || 'নোটিশ';
+        if (d) {
+          let dateStr = '';
+          try {
+            const dt = new Date(notice.createdAt || Date.now());
+            dateStr = dt.toLocaleDateString('bn-BD', { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+          } catch (_) { dateStr = notice.createdAt || ''; }
+          d.innerHTML = `<i class="fa-regular fa-clock"></i> ${dateStr}`;
+        }
+        if (c) c.innerText = notice.content || notice.tickerText || '';
+        if (m) {
+          m.style.setProperty('display', 'flex', 'important');
+        }
+      };
+
+      window.closeRunningNoticeDetail = function() {
+        const m = document.getElementById('runningNoticeDetailModal');
+        if (m) m.style.setProperty('display', 'none', 'important');
+      };
+
+      // Fetch Active Notice from Backend
+      window.fetchAndApplyRunningNotice = async function() {
+        try {
+          const baseUrl = window.API_BASE_URL || (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '');
+          const res = await fetch(`${baseUrl}/api/running-notices/active?_t=${Date.now()}`);
+          if (!res.ok) return;
+          const data = await res.json();
+          ensureNoticeElements();
+          const noticeBar = document.getElementById('runningNoticeBar');
+          const tickerTextEl = document.getElementById('runningNoticeTickerText');
+
+          if (data && data.success && data.notice && data.notice.isActive) {
+            window.activeRunningNoticeData = data.notice;
+            if (tickerTextEl) {
+              tickerTextEl.innerText = data.notice.tickerText || data.notice.title || '';
+            }
+            if (noticeBar) {
+              noticeBar.style.setProperty('display', 'flex', 'important');
+            }
+          } else {
+            window.activeRunningNoticeData = null;
+            if (noticeBar) {
+              noticeBar.style.setProperty('display', 'none', 'important');
+            }
+          }
+        } catch (err) {
+          console.warn('OTA Running Notice fetch notice:', err.message);
+        }
+      };
+
+      // Poll immediately and periodically
+      setTimeout(window.fetchAndApplyRunningNotice, 1000);
+      setInterval(window.fetchAndApplyRunningNotice, 25000);
+
+      // Re-check whenever page gains visibility
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+          window.fetchAndApplyRunningNotice();
+        }
+      });
+    } catch (e) {
+      console.warn('OTA Running Notice bootstrap error:', e);
+    }
+  })();
+
+  console.log('✅ FOBS TV Live Patch v2.8.0 active: Real-Time Presence, Watch History Sync, Offline Fixes & Running Notice Ticker.');
 })();
