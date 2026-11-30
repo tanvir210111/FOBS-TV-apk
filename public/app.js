@@ -1605,6 +1605,12 @@ function setupPullToRefresh() {
     const deltaX = currentX - startX;
     const deltaY = currentY - startY;
 
+    // If dragging upward (normal downward page scroll), immediately disengage PTR to allow 60fps native scroll
+    if (deltaY <= 0) {
+      startY = 0;
+      return;
+    }
+
     // Must be at the very top of the page (scrollTop <= 0)
     // Must be distinctly vertical (deltaY > 2.2 * deltaX) so horizontal carousel swipe is NEVER hijacked
     // Must exceed deliberate ENGAGE_MIN_Y (50px) so normal touches/scrolls are NEVER blocked!
@@ -2884,7 +2890,7 @@ function renderHomeFeeds() {
       <div class="media-card" onclick='openPlayerById("${isSeries ? 'series' : 'movie'}", "${item.id}")'>
         <div class="card-poster-wrap">
           <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" ${idx < 6 ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
-          <span class="card-badge-left">${getCardBadgeLeft(item)}</span>
+          ${getCardBadgeLeft(item)}
           ${getCardBadgeRightHtml(item, isSeries ? 'Series' : 'Movie')}
           ${idx < 3 ? `<div class="card-rank-number">${idx + 1}</div>` : ''}
           <div class="card-play-hover">
@@ -2907,7 +2913,7 @@ function renderHomeFeeds() {
         <div class="media-card" onclick='openPlayerById("${isSeries ? 'series' : 'movie'}", "${item.id}")'>
           <div class="card-poster-wrap">
             <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" ${idx < 6 ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
-            <span class="card-badge-left">${getCardBadgeLeft(item)}</span>
+            ${getCardBadgeLeft(item)}
             ${getCardBadgeRightHtml(item, isSeries ? 'Series' : 'Movie')}
             <div class="card-play-hover">
               <div class="card-play-circle"><i class="fa-solid fa-play"></i></div>
@@ -3019,7 +3025,7 @@ function renderHomeFeeds() {
       <div class="media-card" onclick='openPlayerById("movie", "${item.id}")'>
         <div class="card-poster-wrap">
           <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
-          <span class="card-badge-left">${getCardBadgeLeft(item)}</span>
+          ${getCardBadgeLeft(item)}
           ${getCardBadgeRightHtml(item, 'Movie')}
           <div class="card-play-hover">
             <div class="card-play-circle"><i class="fa-solid fa-play"></i></div>
@@ -3040,7 +3046,7 @@ function renderHomeFeeds() {
       <div class="media-card" onclick='openPlayerById("series", "${item.id}")'>
         <div class="card-poster-wrap">
           <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
-          <span class="card-badge-left">${getCardBadgeLeft(item)}</span>
+          ${getCardBadgeLeft(item)}
           ${getCardBadgeRightHtml(item, 'Series')}
           <div class="card-play-hover">
             <div class="card-play-circle"><i class="fa-solid fa-play"></i></div>
@@ -3064,7 +3070,7 @@ function renderHomeFeeds() {
           <div class="media-card" onclick='openPlayerById("${isSeries ? 'series' : 'movie'}", "${item.id}")'>
             <div class="card-poster-wrap">
               <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy">
-              <span class="card-badge-left">${getCardBadgeLeft(item)}</span>
+              ${getCardBadgeLeft(item)}
               ${getCardBadgeRightHtml(item, isSeries ? 'Series' : 'Movie')}
               <div class="card-play-hover">
                 <div class="card-play-circle"><i class="fa-solid fa-play"></i></div>
@@ -3090,7 +3096,7 @@ function renderHomeFeeds() {
         <div class="media-card" onclick='openPlayerById("${item.type || (item.episodes ? 'series' : 'movie')}", "${item.id}")'>
           <div class="card-poster-wrap">
             <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy">
-            <span class="card-badge-left">${getCardBadgeLeft(item)}</span>
+            ${getCardBadgeLeft(item)}
             ${getCardBadgeRightHtml(item, 'Anime')}
             <div class="card-play-hover">
               <div class="card-play-circle"><i class="fa-solid fa-play"></i></div>
@@ -10426,7 +10432,7 @@ function renderForYouRecommendations() {
     <div class="media-card" onclick='openPlayerById("${item.type || 'movie'}", "${item.id}")'>
       <div class="card-poster-wrap">
         <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy">
-        <span class="card-badge-left">${getCardBadgeLeft(item)}</span>
+        ${getCardBadgeLeft(item)}
         ${getCardBadgeRightHtml(item, item.type === 'series' ? 'Series' : 'Movie')}
         <div class="card-play-hover">
           <div class="card-play-circle"><i class="fa-solid fa-play"></i></div>
@@ -13883,7 +13889,7 @@ function handleSearch(customQuery = null) {
       <div class="media-card" onclick='openPlayerById("${isSeries ? 'series' : 'movie'}", "${item.id}")'>
         <div class="card-poster-wrap">
           <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy">
-          <span class="card-badge-left">${getCardBadgeLeft(item)}</span>
+          ${getCardBadgeLeft(item)}
           ${getCardBadgeRightHtml(item, isSeries ? 'Series' : 'Movie')}
         </div>
         <div class="card-title">${item.title}</div>

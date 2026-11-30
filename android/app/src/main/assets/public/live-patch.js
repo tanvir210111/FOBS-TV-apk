@@ -9517,7 +9517,7 @@ window.renderDownloadsList = renderDownloadsList;;
             }
           }
         }
-      }, { capture: true, passive: false });
+      }, { capture: true, passive: true });
 
       window.addEventListener('touchmove', (e) => {
         if (e.touches && e.touches.length === 2 && isPinching && initialPinchDist) {
@@ -10212,7 +10212,7 @@ window.renderDownloadsList = renderDownloadsList;;
           <div class="media-card" onclick='openPlayerById("${isSeries ? 'series' : 'movie'}", "${item.id}")'>
             <div class="card-poster-wrap">
               <img src="${optPoster}" alt="${item.title || ''}" class="card-poster-img" ${idx < 6 ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">
-              <span class="card-badge-left">${badgeLeft}</span>
+              ${badgeLeft}
               ${badgeRight}
               ${idx < 3 ? `<div class="card-rank-number">${idx + 1}</div>` : ''}
               <div class="card-play-hover">
