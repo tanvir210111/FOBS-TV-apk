@@ -333,8 +333,6 @@ function readContent() {
         const idx = mainData.liveTv.findIndex(t => t.id === ct.id || (ct.name && t.name && t.name.trim().toLowerCase() === ct.name.trim().toLowerCase()));
         if (idx >= 0) {
           mainData.liveTv[idx] = { ...mainData.liveTv[idx], ...ct };
-        } else {
-          mainData.liveTv.unshift(ct);
         }
       }
     }
