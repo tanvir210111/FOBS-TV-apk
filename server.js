@@ -3419,7 +3419,43 @@ app.all('/api/live-proxy', async (req, res) => {
 app.get('/api/running-notices/active', (req, res) => {
   try {
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-    const result = adminService.getActiveRunningNotice();
+    const userId = req.query.userId || req.headers['x-user-id'] || req.ip;
+    const result = adminService.getActiveRunningNotice(userId);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// React (Like / Dislike) to Running Notice
+app.post('/api/running-notices/:id/react', (req, res) => {
+  try {
+    const { id } = req.params;
+    const { type, userId, userName } = req.body;
+    const effectiveUserId = userId || req.headers['x-user-id'] || req.ip;
+    const result = adminService.reactToRunningNotice(id, effectiveUserId, type, userName);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Get comments for a running notice
+app.get('/api/running-notices/:id/comments', (req, res) => {
+  try {
+    const { id } = req.params;
+    const result = adminService.getRunningNoticeComments(id);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Post comment on a running notice
+app.post('/api/running-notices/:id/comments', (req, res) => {
+  try {
+    const { id } = req.params;
+    const result = adminService.addRunningNoticeComment(id, req.body);
     res.json(result);
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

@@ -3380,10 +3380,106 @@ class AdminService {
     return { success: true, notices: readRunningNotices() };
   }
 
-  getActiveRunningNotice() {
+  getActiveRunningNotice(userId = null) {
     const list = readRunningNotices();
     const active = list.find(n => n.isActive === true);
-    return { success: true, notice: active || null };
+    if (!active) return { success: true, notice: null };
+    let myReaction = null;
+    if (userId && active.userReactions && active.userReactions[userId]) {
+      const r = active.userReactions[userId];
+      myReaction = typeof r === 'string' ? r : r.type;
+    }
+    return {
+      success: true,
+      notice: {
+        ...active,
+        likes: typeof active.likes === 'number' ? active.likes : 0,
+        dislikes: typeof active.dislikes === 'number' ? active.dislikes : 0,
+        commentsCount: Array.isArray(active.comments) ? active.comments.length : 0,
+        myReaction
+      }
+    };
+  }
+
+  reactToRunningNotice(id, userId, reactionType, userName = '') {
+    if (!id || !userId || !['like', 'dislike'].includes(reactionType)) {
+      return { success: false, error: 'Invalid reaction parameters' };
+    }
+    const list = readRunningNotices();
+    const item = list.find(n => n.id === id);
+    if (!item) return { success: false, error: 'Notice not found' };
+
+    if (!item.userReactions) item.userReactions = {};
+    if (typeof item.likes !== 'number') item.likes = 0;
+    if (typeof item.dislikes !== 'number') item.dislikes = 0;
+
+    const prev = item.userReactions[userId];
+    const prevType = typeof prev === 'string' ? prev : prev?.type;
+    let myReaction = null;
+
+    if (prevType === reactionType) {
+      delete item.userReactions[userId];
+      if (reactionType === 'like') item.likes = Math.max(0, item.likes - 1);
+      if (reactionType === 'dislike') item.dislikes = Math.max(0, item.dislikes - 1);
+      myReaction = null;
+    } else {
+      if (prevType === 'like') item.likes = Math.max(0, item.likes - 1);
+      if (prevType === 'dislike') item.dislikes = Math.max(0, item.dislikes - 1);
+
+      item.userReactions[userId] = {
+        type: reactionType,
+        userName: userName || ('User_' + String(userId).slice(-4)),
+        userId,
+        time: new Date().toISOString()
+      };
+      if (reactionType === 'like') item.likes += 1;
+      if (reactionType === 'dislike') item.dislikes += 1;
+      myReaction = reactionType;
+    }
+
+    writeRunningNotices(list);
+    return {
+      success: true,
+      likes: item.likes,
+      dislikes: item.dislikes,
+      myReaction
+    };
+  }
+
+  getRunningNoticeComments(id) {
+    const list = readRunningNotices();
+    const item = list.find(n => n.id === id);
+    if (!item) return { success: false, error: 'Notice not found', comments: [] };
+    return {
+      success: true,
+      comments: Array.isArray(item.comments) ? item.comments : []
+    };
+  }
+
+  addRunningNoticeComment(id, commentData) {
+    if (!id || !commentData || !commentData.text) {
+      return { success: false, error: 'Comment text is required' };
+    }
+    const list = readRunningNotices();
+    const item = list.find(n => n.id === id);
+    if (!item) return { success: false, error: 'Notice not found' };
+
+    if (!Array.isArray(item.comments)) item.comments = [];
+    const newComment = {
+      id: `c_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      name: (commentData.name || 'FOBS Member').trim(),
+      avatar: commentData.avatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(commentData.name || 'User')}`,
+      text: commentData.text.trim().substring(0, 500),
+      createdAt: new Date().toISOString()
+    };
+
+    item.comments.push(newComment);
+    writeRunningNotices(list);
+    return {
+      success: true,
+      comment: newComment,
+      commentsCount: item.comments.length
+    };
   }
 
   saveRunningNotice(notice) {

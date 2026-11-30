@@ -383,17 +383,14 @@
       <button id="serverRetryBtn" class="status-retry-pill hidden" onclick="triggerManualSync()">Retry</button>
     </div>
 
-    <!-- Red Running Notice Bar (Breaking News Style Marquee Ticker) -->
+    <!-- Red Running Notice Bar (Notice Style Marquee Ticker) -->
     <div id="runningNoticeBar" class="running-notice-bar" style="display: none;" onclick="openRunningNoticeDetail()">
       <div class="running-notice-badge">
         <span class="rn-dot"></span>
-        <span class="rn-label">BREAKING NEWS</span>
+        <span class="rn-label">📢 নোটিশ</span>
       </div>
       <div class="running-notice-track">
         <div class="running-notice-text" id="runningNoticeTickerText"></div>
-      </div>
-      <div class="running-notice-arrow">
-        <span>বিস্তারিত</span> <i class="fa-solid fa-chevron-right"></i>
       </div>
     </div>
 
@@ -3670,13 +3667,13 @@
     </div>
 
     <!-- ============================================== -->
-    <!-- RUNNING NOTICE DETAIL MODAL (BISTARITO VIEW)   -->
+    <!-- RUNNING NOTICE DETAIL MODAL                    -->
     <!-- ============================================== -->
-    <div class="mb-fullscreen-page-overlay" id="runningNoticeDetailModal" style="display: none; z-index: 99999998 !important; position: fixed !important; inset: 0 !important; background: rgba(0,0,0,0.85); backdrop-filter: blur(8px); justify-content: center; align-items: center;">
-      <div class="running-notice-modal-card">
+    <div class="mb-fullscreen-page-overlay" id="runningNoticeDetailModal" style="display: none; z-index: 99999998 !important; position: fixed !important; inset: 0 !important; background: rgba(0,0,0,0.85); backdrop-filter: blur(8px); justify-content: center; align-items: center;" onclick="if(event.target === this) closeRunningNoticeDetail()">
+      <div class="running-notice-modal-card" onclick="event.stopPropagation()">
         <div class="rn-modal-header">
           <div class="rn-modal-badge">
-            <i class="fa-solid fa-bullhorn"></i> <span>ব্রেকিং নিউজ ও নোটিশ</span>
+            <i class="fa-solid fa-bullhorn"></i> <span>অফিশিয়াল নোটিশ</span>
           </div>
           <button class="rn-modal-close" onclick="closeRunningNoticeDetail()">&times;</button>
         </div>
@@ -3687,8 +3684,43 @@
           </div>
           <div id="rnModalContent" class="rn-modal-content"></div>
         </div>
-        <div class="rn-modal-footer">
-          <button class="rn-modal-btn" onclick="closeRunningNoticeDetail()">বন্ধ করুন</button>
+
+        <!-- REACTION ACTIONS: LIKE, DISLIKE, COMMENTS -->
+        <div class="announcement-reactions-bar">
+          <button class="announcement-react-btn" id="btnNoticeLike" onclick="reactToCurrentRunningNotice('like')">
+            <i class="fa-regular fa-thumbs-up"></i>
+            <span>Like</span>
+            <span class="react-count" id="noticeLikeCount">0</span>
+          </button>
+          <button class="announcement-react-btn" id="btnNoticeDislike" onclick="reactToCurrentRunningNotice('dislike')">
+            <i class="fa-regular fa-thumbs-down"></i>
+            <span>Dislike</span>
+            <span class="react-count" id="noticeDislikeCount">0</span>
+          </button>
+          <button class="announcement-react-btn" id="btnNoticeCommentsToggle" onclick="toggleRunningNoticeComments()">
+            <i class="fa-regular fa-comment-dots"></i>
+            <span>Comments</span>
+            <span class="react-count" id="noticeCommentsCount">0</span>
+          </button>
+        </div>
+
+        <!-- COMMENTS DRAWER (EXPANDABLE) -->
+        <div class="announcement-comments-drawer" id="noticeCommentsDrawer" style="display: none;">
+          <div class="announcement-comments-list" id="noticeCommentsList">
+            <!-- Dynamically populated comments -->
+          </div>
+          <div class="announcement-comment-form">
+            <input type="text" id="noticeCommentInput" placeholder="আপনার মন্তব্য লিখুন (Write comment)..." maxlength="300" onkeydown="if(event.key==='Enter') submitRunningNoticeComment()">
+            <button class="announcement-comment-send" onclick="submitRunningNoticeComment()" title="Send Comment">
+              <i class="fa-solid fa-paper-plane"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="announcement-footer">
+          <button class="announcement-dismiss-btn" onclick="closeRunningNoticeDetail()">
+            <i class="fa-solid fa-check"></i> ঠিক আছে, বুঝেছি (Dismiss)
+          </button>
         </div>
       </div>
     </div>

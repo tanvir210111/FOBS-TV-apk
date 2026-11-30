@@ -1024,7 +1024,7 @@ async function loadActiveRunningNotice() {
 }
 window.loadActiveRunningNotice = loadActiveRunningNotice;
 
-function openRunningNoticeDetail() {
+async function openRunningNoticeDetail() {
   const notice = window.activeRunningNoticeData;
   if (!notice) return;
 
@@ -1032,6 +1032,11 @@ function openRunningNoticeDetail() {
   const titleEl = document.getElementById('rnModalTitle');
   const dateEl = document.getElementById('rnModalDate');
   const contentEl = document.getElementById('rnModalContent');
+  const likeCountEl = document.getElementById('noticeLikeCount');
+  const dislikeCountEl = document.getElementById('noticeDislikeCount');
+  const commentsCountEl = document.getElementById('noticeCommentsCount');
+  const btnLike = document.getElementById('btnNoticeLike');
+  const btnDislike = document.getElementById('btnNoticeDislike');
 
   if (titleEl) titleEl.innerText = notice.title || 'নোটিশ';
   if (dateEl) {
@@ -1048,8 +1053,25 @@ function openRunningNoticeDetail() {
     contentEl.innerText = notice.content || notice.tickerText || '';
   }
 
+  // Update reaction counts & state
+  if (likeCountEl) likeCountEl.innerText = notice.likes || 0;
+  if (dislikeCountEl) dislikeCountEl.innerText = notice.dislikes || 0;
+  if (commentsCountEl) commentsCountEl.innerText = notice.commentsCount || (Array.isArray(notice.comments) ? notice.comments.length : 0);
+
+  if (btnLike) btnLike.classList.toggle('active-like', notice.myReaction === 'like');
+  if (btnDislike) btnDislike.classList.toggle('active-dislike', notice.myReaction === 'dislike');
+
+  // Reset comments drawer to closed initially
+  const drawer = document.getElementById('noticeCommentsDrawer');
+  const btnComments = document.getElementById('btnNoticeCommentsToggle');
+  if (drawer) drawer.style.display = 'none';
+  if (btnComments) btnComments.classList.remove('active-comments');
+
+  // Load live comments
+  loadRunningNoticeComments(notice.id);
+
   if (modal) {
-    modal.style.display = 'flex';
+    modal.style.setProperty('display', 'flex', 'important');
   }
 }
 window.openRunningNoticeDetail = openRunningNoticeDetail;
@@ -1057,10 +1079,171 @@ window.openRunningNoticeDetail = openRunningNoticeDetail;
 function closeRunningNoticeDetail() {
   const modal = document.getElementById('runningNoticeDetailModal');
   if (modal) {
-    modal.style.display = 'none';
+    modal.style.setProperty('display', 'none', 'important');
   }
 }
 window.closeRunningNoticeDetail = closeRunningNoticeDetail;
+
+function toggleRunningNoticeComments() {
+  const drawer = document.getElementById('noticeCommentsDrawer');
+  const btn = document.getElementById('btnNoticeCommentsToggle');
+  if (!drawer) return;
+  const isHidden = drawer.style.display === 'none' || !drawer.style.display;
+  drawer.style.display = isHidden ? 'flex' : 'none';
+  if (btn) btn.classList.toggle('active-comments', isHidden);
+  if (isHidden) {
+    const input = document.getElementById('noticeCommentInput');
+    if (input) setTimeout(() => input.focus(), 150);
+  }
+}
+window.toggleRunningNoticeComments = toggleRunningNoticeComments;
+
+async function reactToCurrentRunningNotice(reactionType) {
+  const notice = window.activeRunningNoticeData;
+  if (!notice || !notice.id) return;
+
+  const btnLike = document.getElementById('btnNoticeLike');
+  const btnDislike = document.getElementById('btnNoticeDislike');
+  const likeCountEl = document.getElementById('noticeLikeCount');
+  const dislikeCountEl = document.getElementById('noticeDislikeCount');
+
+  let curLikes = parseInt(likeCountEl?.innerText || '0', 10);
+  let curDislikes = parseInt(dislikeCountEl?.innerText || '0', 10);
+  const prevReaction = notice.myReaction;
+
+  if (prevReaction === reactionType) {
+    notice.myReaction = null;
+    if (reactionType === 'like') curLikes = Math.max(0, curLikes - 1);
+    if (reactionType === 'dislike') curDislikes = Math.max(0, curDislikes - 1);
+  } else {
+    if (prevReaction === 'like') curLikes = Math.max(0, curLikes - 1);
+    if (prevReaction === 'dislike') curDislikes = Math.max(0, curDislikes - 1);
+    if (reactionType === 'like') curLikes++;
+    if (reactionType === 'dislike') curDislikes++;
+    notice.myReaction = reactionType;
+  }
+
+  if (likeCountEl) likeCountEl.innerText = curLikes;
+  if (dislikeCountEl) dislikeCountEl.innerText = curDislikes;
+  if (btnLike) btnLike.classList.toggle('active-like', notice.myReaction === 'like');
+  if (btnDislike) btnDislike.classList.toggle('active-dislike', notice.myReaction === 'dislike');
+
+  try {
+    const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.duckdns.org';
+    const user = JSON.parse(localStorage.getItem('fobs_user') || '{}');
+    let viewerUuid = localStorage.getItem('fobs_viewer_uuid');
+    if (!viewerUuid) {
+      viewerUuid = 'v_' + Math.random().toString(36).substring(2, 10);
+      localStorage.setItem('fobs_viewer_uuid', viewerUuid);
+    }
+    const userId = user.id || user.googleId || viewerUuid;
+    const userName = user.name || 'Viewer';
+
+    const res = await fetch(`${apiBase}/api/running-notices/${encodeURIComponent(notice.id)}/react`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: reactionType, userId, userName })
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data && data.success) {
+        if (likeCountEl) likeCountEl.innerText = data.likes;
+        if (dislikeCountEl) dislikeCountEl.innerText = data.dislikes;
+        notice.likes = data.likes;
+        notice.dislikes = data.dislikes;
+        notice.myReaction = data.myReaction;
+        if (btnLike) btnLike.classList.toggle('active-like', data.myReaction === 'like');
+        if (btnDislike) btnDislike.classList.toggle('active-dislike', data.myReaction === 'dislike');
+      }
+    }
+  } catch (e) {
+    console.warn('Failed to send reaction:', e.message);
+  }
+}
+window.reactToCurrentRunningNotice = reactToCurrentRunningNotice;
+
+function formatNoticeCommentTime(dateStr) {
+  if (!dateStr) return 'Just now';
+  try {
+    const diff = Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000);
+    if (diff < 60) return 'এইমাত্র';
+    if (diff < 3600) return `${Math.floor(diff / 60)} মি. আগে`;
+    if (diff < 86400) return `${Math.floor(diff / 3600)} ঘণ্টা আগে`;
+    return `${Math.floor(diff / 86400)} দিন আগে`;
+  } catch (_) {
+    return dateStr;
+  }
+}
+
+async function loadRunningNoticeComments(noticeId) {
+  const listEl = document.getElementById('noticeCommentsList');
+  if (!listEl) return;
+  try {
+    const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.duckdns.org';
+    const res = await fetch(`${apiBase}/api/running-notices/${encodeURIComponent(noticeId)}/comments?_t=${Date.now()}`);
+    if (!res.ok) return;
+    const data = await res.json();
+    const comments = (data && Array.isArray(data.comments)) ? data.comments : [];
+    
+    const countEl = document.getElementById('noticeCommentsCount');
+    if (countEl) countEl.innerText = comments.length;
+    if (window.activeRunningNoticeData) {
+      window.activeRunningNoticeData.commentsCount = comments.length;
+    }
+
+    if (comments.length === 0) {
+      listEl.innerHTML = '<div style="font-size: 12px; color: #94a3b8; text-align: center; padding: 12px 0;">এখনো কোনো মন্তব্য নেই। প্রথম মন্তব্যটি আপনি করুন!</div>';
+      return;
+    }
+
+    listEl.innerHTML = comments.slice().reverse().map(c => `
+      <div class="announcement-comment-item">
+        <img class="announcement-comment-avatar" src="${c.avatar || 'https://api.dicebear.com/7.x/bottts/svg?seed=' + encodeURIComponent(c.name || 'User')}" alt="">
+        <div class="announcement-comment-content">
+          <div style="display: flex; align-items: center; justify-content: space-between;">
+            <span class="announcement-comment-user">${escapeHtml(c.name || 'FOBS Member')}</span>
+            <span class="announcement-comment-time" style="font-size: 10px; color: #64748b;">${formatNoticeCommentTime(c.createdAt)}</span>
+          </div>
+          <div class="announcement-comment-text">${escapeHtml(c.text || '')}</div>
+        </div>
+      </div>
+    `).join('');
+  } catch (err) {
+    console.warn('Failed to load notice comments:', err.message);
+  }
+}
+window.loadRunningNoticeComments = loadRunningNoticeComments;
+
+async function submitRunningNoticeComment() {
+  const notice = window.activeRunningNoticeData;
+  if (!notice || !notice.id) return;
+  const input = document.getElementById('noticeCommentInput');
+  if (!input) return;
+  const text = (input.value || '').trim();
+  if (!text) return;
+
+  const user = JSON.parse(localStorage.getItem('fobs_user') || '{}');
+  const userName = user.name || 'FOBS Member';
+  const avatar = user.picture || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(userName)}`;
+
+  input.value = '';
+
+  try {
+    const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.duckdns.org';
+    const res = await fetch(`${apiBase}/api/running-notices/${encodeURIComponent(notice.id)}/comments`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, name: userName, avatar })
+    });
+    if (res.ok) {
+      loadRunningNoticeComments(notice.id);
+      if (typeof showToast === 'function') showToast('মন্তব্য সফলভাবে পোস্ট হয়েছে!');
+    }
+  } catch (e) {
+    console.warn('Submit comment error:', e.message);
+  }
+}
+window.submitRunningNoticeComment = submitRunningNoticeComment;
 
 // Normalize content data structures
 function normalizeContentData(data) {
