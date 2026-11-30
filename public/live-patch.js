@@ -1,7 +1,20 @@
-// FOBS TV Live OTA Patch Bundle v2.8.5 (Restore Intro Video Cinematic Audio & Full Sound Playback)
+// FOBS TV Live OTA Patch Bundle v2.8.6 (Clean Running Notice UI, Stable Auto-Sync & Instant 100 Days Subtitles)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.8.5 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.8.5';
+  console.log('⚡ FOBS TV Live Patch v2.8.6 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.8.6';
+
+  // Purge any legacy cached style rules that aggressively hid Auto-Sync button
+  try {
+    const purgeStyles = () => {
+      document.querySelectorAll('style').forEach(s => {
+        if (s.textContent && (s.textContent.includes('#btnSubAutoSync') || s.textContent.includes('auto-sync-btn')) && s.textContent.includes('display: none !important')) {
+          s.textContent = s.textContent.replace(/#btnSubAutoSync\s*,\s*\.auto-sync-btn\s*,\s*#fobsAutoSyncModal\s*\{[^}]*\}/g, '');
+        }
+      });
+    };
+    purgeStyles();
+    document.addEventListener('DOMContentLoaded', purgeStyles);
+  } catch (_) {}
 
   // 0. Auto-switch APK traffic to fobstv.mediascopeit.tech with Cloudflare Tunnel fallback
   try {
@@ -437,11 +450,40 @@
       #currentQualityBtn {
         display: none !important;
       }
-      /* Subtitle Auto-Sync Action Button (Clean & Stable, Zero Flicker) */
+      /* Subtitle Auto-Sync Action Button (Clean, Visible & Stable) */
       .auto-sync-btn, #btnSubAutoSync {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
+        display: inline-flex !important;
+        flex-direction: column !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 4px !important;
+        font-size: 10px !important;
+        font-weight: 600 !important;
+        background: rgba(0, 242, 254, 0.08) !important;
+        border: 1px solid rgba(0, 242, 254, 0.25) !important;
+        color: #00f2fe !important;
+        border-radius: 8px !important;
+        padding: 8px 4px !important;
+        visibility: visible !important;
+        opacity: 1 !important;
+        pointer-events: auto !important;
+        width: auto !important;
+        height: auto !important;
+      }
+      body.is-livetv #btnSubAutoSync,
+      body.is-livetv .auto-sync-btn {
+        display: none !important;
+      }
+      .action-buttons-strip {
+        display: grid !important;
+        grid-template-columns: repeat(3, 1fr) !important;
+        gap: 8px !important;
+        margin-bottom: 14px !important;
+      }
+      @media (min-width: 480px) {
+        .action-buttons-strip {
+          grid-template-columns: repeat(6, 1fr) !important;
+        }
       }
       /* Pure Intro Video Seamless Blend (#020c1c) */
       body.intro-active, .app-intro-overlay, #appIntroOverlay, .app-intro-video {
@@ -4399,6 +4441,38 @@
         try {
           const cleanT = (media.title || '').toLowerCase();
           const isRemarriedEmpress = cleanT.includes('remarried empress');
+          const is100Days = cleanT.includes('100 days of deception') || cleanT.includes('প্রতারণার ১০০ দিন') || String(media.id || '').includes('5844444070034161864');
+
+          if (is100Days) {
+            const rawEp = window.appState?.currentEpisode?.episode || window.appState?.currentEpisodeNumber || 1;
+            const ep = Math.max(1, parseInt(rawEp, 10) || 1);
+            const state = window.subtitleState;
+            if (state) {
+              const fobsTrack = {
+                id: `fobs_special_sub_100days_ep${ep}`,
+                language: 'Bangla (বাংলা - Official)',
+                label: 'FOBS BSub',
+                langCode: 'bn',
+                source: 'FOBS BSub',
+                url: `/subtitles/100_days_of_deception_s1_ep${ep}_bn.vtt`,
+                format: 'vtt',
+                isFobsSpecial: true
+              };
+              const enTrack = {
+                id: `local_en_100days_s1_ep${ep}_en`,
+                language: 'English (ESub)',
+                label: 'ESub',
+                langCode: 'en',
+                source: 'ESub',
+                url: `/subtitles/100_days_of_deception_s1_ep${ep}_en.vtt`,
+                format: 'vtt'
+              };
+              state.availableTracks = [fobsTrack, enTrack];
+              if (typeof window.renderSubtitleLists === 'function') window.renderSubtitleLists();
+              if (typeof window.selectSubtitleTrack === 'function') window.selectSubtitleTrack(fobsTrack.id);
+              return;
+            }
+          }
 
           if (isRemarriedEmpress) {
             const rawEp = window.appState?.currentEpisode?.episode || window.appState?.currentEpisodeNumber || 1;
@@ -4464,13 +4538,15 @@
               const validEnTrack = tracks.find(t => t.langCode === 'en' && (t.url || t.downloadUrl) && !t.url?.includes('/generate')) || tracks[0];
               const enUrl = validEnTrack?.url || validEnTrack?.downloadUrl || '';
               const cleanT = (media.title || '').replace(/\[.*?\]|\(.*?\)/g, '').trim();
-              const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+              const subjectId = media.subjectId || media.mbSubjectId || (media.id || '').replace(/^mb-[s|m]-/, '');
+              const detailPath = media.detailPath || media.mbDetailPath || '';
+              const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
               target = {
                 id: 'sub_bn_ai_auto_ota',
                 language: 'Bangla (বাংলা - AI Auto)',
                 langCode: 'bn',
                 source: 'FOBS AI Translate',
-                url: `${apiBase}/api/subtitles/ai-translate?url=${encodeURIComponent(enUrl)}&title=${encodeURIComponent(cleanT)}&season=${window.appState?.currentSeason || 0}&episode=${window.appState?.currentEpisodeNumber || 0}`,
+                url: `${apiBase}/api/subtitles/ai-translate?url=${encodeURIComponent(enUrl)}&title=${encodeURIComponent(cleanT)}&season=${window.appState?.currentSeason || 0}&episode=${window.appState?.currentEpisodeNumber || 0}&subjectId=${encodeURIComponent(subjectId)}&detailPath=${encodeURIComponent(detailPath)}`,
                 format: 'vtt',
                 isAi: true
               };
@@ -4479,7 +4555,7 @@
             }
 
             if (target && typeof window.selectSubtitleTrack === 'function' && (state.currentTrackId !== target.id || !state.cues || state.cues.length === 0)) {
-              console.log('[Live Patch v1.7.5] Enforcing default Bangla subtitle:', target.language, target.id);
+              console.log('[Live Patch v2.8.6] Enforcing default Bangla subtitle:', target.language, target.id);
               window.selectSubtitleTrack(target.id);
             }
           }
@@ -4501,7 +4577,7 @@
         const state = window.subtitleState;
         const track = state?.availableTracks?.find(t => t.id === trackId || t.langCode === trackId);
         if (track) {
-          const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+          const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
           if (track.url && track.url.startsWith('/')) {
             track.url = `${apiBase}${track.url}`;
           }
@@ -9477,7 +9553,7 @@ window.renderDownloadsList = renderDownloadsList;;
       window.addEventListener('touchcancel', onTouchEnd, { capture: true, passive: true });
     }
 
-    // 39.4 Sub Auto-Sync Button Controller (Movies & Series Only, Zero Flicker)
+    // 39.4 Sub Auto-Sync Button Controller (Movies & Series Only, Stable & Visible)
     function ensureSubAutoSyncButton() {
       const curMedia = window.appState?.currentMedia;
       const isLive = curMedia && curMedia.type === 'liveTv';
@@ -9493,8 +9569,9 @@ window.renderDownloadsList = renderDownloadsList;;
         btn.className = 'action-strip-btn auto-sync-btn';
         btn.id = 'btnSubAutoSync';
         btn.title = 'Auto Sync Subtitles to Video Runtime';
-        btn.style.cssText = 'background: rgba(0, 242, 254, 0.08); border-color: rgba(0, 242, 254, 0.25); display: inline-flex;';
+        btn.style.cssText = 'background: rgba(0, 242, 254, 0.08) !important; border-color: rgba(0, 242, 254, 0.25) !important; display: inline-flex !important; visibility: visible !important; opacity: 1 !important;';
         btn.onclick = () => { if (typeof window.autoSyncSubtitlesToVideo === 'function') window.autoSyncSubtitlesToVideo(); };
+        btn.remove = function() { /* Protected against accidental removal */ };
         btn.innerHTML = `
           <i class="fa-solid fa-bolt" style="color: #00f2fe;"></i>
           <span style="color: #00f2fe; font-weight: 600;">Auto Sync</span>
@@ -9505,8 +9582,10 @@ window.renderDownloadsList = renderDownloadsList;;
           strip.appendChild(btn);
         }
       } else {
-        existing.style.removeProperty('display');
-        existing.style.display = 'inline-flex';
+        existing.style.setProperty('display', 'inline-flex', 'important');
+        existing.style.setProperty('visibility', 'visible', 'important');
+        existing.style.setProperty('opacity', '1', 'important');
+        existing.remove = function() { /* Protected against accidental removal */ };
       }
     }
     window.ensureSubAutoSyncButton = ensureSubAutoSyncButton;
@@ -11360,8 +11439,10 @@ window.renderDownloadsList = renderDownloadsList;;
               window.openRunningNoticeDetail();
             }
           };
-          const labelEl = bar.querySelector('.rn-label');
-          if (labelEl) labelEl.innerText = '📢 নোটিশ';
+          const badge = bar.querySelector('.running-notice-badge');
+          if (badge) {
+            badge.innerHTML = '<span class="rn-dot"></span><span class="rn-label">📢 নোটিশ</span>';
+          }
           const arrowEl = bar.querySelector('.running-notice-arrow');
           if (arrowEl) arrowEl.remove();
         }
@@ -11697,12 +11778,18 @@ window.renderDownloadsList = renderDownloadsList;;
       // Fetch Active Notice from Backend
       window.fetchAndApplyRunningNotice = async function() {
         try {
+          ensureNoticeElements();
           let baseUrl = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || '';
           if (!baseUrl && (window.location.hostname === 'localhost' || window.location.protocol === 'file:' || window.location.protocol === 'capacitor:')) {
-            baseUrl = 'https://fobstv.duckdns.org';
+            baseUrl = 'https://fobstv.mediascopeit.tech';
           }
-          const res = await fetch(`${baseUrl}/api/running-notices/active?_t=${Date.now()}`);
-          if (!res.ok) return;
+          let res = null;
+          try {
+            res = await fetch(`${baseUrl}/api/running-notices/active?_t=${Date.now()}`);
+          } catch (_) {
+            res = await fetch(`https://fobstv.duckdns.org/api/running-notices/active?_t=${Date.now()}`);
+          }
+          if (!res || !res.ok) return;
           const data = await res.json();
           ensureNoticeElements();
           const noticeBar = document.getElementById('runningNoticeBar');
@@ -11726,6 +11813,12 @@ window.renderDownloadsList = renderDownloadsList;;
           console.warn('OTA Running Notice fetch notice:', err.message);
         }
       };
+
+      // Ensure elements immediately on script execution
+      ensureNoticeElements();
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', ensureNoticeElements);
+      }
 
       // Poll immediately and periodically
       setTimeout(window.fetchAndApplyRunningNotice, 300);
@@ -11833,8 +11926,8 @@ window.renderDownloadsList = renderDownloadsList;;
             subBtns.forEach(b => b.style.removeProperty('display'));
 
             // Restore Auto-Sync button for Movies/Series
-            if (typeof ensureSubAutoSyncButton === 'function') {
-              ensureSubAutoSyncButton();
+            if (typeof window.ensureSubAutoSyncButton === 'function') {
+              window.ensureSubAutoSyncButton();
             } else {
               const autoSyncBtns = document.querySelectorAll('#btnSubAutoSync, .auto-sync-btn');
               autoSyncBtns.forEach(b => {
@@ -11851,5 +11944,5 @@ window.renderDownloadsList = renderDownloadsList;;
     }
   })();
 
-  console.log('✅ FOBS TV Live Patch v2.8.5 active: Real-Time Presence, Live TV Playback, Dynamic Audio, Stable Auto-Sync, Cinematic Intro Sound & Notice UI.');
+  console.log('✅ FOBS TV Live Patch v2.8.6 active: Real-Time Presence, Live TV Playback, Dynamic Audio, Stable Auto-Sync, Cinematic Intro Sound & Clean Notice UI.');
 })();

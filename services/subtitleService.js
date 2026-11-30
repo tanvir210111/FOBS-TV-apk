@@ -841,7 +841,11 @@ class SubtitleService {
       const title = titleMatch ? decodeURIComponent(titleMatch[1]) : '';
       const seMatch = url.match(/[?&]season=([^&]+)/);
       const epMatch = url.match(/[?&]episode=([^&]+)/);
-      const vtt = await this.getOrTranslateToBangla(enUrl, `ai_${title || 'sub'}_s${seMatch ? seMatch[1] : 0}_e${epMatch ? epMatch[1] : 0}`, { title, season: seMatch ? seMatch[1] : 0, episode: epMatch ? epMatch[1] : 0 });
+      const subIdMatch = url.match(/[?&]subjectId=([^&]+)/);
+      const detailPathMatch = url.match(/[?&]detailPath=([^&]+)/);
+      const subjectId = subIdMatch ? decodeURIComponent(subIdMatch[1]) : '';
+      const detailPath = detailPathMatch ? decodeURIComponent(detailPathMatch[1]) : '';
+      const vtt = await this.getOrTranslateToBangla(enUrl, `ai_${title || 'sub'}_s${seMatch ? seMatch[1] : 0}_e${epMatch ? epMatch[1] : 0}`, { title, season: seMatch ? seMatch[1] : 0, episode: epMatch ? epMatch[1] : 0, subjectId, detailPath });
       const cues = this.parseCues(vtt);
       return { ok: cues.length > 0, success: cues.length > 0, cuesCount: cues.length, cues, vtt };
     }
@@ -850,6 +854,19 @@ class SubtitleService {
     if (url.includes('/api/subtitles/download?url=')) {
       const match = url.match(/[?&]url=([^&]+)/);
       if (match) return await this.downloadSubtitle(decodeURIComponent(match[1]));
+    }
+
+    // 4. If URL points to local disk subtitles folder (whether relative or absolute with domain)
+    const localSubMatch = url.match(/\/subtitles\/([a-zA-Z0-9_\-\.]+)/);
+    if (localSubMatch) {
+      const fileName = localSubMatch[1];
+      const fullPath = path.join(__dirname, '..', 'public', 'subtitles', fileName);
+      if (fs.existsSync(fullPath)) {
+        const rawText = fs.readFileSync(fullPath, 'utf8').replace(/^\uFEFF/, '').trim();
+        const vtt = this.srtToVtt(rawText);
+        const cues = this.parseCues(rawText.includes('-->') ? rawText : vtt);
+        return { ok: true, success: true, cuesCount: cues.length, cues, vtt };
+      }
     }
 
     let rawBuffer = null;

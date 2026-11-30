@@ -7470,6 +7470,34 @@ async function setupSubtitlesForMedia(media) {
   const loadToken = `${media.id || ''}_s${season}_e${ep}_${Date.now()}`;
   subtitleState._loadToken = loadToken;
 
+  // Instant Priority: 100 Days of Deception (16 Episodes Verified Bengali Subtitles)
+  const is100Days = media.id === 'mb-s-5844444070034161864' || (cleanTitle || '').toLowerCase().includes('100 days of deception') || (cleanTitle || '').toLowerCase().includes('প্রতারণার ১০০ দিন');
+  if (is100Days) {
+    const epNum = Math.max(1, ep);
+    const fobsSpecialTrack = {
+      id: `local_bn_100_days_s1_ep${epNum}_bn`,
+      language: 'Bangla (বাংলা - Official)',
+      langCode: 'bn',
+      source: 'FOBS Official Verified',
+      url: `/subtitles/100_days_of_deception_s1_ep${epNum}_bn.vtt`,
+      format: 'vtt',
+      isFobsSpecial: true
+    };
+    const enTrack = {
+      id: `local_en_100_days_s1_ep${epNum}_en`,
+      language: 'English',
+      langCode: 'en',
+      source: 'Official / ESub',
+      url: `/subtitles/100_days_of_deception_s1_ep${epNum}_en.vtt`,
+      format: 'vtt'
+    };
+
+    subtitleState.availableTracks = [fobsSpecialTrack, enTrack];
+    renderSubtitleLists();
+    selectSubtitleTrack(fobsSpecialTrack.id);
+    return;
+  }
+
   // Instant Priority: The Remarried Empress uses FOBS Special Subtitle (Bangla) + Official ESub
   const isRemarriedEmpress = (cleanTitle || '').toLowerCase().includes('remarried empress');
   if (isRemarriedEmpress) {
@@ -7594,12 +7622,14 @@ async function setupSubtitlesForMedia(media) {
 
   if (!hasBn && validEnTrack) {
     const enUrl = validEnTrack.url || validEnTrack.downloadUrl;
+    const subjectId = media.subjectId || media.mbSubjectId || (media.id || '').replace(/^mb-[s|m]-/, '');
+    const detailPath = media.detailPath || media.mbDetailPath || '';
     tracks.push({
       id: 'sub_bn_ai',
       language: 'Bangla (বাংলা - AI)',
       langCode: 'bn',
       source: 'FOBS AI Translate',
-      url: `/api/subtitles/ai-translate?url=${encodeURIComponent(enUrl)}&title=${encodeURIComponent(cleanTitle)}&season=${season}&episode=${ep}`,
+      url: `/api/subtitles/ai-translate?url=${encodeURIComponent(enUrl)}&title=${encodeURIComponent(cleanTitle)}&season=${season}&episode=${ep}&subjectId=${encodeURIComponent(subjectId)}&detailPath=${encodeURIComponent(detailPath)}`,
       format: 'vtt',
       isAi: true
     });
@@ -7941,12 +7971,14 @@ async function selectSubtitleTrack(trackId) {
       const validEnTrack = subtitleState.availableTracks.find(t => t.langCode === 'en' && (t.url || t.downloadUrl) && !t.url?.includes('/generate')) || subtitleState.availableTracks[0];
       const enUrl = validEnTrack?.url || validEnTrack?.downloadUrl || '';
       const cleanT = (appState.currentMedia?.title || '').replace(/\[.*?\]|\(.*?\)/g, '').trim();
+      const subjectId = appState.currentMedia?.subjectId || appState.currentMedia?.mbSubjectId || (appState.currentMedia?.id || '').replace(/^mb-[s|m]-/, '');
+      const detailPath = appState.currentMedia?.detailPath || appState.currentMedia?.mbDetailPath || '';
       const dynAiTrack = {
         id: 'sub_bn_ai_auto_' + Date.now(),
         language: 'Bangla (বাংলা - AI Auto)',
         langCode: 'bn',
         source: 'FOBS AI Translate',
-        url: `/api/subtitles/ai-translate?url=${encodeURIComponent(enUrl)}&title=${encodeURIComponent(cleanT)}&season=${appState.currentSeason || 0}&episode=${appState.currentEpisodeNumber || 0}`,
+        url: `/api/subtitles/ai-translate?url=${encodeURIComponent(enUrl)}&title=${encodeURIComponent(cleanT)}&season=${appState.currentSeason || 0}&episode=${appState.currentEpisodeNumber || 0}&subjectId=${encodeURIComponent(subjectId)}&detailPath=${encodeURIComponent(detailPath)}`,
         format: 'vtt',
         isAi: true
       };

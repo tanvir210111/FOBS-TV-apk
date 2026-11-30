@@ -1697,9 +1697,14 @@ body.is-fullscreen .player-top-header.controls-hidden,
 /* Action Buttons Strip */
 .action-buttons-strip {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 8px;
   margin-bottom: 14px;
+}
+@media (min-width: 480px) {
+  .action-buttons-strip {
+    grid-template-columns: repeat(6, 1fr);
+  }
 }
 
 .action-strip-btn {

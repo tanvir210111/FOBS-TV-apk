@@ -106,7 +106,8 @@ async function verifySession() {
 function showApp() {
   document.getElementById('login-modal').classList.remove('active');
   document.getElementById('app').style.display = 'flex';
-  const initialHash = (window.location.hash || '').replace('#', '').trim();
+  let initialHash = (window.location.hash || '').replace('#', '').trim();
+  if (initialHash === 'running_notices') initialHash = 'running-notices';
   if (initialHash && ['movies', 'series', 'livetv', 'reports', 'announcements', 'running-notices', 'comments', 'users', 'requests', 'importer', 'appcontrol'].includes(initialHash)) {
     switchAdminTab(initialHash);
   } else {
@@ -226,7 +227,7 @@ function switchAdminTab(tabName) {
     livetv: { title: 'Live TV Channels', sub: 'Manage regional, sports, and international streaming channels' },
     reports: { title: 'Video Issue Reports & Diagnostics', sub: 'Live player stream issue reports submitted by viewers' },
     announcements: { title: 'Popup Notices & Announcements', sub: 'Manage in-app popups, view real-time likes, dislikes, and viewer comments' },
-    'running-notices': { title: 'রানিং নোটিশ (Running Notice Ticker)', sub: 'Manage live marquee notice running at top of app with reactions & comments' },
+    'running-notices': { title: 'রানিং নোটিশ (Running Notice)', sub: 'অ্যাপের শীর্ষে লাইভ নোটিশ বার ও বিস্তারিত পপআপ নিয়ন্ত্রণ' },
     comments: { title: 'User Comments & Community', sub: 'Moderate viewer comments across movies and series' },
     users: { title: 'v3.2.0 Verified Audience', sub: 'Active devices and registered members running FOBS TV v3.2.0' },
     requests: { title: 'User Requests & Pre-Bookings', sub: 'Viewer submitted requests for movies and series' },
