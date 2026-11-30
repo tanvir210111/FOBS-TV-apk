@@ -4999,8 +4999,8 @@ function openLiveTvPlayer(id) {
 
   const langLabel = channel.language ? (channel.language.toLowerCase().includes('audio') ? channel.language : `${channel.language} Audio`) : 'Live Audio';
 
-  // Server 1 is High-Speed Proxy (reliable across all mobile carriers and BDIX restrictions)
-  // Server 2 is Direct Stream (for low latency on supporting networks)
+  // Server 1 is Direct Stream (Instant playback, zero lag)
+  // Server 2 is High-Speed HTTPS Proxy (reliable across all mobile carriers and BDIX restrictions)
   // Server 3 is MPEG-TS Live Stream
   const mockMedia = {
     id: channel.id,
@@ -5012,12 +5012,12 @@ function openLiveTvPlayer(id) {
     genre: channel.category || 'Live TV',
     rating: '9.9',
     imdbRating: '9.9',
-    streamUrl: proxiedHls,
+    streamUrl: rawUrl,
     rawStreamUrl: rawUrl,
     poster: channel.logo || channel.poster || 'assets/channels/channels.svg',
     servers: [
-      { name: 'Server 1 (High-Speed Proxy)', url: proxiedHls, isDirect: true },
-      { name: 'Server 2 (Direct Stream)', url: rawUrl, isDirect: true },
+      { name: 'Server 1 (Direct Stream)', url: rawUrl, isDirect: true },
+      { name: 'Server 2 (High-Speed Proxy)', url: proxiedHls, isDirect: true },
       { name: 'Server 3 (MPEG-TS Live)', url: proxiedTs, isDirect: true }
     ],
     audioTracks: [langLabel],
@@ -5887,7 +5887,17 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
       hls.attachMedia(videoPlayer);
       hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
         if (seekTime && seekTime > 0) videoPlayer.currentTime = seekTime;
-        videoPlayer.play().catch(() => {});
+        const playPromise = videoPlayer.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(() => {
+            videoPlayer.muted = true;
+            videoPlayer.play().catch(() => {});
+          });
+        }
+        if (loader) loader.classList.remove('active');
+        if (typeof hideConnectingLoader === 'function') hideConnectingLoader(true);
+      });
+      hls.on(window.Hls.Events.FRAG_LOADED, () => {
         if (loader) loader.classList.remove('active');
         if (typeof hideConnectingLoader === 'function') hideConnectingLoader(true);
       });
