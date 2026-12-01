@@ -2769,10 +2769,6 @@ function getOptimizedPoster(url, size = 'w185') {
     const targetSize = size === 'original' ? 'w780' : size;
     return url.replace(/\/t\/p\/(?:w\d+|original)\//, `/t/p/${targetSize}/`);
   }
-  if (url.includes('pbcdnw.aoneroom.com') || url.includes('macdn.aoneroom.com')) {
-    const base = typeof API_BASE_URL !== 'undefined' ? API_BASE_URL : '';
-    return `${base}/api/proxy/image?url=${encodeURIComponent(url)}`;
-  }
   return url;
 }
 
@@ -4803,6 +4799,8 @@ function getLowestResolutionServer(activeObj, isOrig) {
 // Helper: Resolve active stream URL matching the requested audio track
 function getActiveEpisodeStream(ep, audioTrack) {
   if (!ep) return '';
+  if (ep.videoUrl && ep.videoUrl.startsWith('bili://')) return ep.videoUrl;
+  if (ep.streamUrl && ep.streamUrl.startsWith('bili://')) return ep.streamUrl;
   const m = appState.currentMedia;
   const isMovie = m?.type === 'movie' || (!m?.seasons && !m?.episodes);
   const epNum = isMovie ? 0 : (ep?.episode ?? ep?.episodeNumber ?? parseInt(ep?.number, 10) ?? 1);
@@ -4817,8 +4815,9 @@ function getActiveEpisodeStream(ep, audioTrack) {
     appState.currentQuality = '480p';
   }
 
-  // 1. High Priority: MovieBox subject stream URL respecting active media's subject ID
-  const sId = m?.subjectId || m?.mbSubjectId || (m?.id && m.id.startsWith('mb-s-') ? m.id.replace('mb-s-', '') : (m?.id && m.id.startsWith('mb-m-') ? m.id.replace('mb-m-', '').replace(/-hindi$/, '') : null)) || (m?.id && /^\d{16,20}$/.test(m.id) ? m.id : null) || m?.id;
+  // 1. High Priority: MovieBox subject stream URL respecting active media's subject ID (only genuine numeric/mb IDs)
+  const rawSId = m?.subjectId || m?.mbSubjectId || (m?.id && m.id.startsWith('mb-s-') ? m.id.replace('mb-s-', '') : (m?.id && m.id.startsWith('mb-m-') ? m.id.replace('mb-m-', '').replace(/-hindi$/, '') : null)) || (m?.id && /^\d{15,21}$/.test(m.id) ? m.id : null);
+  const sId = (rawSId && /^\d{15,21}$/.test(String(rawSId).trim())) ? String(rawSId).trim() : null;
   const dPath = m?.detailPath || m?.mbDetailPath || m?.movieboxDetailPath || '';
   if (sId) {
     return `/api/moviebox/stream?id=${encodeURIComponent(sId)}&path=${encodeURIComponent(dPath)}&se=${seNum}&ep=${epNum}&q=${targetQ}`;
@@ -5916,7 +5915,8 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
             'Origin': 'https://www.bilibili.tv'
           }
         });
-        const playurl = bRes?.data?.data?.playurl;
+        const rawBData = typeof bRes?.data === 'string' ? JSON.parse(bRes.data) : bRes?.data;
+        const playurl = rawBData?.data?.playurl;
         if (playurl && Array.isArray(playurl.video) && playurl.video.length > 0) {
           const durSec = ((playurl.duration || 2400000) / 1000).toFixed(3);
           const escXml = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -14951,8 +14951,8 @@ function checkAppUpdate(data) {
       } catch (e) {}
     }
 
-    // Strict guard: If running current v3.1.8+ (versionCode >= latestVersionCode or versionName === '3.1.8'), NEVER show update modal
-    if (activeVersionCode >= updateInfo.latestVersionCode || activeVersionName === '3.1.8') {
+    // Strict guard: If running current v3.2.1+ (versionCode >= latestVersionCode), NEVER show update modal
+    if (activeVersionCode >= updateInfo.latestVersionCode || activeVersionName === '3.2.1') {
       const modal = document.getElementById('appUpdateModal');
       if (modal) {
         modal.classList.add('hidden');

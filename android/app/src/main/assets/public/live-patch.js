@@ -3771,21 +3771,21 @@
       return;
     }
 
-    if (activeVc > 0 && activeVc < 16) {
-      console.log('Outdated app detected (versionCode ' + activeVc + '). Forcing v3.1.8 update popup.');
+    if (activeVc > 0 && activeVc < 18) {
+      console.log('Outdated app detected (versionCode ' + activeVc + '). Forcing v3.2.1 update popup.');
       const updateData = {
         appUpdate: {
           enabled: true,
-          latestVersionCode: 16,
-          latestVersionName: "3.1.8",
-          minVersionCode: 16,
+          latestVersionCode: 18,
+          latestVersionName: "3.2.1",
+          minVersionCode: 18,
           forceUpdate: true,
-          title: "জরুরি আপডেট: FOBS TV v3.1.8",
-          message: "নতুন ভার্সনে দ্রুত ডিভাইস স্টোরেজ ডাউনলোড, অফলাইন বাংলা ও ইংরেজি সাবটাইটেল এবং ০-সেকেন্ডের স্মুথ অফলাইন রেঞ্জ প্লেব্যাক যুক্ত করা হয়েছে। আগের ভার্সনে ডাউনলোড সমস্যা এড়াতে এখনই আপডেট করুন!",
+          title: "জরুরি আপডেট: FOBS TV v3.2.1",
+          message: "নতুন v3.2.1 ভার্সন ডাউনলোড করে আপনার ফোনে থাকা আগের অ্যাপটি আনইনস্টল (Uninstall) করুন এবং তারপর নতুন v3.2.1 ইনস্টল করুন!",
           releaseNotes: [],
           downloadUrl: "https://fobstv.duckdns.org/download/apk",
           fallbackUrl: "https://fobstv.duckdns.org/download",
-          fileSize: "7.75 MB"
+          fileSize: "10.9 MB"
         }
       };
       if (typeof window.checkAppUpdate === 'function') {
@@ -8690,7 +8690,7 @@ window.renderDownloadsList = renderDownloadsList;;
         background: rgba(0, 0, 0, 0.78);
         backdrop-filter: blur(8px);
         -webkit-backdrop-filter: blur(8px);
-        z-index: 2000008;
+        z-index: 10000030;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -10878,8 +10878,7 @@ window.renderDownloadsList = renderDownloadsList;;
             return url.replace(/\/t\/p\/(?:w\d+|original)\//, `/t/p/${targetSize}/`);
           }
           if (url.includes('pbcdnw.aoneroom.com') || url.includes('macdn.aoneroom.com')) {
-            const base = typeof API_BASE_URL !== 'undefined' ? API_BASE_URL : 'https://fobstv.duckdns.org';
-            return `${base}/api/proxy/image?url=${encodeURIComponent(url)}`;
+            return url;
           }
           return origGetOpt(url, size);
         };

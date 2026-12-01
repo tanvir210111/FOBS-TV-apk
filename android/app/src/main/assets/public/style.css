@@ -2338,7 +2338,7 @@ body.is-livetv .action-buttons-strip .action-strip-btn {
   inset: 0;
   background: rgba(0, 0, 0, 0.7);
   backdrop-filter: blur(4px);
-  z-index: 200;
+  z-index: 10000010 !important;
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -8901,14 +8901,14 @@ body.fullscreen-landscape .portrait-subtitle-strip {
   box-shadow: 0 0 8px rgba(255, 255, 255, 0.5);
 }
 
-/* Subtitle Settings & Customizer Modal (Z-INDEX 2000030: Always on top in Landscape & Portrait) */
+/* Subtitle Settings & Customizer Modal (Z-INDEX 10000020: Always above playerOverlay 9999999) */
 #subtitleModal {
-  z-index: 2000030 !important;
+  z-index: 10000020 !important;
 }
 
 body.fullscreen-landscape #subtitleModal,
 body.is-fullscreen #subtitleModal {
-  z-index: 2000030 !important;
+  z-index: 10000020 !important;
   align-items: center !important;
   justify-content: center !important;
 }
@@ -8923,7 +8923,7 @@ body.is-fullscreen #subtitleModal .subtitle-modal-container {
 
 @media (orientation: landscape) {
   #subtitleModal {
-    z-index: 2000030 !important;
+    z-index: 10000020 !important;
     align-items: center !important;
     justify-content: center !important;
   }

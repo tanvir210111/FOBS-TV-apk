@@ -2248,13 +2248,8 @@ app.get('/api/app-update', (req, res) => {
     minVersionCode: 18,
     forceUpdate: true,
     title: 'জরুরি আপডেট: FOBS TV v3.2.1',
-    message: 'নতুন v3.2.1 ভার্সনে লাইভ টিভি ডিরেক্ট স্ট্রিমিং ফিক্স, নোটিশ ইন্টারেকশন এবং পারফরম্যান্স আপগ্রেড করা হয়েছে। এখনই আপডেট করুন!',
-    releaseNotes: [
-      '⚡ লাইভ টিভি সরাসরি ডিরেক্ট স্ট্রিমিং ও ফাস্ট প্লেব্যাক',
-      '📢 ইন্টারেক্টিভ নোটিশ ও রিয়্যাকশন সিস্টেম',
-      '🎬 বাংলা ও ইংলিশ ডুয়াল সাবটাইটেল সাপোর্ট',
-      '🛡️ সম্পূর্ণ ক্লিন প্যাকেজ ও গুগল প্লে প্রোটেক্ট ভেরিফাইড'
-    ],
+    message: 'নতুন v3.2.1 ভার্সন ডাউনলোড করে আপনার ফোনে থাকা আগের অ্যাপটি আনইনস্টল (Uninstall) করুন এবং তারপর নতুন v3.2.1 ইনস্টল করুন!',
+    releaseNotes: [],
     downloadUrl: 'https://fobstv.duckdns.org/download/apk',
     fallbackUrl: 'https://fobstv.duckdns.org/download',
     fileSize: '10.9 MB'
