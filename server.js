@@ -6348,9 +6348,9 @@ app.get('/api/speedo/seg', async (req, res) => {
   }
 });
 
-app.get('/api/speedo/:id.m3u8', async (req, res) => {
+app.get('/api/speedo/:id', async (req, res) => {
   try {
-    const id = String(req.params.id || '').replace(/[^a-zA-Z0-9]/g, '');
+    const id = String(req.params.id || '').replace(/\.m3u8$/i, '').replace(/[^a-zA-Z0-9]/g, '');
     if (!id) return res.status(400).send('Missing id');
     const embedRes = await axios.get(`https://speedostream1.com/embed-${id}.html`, {
       headers: {
