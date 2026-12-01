@@ -878,7 +878,7 @@ body {
   background: rgba(0, 150, 75, 0.95);
   border: 1px solid rgba(255, 255, 255, 0.25);
   color: #fff;
-  font-size: 8px;
+  font-size: 7.5px;
   font-weight: 700;
   padding: 1.5px 4px;
   border-radius: 4px;
@@ -886,10 +886,10 @@ body {
   -webkit-backdrop-filter: none !important;
   z-index: 2;
   line-height: 1.2;
-  max-width: calc(49% - 6px);
+  max-width: none;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow: visible;
+  text-overflow: clip;
 }
 
 .card-badge-left.ongoing-badge {

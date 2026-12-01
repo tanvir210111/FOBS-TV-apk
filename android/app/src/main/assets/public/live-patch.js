@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v3.0.5 (173c614 UI + Sweet Sorry Force Update to v3.2.5)
+// FOBS TV Live OTA Patch Bundle v3.0.6 (Fix Popup Notice, Left Badge Full Text & Subtitle Choose)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v3.0.5 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '3.0.5';
+  console.log('⚡ FOBS TV Live Patch v3.0.6 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '3.0.6';
 
   // Purge any legacy cached style rules that aggressively hid Auto-Sync button
   try {
@@ -1028,9 +1028,51 @@
           max-width: 100% !important; max-height: 100% !important;
           margin: 0 !important; padding: 0 !important;
         }
+        .card-badge-left, .card-badge-left.ongoing-badge {
+          max-width: none !important;
+          overflow: visible !important;
+          text-overflow: clip !important;
+          white-space: nowrap !important;
+          font-size: 7.5px !important;
+        }
+        #subtitleModal.open {
+          display: flex !important;
+          z-index: 2147483600 !important;
+        }
+        #subtitleModal .sub-track-item,
+        #subtitleModal .subtitle-option-btn {
+          pointer-events: auto !important;
+          cursor: pointer !important;
+        }
       `;
       document.head.appendChild(st);
     }
+
+    // Popup Notice Loader: show #announcementPopupOverlay when any active notification has isPopup === true
+    setTimeout(async () => {
+      try {
+        const base = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+        const res = await fetch(`${base}/api/notifications?_t=${Date.now()}`);
+        if (!res.ok) return;
+        const raw = await res.json();
+        const list = Array.isArray(raw) ? raw : (raw.notifications || []);
+        const popup = list.find(n => n && n.isPopup === true && n.active !== false);
+        if (!popup) return;
+        if (typeof window.showAnnouncementPopup === 'function') {
+          window.showAnnouncementPopup(popup);
+        } else {
+          const ov = document.getElementById('announcementPopupOverlay');
+          if (ov) {
+            const tEl = ov.querySelector('#announcementPopupTitle, .announcement-title, h3');
+            const mEl = ov.querySelector('#announcementPopupMessage, .announcement-message, p');
+            if (tEl) tEl.textContent = popup.title || 'Notice';
+            if (mEl) mEl.textContent = popup.message || '';
+            ov.style.setProperty('display', 'flex', 'important');
+            ov.style.setProperty('z-index', '2147483500', 'important');
+          }
+        }
+      } catch (_) {}
+    }, 6500);
     if (window.AndroidApp || window.AndroidBridge) {
       const origReqFs = Element.prototype.requestFullscreen;
       if (origReqFs) {
@@ -4870,7 +4912,7 @@
               const cleanT = (media.title || '').replace(/\[.*?\]|\(.*?\)/g, '').trim();
               const subjectId = media.subjectId || media.mbSubjectId || (media.id || '').replace(/^mb-[s|m]-/, '');
               const detailPath = media.detailPath || media.mbDetailPath || '';
-              const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+              const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
               target = {
                 id: 'sub_bn_ai_auto_ota',
                 language: 'Bangla (বাংলা - AI Auto)',
@@ -4907,7 +4949,7 @@
         const state = window.subtitleState;
         const track = state?.availableTracks?.find(t => t.id === trackId || t.langCode === trackId);
         if (track) {
-          const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+          const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
           if (track.url && track.url.startsWith('/')) {
             track.url = `${apiBase}${track.url}`;
           }
