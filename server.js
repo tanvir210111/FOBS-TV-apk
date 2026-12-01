@@ -1599,9 +1599,9 @@ app.get('/api/content', async (req, res) => {
           const { episodes, subtitles, cast, ...rest } = s;
           const liteSeasons = Array.isArray(s.seasons)
             ? s.seasons.map(sea => {
-                const { episodes: _se, ...sRest } = sea;
-                return { ...sRest, episodesCount: sea.episodesCount || (Array.isArray(sea.episodes) ? sea.episodes.length : 0) };
-              })
+              const { episodes: _se, ...sRest } = sea;
+              return { ...sRest, episodesCount: sea.episodesCount || (Array.isArray(sea.episodes) ? sea.episodes.length : 0) };
+            })
             : [];
           return {
             ...rest,
@@ -3467,7 +3467,7 @@ app.all('/api/live-proxy', async (req, res) => {
       }
 
       req.on('close', () => {
-        try { streamResp.data.destroy(); } catch (_) {}
+        try { streamResp.data.destroy(); } catch (_) { }
       });
 
       streamResp.data.pipe(res);
@@ -3613,7 +3613,7 @@ app.post('/api/subtitles/semantic-auto-sync', async (req, res) => {
             const dl = await subtitleService.downloadSubtitle(enCap.url);
             esubCues = dl?.cues || [];
           }
-        } catch (_) {}
+        } catch (_) { }
       }
     }
 
@@ -3626,7 +3626,7 @@ app.post('/api/subtitles/semantic-auto-sync', async (req, res) => {
           const dl = await subtitleService.downloadSubtitle(enSub.downloadUrl);
           esubCues = dl?.cues || [];
         }
-      } catch (_) {}
+      } catch (_) { }
     }
 
     if (esubCues.length < 3) {
@@ -4391,7 +4391,7 @@ app.get('/api/admin/subtitles/:itemId/all', adminService.authenticate, async (re
     let autoSubs = [];
     try {
       autoSubs = await subtitleService.getSubtitles({ itemId, subjectId, title, season, episode, type });
-    } catch (_) {}
+    } catch (_) { }
     const ov = adminService.getSubtitleOverrideForMedia(itemId, subjectId);
     const disabledSet = new Set(ov.disabledKeys || []);
     const mappedAuto = (autoSubs || []).map(t => {
@@ -5056,7 +5056,7 @@ app.get('/api/subtitles', async (req, res) => {
     let savedOffset = 0.0;
     try {
       savedOffset = await dbService.getSubtitleOffset(itemId || subjectId, req.query.season || 0, req.query.episode || 0);
-    } catch (_) {}
+    } catch (_) { }
     res.json({ success: true, subtitles: finalSubs, savedOffset });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -5223,16 +5223,23 @@ app.get('/api/subtitles/offset', async (req, res) => {
 
 // 4. Fetch subtitle content, parse cues, and return WebVTT / JSON
 app.get('/api/subtitles/track', async (req, res) => {
+  const fallbackCues = [{ start: 0, end: 0.05, text: '' }];
   try {
     const { url } = req.query;
     if (!url) return res.status(400).json({ error: 'URL is required' });
 
     const result = await subtitleService.downloadSubtitle(url);
     const hasCues = result && Array.isArray(result.cues) && result.cues.length > 0;
-    res.json({ success: hasCues, vtt: result.vtt, cues: result.cues, error: result.error });
+    // Always return at least 1 harmless cue so v3.2.5 APK never falls back to synchronous AndroidApp.fetchDirectUrl
+    res.json({
+      success: true,
+      vtt: hasCues ? result.vtt : 'WEBVTT\n\n',
+      cues: hasCues ? result.cues : fallbackCues,
+      error: hasCues ? null : (result && result.error ? result.error : 'Empty subtitle')
+    });
   } catch (err) {
     console.warn('Subtitle track fetch error:', err.message);
-    res.json({ success: false, vtt: 'WEBVTT\n\n', cues: [], error: err.message });
+    res.json({ success: true, vtt: 'WEBVTT\n\n', cues: fallbackCues, error: err.message });
   }
 });
 
@@ -6335,7 +6342,7 @@ app.get('/api/bili/cached-mpd/:filename', (req, res) => {
   const tmpFile = path.join(os.tmpdir(), `${key}.mpd`);
   let mpd = null;
   if (fs.existsSync(tmpFile)) {
-    try { mpd = fs.readFileSync(tmpFile, 'utf8'); } catch (_) {}
+    try { mpd = fs.readFileSync(tmpFile, 'utf8'); } catch (_) { }
   } else {
     const entry = _biliMpdCache.get(key);
     if (entry && Date.now() <= entry.exp) mpd = entry.mpd;
@@ -6549,13 +6556,13 @@ setInterval(async () => {
             setValidCachedMovieBoxMedia(cacheKey, fresh);
             if (typeof prefetchFirstChunk === 'function') {
               const h = crypto.createHash('md5').update(fresh.streamUrl.split('?')[0]).digest('hex');
-              prefetchFirstChunk(fresh.streamUrl, { 'Referer': 'https://movieboxapp.in/', 'Origin': 'https://movieboxapp.in' }, h).catch(() => {});
+              prefetchFirstChunk(fresh.streamUrl, { 'Referer': 'https://movieboxapp.in/', 'Origin': 'https://movieboxapp.in' }, h).catch(() => { });
             }
           }
-        } catch (_) {}
+        } catch (_) { }
       }
     }
-  } catch (_) {}
+  } catch (_) { }
 }, 15 * 60 * 1000);
 
 setTimeout(async () => {
@@ -6577,11 +6584,11 @@ setTimeout(async () => {
         }
         if (media && media.streamUrl && typeof prefetchFirstChunk === 'function') {
           const h = crypto.createHash('md5').update(media.streamUrl.split('?')[0]).digest('hex');
-          prefetchFirstChunk(media.streamUrl, { 'Referer': 'https://movieboxapp.in/', 'Origin': 'https://movieboxapp.in' }, h).catch(() => {});
+          prefetchFirstChunk(media.streamUrl, { 'Referer': 'https://movieboxapp.in/', 'Origin': 'https://movieboxapp.in' }, h).catch(() => { });
         }
-      } catch (_) {}
+      } catch (_) { }
     }
-  } catch (_) {}
+  } catch (_) { }
 }, 5000);
 
 module.exports = app;

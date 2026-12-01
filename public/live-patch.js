@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v3.0.8 (Fix Landscape Buttons Clickability & Rotate Viewport)
+// FOBS TV Live OTA Patch Bundle v3.0.9 (v3.2.5 Active + Subtitle Hang Fix + All Fixes)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v3.0.8 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '3.0.8';
+  console.log('⚡ FOBS TV Live Patch v3.0.9 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '3.0.9';
 
   // Purge any legacy cached style rules that aggressively hid Auto-Sync button
   try {
@@ -4153,7 +4153,7 @@
     }
   }
 
-  // Wrap window.checkAppUpdate so older APKs (e.g. v3.1.8) cannot hide the v3.2.1 update modal
+  // Wrap window.checkAppUpdate so older APKs (e.g. v3.1.8) cannot hide the v3.2.5 update modal
   if (typeof window.checkAppUpdate === 'function' && !window.checkAppUpdate._fobsForceHooked) {
     const _origCheckUpdate = window.checkAppUpdate;
     window.checkAppUpdate = function (data) {
