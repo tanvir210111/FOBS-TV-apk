@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v3.0.6 (Fix Popup Notice, Left Badge Full Text & Subtitle Choose)
+// FOBS TV Live OTA Patch Bundle v3.0.7 (Fix Subtitle Freeze/Hang + Popup Notice + Left Badge)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v3.0.6 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '3.0.6';
+  console.log('⚡ FOBS TV Live Patch v3.0.7 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '3.0.7';
 
   // Purge any legacy cached style rules that aggressively hid Auto-Sync button
   try {
@@ -875,6 +875,14 @@
       .catch(() => { });
   }
   window.prefetchStream = prefetchStream;
+
+  // Prevent synchronous AndroidApp.fetchDirectUrl from freezing WebView UI thread on subtitle load
+  try {
+    if (window.AndroidApp && typeof window.AndroidApp.fetchDirectUrl === 'function') {
+      try { window.AndroidApp.fetchDirectUrl = function () { return ''; }; } catch (_) {}
+      try { Object.defineProperty(window.AndroidApp, 'fetchDirectUrl', { value: function () { return ''; }, configurable: true }); } catch (_) {}
+    }
+  } catch (_) {}
 
   // Universal Instant Stream Resolver: Ensures 480p SD default & auto-renewing stream endpoints
   const STUDY_GROUP_EP = {

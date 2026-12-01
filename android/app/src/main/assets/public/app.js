@@ -8063,17 +8063,8 @@ async function selectSubtitleTrack(trackId) {
     }
   }
 
-  // Step 2: Native Android Direct Fetch (Zero CORS, residential client IP)
-  if (loadedCues.length === 0 && targetUrl && window.AndroidApp && typeof window.AndroidApp.fetchDirectUrl === 'function') {
-    try {
-      const nativeRaw = window.AndroidApp.fetchDirectUrl(targetUrl);
-      if (nativeRaw && nativeRaw.trim().length > 20) {
-        loadedCues = parseSubtitleTextToCues(nativeRaw);
-      }
-    } catch (nativeErr) {
-      console.warn('Native direct subtitle fetch warning:', nativeErr);
-    }
-  }
+  // Step 2: Skip synchronous AndroidApp.fetchDirectUrl (blocks WebView UI thread for 8-20s on timeout)
+  // Step 3 below handles async client-side fetch without freezing the app.
 
   // Step 3: Client-side fallback if proxy gave no cues and URL is direct HTTP
   if (loadedCues.length === 0 && targetUrl && targetUrl.startsWith('http')) {
