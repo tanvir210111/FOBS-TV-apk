@@ -976,107 +976,59 @@
 
         (async () => {
           try {
-            let mpdUrl = getAbsoluteApiUrl(`/api/bili/manifest.mpd?aid=${aid}`);
-            let fallbackMp4 = '';
-            let fallbackAudio = '';
-
-            if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp) {
+            let directMp4 = '';
+            const capHttp = window.Capacitor?.Plugins?.CapacitorHttp || window.Capacitor?.CapacitorHttp;
+            if (capHttp && typeof capHttp.get === 'function') {
               try {
-                const bRes = await window.Capacitor.Plugins.CapacitorHttp.get({
-                  url: `https://api.bilibili.tv/intl/gateway/web/playurl?s_locale=en_US&platform=web&aid=${aid}&qn=64`,
+                const bRes = await capHttp.get({
+                  url: `https://api.bilibili.tv/intl/gateway/web/playurl?s_locale=en_US&platform=html5&aid=${aid}&qn=64`,
                   headers: {
-                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+                    'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36',
                     'Referer': `https://www.bilibili.tv/en/video/${aid}`,
                     'Origin': 'https://www.bilibili.tv'
                   }
                 });
                 const rawBData = typeof bRes?.data === 'string' ? JSON.parse(bRes.data) : bRes?.data;
-                const playurl = rawBData?.data?.playurl;
-                if (playurl && Array.isArray(playurl.video) && playurl.video.length > 0) {
-                  fallbackMp4 = playurl.video[0]?.video_resource?.url || '';
-                  fallbackAudio = playurl.audio_resource?.[0]?.url || '';
-                  const buildRes = await fetch(getAbsoluteApiUrl('/api/bili/build-mpd'), {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ playurl })
-                  });
-                  if (buildRes.ok) {
-                    const buildJson = await buildRes.json();
-                    if (buildJson && buildJson.ok && buildJson.mpdPath) {
-                      mpdUrl = getAbsoluteApiUrl(buildJson.mpdPath);
-                    }
+                const vids = rawBData?.data?.playurl?.video || [];
+                for (const v of vids) {
+                  const u = v?.video_resource?.url;
+                  if (u && u.includes('.mp4')) {
+                    directMp4 = u;
+                    break;
                   }
-                } else {
-                  console.warn('Bili playurl empty:', rawBData?.code, rawBData?.message);
+                }
+                if (!directMp4 && vids[0]?.video_resource?.url) {
+                  directMp4 = vids[0].video_resource.url;
                 }
               } catch (ce) {
-                console.warn('CapacitorHttp bili error:', ce);
+                console.warn('CapacitorHttp bili html5 error:', ce);
               }
             }
 
-            if (window._biliAudioEl) {
-              try { window._biliAudioEl.pause(); window._biliAudioEl.remove(); } catch (_) {}
-              window._biliAudioEl = null;
-            }
-
-            const startDirectDualFallback = () => {
-              if (!fallbackMp4 || !vpEl) {
-                if (typeof showToast === 'function') showToast('Study Group স্ট্রিম পাওয়া যায়নি', 'error');
-                hideConnectingLoader(true);
-                return;
-              }
-              try { if (window.activeDashPlayer) { window.activeDashPlayer.reset(); window.activeDashPlayer = null; } } catch (_) {}
-              vpEl.src = fallbackMp4;
-              if (fallbackAudio) {
-                const au = document.createElement('audio');
-                au.src = fallbackAudio;
-                au.preload = 'auto';
-                window._biliAudioEl = au;
-                vpEl.onplay = () => { au.currentTime = vpEl.currentTime; au.play().catch(() => {}); };
-                vpEl.onpause = () => { au.pause(); };
-                vpEl.onseeked = () => { au.currentTime = vpEl.currentTime; };
-                vpEl.onwaiting = () => { au.pause(); };
-                vpEl.onplaying = () => { au.currentTime = vpEl.currentTime; au.play().catch(() => {}); };
-              }
+            if (directMp4 && vpEl) {
+              vpEl.src = directMp4;
               if (seekTime && seekTime > 0) vpEl.currentTime = seekTime;
-              vpEl.play().catch(() => {});
+              const p = vpEl.play();
+              if (p && typeof p.catch === 'function') {
+                p.catch(() => {
+                  vpEl.muted = true;
+                  vpEl.play().catch(() => {});
+                });
+              }
               hideConnectingLoader(true);
-            };
+              return;
+            }
 
-            if (!window.dashjs) {
-              await new Promise((resolve, reject) => {
-                const sc = document.createElement('script');
-                sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/dashjs/4.7.4/dash.all.min.js';
-                sc.onload = resolve;
-                sc.onerror = reject;
-                document.head.appendChild(sc);
-              });
+            // Fallback: open Bilibili video in embed iframe if CapacitorHttp is unavailable
+            const embedFrame = document.getElementById('mainEmbedPlayer');
+            if (embedFrame) {
+              if (vpEl) vpEl.style.display = 'none';
+              embedFrame.style.display = 'block';
+              embedFrame.src = `https://www.bilibili.tv/en/video/${aid}`;
+            } else if (typeof showToast === 'function') {
+              showToast('Study Group ভিডিও লোড করা যায়নি', 'error');
             }
-            if (window.dashjs && vpEl) {
-              let dashStarted = false;
-              const dashPlayer = window.dashjs.MediaPlayer().create();
-              window.activeDashPlayer = dashPlayer;
-              dashPlayer.initialize(vpEl, mpdUrl, true);
-              const timer = setTimeout(() => {
-                if (!dashStarted) startDirectDualFallback();
-              }, 5000);
-              dashPlayer.on(window.dashjs.MediaPlayer.events.CAN_PLAY, () => {
-                dashStarted = true;
-                clearTimeout(timer);
-                if (seekTime && seekTime > 0) { try { dashPlayer.seek(seekTime); } catch (_) {} }
-                try { vpEl.play().catch(() => {}); } catch (_) {}
-                hideConnectingLoader(true);
-              });
-              dashPlayer.on(window.dashjs.MediaPlayer.events.ERROR, () => {
-                if (!dashStarted) {
-                  dashStarted = true;
-                  clearTimeout(timer);
-                  startDirectDualFallback();
-                }
-              });
-            } else {
-              startDirectDualFallback();
-            }
+            hideConnectingLoader(true);
           } catch (e) {
             console.warn('Bilibili OTA playback error:', e);
             hideConnectingLoader(true);
