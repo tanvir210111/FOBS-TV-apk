@@ -131,6 +131,40 @@ function restore() {
     }
   }
 
+  // Normalize Marvel, DC, Norwegian, and remove old Study Group
+  const marvelMovieRe = /^(avengers|iron man|thor|captain america|spider-man|doctor strange|black panther|guardians of the galaxy|ant-man|deadpool|wolverine|eternals|shang-chi|black widow|captain marvel|the marvels|venom|hulk|fantastic four|thunderbolts|x-men)/i;
+  const marvelSeriesRe = /^(moon knight|what if|loki|wandavision|she-hulk|ms\. marvel|agatha all along|daredevil|hawkeye|secret invasion|echo|the falcon and the winter soldier|ultimate spider-man)/i;
+  const dcTitleRe = /\b(batman|dark knight|man of steel|aquaman|justice league|shazam|wonder woman|superman|arrow|gotham|joker|flash|suicide squad|peacemaker|penguin|black adam|blue beetle)\b/i;
+
+  if (Array.isArray(content.movies)) {
+    content.movies.forEach(m => {
+      const t = (m.title || '').trim();
+      if (/norw/i.test((m.category || '') + ' ' + (m.industry || ''))) {
+        m.category = 'Norwegian Movies';
+        m.industry = 'Norwegian';
+      } else if (marvelMovieRe.test(t)) {
+        m.category = 'Marvel Movies';
+        m.industry = 'Marvel';
+      } else if (dcTitleRe.test(t)) {
+        m.category = 'DC Movies';
+        m.industry = 'DC';
+      }
+    });
+  }
+  if (Array.isArray(content.series)) {
+    content.series = content.series.filter(s => !EXCLUDED_SERIES_IDS.has(s.id));
+    content.series.forEach(s => {
+      const t = (s.title || '').trim();
+      if (marvelSeriesRe.test(t) && !/doctor stranger/i.test(t)) {
+        s.category = 'Marvel Series';
+        s.industry = 'Marvel';
+      } else if (dcTitleRe.test(t)) {
+        s.category = 'DC Series';
+        s.industry = 'DC';
+      }
+    });
+  }
+
   const jsonStr = JSON.stringify(content);
   fs.writeFileSync(CONTENT_FILE, jsonStr, 'utf8');
   try { fs.writeFileSync(CONTENT_BACKUP, jsonStr, 'utf8'); } catch(e) {}
