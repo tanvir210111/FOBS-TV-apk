@@ -6314,7 +6314,13 @@ app.get('/api/speedo/playlist.m3u8', async (req, res) => {
     const baseUrl = targetUrl.substring(0, targetUrl.lastIndexOf('/') + 1);
     const rewritten = String(r.data || '').split('\n').map(line => {
       const t = line.trim();
-      if (!t || t.startsWith('#')) return line;
+      if (!t) return line;
+      if (t.startsWith('#')) {
+        return line.replace(/URI="([^"]+)"/gi, (_, u) => {
+          const abs = u.startsWith('http') ? u : new URL(u, baseUrl).href;
+          return `URI="/api/speedo/seg?url=${encodeURIComponent(abs)}"`;
+        });
+      }
       const abs = t.startsWith('http') ? t : new URL(t, baseUrl).href;
       return `/api/speedo/seg?url=${encodeURIComponent(abs)}`;
     }).join('\n');
