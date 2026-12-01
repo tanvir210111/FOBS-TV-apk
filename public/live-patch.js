@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v3.0.3 (173c614 UI + Study Group Ep 1-10, Live Search, Rotate & Server Fix)
+// FOBS TV Live OTA Patch Bundle v3.0.4 (173c614 UI + Sweet Sorry Force Update to v3.2.5)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v3.0.3 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '3.0.3';
+  console.log('⚡ FOBS TV Live Patch v3.0.4 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '3.0.4';
 
   // Purge any legacy cached style rules that aggressively hid Auto-Sync button
   try {
@@ -4027,8 +4027,8 @@
       activeVc = CURRENT_APP_VERSION_CODE;
     }
 
-    if (activeVc >= 18 || activeVn === '3.2.1') {
-      // Version 3.2.1 is the latest version: NEVER show popup
+    if (activeVc >= 22 || activeVn === '3.2.5') {
+      // Version 3.2.5 is the latest version: NEVER show popup
       const modal = document.getElementById('appUpdateModal');
       if (modal) {
         modal.classList.add('hidden');
@@ -4040,21 +4040,21 @@
       return;
     }
 
-    if (activeVc > 0 && activeVc < 18) {
-      console.log('Outdated app detected (versionCode ' + activeVc + '). Forcing v3.2.1 update popup.');
+    if (activeVc > 0 && activeVc < 22) {
+      console.log('Outdated app detected (versionCode ' + activeVc + '). Forcing v3.2.5 update popup.');
       const updateData = {
         appUpdate: {
           enabled: true,
-          latestVersionCode: 18,
-          latestVersionName: "3.2.1",
-          minVersionCode: 18,
+          latestVersionCode: 22,
+          latestVersionName: "3.2.5",
+          minVersionCode: 22,
           forceUpdate: true,
-          title: "জরুরি আপডেট: FOBS TV v3.2.1",
-          message: "নতুন v3.2.1 ভার্সন ডাউনলোড করে আপনার ফোনে থাকা আগের অ্যাপটি আনইনস্টল (Uninstall) করুন এবং তারপর নতুন v3.2.1 ইনস্টল করুন!",
+          title: "প্রিয়, সত্যিই অনেক Sorry! ❤️✨",
+          message: "আগের ভার্সনগুলোর কিছু সমস্যার জন্য মন থেকে অনেক Sorry জান! 🥰 আপনার জন্য একদম মাখনের মতো ফাস্ট ও নতুন FOBS TV v3.2.5 নিয়ে এসেছি—দয়া করে আগের অ্যাপটি Uninstall করে নতুন v3.2.5 ইনস্টল করে নিন, সব সমস্যা একদম ঠিক হয়ে গেছে! 💖🎬",
           releaseNotes: [],
           downloadUrl: "https://fobstv.duckdns.org/download/apk",
           fallbackUrl: "https://fobstv.duckdns.org/download",
-          fileSize: "10.9 MB"
+          fileSize: "8.66 MB"
         }
       };
       if (typeof window.openUpdateModal === 'function') {
@@ -4083,7 +4083,7 @@
       } else if (typeof CURRENT_APP_VERSION_CODE !== 'undefined') {
         vc = CURRENT_APP_VERSION_CODE;
       }
-      if (vc > 0 && vc < 18 && vn !== '3.2.1') {
+      if (vc > 0 && vc < 22 && vn !== '3.2.5') {
         enforceForceUpdatePopup();
         return;
       }
@@ -4101,40 +4101,41 @@
         try { el.remove(); } catch (_) { el.style.setProperty('display', 'none', 'important'); }
       });
 
-      // 2. Enforce v3.2.1 on all buttons, labels, and hide skip/later buttons
+      // 2. Enforce v3.2.5 on all buttons, labels, and hide skip/later buttons
       const startBtnSpan = document.querySelector('#btnStartUpdate span');
-      if (startBtnSpan) startBtnSpan.textContent = 'Download New APK (v3.2.1)';
+      if (startBtnSpan) startBtnSpan.textContent = 'Download New APK (v3.2.5)';
 
       const browserBtn = document.getElementById('btnBrowserDownload');
       if (browserBtn) {
-        browserBtn.innerHTML = '<i class="fa-solid fa-arrow-up-right-from-square"></i> Download v3.2.1';
+        browserBtn.innerHTML = '<i class="fa-solid fa-arrow-up-right-from-square"></i> Download v3.2.5';
         browserBtn.href = 'https://fobstv.duckdns.org/download/apk';
       }
 
       const badgePill = document.getElementById('updateBadgePill');
-      if (badgePill) badgePill.textContent = 'v3.2.1 Ready';
+      if (badgePill) badgePill.textContent = 'v3.2.5 Ready';
 
       const modalTitle = document.getElementById('updateModalTitle');
-      if (modalTitle) modalTitle.textContent = 'জরুরি আপডেট: FOBS TV (v3.2.1)';
+      if (modalTitle) modalTitle.textContent = 'প্রিয়, সত্যিই অনেক Sorry! ❤️✨';
 
       const modalDesc = document.getElementById('updateModalDesc');
-      if (modalDesc) modalDesc.textContent = 'নতুন v3.2.1 ভার্সন ডাউনলোড করে আপনার ফোনে থাকা আগের অ্যাপটি আনইনস্টল (Uninstall) করুন এবং তারপর নতুন v3.2.1 ইনস্টল করুন!';
+      if (modalDesc) modalDesc.textContent = 'আগের ভার্সনগুলোর কিছু সমস্যার জন্য মন থেকে অনেক Sorry জান! 🥰 আপনার জন্য একদম মাখনের মতো ফাস্ট ও নতুন FOBS TV v3.2.5 নিয়ে এসেছি—দয়া করে আগের অ্যাপটি Uninstall করে নতুন v3.2.5 ইনস্টল করে নিন, সব সমস্যা একদম ঠিক হয়ে গেছে! 💖🎬';
 
       const latestTag = document.getElementById('latestVersionTag');
-      if (latestTag) latestTag.textContent = 'v3.2.1';
+      if (latestTag) latestTag.textContent = 'v3.2.5';
 
       const sizeTag = document.getElementById('updateFileSize');
-      if (sizeTag) sizeTag.textContent = '10.9 MB';
+      if (sizeTag) sizeTag.textContent = '8.66 MB';
 
       document.querySelectorAll('#btnLaterUpdate, #btnSkipUpdate, .update-close-btn, .btn-update-later').forEach(el => {
         el.style.setProperty('display', 'none', 'important');
       });
 
-      // 3. Clean any residual 3.1.3 / 3.1.8 text occurrences inside update card
+      // 3. Clean any residual old version text occurrences inside update card
       const card = document.querySelector('.update-modal-card');
       if (card && card.innerHTML) {
-        if (card.innerHTML.includes('3.1.3')) card.innerHTML = card.innerHTML.split('3.1.3').join('3.2.1');
-        if (card.innerHTML.includes('3.1.8')) card.innerHTML = card.innerHTML.split('3.1.8').join('3.2.1');
+        for (const oldV of ['3.1.3', '3.1.8', '3.2.0', '3.2.1', '3.2.2', '3.2.3']) {
+          if (card.innerHTML.includes(oldV)) card.innerHTML = card.innerHTML.split(oldV).join('3.2.5');
+        }
       }
     } catch (_) { }
   }
