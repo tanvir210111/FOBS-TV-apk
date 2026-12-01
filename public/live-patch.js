@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.8.9 (Direct Live TV Streams, Purge Dead Channels & Ultra-Fast Playback)
+// FOBS TV Live OTA Patch Bundle v2.9.0 (Bilibili Direct MP4, Force Update v3.2.1 & UI/UX Fixes)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.8.9 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.8.9';
+  console.log('⚡ FOBS TV Live Patch v2.9.0 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.9.0';
 
   // Purge any legacy cached style rules that aggressively hid Auto-Sync button
   try {
