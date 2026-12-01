@@ -1543,7 +1543,7 @@ app.get('/api/content', async (req, res) => {
             episode: ep.episode || ep.episodeNumber || 1,
             season: 1,
             title: ep.title || `Episode ${ep.episode || ep.episodeNumber || 1}`,
-            streamUrl: ep.streamUrl || ''
+            streamUrl: ep.streamUrl || ep.videoUrl || ''
           }));
         }
       });
@@ -6215,26 +6215,35 @@ app.post('/api/bili/build-mpd', (req, res) => {
     }
     const key = 'bili_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
     const mpd = buildBiliMpdXml(playurl);
+    const os = require('os');
+    const tmpFile = path.join(os.tmpdir(), `${key}.mpd`);
+    fs.writeFileSync(tmpFile, mpd, 'utf8');
     _biliMpdCache.set(key, { mpd, exp: Date.now() + 6 * 3600 * 1000 });
-    if (_biliMpdCache.size > 200) {
-      const oldest = _biliMpdCache.keys().next().value;
-      _biliMpdCache.delete(oldest);
-    }
     res.json({ ok: true, mpdPath: `/api/bili/cached-mpd/${key}.mpd` });
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
   }
 });
 
-app.get('/api/bili/cached-mpd/:key.mpd', (req, res) => {
-  const entry = _biliMpdCache.get(req.params.key);
-  if (!entry || Date.now() > entry.exp) {
+app.get('/api/bili/cached-mpd/:filename', (req, res) => {
+  const key = String(req.params.filename || '').replace(/\.mpd$/i, '').replace(/[^a-zA-Z0-9_]/g, '');
+  if (!key) return res.status(404).send('Invalid MPD key');
+  const os = require('os');
+  const tmpFile = path.join(os.tmpdir(), `${key}.mpd`);
+  let mpd = null;
+  if (fs.existsSync(tmpFile)) {
+    try { mpd = fs.readFileSync(tmpFile, 'utf8'); } catch (_) {}
+  } else {
+    const entry = _biliMpdCache.get(key);
+    if (entry && Date.now() <= entry.exp) mpd = entry.mpd;
+  }
+  if (!mpd) {
     return res.status(404).send('MPD expired');
   }
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Content-Type', 'application/dash+xml');
   res.setHeader('Cache-Control', 'no-cache');
-  res.send(entry.mpd);
+  res.send(mpd);
 });
 
 app.get('/api/bili/manifest.mpd', async (req, res) => {
