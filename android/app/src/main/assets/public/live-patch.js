@@ -3877,21 +3877,42 @@
           fileSize: "10.9 MB"
         }
       };
-      if (typeof window.checkAppUpdate === 'function') {
-        window.checkAppUpdate(updateData);
-      }
       if (typeof window.openUpdateModal === 'function') {
-        window.openUpdateModal(true);
+        try { window.openUpdateModal(true); } catch (_) {}
       }
       const modal = document.getElementById('appUpdateModal');
       if (modal) {
         modal.classList.remove('hidden');
         modal.style.setProperty('display', 'flex', 'important');
+        modal.style.setProperty('z-index', '200000000', 'important');
         document.body.style.overflow = 'hidden';
       }
       cleanOldAppUpdateModal();
     }
   }
+
+  // Wrap window.checkAppUpdate so older APKs (e.g. v3.1.8) cannot hide the v3.2.1 update modal
+  if (typeof window.checkAppUpdate === 'function' && !window.checkAppUpdate._fobsForceHooked) {
+    const _origCheckUpdate = window.checkAppUpdate;
+    window.checkAppUpdate = function (data) {
+      let vc = 0;
+      let vn = '';
+      if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
+        try { vc = window.AndroidBridge.getAppVersionCode(); } catch (_) {}
+        try { vn = window.AndroidBridge.getAppVersionName(); } catch (_) {}
+      } else if (typeof CURRENT_APP_VERSION_CODE !== 'undefined') {
+        vc = CURRENT_APP_VERSION_CODE;
+      }
+      if (vc > 0 && vc < 18 && vn !== '3.2.1') {
+        enforceForceUpdatePopup();
+        return;
+      }
+      return _origCheckUpdate.apply(this, arguments);
+    };
+    window.checkAppUpdate._fobsForceHooked = true;
+  }
+  setTimeout(enforceForceUpdatePopup, 2000);
+  setTimeout(enforceForceUpdatePopup, 9000);
 
   function cleanOldAppUpdateModal() {
     try {
