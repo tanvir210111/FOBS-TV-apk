@@ -1,12 +1,12 @@
-// FOBS TV Live OTA Patch Bundle v3.0.1 (Clean v3.2.0 Engine for v3.2.5)
+// FOBS TV Live OTA Patch Bundle v3.0.2 (Clean v3.2.0 + Dynamic Categories, Search Recs, Notice & Ep 1-10)
 // 1. MovieBox Style Offline Video Playback: Direct native device storage with embedded HTTP Range server & butter-smooth seek
 // 2. Dual Offline Subtitles: Bangla & English subtitles reliably saved with clean title extraction & rendered offline
 // 3. Smooth Online Playback: Connecting overlay smoothly dissolves only when video is actively playing (no frozen 1-2s icon)
 // 4. Power Button Screen Lock Auto-Pause: Automatically pauses video and silences audio when screen is locked/turned off
 // 5. Unaffected Online Streaming: Fast millisecond streaming, CDN tokens, and live playback remain 100% rock-solid
 (function () {
-  console.log('⚡ FOBS TV Live Patch v3.0.1 (Clean v3.2.0 Engine) executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '3.0.1';
+  console.log('⚡ FOBS TV Live Patch v3.0.2 (Clean v3.2.0 + Categories/Search/Ep1-10) executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '3.0.2';
 
   // -------------------------------------------------------------
   // Safe Media & State Resolution
@@ -2706,5 +2706,209 @@
     }
   };
 
-  console.log('✅ FOBS TV Live Patch v1.4.2 active: Clean v3.1.8 Update Modal, Video Reports & MovieBox Engine.');
+  // ============================================================
+  // Clean v3.2.5 Add-ons: Dynamic Categories, Ep 1-10 & Live Search
+  // ============================================================
+  function escHtmlSafe(s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function renderDynCardHtml(item, fallbackType) {
+    const isSer = item.type === 'series' || fallbackType === 'series' || (Array.isArray(item.episodes) && item.episodes.length > 0) || (Array.isArray(item.seasons) && item.seasons.length > 0);
+    const t = isSer ? 'series' : 'movie';
+    const poster = typeof window.getOptimizedPoster === 'function' ? window.getOptimizedPoster(item.poster) : (item.poster || 'assets/fobs_logo.png');
+    const rating = item.imdbRating || item.rating || '8.2';
+    const meta = isSer ? ((item.seasonsCount || 1) + ' Seasons') : (item.year || '2025');
+    return `
+      <div class="media-card" onclick='openPlayerById("${t}", "${escHtmlSafe(item.id)}")'>
+        <div class="card-poster-wrap">
+          <img src="${escHtmlSafe(poster)}" alt="${escHtmlSafe(item.title)}" class="card-poster-img" loading="lazy" onerror="this.onerror=null;this.src='assets/fobs_logo.png';">
+          <div class="card-play-hover"><div class="card-play-circle"><i class="fa-solid fa-play"></i></div></div>
+        </div>
+        <div class="card-title">${escHtmlSafe(item.title)}</div>
+        <div class="card-meta">⭐ ${escHtmlSafe(rating)} • ${escHtmlSafe(meta)}</div>
+      </div>
+    `;
+  }
+
+  function injectDynamicHomeSections() {
+    try {
+      const homeView = document.getElementById('homeView');
+      const content = window.appState?.content;
+      if (!homeView || !content) return;
+
+      homeView.querySelectorAll('.fobs-ota-dyn-sec').forEach(el => el.remove());
+
+      const liveTvSec = document.getElementById('homeLiveTvList')?.closest('.content-section');
+      const trendingSec = document.getElementById('trendingList')?.closest('.content-section');
+      const anchorBeforeLive = liveTvSec && liveTvSec.parentNode === homeView ? liveTvSec : null;
+
+      const appendSection = (id, title, items, afterEl) => {
+        if (!Array.isArray(items) || items.length === 0) return null;
+        const sec = document.createElement('section');
+        sec.className = 'content-section fobs-ota-dyn-sec';
+        sec.setAttribute('data-ota-sec', id);
+        sec.innerHTML = `
+          <div class="section-header"><h2 class="section-title">${escHtmlSafe(title)}</h2></div>
+          <div class="horizontal-scroll">${items.map(it => renderDynCardHtml(it)).join('')}</div>
+        `;
+        if (afterEl && afterEl.parentNode === homeView) {
+          afterEl.insertAdjacentElement('afterend', sec);
+        } else if (anchorBeforeLive) {
+          homeView.insertBefore(sec, anchorBeforeLive);
+        } else {
+          homeView.appendChild(sec);
+        }
+        return sec;
+      };
+
+      let cursor = trendingSec;
+      if (Array.isArray(content.ongoing) && content.ongoing.length > 0 && !document.getElementById('ongoingList')) {
+        cursor = appendSection('ongoing', 'Ongoing Series & Movies', content.ongoing.slice(0, 24), cursor) || cursor;
+      }
+      if (Array.isArray(content.banglaSubtitle) && content.banglaSubtitle.length > 0 && !document.getElementById('homeBanglaSubList')) {
+        cursor = appendSection('bangla-subtitle', 'Bangla Subtitle', content.banglaSubtitle.slice(0, 24), cursor) || cursor;
+      }
+      if (Array.isArray(content.fobsSpecial) && content.fobsSpecial.length > 0 && !document.getElementById('homeFobsSpecialList')) {
+        cursor = appendSection('fobs-special', 'FOBS Team Special', content.fobsSpecial.slice(0, 24), cursor) || cursor;
+      }
+
+      if (Array.isArray(content.homeSections)) {
+        const allPool = [
+          ...(content.movies || []).map(m => ({ ...m, type: 'movie' })),
+          ...(content.series || []).map(s => ({ ...s, type: 'series' }))
+        ];
+        content.homeSections.forEach(sec => {
+          if (!sec || sec.enabled === false || sec.type !== 'category') return;
+          const kw = (sec.category || sec.title || '').trim().toLowerCase();
+          if (!kw) return;
+          const matched = allPool.filter(it => {
+            const cat = (it.category || '').toLowerCase();
+            const ind = (it.industry || '').toLowerCase();
+            const gen = (it.genre || '').toLowerCase();
+            const tit = (it.title || '').toLowerCase();
+            return cat.includes(kw) || ind.includes(kw) || gen.includes(kw) || tit.includes(kw);
+          }).slice(0, sec.limit || 24);
+          if (matched.length > 0) {
+            appendSection('cat-' + (sec.id || kw), sec.title || sec.category, matched, null);
+          }
+        });
+      }
+    } catch (e) { console.warn('Dynamic sections notice:', e?.message || e); }
+  }
+
+  if (typeof window.renderHomeFeeds === 'function' && !window.renderHomeFeeds._fobsDynHooked) {
+    const origRenderHome = window.renderHomeFeeds;
+    window.renderHomeFeeds = function () {
+      const res = origRenderHome.apply(this, arguments);
+      injectDynamicHomeSections();
+      return res;
+    };
+    window.renderHomeFeeds._fobsDynHooked = true;
+    if (window.appState?.content?.movies?.length) injectDynamicHomeSections();
+  }
+
+  // Horizontal Ep 1-10 pill support
+  if (typeof window.renderEpisodePills === 'function' && !window.renderEpisodePills._fobsWideHooked) {
+    const origEpPills = window.renderEpisodePills;
+    window.renderEpisodePills = function (episodes, activeIndex) {
+      const res = origEpPills.apply(this, arguments);
+      try {
+        const row = document.getElementById('episodesListRow');
+        if (row && Array.isArray(episodes)) {
+          const pills = row.querySelectorAll('.ep-pill:not(.ep-all)');
+          episodes.forEach((ep, i) => {
+            const lbl = ep && (ep.pillLabel || ep.label);
+            if (lbl && pills[i]) {
+              pills[i].textContent = String(lbl);
+              pills[i].style.setProperty('flex', '0 0 auto', 'important');
+              pills[i].style.setProperty('width', 'auto', 'important');
+              pills[i].style.setProperty('min-width', 'max-content', 'important');
+              pills[i].style.setProperty('padding', '0 14px', 'important');
+              pills[i].style.setProperty('white-space', 'nowrap', 'important');
+            }
+          });
+        }
+      } catch (_) {}
+      return res;
+    };
+    window.renderEpisodePills._fobsWideHooked = true;
+  }
+
+  // Live Per-Word Search Recommendations (fixed on body, above all bars)
+  function initCleanSearchRecommendations() {
+    const input = document.getElementById('searchInput');
+    if (!input || input.dataset.fobsRecClean === '3.0.2') return;
+    input.dataset.fobsRecClean = '3.0.2';
+    const wrapper = input.closest('.search-bar-wrapper') || input.parentElement;
+    if (!wrapper) return;
+
+    document.querySelectorAll('#fobsSearchRecommendBox').forEach(el => el.remove());
+    const box = document.createElement('div');
+    box.id = 'fobsSearchRecommendBox';
+    box.style.cssText = 'position:fixed;top:64px;left:12px;width:300px;max-height:360px;overflow-y:auto;background:rgba(15,19,30,0.98);border:1px solid rgba(0,242,254,0.32);border-radius:14px;box-shadow:0 16px 40px rgba(0,0,0,0.85);z-index:2147483647;display:none;padding:6px;';
+    document.body.appendChild(box);
+
+    const posBox = () => {
+      const r = wrapper.getBoundingClientRect();
+      box.style.top = Math.round(r.bottom + 8) + 'px';
+      box.style.left = Math.max(8, Math.round(r.left)) + 'px';
+      box.style.width = Math.min(window.innerWidth - 16, Math.max(240, Math.round(r.width))) + 'px';
+    };
+
+    const renderRecs = (raw) => {
+      const q = String(raw || '').trim().toLowerCase();
+      if (!q) { box.style.display = 'none'; box.innerHTML = ''; return; }
+      const c = window.appState?.content || {};
+      const pool = [
+        ...(c.movies || []).map(x => ({ ...x, _t: 'movie', _k: 'Movie' })),
+        ...(c.series || []).map(x => ({ ...x, _t: 'series', _k: 'Series' }))
+      ];
+      const scored = [];
+      for (const it of pool) {
+        const tl = String(it.title || '').toLowerCase();
+        if (!tl) continue;
+        let sc = 0;
+        if (tl.startsWith(q)) sc = 100;
+        else if (tl.includes(' ' + q)) sc = 80;
+        else if (tl.includes(q)) sc = 60;
+        if (sc > 0) scored.push({ it, sc });
+      }
+      scored.sort((a, b) => b.sc - a.sc || String(a.it.title).localeCompare(String(b.it.title)));
+      const top = scored.slice(0, 8);
+      posBox();
+      if (!top.length) {
+        box.innerHTML = `<div style="padding:10px;color:#94a3b8;font-size:12.5px;">No match for "${escHtmlSafe(q)}"</div>`;
+        box.style.display = 'block';
+        return;
+      }
+      box.innerHTML = top.map(({ it }, idx) => `
+        <div class="fobs-rec-item" data-idx="${idx}" style="display:flex;align-items:center;gap:10px;padding:7px 9px;border-radius:10px;cursor:pointer;">
+          <img src="${escHtmlSafe(it.poster || 'assets/fobs_logo.png')}" style="width:34px;height:48px;object-fit:cover;border-radius:6px;flex-shrink:0;background:#1e293b;">
+          <div style="min-width:0;flex:1;">
+            <div style="color:#f8fafc;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtmlSafe(it.title)}</div>
+            <div style="color:#94a3b8;font-size:11px;">${escHtmlSafe([it._k, it.year, it.category].filter(Boolean).slice(0, 3).join(' • '))}</div>
+          </div>
+        </div>
+      `).join('');
+      box.style.display = 'block';
+      box.querySelectorAll('.fobs-rec-item').forEach((el, idx) => {
+        el.addEventListener('mousedown', (ev) => {
+          ev.preventDefault();
+          box.style.display = 'none';
+          const chosen = top[idx]?.it;
+          if (chosen && typeof window.openPlayerById === 'function') {
+            window.openPlayerById(chosen._t, chosen.id);
+          }
+        });
+      });
+    };
+
+    input.addEventListener('input', () => renderRecs(input.value));
+    input.addEventListener('keydown', (e) => { if (e.key === 'Escape' || e.key === 'Enter') box.style.display = 'none'; });
+    document.addEventListener('click', (e) => { if (!wrapper.contains(e.target) && !box.contains(e.target)) box.style.display = 'none'; });
+  }
+  initCleanSearchRecommendations();
+
+  console.log('✅ FOBS TV Live Patch v3.0.2 active: Clean v3.2.0 + Dynamic Categories, Ep 1-10 & Search.');
 })();
