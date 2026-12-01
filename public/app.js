@@ -5627,14 +5627,18 @@ function renderEpisodePills(episodes, activeIndex) {
   row.innerHTML = `
     <button class="ep-pill ep-all">All</button>
     ${episodes.map((ep, idx) => {
+      const customLabel = ep && (ep.pillLabel || ep.label);
       const rawNum = ep ? (ep.number ?? ep.episodeNumber ?? ep.episode ?? (idx + 1)) : (idx + 1);
       const isBad = rawNum === undefined || rawNum === null || String(rawNum).trim() === '' || String(rawNum).toLowerCase() === 'undefined';
       const cleanNum = isBad ? (idx + 1) : rawNum;
-      const formatted = typeof cleanNum === 'number'
-        ? (cleanNum < 10 ? '0' + cleanNum : String(cleanNum))
-        : String(cleanNum).replace(/^ep\s*/i, '').padStart(2, '0');
+      const formatted = customLabel
+        ? String(customLabel)
+        : (typeof cleanNum === 'number'
+          ? (cleanNum < 10 ? '0' + cleanNum : String(cleanNum))
+          : String(cleanNum).replace(/^ep\s*/i, '').padStart(2, '0'));
+      const pillStyle = customLabel ? 'style="width:auto;min-width:auto;padding:0 12px;"' : '';
       return `
-        <button class="ep-pill ${idx === activeIndex ? 'active' : ''}" onclick="selectEpisode(${idx})">
+        <button class="ep-pill ${idx === activeIndex ? 'active' : ''}" ${pillStyle} onclick="selectEpisode(${idx})">
           ${formatted}
         </button>
       `;

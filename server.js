@@ -6354,20 +6354,28 @@ app.get('/api/speedo/seg', async (req, res) => {
   }
 });
 
+const _speedoMasterCache = new Map();
 app.get('/api/speedo/:id', async (req, res) => {
   try {
     const id = String(req.params.id || '').replace(/\.m3u8$/i, '').replace(/[^a-zA-Z0-9]/g, '');
     if (!id) return res.status(400).send('Missing id');
-    const embedRes = await axios.get(`https://speedostream1.com/embed-${id}.html`, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-        'Referer': 'https://prmovies.style/'
-      },
-      timeout: 12000
-    });
-    const m = String(embedRes.data || '').match(/https?:\/\/[^\s"'<>]+\.m3u8[^\s"'<>]*/i);
-    if (!m) return res.status(404).send('Speedo stream not found');
-    const masterUrl = m[0];
+    let masterUrl = '';
+    const cached = _speedoMasterCache.get(id);
+    if (cached && cached.expiresAt > Date.now()) {
+      masterUrl = cached.masterUrl;
+    } else {
+      const embedRes = await axios.get(`https://speedostream1.com/embed-${id}.html`, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+          'Referer': 'https://prmovies.style/'
+        },
+        timeout: 12000
+      });
+      const m = String(embedRes.data || '').match(/https?:\/\/[^\s"'<>]+\.m3u8[^\s"'<>]*/i);
+      if (!m) return res.status(404).send('Speedo stream not found');
+      masterUrl = m[0];
+      _speedoMasterCache.set(id, { masterUrl, expiresAt: Date.now() + 30 * 60 * 1000 });
+    }
     const masterRes = await axios.get(masterUrl, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',

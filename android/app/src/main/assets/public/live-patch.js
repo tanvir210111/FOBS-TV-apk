@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.9.3 (Cloud Watch History Sync, SpeedoStream Study Group & Force Update v3.2.1)
+// FOBS TV Live OTA Patch Bundle v2.9.4 (Cloud Watch History Sync, SpeedoStream Study Group Ep 1-10 & Force Update v3.2.1)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.9.3 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.9.3';
+  console.log('⚡ FOBS TV Live Patch v2.9.4 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.9.4';
 
   // Purge any legacy cached style rules that aggressively hid Auto-Sync button
   try {
@@ -877,6 +877,56 @@
   window.prefetchStream = prefetchStream;
 
   // Universal Instant Stream Resolver: Ensures 480p SD default & auto-renewing stream endpoints
+  const STUDY_GROUP_EP = {
+    id: 's_bili-study-group-2025_s1_e1',
+    number: 1,
+    season: 1,
+    episode: 1,
+    episodeNumber: 1,
+    pillLabel: 'Ep 1-10',
+    title: 'Ep 1-10 (Full Season 1 Hindi Dubbed 720p)',
+    duration: '07:07:57',
+    streamUrl: 'https://fobstv.duckdns.org/api/speedo/zijuxaqp7s9c.m3u8',
+    videoUrl: 'https://fobstv.duckdns.org/api/speedo/zijuxaqp7s9c.m3u8'
+  };
+  function patchStudyGroupState() {
+    try {
+      const series = window.appState?.content?.series;
+      if (Array.isArray(series)) {
+        const sg = series.find(s => s && s.id === 'bili-study-group-2025');
+        if (sg) {
+          sg.episodes = [Object.assign({}, STUDY_GROUP_EP)];
+          sg.totalEpisodes = 1;
+          sg.seasonsCount = 1;
+          if (Array.isArray(sg.seasons) && sg.seasons[0]) {
+            sg.seasons[0].episodes = [Object.assign({}, STUDY_GROUP_EP)];
+            sg.seasons[0].episodesCount = 1;
+          }
+        }
+      }
+      const curM = window.appState?.currentMedia;
+      if (curM && curM.id === 'bili-study-group-2025') {
+        curM.episodes = [Object.assign({}, STUDY_GROUP_EP)];
+        if (window.appState.currentEpisode) {
+          Object.assign(window.appState.currentEpisode, STUDY_GROUP_EP);
+        }
+      }
+      const row = document.getElementById('episodesListRow');
+      if (row && curM && curM.id === 'bili-study-group-2025') {
+        const pills = row.querySelectorAll('.ep-pill:not(.ep-all)');
+        if (pills.length > 0) {
+          pills[0].textContent = 'Ep 1-10';
+          pills[0].style.width = 'auto';
+          pills[0].style.minWidth = 'auto';
+          pills[0].style.padding = '0 14px';
+          for (let i = 1; i < pills.length; i++) pills[i].style.display = 'none';
+        }
+      }
+    } catch (_) {}
+  }
+  patchStudyGroupState();
+  setInterval(patchStudyGroupState, 1200);
+
   window.getActiveEpisodeStream = function (ep, audioTrack) {
     if (!ep) return '';
     const m = getActiveMedia();
@@ -1942,14 +1992,18 @@
     row.innerHTML = `
       <button class="ep-pill ep-all">All</button>
       ${episodes.map((ep, idx) => {
+      const customLabel = ep && (ep.pillLabel || ep.label);
       const rawNum = ep ? (ep.number ?? ep.episodeNumber ?? ep.episode ?? (idx + 1)) : (idx + 1);
       const isBad = rawNum === undefined || rawNum === null || String(rawNum).trim() === '' || String(rawNum).toLowerCase() === 'undefined';
       const cleanNum = isBad ? (idx + 1) : rawNum;
-      const formatted = typeof cleanNum === 'number'
-        ? (cleanNum < 10 ? '0' + cleanNum : String(cleanNum))
-        : String(cleanNum).replace(/^ep\s*/i, '').padStart(2, '0');
+      const formatted = customLabel
+        ? String(customLabel)
+        : (typeof cleanNum === 'number'
+          ? (cleanNum < 10 ? '0' + cleanNum : String(cleanNum))
+          : String(cleanNum).replace(/^ep\s*/i, '').padStart(2, '0'));
+      const pillStyle = customLabel ? 'style="width:auto;min-width:auto;padding:0 14px;"' : '';
       return `
-          <button class="ep-pill ${idx === activeIndex ? 'active' : ''}" onclick="selectEpisode(${idx})">
+          <button class="ep-pill ${idx === activeIndex ? 'active' : ''}" ${pillStyle} onclick="selectEpisode(${idx})">
             ${formatted}
           </button>
         `;
