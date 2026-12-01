@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.9.5 (Study Group Ep 1-10 Horizontal + Live Search Recommendations)
+// FOBS TV Live OTA Patch Bundle v2.9.6 (Intro Background Hard Refresh & 3.2s Content Timeout Fix)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.9.5 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.9.5';
+  console.log('⚡ FOBS TV Live Patch v2.9.6 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.9.6';
 
   // Purge any legacy cached style rules that aggressively hid Auto-Sync button
   try {
@@ -1082,6 +1082,73 @@
     initLiveSearchRecommendations();
   }
   setTimeout(initLiveSearchRecommendations, 800);
+
+  // Bypass 3.2s AbortController timeout in bundled app.js for /api/content + run background hard refresh during intro
+  (function setupIntroHardRefreshAndFetchFix() {
+    if (!window._fobsContentXhrFetchPatched && typeof window.fetch === 'function') {
+      window._fobsContentXhrFetchPatched = true;
+      const prevFetch = window.fetch.bind(window);
+      window.fetch = function (input, init) {
+        const urlStr = typeof input === 'string' ? input : (input && input.url) || '';
+        if (urlStr.includes('/api/content') && (!init || !init.method || init.method.toUpperCase() === 'GET')) {
+          return new Promise((resolve, reject) => {
+            try {
+              const xhr = new XMLHttpRequest();
+              xhr.open('GET', urlStr, true);
+              xhr.timeout = 45000;
+              xhr.setRequestHeader('Accept', 'application/json');
+              xhr.onload = function () {
+                if (xhr.status >= 200 && xhr.status < 300) {
+                  resolve(new Response(xhr.responseText, {
+                    status: xhr.status,
+                    statusText: xhr.statusText || 'OK',
+                    headers: { 'Content-Type': 'application/json; charset=utf-8' }
+                  }));
+                } else {
+                  reject(new Error('HTTP ' + xhr.status));
+                }
+              };
+              xhr.onerror = function () { reject(new Error('Network error')); };
+              xhr.ontimeout = function () { reject(new Error('Timeout')); };
+              if (init && init.signal) {
+                if (init.signal.aborted) { xhr.abort(); return reject(new DOMException('Aborted', 'AbortError')); }
+                init.signal.addEventListener('abort', () => { try { xhr.abort(); } catch (_) {} }, { once: true });
+              }
+              xhr.send();
+            } catch (e) {
+              prevFetch(input, init).then(resolve, reject);
+            }
+          });
+        }
+        return prevFetch(input, init);
+      };
+    }
+
+    // Background hard refresh while intro is playing (or immediately on OTA load)
+    setTimeout(async () => {
+      try {
+        if (!navigator.onLine) return;
+        const base = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL) ? API_BASE_URL : 'https://fobstv.duckdns.org';
+        const res = await window.fetch(`${base}/api/content?_hard=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && (data.movies?.length || data.series?.length)) {
+          if (typeof window.normalizeContentData === 'function') window.normalizeContentData(data);
+          if (window.appState) window.appState.content = data;
+          window._cachedSearchCatalog = null;
+          patchStudyGroupState();
+          if (typeof window.saveContentToCache === 'function') window.saveContentToCache(data);
+          if (window._introFinished && typeof window.renderAllViews === 'function') {
+            window.renderAllViews();
+          }
+          const bar = document.getElementById('serverStatusBar');
+          if (bar) { bar.classList.add('hidden'); bar.style.display = 'none'; }
+        }
+      } catch (err) {
+        console.warn('Intro background hard refresh notice:', err?.message || err);
+      }
+    }, 300);
+  })();
 
   window.getActiveEpisodeStream = function (ep, audioTrack) {
     if (!ep) return '';
