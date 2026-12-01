@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v3.0.7 (Fix Subtitle Freeze/Hang + Popup Notice + Left Badge)
+// FOBS TV Live OTA Patch Bundle v3.0.8 (Fix Landscape Buttons Clickability & Rotate Viewport)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v3.0.7 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '3.0.7';
+  console.log('⚡ FOBS TV Live Patch v3.0.8 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '3.0.8';
 
   // Purge any legacy cached style rules that aggressively hid Auto-Sync button
   try {
@@ -1035,6 +1035,38 @@
           width: 100% !important; height: 100% !important;
           max-width: 100% !important; max-height: 100% !important;
           margin: 0 !important; padding: 0 !important;
+          contain: none !important;
+        }
+        body.is-fullscreen .player-top-header,
+        body.is-fullscreen .portrait-bottom-bar {
+          display: none !important;
+          pointer-events: none !important;
+        }
+        body.is-fullscreen .ls-player-ui:not(.is-iframe-hidden) {
+          display: flex !important;
+          position: fixed !important;
+          inset: 0 !important;
+          width: 100% !important;
+          height: 100% !important;
+          z-index: 2000000 !important;
+          pointer-events: none !important;
+        }
+        body.is-fullscreen .ls-player-ui:not(.controls-hidden):not(.has-drawer-open) .ls-top-header,
+        body.is-fullscreen .ls-player-ui:not(.controls-hidden):not(.has-drawer-open):not(.is-locked) .ls-center-controls,
+        body.is-fullscreen .ls-player-ui:not(.controls-hidden):not(.has-drawer-open):not(.is-locked) .ls-bottom-bar,
+        body.is-fullscreen .ls-player-ui:not(.controls-hidden):not(.has-drawer-open) .ls-lock-wrapper {
+          opacity: 1 !important;
+          visibility: visible !important;
+          pointer-events: auto !important;
+          z-index: 2000010 !important;
+        }
+        body.is-fullscreen .ls-player-ui:not(.controls-hidden) button,
+        body.is-fullscreen .ls-player-ui:not(.controls-hidden) input[type="range"] {
+          pointer-events: auto !important;
+        }
+        body.is-fullscreen .ls-player-ui .ls-side-drawer.open {
+          pointer-events: auto !important;
+          z-index: 2000020 !important;
         }
         .card-badge-left, .card-badge-left.ongoing-badge {
           max-width: none !important;
