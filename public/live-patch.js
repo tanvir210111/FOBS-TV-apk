@@ -877,11 +877,19 @@
   window.prefetchStream = prefetchStream;
 
   // Universal Instant Stream Resolver: Ensures 480p SD default & auto-renewing stream endpoints
+  const BILI_STUDY_GROUP_AIDS = [
+    '4801585145060352', '4801585156856320', '4801585163803648', '4801585178090496', '4801585186348032',
+    '4801585193556480', '4801585219901952', '4801585323448832', '4801585360018432', '4801585368538112'
+  ];
   window.getActiveEpisodeStream = function (ep, audioTrack) {
     if (!ep) return '';
     if (ep.videoUrl && ep.videoUrl.startsWith('bili://')) return ep.videoUrl;
     if (ep.streamUrl && ep.streamUrl.startsWith('bili://')) return ep.streamUrl;
     const m = getActiveMedia();
+    if (m && m.id === 'bili-study-group-2025') {
+      const epIdx = Math.max(0, (parseInt(ep?.episode ?? ep?.episodeNumber ?? ep?.number ?? 1, 10) || 1) - 1);
+      if (BILI_STUDY_GROUP_AIDS[epIdx]) return 'bili://' + BILI_STUDY_GROUP_AIDS[epIdx];
+    }
     const isMovie = m?.type === 'movie' || (!m?.seasons && !m?.episodes);
     const epNum = isMovie ? 0 : (ep?.episode ?? ep?.episodeNumber ?? parseInt(ep?.number, 10) ?? 1);
     const seNum = isMovie ? 0 : (ep?.season ?? window.appState?.currentSeason ?? 1);
@@ -949,6 +957,11 @@
 
     const activeBasePlay = window._fobsOriginalPlayStreamUrl || basePlayStreamUrl;
 
+    if (window._biliAudioEl && !(typeof url === 'string' && url.startsWith('bili://'))) {
+      try { window._biliAudioEl.pause(); window._biliAudioEl.remove(); } catch (_) {}
+      window._biliAudioEl = null;
+    }
+
     if (isIframeProvider(url) || (typeof url === 'string' && url.startsWith('bili://'))) {
       if (typeof url === 'string' && url.startsWith('bili://')) {
         showConnectingLoader();
@@ -965,6 +978,7 @@
           try {
             let mpdUrl = getAbsoluteApiUrl(`/api/bili/manifest.mpd?aid=${aid}`);
             let fallbackMp4 = '';
+            let fallbackAudio = '';
 
             if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp) {
               try {
@@ -980,6 +994,7 @@
                 const playurl = rawBData?.data?.playurl;
                 if (playurl && Array.isArray(playurl.video) && playurl.video.length > 0) {
                   fallbackMp4 = playurl.video[0]?.video_resource?.url || '';
+                  fallbackAudio = playurl.audio_resource?.[0]?.url || '';
                   const buildRes = await fetch(getAbsoluteApiUrl('/api/bili/build-mpd'), {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -991,11 +1006,42 @@
                       mpdUrl = getAbsoluteApiUrl(buildJson.mpdPath);
                     }
                   }
+                } else {
+                  console.warn('Bili playurl empty:', rawBData?.code, rawBData?.message);
                 }
               } catch (ce) {
                 console.warn('CapacitorHttp bili error:', ce);
               }
             }
+
+            if (window._biliAudioEl) {
+              try { window._biliAudioEl.pause(); window._biliAudioEl.remove(); } catch (_) {}
+              window._biliAudioEl = null;
+            }
+
+            const startDirectDualFallback = () => {
+              if (!fallbackMp4 || !vpEl) {
+                if (typeof showToast === 'function') showToast('Study Group স্ট্রিম পাওয়া যায়নি', 'error');
+                hideConnectingLoader(true);
+                return;
+              }
+              try { if (window.activeDashPlayer) { window.activeDashPlayer.reset(); window.activeDashPlayer = null; } } catch (_) {}
+              vpEl.src = fallbackMp4;
+              if (fallbackAudio) {
+                const au = document.createElement('audio');
+                au.src = fallbackAudio;
+                au.preload = 'auto';
+                window._biliAudioEl = au;
+                vpEl.onplay = () => { au.currentTime = vpEl.currentTime; au.play().catch(() => {}); };
+                vpEl.onpause = () => { au.pause(); };
+                vpEl.onseeked = () => { au.currentTime = vpEl.currentTime; };
+                vpEl.onwaiting = () => { au.pause(); };
+                vpEl.onplaying = () => { au.currentTime = vpEl.currentTime; au.play().catch(() => {}); };
+              }
+              if (seekTime && seekTime > 0) vpEl.currentTime = seekTime;
+              vpEl.play().catch(() => {});
+              hideConnectingLoader(true);
+            };
 
             if (!window.dashjs) {
               await new Promise((resolve, reject) => {
@@ -1007,28 +1053,29 @@
               });
             }
             if (window.dashjs && vpEl) {
+              let dashStarted = false;
               const dashPlayer = window.dashjs.MediaPlayer().create();
               window.activeDashPlayer = dashPlayer;
               dashPlayer.initialize(vpEl, mpdUrl, true);
+              const timer = setTimeout(() => {
+                if (!dashStarted) startDirectDualFallback();
+              }, 5000);
               dashPlayer.on(window.dashjs.MediaPlayer.events.CAN_PLAY, () => {
+                dashStarted = true;
+                clearTimeout(timer);
                 if (seekTime && seekTime > 0) { try { dashPlayer.seek(seekTime); } catch (_) {} }
                 try { vpEl.play().catch(() => {}); } catch (_) {}
                 hideConnectingLoader(true);
               });
               dashPlayer.on(window.dashjs.MediaPlayer.events.ERROR, () => {
-                if (fallbackMp4 && vpEl) {
-                  try { dashPlayer.reset(); } catch (_) {}
-                  vpEl.src = fallbackMp4;
-                  vpEl.play().catch(() => {});
+                if (!dashStarted) {
+                  dashStarted = true;
+                  clearTimeout(timer);
+                  startDirectDualFallback();
                 }
-                hideConnectingLoader(true);
               });
-            } else if (fallbackMp4 && vpEl) {
-              vpEl.src = fallbackMp4;
-              vpEl.play().catch(() => {});
-              hideConnectingLoader(true);
             } else {
-              hideConnectingLoader(true);
+              startDirectDualFallback();
             }
           } catch (e) {
             console.warn('Bilibili OTA playback error:', e);
