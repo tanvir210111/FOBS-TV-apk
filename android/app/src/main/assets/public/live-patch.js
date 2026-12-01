@@ -7747,8 +7747,10 @@ window.renderDownloadsList = renderDownloadsList;;
     console.warn('v1.9.7 sync startup hook warning:', err);
   }
 
-  // 36. Dynamic Category Auto-Creation OTA (e.g. Qatar, Thai, Hong Kong, etc.)
+  // 36. Dynamic Category Auto-Creation OTA (e.g. Qatar, Thai, Hong Kong, Marvel, DC, etc.)
   try {
+    const normDynTitle = (name) => String(name || '').trim().replace(/\s+/g, ' ').replace(/(^|\s|\()([a-z])/g, (m, p1, p2) => p1 + p2.toUpperCase());
+
     window.renderDynamicMovieSections = function(movies) {
       let container = document.getElementById('dynamicMovieSections');
       if (!container) {
@@ -7761,10 +7763,12 @@ window.renderDownloadsList = renderDownloadsList;;
       }
       if (!container) return;
 
-      const standardRegex = /bollywood|south|hollywood|korean|chinese|japanese|anime|turkish|trending|recent/i;
+      const standardRegex = /bollywood|south|hollywood|korean|chinese|japanese|anime|turkish|trending|recent|fobs|special|bangla.*sub|bsub|bengali/i;
+      const fobsSet = typeof window.getFobsSpecialIdSet === 'function' ? window.getFobsSpecialIdSet() : new Set();
       const customGroups = new Map();
 
       (movies || []).forEach(m => {
+        if (fobsSet.has(String(m.id || '')) || (m.subjectId && fobsSet.has(String(m.subjectId)))) return;
         const cat = (m.category || '').trim();
         const ind = (m.industry || '').trim();
         let groupKey = '';
@@ -7774,8 +7778,10 @@ window.renderDownloadsList = renderDownloadsList;;
           groupKey = `${ind} Movies`;
         }
         if (groupKey) {
-          if (!customGroups.has(groupKey)) customGroups.set(groupKey, []);
-          customGroups.get(groupKey).push(m);
+          const displayTitle = normDynTitle(groupKey);
+          const mapKey = displayTitle.toLowerCase();
+          if (!customGroups.has(mapKey)) customGroups.set(mapKey, { title: displayTitle, items: [] });
+          customGroups.get(mapKey).items.push(m);
         }
       });
 
@@ -7785,7 +7791,7 @@ window.renderDownloadsList = renderDownloadsList;;
       }
 
       let html = '';
-      customGroups.forEach((items, groupName) => {
+      customGroups.forEach(({ title: groupName, items }) => {
         const safeId = 'dyn_movie_' + groupName.replace(/[^a-zA-Z0-9]/g, '_');
         html += `
           <div class="content-section">
@@ -7814,10 +7820,12 @@ window.renderDownloadsList = renderDownloadsList;;
       }
       if (!container) return;
 
-      const standardRegex = /bollywood|south|hollywood|korean|chinese|japanese|anime|turkish|trending|recent/i;
+      const standardRegex = /bollywood|south|hollywood|korean|k-drama|kdrama|chinese|c-drama|cdrama|japanese|anime|turkish|trending|recent|fobs|special|bangla.*sub|bsub|bengali/i;
+      const fobsSet = typeof window.getFobsSpecialIdSet === 'function' ? window.getFobsSpecialIdSet() : new Set();
       const customGroups = new Map();
 
       (series || []).forEach(s => {
+        if (fobsSet.has(String(s.id || '')) || (s.subjectId && fobsSet.has(String(s.subjectId)))) return;
         const cat = (s.category || '').trim();
         const ind = (s.industry || '').trim();
         let groupKey = '';
@@ -7827,8 +7835,10 @@ window.renderDownloadsList = renderDownloadsList;;
           groupKey = `${ind} Series`;
         }
         if (groupKey) {
-          if (!customGroups.has(groupKey)) customGroups.set(groupKey, []);
-          customGroups.get(groupKey).push(s);
+          const displayTitle = normDynTitle(groupKey);
+          const mapKey = displayTitle.toLowerCase();
+          if (!customGroups.has(mapKey)) customGroups.set(mapKey, { title: displayTitle, items: [] });
+          customGroups.get(mapKey).items.push(s);
         }
       });
 
@@ -7838,7 +7848,7 @@ window.renderDownloadsList = renderDownloadsList;;
       }
 
       let html = '';
-      customGroups.forEach((items, groupName) => {
+      customGroups.forEach(({ title: groupName, items }) => {
         const safeId = 'dyn_series_' + groupName.replace(/[^a-zA-Z0-9]/g, '_');
         html += `
           <div class="content-section">

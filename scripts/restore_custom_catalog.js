@@ -7,7 +7,7 @@ const CONTENT_LOCAL = path.join(__dirname, '..', 'data', 'content.local.json');
 const CUSTOM_FILE = path.join(__dirname, '..', 'data', 'custom_catalog.local.json');
 const CUSTOM_BACKUP = path.join(__dirname, '..', 'data', 'custom_catalog.backup.json');
 
-const EXCLUDED_SERIES_IDS = new Set(['mb-s-7472857198671315792']);
+const EXCLUDED_SERIES_IDS = new Set(['mb-s-7472857198671315792', 'mb-s-4301297460930048856']);
 
 function restore() {
   let custom = null;
@@ -43,6 +43,10 @@ function restore() {
   if (Array.isArray(custom.movies) && custom.movies.length > 0) {
     if (!Array.isArray(content.movies)) content.movies = [];
     for (const cm of custom.movies) {
+      if (/norw/i.test((cm.category || '') + ' ' + (cm.industry || ''))) {
+        cm.category = 'Norwegian Movies';
+        cm.industry = 'Norwegian';
+      }
       const idx = content.movies.findIndex(m => m.id === cm.id || (cm.title && m.title && m.title.trim().toLowerCase() === cm.title.trim().toLowerCase()));
       if (idx >= 0) {
         content.movies[idx] = { ...cm, ...content.movies[idx] };
