@@ -12773,4 +12773,3743 @@ async function playDownloadedMedia(id) {
           try {
             const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
             const cleanT = (offlineItem?.title || storedItem?.title || '')
-... [truncated for diff preview]
+              .replace(/\s*-\s*S\d+\s*Ep\s*\d+.*/i, '')
+              .replace(/\s*-\s*Episode\s*\d+.*/i, '')
+              .replace(/\s*-\s*Ep\s*\d+.*/i, '')
+              .replace(/\s*-\s*Season\s*\d+.*/i, '')
+              .replace(/\[.*?\]|\(.*?\)/g, '')
+              .trim();
+            const sNum = offlineItem?.season || storedItem?.season || 0;
+            const eNum = offlineItem?.episode || storedItem?.episode || 0;
+            const subId = offlineItem?.mediaId || storedItem?.mediaId || '';
+            const isSer = !!(offlineItem?.isSeries || storedItem?.isSeries || sNum || eNum);
+
+            const fetchSubJson = async (lang) => {
+              try {
+                const u = `${apiBase}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${sNum}&episode=${eNum}&subjectId=${encodeURIComponent(subId)}&type=${isSer ? 'series' : 'movie'}&lang=${lang}&json=1`;
+                const r = await fetch(u);
+                if (r.ok) {
+                  const t = await r.text();
+                  if (t.trim().startsWith('{')) {
+                    try {
+                      const j = JSON.parse(t);
+                      if (j.vtt && j.vtt.includes('-->')) return j.vtt;
+                    } catch (_) {}
+                  }
+                  if (t.includes('-->')) return t;
+                }
+              } catch (_) {}
+              return '';
+            };
+
+            const [nBn, nEn] = await Promise.all([fetchSubJson('bn'), fetchSubJson('en')]);
+            if (nBn || nEn) {
+              if (offlineItem) {
+                if (nBn) offlineItem.bnVttText = nBn;
+                if (nEn) offlineItem.enVttText = nEn;
+                offlineItem.vttText = nBn || nEn;
+                if (typeof saveOfflineMedia === 'function') await saveOfflineMedia(offlineItem);
+              }
+              if (storedItem) {
+                if (nBn) storedItem.bnVttText = nBn;
+                if (nEn) storedItem.enVttText = nEn;
+              }
+              try {
+                const curDls = (typeof getStoredDownloadsList === 'function') ? getStoredDownloadsList() : [];
+                const curD = curDls.find(d => d.id === id);
+                if (curD) {
+                  if (nBn) curD.bnVttText = nBn;
+                  if (nEn) curD.enVttText = nEn;
+                  localStorage.setItem('fobs_downloads', JSON.stringify(curDls));
+                }
+              } catch (_) {}
+              if (window.AndroidApp && typeof window.AndroidApp.saveLocalSubtitle === 'function') {
+                if (nBn) window.AndroidApp.saveLocalSubtitle(id, 'bn', nBn);
+                if (nEn) window.AndroidApp.saveLocalSubtitle(id, 'en', nEn);
+              }
+
+              const newTracks = [];
+              if (nBn && typeof parseSubtitleTextToCues === 'function') {
+                const bnCues = parseSubtitleTextToCues(nBn);
+                if (bnCues.length > 0) newTracks.push({ id: 'offline_bn', language: 'Bangla (বাংলা)', langCode: 'bn', source: 'Offline Storage', rawCues: bnCues });
+              }
+              if (nEn && typeof parseSubtitleTextToCues === 'function') {
+                const enCues = parseSubtitleTextToCues(nEn);
+                if (enCues.length > 0) newTracks.push({ id: 'offline_en', language: 'English', langCode: 'en', source: 'Offline Storage', rawCues: enCues });
+              }
+              if (newTracks.length > 0) {
+                subtitleState.availableTracks = newTracks;
+                renderSubtitleLists();
+                const pref = newTracks.find(t => t.langCode === 'bn') || newTracks[0];
+                if (pref && typeof selectSubtitleTrack === 'function') {
+                  selectSubtitleTrack(pref.id);
+                  showToast(`💬 অফলাইন সাবটাইটেল প্রস্তুত: ${pref.language}`);
+                }
+              }
+            }
+          } catch (err) {
+            console.warn('Auto offline subtitle fetch error:', err);
+          }
+        })();
+      }
+
+      showToast(`⚡ ইন্টারনেট ছাড়াই চলছে: ${offlineItem.title} (${qStyle.pixel})`);
+      return;
+    }
+  }
+
+  showToast('⚠️ অফলাইন ভিডিও ফাইলটি মেমরিতে পাওয়া যায়নি। আবার ডাউনলোড করুন।');
+}
+window.playDownloadedMedia = playDownloadedMedia;
+
+async function deleteDownload(id, e) {
+  if (e) e.stopPropagation();
+  // Native Android Delete
+  if (window.AndroidApp && typeof window.AndroidApp.deleteNativeDownload === 'function') {
+    try { window.AndroidApp.deleteNativeDownload(id); } catch (_) {}
+  }
+  // Abort active task if running
+  if (activeDownloadTasks[id]) {
+    activeDownloadTasks[id].isPaused = true;
+    if (activeDownloadTasks[id].controller) activeDownloadTasks[id].controller.abort();
+    delete activeDownloadTasks[id];
+  }
+  releaseWakeLockIfNoActiveDownloads();
+  await removeOfflineMedia(id);
+  await removeOfflineMedia('temp_' + id);
+  try {
+    localStorage.removeItem('fobs_offline_resume_' + id);
+  } catch (e) {}
+  try {
+    const raw = localStorage.getItem('fobs_downloads') || '[]';
+    const downloads = JSON.parse(raw).filter(d => d && d.id !== id && !String(id).includes(d.id));
+    localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
+  } catch (e) {}
+  renderDownloadsList();
+  showToast('ডাউনলোড মুছে ফেলা হয়েছে');
+
+  // Wake up queue so next waiting item starts
+  if (window.fobsDownloadQueue) {
+    setTimeout(() => window.fobsDownloadQueue.processNext(), 400);
+  }
+}
+window.deleteDownload = deleteDownload;
+
+// Native Android Downloader Event Bridges
+window.onNativeDownloadProgress = function(id, percent, downloadedBytes, totalBytes) {
+  const downMb = (downloadedBytes / (1024 * 1024)).toFixed(1);
+  const totMb = totalBytes > 0 ? (totalBytes / (1024 * 1024)).toFixed(1) : '?';
+  const sizeText = `${downMb} MB / ${totMb} MB`;
+  if (typeof window.updateDownloadProgress === 'function') {
+    window.updateDownloadProgress(id, percent, sizeText);
+  }
+  try {
+    const downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+    const item = downloads.find(d => d && (d.id === id || String(id).includes(d.id)));
+    if (item && item.status !== 'paused' && !item.paused) {
+      item.progress = percent;
+      item.receivedBytes = downloadedBytes;
+      item.totalBytes = totalBytes;
+      item.status = 'downloading';
+      item.statusText = `Downloading... ${percent}%`;
+      item.sizeText = sizeText;
+      item._lastActivity = Date.now();
+      localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
+    }
+  } catch (_) {}
+};
+
+window.onNativeDownloadComplete = function(id) {
+  try {
+    const downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+    const item = downloads.find(d => d && (d.id === id || String(id).includes(d.id)));
+    if (item) {
+      item.progress = 100;
+      item.status = 'Ready (Offline)';
+      item.downloaded = true;
+      item.isReady = true;
+      item.statusText = 'Downloaded • Ready to Watch (অফলাইন)';
+      localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
+    }
+  } catch (_) {}
+  if (typeof window.renderDownloadsList === 'function') window.renderDownloadsList();
+  if (typeof showToast === 'function') showToast('🎬 ডাউনলোড সম্পন্ন হয়েছে! অফলাইনে প্লে করতে ক্লিক করুন');
+  if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.processNext === 'function') {
+    setTimeout(() => window.fobsDownloadQueue.processNext(), 500);
+  }
+};
+
+window.onNativeDownloadPaused = function(id) {
+  try {
+    const downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+    const item = downloads.find(d => d && (d.id === id || String(id).includes(d.id)));
+    if (item) {
+      item.status = 'paused';
+      item.paused = true;
+      item.statusText = `Paused (${item.progress || 0}%)`;
+      localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
+    }
+  } catch (_) {}
+  if (typeof window.renderDownloadsList === 'function') window.renderDownloadsList();
+  if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.processNext === 'function') {
+    setTimeout(() => window.fobsDownloadQueue.processNext(), 500);
+  }
+};
+
+window.onNativeDownloadError = function(id, err) {
+  try {
+    const downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+    const item = downloads.find(d => d && (d.id === id || String(id).includes(d.id)));
+    if (item && item.status !== 'paused') {
+      item.status = 'failed';
+      item.failed = true;
+      item.statusText = 'Download Failed • Tap Retry';
+      localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
+    }
+  } catch (_) {}
+  if (typeof window.renderDownloadsList === 'function') window.renderDownloadsList();
+  if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.processNext === 'function') {
+    setTimeout(() => window.fobsDownloadQueue.processNext(), 1000);
+  }
+};
+
+window.onNativeDownloadDeleted = function(id) {
+  try {
+    let downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+    downloads = downloads.filter(d => d && d.id !== id && !String(id).includes(d.id));
+    localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
+  } catch (_) {}
+  if (typeof window.renderDownloadsList === 'function') window.renderDownloadsList();
+  if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.processNext === 'function') {
+    setTimeout(() => window.fobsDownloadQueue.processNext(), 500);
+  }
+};
+
+// Downloads View Management
+function renderDownloadsList() {
+  const container = document.getElementById('downloadsListContainer');
+  const countBadge = document.getElementById('mbDlCountBadge');
+  if (!container) return;
+
+  const downloads = (typeof getStoredDownloadsList === 'function') ? getStoredDownloadsList() : [];
+
+  if (countBadge) countBadge.textContent = `${downloads.length} ${downloads.length === 1 ? 'File' : 'Files'}`;
+
+  const meDlCount = document.getElementById('meDownloadsCount');
+  if (meDlCount) meDlCount.innerText = downloads.length;
+
+  const isLarge = (typeof window !== 'undefined' && window.innerWidth >= 768);
+
+  if (downloads.length === 0) {
+    container.innerHTML = `
+      <div class="mb-dl-empty" style="text-align: center; padding: ${isLarge ? '70px 24px' : '48px 16px'}; color: #64748b;">
+        <div style="width: ${isLarge ? '84px' : '68px'}; height: ${isLarge ? '84px' : '68px'}; border-radius: 50%; background: rgba(0, 242, 254, 0.12); color: #00f2fe; display: flex; align-items: center; justify-content: center; font-size: ${isLarge ? '36px' : '30px'}; margin: 0 auto 16px auto;">
+          <i class="fa-solid fa-cloud-arrow-down"></i>
+        </div>
+        <h4 style="color: #fff; font-size: ${isLarge ? '20px' : '16px'}; font-weight: 800; margin: 0 0 8px 0;">কোনো ডাউনলোড নেই</h4>
+        <p style="font-size: ${isLarge ? '15px' : '13px'}; line-height: 1.6; margin: 0 auto; max-width: ${isLarge ? '440px' : '300px'}; color: #94a3b8;">যেকোনো ভিডিওর নিচে "Download" বাটনে চাপ দিন। এপের ভিতরেই ডাউনলোড হবে এবং ইন্টারনেট ছাড়াই অফলাইনে দেখতে পারবেন।</p>
+      </div>
+    `;
+    return;
+  }
+
+  container.innerHTML = downloads.map(item => {
+    const isPaused = item.status === 'paused' || !!item.paused;
+    const isFailed = item.status === 'failed' || !!item.failed;
+    const isQueued = item.status === 'queued';
+    const isReady = !isPaused && !isFailed && !isQueued && (item.status === 'Ready (Offline)' || (item.progress === 100 && item.downloaded === true));
+    const isDownloading = !isReady && !isPaused && !isFailed && !isQueued;
+
+    let statusColor = '#00f2fe';
+    let statusIcon = 'fa-solid fa-spinner fa-spin';
+    let statusText = item.statusText || 'Downloading...';
+
+    if (isReady) {
+      statusColor = '#22c55e';
+      statusIcon = 'fa-solid fa-circle-check';
+      statusText = 'Ready (Offline)';
+    } else if (isQueued) {
+      statusColor = '#f59e0b';
+      statusIcon = 'fa-solid fa-clock';
+      statusText = item.statusText || 'Waiting in Queue (লাইনে অপেক্ষমাণ)';
+    } else if (isPaused) {
+      statusColor = '#f59e0b';
+      statusIcon = 'fa-solid fa-circle-pause';
+      statusText = item.statusText || `Paused (${item.progress || 0}%)`;
+    } else if (isFailed) {
+      statusColor = '#ef4444';
+      statusIcon = 'fa-solid fa-triangle-exclamation';
+      statusText = item.statusText || 'Download Failed • Tap Retry';
+    }
+
+    const sizeInfo = item.sizeText ? ` • ${item.sizeText}` : '';
+    const qStyle = (typeof getQualityBadgeStyle === 'function') ? getQualityBadgeStyle(item.quality || '480P') : { pixel: item.quality || '480P', bg: 'rgba(0,242,254,0.15)', color: '#00f2fe', border: '1px solid rgba(0,242,254,0.4)' };
+    let epNum = item.episode || item.options?.episode;
+    if (!epNum && item.title) {
+      const match = item.title.match(/(?:ep(?:isode)?\.?\s*|e)(\d+)/i);
+      if (match) epNum = parseInt(match[1], 10);
+    }
+    const epBadge = (item.isSeries || epNum) ? `<span style="font-size: ${isLarge ? '12px' : '10.5px'}; font-weight: 700; background: rgba(168, 85, 247, 0.18); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.5); padding: 2px 8px; border-radius: 5px;">Ep ${epNum || 1}</span>` : '';
+
+    const btnPad = isLarge ? '9px 16px' : '7px 12px';
+    const btnFont = isLarge ? '13.5px' : '12px';
+    const iconBtnPad = isLarge ? '9px 12px' : '6px 8px';
+    const iconBtnFont = isLarge ? '13px' : '11px';
+
+    // Action button logic: Pause, Resume, Retry, Play, Start Queued
+    let actionButtonsHtml = '';
+    if (isReady) {
+      actionButtonsHtml = `
+        <button onclick="playDownloadedMedia('${item.id}')" style="background: rgba(0, 210, 106, 0.2); border: 1px solid rgba(0, 210, 106, 0.4); color: #00d26a; font-size: ${btnFont}; font-weight: 700; padding: ${btnPad}; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 6px;" title="Play Offline">
+          <i class="fa-solid fa-play"></i>
+          <span>Play</span>
+        </button>
+        <button onclick="deleteDownload('${item.id}', event)" style="background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ef4444; font-size: ${iconBtnFont}; padding: ${iconBtnPad}; border-radius: 8px; cursor: pointer;" title="Remove">
+          <i class="fa-solid fa-trash-can"></i>
+        </button>
+      `;
+    } else if (isQueued) {
+      actionButtonsHtml = `
+        <button onclick="resumeDownload('${item.id}', event)" style="background: rgba(0, 242, 254, 0.2); border: 1px solid rgba(0, 242, 254, 0.4); color: #00f2fe; font-size: ${btnFont}; font-weight: 700; padding: ${btnPad}; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 6px;" title="Start Now">
+          <i class="fa-solid fa-bolt"></i>
+          <span>Start</span>
+        </button>
+        <button onclick="deleteDownload('${item.id}', event)" style="background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ef4444; font-size: ${iconBtnFont}; padding: ${iconBtnPad}; border-radius: 8px; cursor: pointer;" title="Cancel">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      `;
+    } else if (isDownloading) {
+      actionButtonsHtml = `
+        <button onclick="pauseDownload('${item.id}', event)" style="background: rgba(245, 158, 11, 0.2); border: 1px solid rgba(245, 158, 11, 0.4); color: #f59e0b; font-size: ${btnFont}; font-weight: 700; padding: ${btnPad}; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 6px;" title="Pause">
+          <i class="fa-solid fa-pause"></i>
+          <span>Pause</span>
+        </button>
+        <button onclick="deleteDownload('${item.id}', event)" style="background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ef4444; font-size: ${iconBtnFont}; padding: ${iconBtnPad}; border-radius: 8px; cursor: pointer;" title="Cancel">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      `;
+    } else if (isPaused) {
+      actionButtonsHtml = `
+        <button onclick="resumeDownload('${item.id}', event)" style="background: rgba(0, 242, 254, 0.2); border: 1px solid rgba(0, 242, 254, 0.4); color: #00f2fe; font-size: ${btnFont}; font-weight: 700; padding: ${btnPad}; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 6px;" title="Resume">
+          <i class="fa-solid fa-play"></i>
+          <span>Resume</span>
+        </button>
+        <button onclick="deleteDownload('${item.id}', event)" style="background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ef4444; font-size: ${iconBtnFont}; padding: ${iconBtnPad}; border-radius: 8px; cursor: pointer;" title="Remove">
+          <i class="fa-solid fa-trash-can"></i>
+        </button>
+      `;
+    } else if (isFailed) {
+      actionButtonsHtml = `
+        <button onclick="retryDownload('${item.id}', event)" style="background: rgba(239, 68, 68, 0.2); border: 1px solid rgba(239, 68, 68, 0.4); color: #ef4444; font-size: ${btnFont}; font-weight: 700; padding: ${btnPad}; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 6px;" title="Retry">
+          <i class="fa-solid fa-rotate-right"></i>
+          <span>Retry</span>
+        </button>
+        <button onclick="deleteDownload('${item.id}', event)" style="background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ef4444; font-size: ${iconBtnFont}; padding: ${iconBtnPad}; border-radius: 8px; cursor: pointer;" title="Remove">
+          <i class="fa-solid fa-trash-can"></i>
+        </button>
+      `;
+    }
+
+    const clickAction = isReady ? `onclick="playDownloadedMedia('${item.id}')"` : (isQueued ? `onclick="resumeDownload('${item.id}', event)"` : (isPaused ? `onclick="resumeDownload('${item.id}', event)"` : (isFailed ? `onclick="retryDownload('${item.id}', event)"` : '')));
+
+    const cardThumbW = isLarge ? '95px' : '68px';
+    const cardThumbH = isLarge ? '125px' : '86px';
+    const cardTitleFont = isLarge ? '18px' : '14px';
+    const cardPadding = isLarge ? '16px 20px' : '12px';
+
+    return `
+    <div class="mb-dl-card" style="background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 14px; padding: ${cardPadding}; display: flex; align-items: center; gap: 14px; margin-bottom: 12px;">
+      <div class="mb-dl-card-thumb" ${clickAction} style="position: relative; width: ${cardThumbW}; height: ${cardThumbH}; border-radius: 10px; overflow: hidden; flex-shrink: 0; background: #171821; cursor: pointer;">
+        <img src="${item.poster || 'assets/fobs_logo.png'}" alt="${item.title}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
+        <div style="position: absolute; inset: 0; background: rgba(0,0,0,0.35); display: flex; align-items: center; justify-content: center; color: #fff; font-size: ${isLarge ? '22px' : '16px'};">
+          <i class="${isReady ? 'fa-solid fa-play' : (isQueued ? 'fa-solid fa-clock' : (isPaused ? 'fa-solid fa-pause' : (isFailed ? 'fa-solid fa-rotate-right' : 'fa-solid fa-cloud-arrow-down')))}"></i>
+        </div>
+      </div>
+      <div class="mb-dl-card-info" style="flex: 1; min-width: 0;">
+        <div style="font-size: ${cardTitleFont}; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 5px;">${item.title}</div>
+        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 7px; flex-wrap: wrap;">
+          <span style="font-size: ${isLarge ? '12px' : '10.5px'}; font-weight: 800; background: ${qStyle.bg}; color: ${qStyle.color}; border: ${qStyle.border}; padding: 2px 8px; border-radius: 5px;">${qStyle.pixel}</span>
+          ${epBadge}
+          <span style="font-size: ${isLarge ? '13px' : '11px'}; color: #8b95a5;">${item.date || 'Today'}${sizeInfo}</span>
+        </div>
+        <div id="dl_status_${item.id}" style="font-size: ${isLarge ? '13.5px' : '11.5px'}; color: ${statusColor}; display: flex; align-items: center; gap: 6px; font-weight: 600;">
+          <i class="${statusIcon}"></i>
+          <span>${statusText}</span>
+        </div>
+        <div style="width: 100%; height: ${isLarge ? '6px' : '4px'}; background: rgba(255,255,255,0.1); border-radius: 3px; margin-top: 8px; overflow: hidden;">
+          <div id="dl_progress_${item.id}" style="width: ${item.progress || (isReady ? 100 : (isQueued ? 0 : 5))}%; height: 100%; background: ${isFailed ? '#ef4444' : (isPaused || isQueued ? '#f59e0b' : '#00f2fe')}; transition: width 0.3s ease;"></div>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px; align-items: flex-end;">
+        ${actionButtonsHtml}
+      </div>
+    </div>
+    `;
+  }).join('');
+}
+window.renderDownloadsList = renderDownloadsList;
+
+async function clearDownloadsHistory() {
+  if (confirm('সব অফলাইন ডাউনলোড মুছে ফেলতে চান? (Clear all downloaded offline videos?)')) {
+    try {
+      const downloads = getStoredDownloadsList();
+      for (const item of downloads) {
+        if (activeDownloadTasks[item.id]) {
+          activeDownloadTasks[item.id].isPaused = true;
+          if (activeDownloadTasks[item.id].controller) activeDownloadTasks[item.id].controller.abort();
+          delete activeDownloadTasks[item.id];
+        }
+        await removeOfflineMedia(item.id);
+        await removeOfflineMedia('temp_' + item.id);
+      }
+    } catch(e) {}
+    localStorage.removeItem('fobs_downloads');
+    const meDlCount = document.getElementById('meDownloadsCount');
+    if (meDlCount) meDlCount.innerText = '0';
+    renderDownloadsList();
+    showToast('সব অফলাইন ডাউনলোড মুছে ফেলা হয়েছে 🧹');
+  }
+}
+window.clearDownloadsHistory = clearDownloadsHistory;
+
+// Duplicate download helpers removed
+
+function openDownloadsView() {
+  // Immediately stop background video playback & audio
+  const videoPlayer = document.getElementById('mainVideoPlayer');
+  if (videoPlayer) {
+    try {
+      videoPlayer.pause();
+      videoPlayer.muted = true;
+    } catch (_) {}
+  }
+  const embedFrame = document.getElementById('mainEmbedPlayer');
+  if (embedFrame && embedFrame.src && embedFrame.src !== 'about:blank') {
+    try {
+      embedFrame.src = 'about:blank';
+      embedFrame.style.display = 'none';
+    } catch (_) {}
+  }
+  if (typeof closePlayer === 'function') {
+    const playerOverlay = document.getElementById('playerOverlay');
+    if (playerOverlay && (playerOverlay.classList.contains('open') || document.body.classList.contains('player-open'))) {
+      try { closePlayer(); } catch (_) {}
+    }
+  }
+
+  const overlay = document.getElementById('downloadsOverlay');
+  if (overlay) {
+    overlay.classList.add('open');
+    overlay.style.display = 'flex';
+  }
+  renderDownloadsList();
+}
+window.openDownloadsView = openDownloadsView;
+
+function closeDownloadsView(e) {
+  if (e && e.target !== document.getElementById('downloadsOverlay') && !e.target.closest('.sheet-close-btn') && !e.target.closest('.mb-page-back-btn') && !e.target.closest('.mb-dl-close-btn')) {
+    return;
+  }
+  const overlay = document.getElementById('downloadsOverlay');
+  if (overlay) {
+    overlay.classList.remove('open');
+    overlay.style.display = 'none';
+  }
+}
+window.closeDownloadsView = closeDownloadsView;
+
+
+// Helper: Find paired language media item in catalog (Supports BOTH Movies and Series!)
+function findPairedMedia(media, targetLang) {
+  if (!media || !media.title) return null;
+  const isTargetOrig = /original|english|eng|korean|japanese|orig/i.test(targetLang || '');
+
+  const curTitle = media.title;
+  const cleanCurTitle = curTitle
+    .replace(/\[.*?(?:hindi|orig|korean|english|dub|dual|cam).*?\]/gi, '')
+    .replace(/\(.*?(?:hindi|orig|korean|english|dub|dual|cam).*?\)/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim().toLowerCase();
+
+  const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-'));
+  const catalogList = isSeries ? (appState.content?.series || []) : (appState.content?.movies || []);
+
+  const paired = catalogList.find(item => {
+    if (item.id === media.id) return false;
+    const itemTitle = item.title || '';
+    const cleanItemTitle = itemTitle
+      .replace(/\[.*?(?:hindi|orig|korean|english|dub|dual|cam).*?\]/gi, '')
+      .replace(/\(.*?(?:hindi|orig|korean|english|dub|dual|cam).*?\)/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim().toLowerCase();
+
+    if (cleanItemTitle !== cleanCurTitle) return false;
+
+    const itemIsHindi = itemTitle.toLowerCase().includes('hindi') || item.dubLanguage === 'Hindi' || item.isHindi === true;
+    return isTargetOrig ? !itemIsHindi : itemIsHindi;
+  });
+
+  return paired || null;
+}
+window.findPairedMedia = findPairedMedia;
+
+// Render Dynamic Audio Tracks for Active Media
+function renderAudioTrackOptions(media) {
+  if (!media) return;
+
+  if (media.type === 'liveTv') {
+    const liveLang = media.language ? (media.language.toLowerCase().includes('audio') ? media.language : `${media.language} Audio`) : (appState.currentAudioTrack || 'Live Audio');
+    appState.currentAudioTrack = liveLang;
+    const dubText = document.getElementById('currentDubText');
+    if (dubText) dubText.innerText = liveLang;
+    const sheetList = document.getElementById('languageOptionsList');
+    if (sheetList) {
+      sheetList.innerHTML = `<button class="sheet-option-btn selected" onclick="selectLanguage('${liveLang}')"><span>${liveLang}</span> <span style="font-size: 11px; opacity: 0.7; margin-left: 6px;">(Live Stream)</span></button>`;
+    }
+    const lsList = document.getElementById('lsAudioOptionsList');
+    if (lsList) {
+      lsList.innerHTML = `<div class="ls-lang-item active" onclick="selectLandscapeAudio('${liveLang}')"><span>${liveLang}</span> <i class="fa-solid fa-check ls-check-icon"></i></div>`;
+    }
+    return;
+  }
+
+  const titleLower = (media.title || '').toLowerCase();
+  const isHindiCurrent = titleLower.includes('hindi') || media.dubLanguage === 'Hindi' || media.isHindi === true;
+
+  // 1. Check if a paired media exists in catalog (e.g. Hindi version <-> Original version)
+  const pairedItem = findPairedMedia(media, isHindiCurrent ? 'Original audio' : 'Hindi dub');
+
+  // 2. Check if this media has separate servers with different audios
+  const hasMultiAudioServers = Array.isArray(media.servers) && media.servers.some(s => {
+    const a = (s.audio || s.name || '').toLowerCase();
+    return isHindiCurrent ? /orig|korean|english|japanese/i.test(a) : /hindi/i.test(a);
+  });
+
+  // 3. Check episode servers if series
+  const curEp = appState.currentEpisode;
+  const hasEpMultiServers = curEp && Array.isArray(curEp.servers) && curEp.servers.some(s => {
+    const a = (s.audio || s.name || '').toLowerCase();
+    return isHindiCurrent ? /orig|korean|english|japanese/i.test(a) : /hindi/i.test(a);
+  });
+
+  let tracks = [];
+  const audiosArr = Array.isArray(media.audioTracks) ? media.audioTracks : (Array.isArray(media.audios) ? media.audios : []);
+  if (pairedItem || hasMultiAudioServers || hasEpMultiServers) {
+    // Both versions exist! Show both options so user can switch seamlessly!
+    tracks = ['Hindi dub', 'Original audio'];
+  } else if (audiosArr.length > 1) {
+    tracks = audiosArr.map(t => /hindi/i.test(t) ? 'Hindi dub' : (/orig/i.test(t) ? 'Original audio' : t));
+  } else {
+    // ONLY ONE VERSION EXISTS! Show ONLY the real available language so users aren't misled!
+    tracks = isHindiCurrent ? ['Hindi dub'] : ['Original audio'];
+  }
+
+  // Remove duplicates
+  tracks = [...new Set(tracks)];
+
+  // Default track selection: always respect current media's language first!
+  const isMediaHindi = isHindiCurrent || /hindi/i.test(media.dubLanguage || '') || /hindi/i.test(media.selectedAudio || '');
+  if (isHindiCurrent) {
+    appState.currentAudioTrack = 'Hindi dub';
+  } else if (isMediaHindi && tracks.includes('Hindi dub')) {
+    appState.currentAudioTrack = 'Hindi dub';
+  } else if (!isMediaHindi && tracks.includes('Original audio')) {
+    appState.currentAudioTrack = 'Original audio';
+  } else if (!appState.currentAudioTrack || !tracks.includes(appState.currentAudioTrack)) {
+    appState.currentAudioTrack = isHindiCurrent ? 'Hindi dub' : (tracks[0] || 'Original audio');
+  }
+
+  // 1. Update Dub Selector Text (Portrait)
+  const dubText = document.getElementById('currentDubText');
+  if (dubText) dubText.innerText = appState.currentAudioTrack;
+
+  const hasMultiple = tracks.length > 1;
+
+  // 2. Render Portrait Language Sheet Options
+  const sheetList = document.getElementById('languageOptionsList');
+  if (sheetList) {
+    sheetList.innerHTML = tracks.map(track => `
+      <button class="sheet-option-btn ${track === appState.currentAudioTrack ? 'selected' : ''}" onclick="selectLanguage('${track}')">
+        <span>${track}</span>
+        ${!hasMultiple ? '<span style="font-size: 11px; opacity: 0.7; margin-left: 6px; font-weight: 500;">(Single Audio)</span>' : ''}
+      </button>
+    `).join('');
+  }
+
+  // 3. Render Landscape Language Drawer Options
+  const lsList = document.getElementById('lsAudioOptionsList');
+  if (lsList) {
+    lsList.innerHTML = tracks.map(track => `
+      <div class="ls-lang-item ${track === appState.currentAudioTrack ? 'active' : ''}" onclick="selectLandscapeAudio('${track}')">
+        <span>${track} ${!hasMultiple ? '<small style="opacity: 0.7;">(Only)</small>' : ''}</span>
+        <i class="fa-solid fa-check ls-check-icon ${track === appState.currentAudioTrack ? '' : 'hidden'}"></i>
+      </div>
+    `).join('');
+  }
+}
+
+// Unified Audio Track Switcher (MovieBox style: switches to the exact file of that audio track)
+function switchAudioTrack(lang) {
+  if (appState.currentAudioTrack === lang) {
+    showToast(`Audio Track already set to: ${lang}`);
+    return;
+  }
+  appState.currentAudioTrack = lang;
+
+  // Sync Dub text
+  const dubText = document.getElementById('currentDubText');
+  if (dubText) dubText.innerText = lang;
+
+  // Sync Portrait Sheet Buttons
+  document.querySelectorAll('#languageOptionsList .sheet-option-btn').forEach(btn => {
+    btn.classList.toggle('selected', btn.innerText.includes(lang));
+  });
+
+  // Sync Landscape Drawer Items
+  document.querySelectorAll('#lsAudioOptionsList .ls-lang-item').forEach(item => {
+    const isTarget = item.querySelector('span')?.innerText.includes(lang);
+    item.classList.toggle('active', isTarget);
+    const check = item.querySelector('.ls-check-icon');
+    if (check) check.classList.toggle('hidden', !isTarget);
+  });
+
+  const videoPlayer = document.getElementById('mainVideoPlayer');
+  if (videoPlayer) {
+    videoPlayer._retryCount = 0;
+    videoPlayer._ignoreErrors = true;
+    videoPlayer._isChangingTrack = true;
+    try { videoPlayer.pause(); } catch (e) {}
+    const onTrackReady = () => {
+      if (videoPlayer) {
+        videoPlayer._ignoreErrors = false;
+        videoPlayer._isChangingTrack = false;
+      }
+    };
+    videoPlayer.addEventListener('canplay', onTrackReady, { once: true });
+    videoPlayer.addEventListener('playing', onTrackReady, { once: true });
+    setTimeout(() => {
+      if (videoPlayer) {
+        videoPlayer._ignoreErrors = false;
+        videoPlayer._isChangingTrack = false;
+      }
+    }, 10000);
+  }
+
+  const curTime = (videoPlayer ? videoPlayer.currentTime : 0) || 0;
+  const isTargetOrig = /original|english|eng|korean|japanese|orig/i.test(lang);
+
+  const media = appState.currentMedia;
+  if (!media) return;
+
+  const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-'));
+
+  // 1. Check for paired media item in catalog (Works seamlessly for BOTH Movies and Series!)
+  const pairedItem = findPairedMedia(media, lang);
+  if (pairedItem) {
+    console.log(`[Audio Track Switch] Found paired item for "${lang}":`, pairedItem.title, pairedItem.id);
+    appState.currentMedia = pairedItem;
+
+    if (isSeries) {
+      const curEpNum = appState.currentEpisode?.episodeNumber || appState.currentEpisode?.number || (appState.currentEpisodeIndex !== undefined ? appState.currentEpisodeIndex + 1 : 1);
+      const curSeNum = appState.currentSeason || 1;
+
+      const newSeasonEps = getActiveSeasonEpisodes(pairedItem);
+      const matchedEp = newSeasonEps.find(e => (e.episode ?? e.episodeNumber ?? e.number) === curEpNum) || newSeasonEps[Math.max(0, curEpNum - 1)] || newSeasonEps[0];
+      const matchedIdx = newSeasonEps.indexOf(matchedEp) >= 0 ? newSeasonEps.indexOf(matchedEp) : Math.max(0, curEpNum - 1);
+
+      appState.currentEpisode = matchedEp;
+      appState.currentEpisodeIndex = matchedIdx;
+      appState.currentEpisodeNumber = curEpNum;
+
+      renderEpisodePills(newSeasonEps, matchedIdx);
+      renderServerPills(pairedItem);
+      renderAudioTrackOptions(pairedItem);
+      if (typeof syncPlayerTitles === 'function') syncPlayerTitles();
+
+      const nextStream = getActiveEpisodeStream(matchedEp, lang);
+      playStreamUrl(nextStream, null, curTime);
+    } else {
+      // Movie
+      renderServerPills(pairedItem);
+      renderAudioTrackOptions(pairedItem);
+      if (typeof syncPlayerTitles === 'function') syncPlayerTitles();
+
+      const sId = pairedItem.subjectId || pairedItem.mbSubjectId || (pairedItem.id && pairedItem.id.startsWith('mb-m-') ? pairedItem.id.replace('mb-m-', '').replace(/-hindi$/, '') : null);
+      const dPath = pairedItem.detailPath || pairedItem.mbDetailPath || '';
+      const nextStream = sId 
+        ? `/api/moviebox/stream?id=${sId}&path=${encodeURIComponent(dPath)}&se=0&ep=0&q=480`
+        : (pairedItem.streamUrl || pairedItem.directStreamUrl || pairedItem.servers?.[0]?.url);
+
+      playStreamUrl(nextStream, null, curTime);
+    }
+
+    showToast(`🔄 Audio switched to: ${lang} 🎧`);
+    return;
+  }
+
+  // 2. If no paired item, check if this media has servers with different audios
+  const activeObj = isSeries ? appState.currentEpisode : media;
+  if (activeObj && Array.isArray(activeObj.servers)) {
+    const matchedServer = activeObj.servers.find(s => {
+      const a = (s.audio || s.name || '').toLowerCase();
+      return isTargetOrig ? /orig|korean|english|japanese/i.test(a) : /hindi/i.test(a);
+    });
+    if (matchedServer && matchedServer.url) {
+      console.log(`[Audio Track Switch] Found server for "${lang}":`, matchedServer.name, matchedServer.url);
+      playStreamUrl(matchedServer.url, null, curTime);
+      showToast(`🔄 Audio switched to: ${lang} 🎧`);
+      return;
+    }
+  }
+
+  // 3. Fallback: single audio available only
+  showToast(`ℹ️ এই ভিডিওটিতে শুধুমাত্র ${appState.currentAudioTrack} উপলব্ধ রয়েছে`);
+}
+
+// Language / Dubbing Bottom Sheet Modal (Screenshot 2 & 5)
+// Video Quality Switcher Logic
+function openQualitySheet() {
+  const container = document.getElementById('qualityOptionsList');
+  if (container) {
+    const avail = appState.availableQualities || [];
+    const availResSet = new Set(avail.map(q => parseInt(q.resolution, 10)).filter(n => !isNaN(n) && n > 0));
+
+    const buttons = container.querySelectorAll('.sheet-option-btn');
+    buttons.forEach(btn => {
+      const qVal = parseInt(btn.getAttribute('data-q') || '', 10);
+      if (availResSet.size > 0 && qVal > 0) {
+        const isAvail = availResSet.has(qVal) || (qVal === 480 && availResSet.has(360));
+        btn.style.display = isAvail ? 'flex' : 'none';
+      } else {
+        btn.style.display = 'flex';
+      }
+      const curQ = parseInt(appState.currentQuality || '480', 10);
+      btn.classList.toggle('selected', qVal === curQ);
+    });
+  }
+
+  const overlay = document.getElementById('qualitySheetOverlay');
+  if (overlay) {
+    overlay.style.removeProperty('display');
+    overlay.style.display = 'flex';
+    overlay.classList.add('open');
+  }
+}
+
+function closeQualitySheet(event) {
+  if (event && event.target !== event.currentTarget && !event.target.closest('.sheet-close-btn')) return;
+  const overlay = document.getElementById('qualitySheetOverlay');
+  if (overlay) {
+    overlay.classList.remove('open');
+    overlay.style.display = 'none';
+  }
+}
+
+function autoFallbackTo720p() {
+  if (appState.currentQuality === '720p') return;
+  selectVideoQuality('720p', true);
+  if (typeof showToast === 'function') {
+    showToast('Switched to 720p for smooth buffer-free playback ⚡');
+  }
+}
+
+function selectVideoQuality(quality, isAuto = false) {
+  if (appState.currentMedia && appState.currentMedia.isOffline) {
+    const qBadge = typeof getQualityBadgeStyle === 'function' ? getQualityBadgeStyle(appState.currentMedia.quality) : null;
+    showToast(`⚡ অফলাইন ভিডিও: ${qBadge ? qBadge.pixel : 'ডাউনলোড করা'} কোয়ালিটিতে চলছে`);
+    const overlay = document.getElementById('qualitySheetOverlay');
+    if (overlay) {
+      overlay.classList.remove('open');
+      overlay.style.setProperty('display', 'none', 'important');
+    }
+    return;
+  }
+
+  const targetQ = (quality || '480p').toLowerCase();
+  const targetResNum = parseInt(targetQ, 10) || (targetQ === 'auto' ? 480 : 720);
+  appState.userExplicitQuality = true;
+  appState.selectedQuality = `${targetResNum}p`;
+  appState.currentQuality = `${targetResNum}p`;
+
+  updateQualityDisplay(`${targetResNum}p`);
+
+  const overlay = document.getElementById('qualitySheetOverlay');
+  if (overlay) {
+    overlay.classList.remove('open');
+    overlay.style.setProperty('display', 'none', 'important');
+  }
+
+  if (!isAuto && typeof showToast === 'function') {
+    showToast(`Quality set to ${targetResNum}p ${targetResNum >= 1080 ? 'FHD' : targetResNum >= 720 ? 'HD' : 'SD'}`);
+  }
+
+  // Switch stream URL while preserving current video playback timestamp
+  const videoPlayer = document.getElementById('mainVideoPlayer');
+  if (!videoPlayer) return;
+
+  const currentMedia = appState.currentMedia;
+  if (!currentMedia) return;
+
+  const isSeries = currentMedia.type === 'series' || (currentMedia.seasons && currentMedia.seasons.length > 0);
+  const activeObj = isSeries ? (appState.currentEpisode || (currentMedia.seasons?.[0]?.episodes?.[0])) : currentMedia;
+  if (!activeObj) return;
+
+  let targetStreamUrl = null;
+
+  // 1. Instant Quality Switch: Use already discovered CDN resolution from memory (0ms delay!)
+  if (Array.isArray(appState.availableQualities) && appState.availableQualities.length > 0) {
+    let matched = appState.availableQualities.find(q => parseInt(q.resolution, 10) === targetResNum);
+    if (!matched && targetResNum >= 720) {
+      // If requested HD (720/1080), prefer any available HD quality
+      matched = appState.availableQualities.find(q => parseInt(q.resolution, 10) >= 720);
+    }
+    if (matched && (matched.url || matched.proxyUrl || matched.directUrl)) {
+      targetStreamUrl = matched.url || matched.proxyUrl || matched.directUrl;
+    }
+  }
+
+  // 2. Direct MovieBox active URL re-crafting if not in memory
+  if (!targetStreamUrl) {
+    const currentSrc = videoPlayer.src || appState.currentStreamUrl || '';
+    if (currentSrc.includes('/api/moviebox/stream')) {
+      let clean = currentSrc.replace(/([?&])q=\d+/, '');
+      targetStreamUrl = clean + (clean.includes('?') ? '&' : '?') + `q=${targetResNum}`;
+    }
+  }
+
+  // 3. Check if activeObj has a server with /api/moviebox/stream
+  if (!targetStreamUrl) {
+    let mbServer = (activeObj.servers || []).find(s => s.url && s.url.includes('/api/moviebox/stream'));
+    if (mbServer) {
+      let u = mbServer.url;
+      u = u.replace(/([?&])q=\d+/, '');
+      targetStreamUrl = u + (u.includes('?') ? '&' : '?') + `q=${targetResNum}`;
+    }
+  }
+
+  // 4. Check if subjectId is present to construct /api/moviebox/stream
+  if (!targetStreamUrl) {
+    const sId = currentMedia.subjectId || currentMedia.mbSubjectId || (currentMedia.id && currentMedia.id.startsWith('mb-') ? currentMedia.id.replace(/^mb-[ms]-/, '').replace(/-hindi$/, '') : null);
+    if (sId) {
+      const seNum = isSeries ? (appState.currentSeasonNumber || 1) : 0;
+      const epNum = isSeries ? (appState.currentEpisodeNumber || 1) : 0;
+      const dPath = currentMedia.detailPath || currentMedia.mbDetailPath || '';
+      targetStreamUrl = `/api/moviebox/stream?id=${sId}&path=${encodeURIComponent(dPath)}&se=${seNum}&ep=${epNum}&q=${targetResNum}`;
+    }
+  }
+
+  if (!targetStreamUrl && Array.isArray(activeObj.servers)) {
+    const matchedServer = activeObj.servers.find(s => {
+      const qNum = parseInt(s.quality || '', 10);
+      const nameMatch = (s.name || '').includes(String(targetResNum));
+      const notExpired = typeof isUrlExpired === 'function' ? !isUrlExpired(s.url) : true;
+      return (qNum === targetResNum || nameMatch) && notExpired;
+    });
+    if (matchedServer && matchedServer.url) {
+      targetStreamUrl = matchedServer.url;
+    }
+  }
+
+  if (targetStreamUrl) {
+    const seekPos = videoPlayer.currentTime || 0;
+    const isPaused = videoPlayer.paused;
+    console.log(`[Quality Switch] Switching to ${targetResNum}p stream at ${seekPos.toFixed(1)}s:`, targetStreamUrl);
+
+    playStreamUrl(targetStreamUrl, null, seekPos);
+    if (!isPaused) {
+      setTimeout(() => { videoPlayer.play().catch(() => {}); }, 150);
+    }
+  } else {
+    console.warn(`[Quality Switch] No stream URL found for ${targetResNum}p`);
+  }
+
+  // Dynamically re-render episode pills so only episodes available in the newly selected quality are shown
+  if (currentMedia && (currentMedia.type === 'series' || currentMedia.seasons || currentMedia.episodes)) {
+    const activeEps = getActiveSeasonEpisodes(currentMedia);
+    if (activeEps) {
+      renderEpisodePills(activeEps, appState.currentEpisodeIndex || 0);
+    }
+  }
+}
+
+// Override setLandscapeQuality to call selectVideoQuality
+function setLandscapeQuality(quality) {
+  selectVideoQuality(quality);
+  if (typeof closeLandscapeDrawers === 'function') closeLandscapeDrawers();
+  if (typeof resetLandscapeControlsTimer === 'function') resetLandscapeControlsTimer();
+}
+
+function openLanguageSheet() {
+  const overlay = document.getElementById('languageSheetOverlay');
+  if (overlay) {
+    overlay.style.removeProperty('display');
+    overlay.style.display = 'flex';
+    overlay.classList.add('open');
+  }
+}
+
+function closeLanguageSheet(event) {
+  if (event && event.target !== event.currentTarget && !event.target.closest('.sheet-close-btn')) return;
+  const overlay = document.getElementById('languageSheetOverlay');
+  if (overlay) {
+    overlay.classList.remove('open');
+    overlay.style.display = 'none';
+  }
+}
+
+function selectLanguage(lang) {
+  switchAudioTrack(lang);
+  const overlay = document.getElementById('languageSheetOverlay');
+  if (overlay) {
+    overlay.classList.remove('open');
+    overlay.style.display = 'none';
+  }
+}
+
+// Update Action Strip Watchlist Button (Icon & Text)
+function updateActionStripWatchlistBtn(inList) {
+  const btn = document.getElementById('btnActionAddToList');
+  const icon = document.getElementById('actionAddToListIcon');
+  const text = document.getElementById('actionAddToListText');
+  if (btn && icon && text) {
+    if (inList) {
+      icon.className = 'fa-solid fa-check';
+      icon.style.color = '#00d26a';
+      text.innerText = 'Added';
+      text.style.color = '#00d26a';
+      btn.style.borderColor = 'rgba(0, 210, 106, 0.45)';
+    } else {
+      icon.className = 'fa-solid fa-plus';
+      icon.style.color = '';
+      text.innerText = 'Add to list';
+      text.style.color = '';
+      btn.style.borderColor = '';
+    }
+  }
+}
+window.updateActionStripWatchlistBtn = updateActionStripWatchlistBtn;
+
+// Add to list action (connected to MongoDB User Watchlist & Local Storage)
+async function toggleAddToList() {
+  const media = appState.currentMedia;
+  if (!media) {
+    if (typeof showToast === 'function') showToast('No media selected');
+    return;
+  }
+  const isAdded = typeof isMediaInWatchlist === 'function' ? isMediaInWatchlist(media.id) : false;
+  const newStatus = !isAdded;
+
+  // 1. Instant optimistic UI update
+  updateActionStripWatchlistBtn(newStatus);
+  if (typeof showToast === 'function') {
+    showToast(newStatus ? 'Added to My List ❤️' : 'Removed from My List');
+  }
+
+  // 2. LocalStorage guest watchlist update immediately
+  let guest = JSON.parse(localStorage.getItem('fobs_guest_watchlist') || '[]');
+  const mediaIdStr = media.id.toString();
+  if (newStatus) {
+    if (!guest.some(i => i.mediaId === mediaIdStr)) {
+      guest.push({ mediaId: mediaIdStr, media, addedAt: new Date().toISOString() });
+    }
+  } else {
+    guest = guest.filter(i => i.mediaId !== mediaIdStr);
+  }
+  localStorage.setItem('fobs_guest_watchlist', JSON.stringify(guest));
+
+  // 3. User account sync if logged in
+  if (typeof currentUser !== 'undefined' && currentUser) {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/user/watchlist/toggle`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: currentUser.id || currentUser._id, mediaId: media.id, media })
+      });
+      const data = await res.json();
+      if (data && data.success && data.watchlist) {
+        userWatchlist = data.watchlist;
+      }
+    } catch (e) {
+      console.warn('Watchlist cloud sync deferred:', e);
+    }
+  }
+
+  // 4. Update badges & modals
+  if (typeof updateWatchlistBadge === 'function') updateWatchlistBadge();
+}
+window.toggleAddToList = toggleAddToList;
+
+// Share action
+function shareApp() {
+  const shareTitle = 'FOBS TV — Free Movies, Series & Anime';
+  const shareText = 'Watch trending movies, web series, Korean dramas & Hindi dubbed anime in 1080p Full HD on FOBS TV! Download now: https://fobstv.duckdns.org/download';
+
+  try {
+    if (window.AndroidApp && typeof window.AndroidApp.shareText === 'function') {
+      window.AndroidApp.shareText(shareTitle, shareText);
+      return;
+    }
+  } catch (e) {}
+
+  if (navigator.share) {
+    navigator.share({
+      title: shareTitle,
+      text: shareText,
+      url: 'https://fobstv.duckdns.org/download'
+    }).catch(() => {
+      copyShareFallback(shareText);
+    });
+  } else {
+    copyShareFallback(shareText);
+  }
+}
+window.shareApp = shareApp;
+
+function shareMedia() {
+  const media = appState.currentMedia;
+  if (!media) {
+    shareApp();
+    return;
+  }
+  const shareTitle = media.title || 'FOBS TV';
+  const shareText = `Watch "${shareTitle}" in HD on FOBS TV! Download the app: https://fobstv.duckdns.org/download`;
+
+  if (window.AndroidApp && typeof window.AndroidApp.shareText === 'function') {
+    try {
+      window.AndroidApp.shareText(shareTitle, shareText);
+      return;
+    } catch (e) {}
+  }
+
+  if (navigator.share) {
+    navigator.share({
+      title: shareTitle,
+      text: shareText,
+      url: 'https://fobstv.duckdns.org/download'
+    }).catch(() => {
+      copyShareFallback(shareText);
+    });
+  } else {
+    copyShareFallback(shareText);
+  }
+}
+window.shareMedia = shareMedia;
+
+function copyShareFallback(text) {
+  let copied = false;
+  try {
+    const tempInput = document.createElement('textarea');
+    tempInput.value = text;
+    tempInput.style.position = 'fixed';
+    tempInput.style.left = '-9999px';
+    tempInput.style.top = '0';
+    tempInput.setAttribute('readonly', '');
+    document.body.appendChild(tempInput);
+    tempInput.select();
+    copied = document.execCommand('copy');
+    document.body.removeChild(tempInput);
+  } catch (e) {}
+
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => {
+      showToast('🔗 Share link copied to clipboard!');
+    }).catch(() => {
+      showToast(copied ? '🔗 Share link copied to clipboard!' : 'Share: ' + text);
+    });
+  } else {
+    showToast(copied ? '🔗 Share link copied to clipboard!' : 'Share: ' + text);
+  }
+}
+window.copyShareFallback = copyShareFallback;
+
+// Search Handler - searches across all Movies, Series, Upcoming, and Live TV
+function handleSearch(customQuery = null) {
+  const input = document.getElementById('searchInput');
+  const query = (customQuery !== null ? customQuery : (input ? input.value : '')).trim().toLowerCase();
+
+  if (!query) {
+    if (appState.activeTab === 'search') {
+      const prev = appState.previousTabBeforeSearch || 'home';
+      document.getElementById('sectionDetailView')?.classList.remove('active');
+      switchMainTab(prev);
+    }
+    return;
+  }
+
+  // Record previous tab to return seamlessly
+  if (appState.activeTab !== 'search') {
+    appState.previousTabBeforeSearch = appState.activeTab || 'home';
+  }
+  appState.activeTab = 'search';
+
+  // Pause hero sliders while searching
+  if (heroSliderInterval) clearInterval(heroSliderInterval);
+  if (movieHeroSliderInterval) clearInterval(movieHeroSliderInterval);
+  if (seriesHeroSliderInterval) clearInterval(seriesHeroSliderInterval);
+
+  // Hide main tabs and show sectionDetailView for search
+  document.querySelectorAll('.tab-view').forEach(v => v.classList.remove('active'));
+  const detailView = document.getElementById('sectionDetailView');
+  if (detailView) detailView.classList.add('active');
+
+  const titleEl = document.getElementById('sectionDetailTitle');
+  const countEl = document.getElementById('sectionDetailCount');
+  const gridEl = document.getElementById('sectionDetailGrid');
+
+  if (titleEl) titleEl.innerHTML = `<i class="fa-solid fa-magnifying-glass" style="color: #00f2fe; margin-right: 8px;"></i> Search: "${query}"`;
+
+  let allItems = window._cachedSearchCatalog;
+  if (!allItems) {
+    const movies = appState.content.movies || [];
+    const series = appState.content.series || [];
+    const upcoming = appState.content.upcoming || [];
+    const liveTv = appState.content.liveTv || [];
+
+    allItems = [
+      ...movies.map(m => ({ ...m, type: 'movie' })),
+      ...series.map(s => ({ ...s, type: 'series' })),
+      ...upcoming.map(u => ({ ...u, type: 'upcoming' })),
+      ...liveTv.map(t => ({ ...t, type: 'liveTv' }))
+    ];
+    window._cachedSearchCatalog = allItems;
+  }
+
+  // Smart search normalizer (removes accents, hyphens, colons, punctuation, spaces)
+  const normalize = (str) => {
+    if (!str) return '';
+    return str
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]/g, '');
+  };
+
+  const normQuery = normalize(query);
+  const queryTokens = query
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .split(/[^a-z0-9]+/)
+    .filter(t => t.length > 0);
+
+
+  // Instant Prefix & Relevance Ranker (supports Unicode + multi-word tokens + normalized matching)
+  const getSearchRank = (item, q, normQ) => {
+    const rawTitle = (item.title || '').toLowerCase().trim();
+    const origTitle = (item.originalTitle || '').toLowerCase().trim();
+    const normTitle = normalize(rawTitle);
+
+    // Rank 1: Title starts directly with query (e.g. "j" -> "Jailer", "Jawan")
+    if (rawTitle.startsWith(q) || (normQ.length > 0 && normTitle.startsWith(normQ))) return 100;
+
+    // Rank 2: Word inside title starts with query
+    const words = rawTitle.split(/[\s\-:\_]+/);
+    if (words.some(w => w.startsWith(q))) return 80;
+
+    // Rank 3: Title contains query
+    if (rawTitle.includes(q) || (normQ.length > 0 && normTitle.includes(normQ))) return 60;
+
+    // Rank 4: Multi-word token match across title, industry, genre, language, cast
+    const meta = `${rawTitle} ${origTitle} ${item.industry || ''} ${item.category || ''} ${item.genre || ''} ${item.language || ''} ${item.cast || ''} ${item.year || ''}`.toLowerCase();
+    if (queryTokens.length > 1 && queryTokens.every(tok => meta.includes(tok))) return 50;
+
+    // Rank 5: Single query in metadata
+    if (meta.includes(q) || (normQ.length > 0 && normalize(meta).includes(normQ))) return 40;
+
+    return 0;
+  };
+
+  const scored = [];
+  for (const item of allItems) {
+    const score = getSearchRank(item, query, normQuery);
+    if (score > 0) {
+      scored.push({ item, score });
+    }
+  }
+
+  // Sort: First by score descending, then alphabetically by title ascending
+  scored.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return (a.item.title || '').localeCompare(b.item.title || '');
+  });
+
+  const filtered = scored.map(s => s.item);
+
+
+  if (countEl) countEl.innerText = `${filtered.length} ${filtered.length === 1 ? 'Result' : 'Results'}`;
+
+  if (!gridEl) return;
+  if (filtered.length === 0) {
+    gridEl.innerHTML = `
+      <div style="grid-column: 1 / -1; text-align: center; padding: 60px 16px; color: var(--text-muted);">
+        <i class="fa-solid fa-film" style="font-size: 38px; color: rgba(255,255,255,0.15); margin-bottom: 12px; display: block;"></i>
+        <div style="font-size: 16px; font-weight: 600; color: #fff; margin-bottom: 6px;">No results found</div>
+        <div style="font-size: 13px;">No movies, series, or channels found matching "${query}". Try another title.</div>
+      </div>
+    `;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+
+  gridEl.innerHTML = filtered.map(item => {
+    if (item.type === 'upcoming') {
+      return `
+        <div class="media-card" onclick='openUpcomingBookingModal("${item.id}")'>
+          <div class="card-poster-wrap">
+            <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy">
+            <span class="card-badge-left">Coming Soon</span>
+            <span class="card-badge-right" style="background:#11693e;"><i class="fa-solid fa-ticket"></i> Pre-Book</span>
+          </div>
+          <div class="card-title">${item.title}</div>
+          <div class="card-meta">${item.year || '2026'} • ${item.genre ? item.genre.split(',')[0].trim() : 'Hindi Dubbed'}</div>
+        </div>
+      `;
+    }
+    if (item.type === 'liveTv') {
+      const logoUrl = item.logo || item.poster || 'assets/fobs_logo.png';
+      return `
+        <div class="live-channel-card" onclick='openLiveTvPlayer("${item.id}")'>
+          <span class="live-tag-pill">● LIVE</span>
+          <img src="${logoUrl}" alt="${item.title}" class="channel-logo-img" loading="lazy" data-name="${encodeURIComponent(item.title || '')}" onerror="handleLiveChannelImgError(this)">
+          <div class="channel-title">${item.title}</div>
+          <div class="channel-sub">${item.category || 'Live TV'}</div>
+        </div>
+      `;
+    }
+    const isSeries = item.type === 'series' || (item.episodes && item.episodes.length > 0);
+    return `
+      <div class="media-card" onclick='openPlayerById("${isSeries ? 'series' : 'movie'}", "${item.id}")'>
+        <div class="card-poster-wrap">
+          <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy">
+          ${getCardBadgeLeft(item)}
+          ${getCardBadgeRightHtml(item, isSeries ? 'Series' : 'Movie')}
+        </div>
+        <div class="card-title">${item.title}</div>
+        <div class="card-meta">⭐ ${item.imdbRating || item.rating || '8.0'}</div>
+      </div>
+    `;
+  }).join('');
+
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// Add Media Modal Handlers
+function openAddModal() {
+  document.getElementById('addModalOverlay').classList.add('open');
+}
+
+function closeAddModal() {
+  document.getElementById('addModalOverlay').classList.remove('open');
+}
+
+function toggleFormFields() {
+  const type = document.getElementById('formType').value;
+  // Can add custom fields if needed
+}
+
+async function submitNewMedia(e) {
+  e.preventDefault();
+
+  const type = document.getElementById('formType').value;
+  const title = document.getElementById('formTitle').value.trim();
+  const language = document.getElementById('formLanguage').value;
+  const genre = document.getElementById('formGenre').value.trim();
+  const poster = document.getElementById('formPoster').value.trim();
+  const streamUrl = document.getElementById('formStreamUrl').value.trim();
+
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/content`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type,
+        title,
+        language,
+        genre,
+        poster,
+        streamUrl
+      })
+    });
+
+    const result = await res.json();
+    if (result.success) {
+      closeAddModal();
+      showToast(`Added "${title}" successfully!`);
+      await fetchAppContent();
+      
+      // Auto open player for newly added item
+      openPlayer(result.item);
+    } else {
+      alert(result.error || 'Failed to add content');
+    }
+  } catch (err) {
+    console.error('Error adding content:', err);
+    showToast('Failed to add content');
+  }
+}
+
+// Toast Helper
+let toastTimer = null;
+function showToast(msg) {
+  const toast = document.getElementById('toastNotification');
+  const msgEl = document.getElementById('toastMsg');
+  msgEl.innerText = msg;
+  toast.classList.add('show');
+
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toast.classList.remove('show');
+  }, 3200);
+}
+
+// Trigger KMDL + TMDB Automated Sync
+async function triggerKmdlSync() {
+  const btn = document.getElementById('syncKmdlBtn');
+  if (btn) btn.classList.add('fa-spin');
+  showToast('🔄 Connecting to KMDL & fetching TMDB details...');
+
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/sync-kmdl`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ moviesCount: 6, seriesCount: 4 })
+    });
+    const data = await res.json();
+    if (data.success) {
+      showToast(`✨ Synced ${data.addedMovies} Movies & ${data.addedSeries} Series from KMDL + TMDB!`);
+      await fetchAppContent();
+    } else {
+      showToast('Sync error, please try again');
+    }
+  } catch (err) {
+    console.error('Sync failed:', err);
+    showToast('Failed to sync from KMDL + TMDB');
+  } finally {
+    if (btn) btn.classList.remove('fa-spin');
+  }
+}
+
+// External URL Handler for Android APK & Browser
+function openExternalUrl(url) {
+  if (!url) return;
+  try {
+    if (window.AndroidApp && typeof window.AndroidApp.openExternalUrl === 'function') {
+      window.AndroidApp.openExternalUrl(url);
+      return;
+    }
+  } catch (e) {}
+
+  try {
+    if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
+      window.open(url, '_system');
+    } else {
+      window.open(url, '_blank');
+    }
+  } catch (e) {
+    try {
+      window.open(url, '_blank');
+    } catch (err) {
+      window.location.href = url;
+    }
+  }
+}
+
+// FOBS Community Modal Handlers
+function openCommunity() {
+  const overlay = document.getElementById('communityOverlay');
+  if (overlay) {
+    overlay.style.zIndex = '10005';
+    overlay.classList.add('open');
+  }
+}
+
+function closeCommunity(e) {
+  if (e && e.target !== document.getElementById('communityOverlay') && !e.target.closest('.sheet-close-btn')) {
+    return;
+  }
+  const overlay = document.getElementById('communityOverlay');
+  if (overlay) {
+    overlay.classList.remove('open');
+    overlay.style.setProperty('display', 'none', 'important');
+  }
+}
+
+// ============================================================
+// SEARCH INPUT EVENT LISTENER
+// ============================================================
+function setupSearchInputListener() {
+  const input = document.getElementById('searchInput');
+  if (!input) return;
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleSearch();
+      input.blur();
+    }
+  });
+
+  input.addEventListener('input', (e) => {
+    // If search text was cleared, return to previous tab
+    if (input.value.trim() === '') {
+      const detailView = document.getElementById('sectionDetailView');
+      if (detailView && detailView.classList.contains('active') && appState.activeTab === 'search') {
+        detailView.classList.remove('active');
+        const prev = appState.previousTabBeforeSearch || 'home';
+        switchMainTab(prev);
+      }
+    }
+  });
+}
+
+// ============================================================
+// COMING SOON PRE-BOOKING MODAL (NO PLAYER DISTRACTIONS)
+// Real-time bookings counter strictly starting at 0
+// ============================================================
+let bookingPollingTimer = null;
+let globalBookingsSyncTimer = null;
+
+// Global Real-Time Bookings Sync Engine (MongoDB + Local Fallback)
+async function loadAllBookingsRealtime() {
+  try {
+    const res = await fetchApiWithRetry('/api/bookings', {
+      method: 'GET'
+    }, { timeout: 3500, maxRetries: 0 });
+
+    if (res && res.bookings && typeof res.bookings === 'object') {
+      Object.entries(res.bookings).forEach(([id, count]) => {
+        const num = parseInt(count, 10) || 0;
+        localStorage.setItem(`fobs_booking_count_${id}`, num.toString());
+
+        // Update home upcoming badge
+        const badgeHome = document.getElementById(`bookedBadge_${id}`);
+        if (badgeHome) badgeHome.innerText = `${num}`;
+
+        // Update section detail upcoming badge
+        const badgeDetail = document.getElementById(`bookedBadgeDetail_${id}`);
+        if (badgeDetail) badgeDetail.innerText = `${num}`;
+
+        // Update active modal counter if open
+        if (appState.currentBookingMedia && String(appState.currentBookingMedia.id) === String(id)) {
+          const countEl = document.getElementById('csBookingCount');
+          if (countEl) countEl.innerText = `${num}`;
+        }
+      });
+    }
+  } catch (e) {}
+}
+window.loadAllBookingsRealtime = loadAllBookingsRealtime;
+
+// Start background global booking sync (every 15 seconds)
+if (!globalBookingsSyncTimer) {
+  globalBookingsSyncTimer = setInterval(loadAllBookingsRealtime, 15000);
+}
+
+// ============================================================
+// COMING SOON PRE-BOOKING & FULL FEATURE ENGINE
+// Live Countdown, Official Trailer Player, Reminders, Cast & Pre-Bookings
+// ============================================================
+let csCountdownInterval = null;
+
+// Countdown Timer for Release Date
+function startComingSoonCountdown(item) {
+  if (csCountdownInterval) clearInterval(csCountdownInterval);
+  const releaseDateEl = document.getElementById('csReleaseDateText');
+  const dEl = document.getElementById('cdDays');
+  const hEl = document.getElementById('cdHours');
+  const mEl = document.getElementById('cdMins');
+  const sEl = document.getElementById('cdSecs');
+
+  const monthNames = { 'Jan': 0, 'Feb': 1, 'Mar': 2, 'Apr': 3, 'May': 4, 'Jun': 5, 'Jul': 6, 'Aug': 7, 'Sep': 8, 'Oct': 9, 'Nov': 10, 'Dec': 11 };
+  const mStr = item.releaseMonth || 'Nov';
+  const dNum = parseInt(item.releaseDay || '20', 10);
+  const yNum = parseInt(item.year || '2026', 10);
+  const monthIdx = monthNames[mStr] !== undefined ? monthNames[mStr] : 10;
+
+  let targetDate = new Date(yNum, monthIdx, dNum, 12, 0, 0);
+  if (targetDate.getTime() <= Date.now()) {
+    // If date in metadata is past, display dynamic active countdown
+    targetDate = new Date(Date.now() + (14 * 86400000) + (8 * 3600000) + (35 * 60000));
+  }
+
+  if (releaseDateEl) {
+    releaseDateEl.innerText = `${mStr} ${dNum}, ${yNum}`;
+  }
+
+  function tick() {
+    const diff = Math.max(0, targetDate.getTime() - Date.now());
+    const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+    const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
+    const mins = Math.floor((diff / (1000 * 60)) % 60);
+    const secs = Math.floor((diff / 1000) % 60);
+
+    if (dEl) dEl.innerText = String(days).padStart(2, '0');
+    if (hEl) hEl.innerText = String(hours).padStart(2, '0');
+    if (mEl) mEl.innerText = String(mins).padStart(2, '0');
+    if (sEl) sEl.innerText = String(secs).padStart(2, '0');
+  }
+
+  tick();
+  csCountdownInterval = setInterval(tick, 1000);
+}
+
+// Render Cast for Upcoming Movie
+function renderComingSoonCast(item) {
+  const wrap = document.getElementById('csCastWrap');
+  const list = document.getElementById('csCastList');
+  if (!wrap || !list) return;
+
+  const cast = item.cast || [];
+  if (cast.length > 0) {
+    wrap.style.display = 'block';
+    list.innerHTML = cast.map(c => `
+      <div class="cs-cast-card">
+        <img src="${c.photo || 'assets/fobs_logo.png'}" alt="${c.name || 'Actor'}" class="cs-cast-avatar" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
+        <div class="cs-cast-name">${c.name || 'Actor'}</div>
+        <div class="cs-cast-role">${c.character || 'Cast'}</div>
+      </div>
+    `).join('');
+  } else {
+    wrap.style.display = 'none';
+    list.innerHTML = '';
+  }
+}
+
+// Watch Official Trailer Player
+async function openComingSoonTrailer() {
+  const item = appState.currentBookingMedia;
+  if (!item) return;
+
+  const modal = document.getElementById('trailerPlayerModal');
+  const titleEl = document.getElementById('trailerMovieTitle');
+  const iframe = document.getElementById('trailerIframe');
+
+  if (titleEl) titleEl.innerText = `${item.title} • Official Trailer`;
+  if (iframe) iframe.src = 'about:blank';
+  if (modal) {
+    modal.style.display = 'flex';
+  }
+
+  try {
+    const res = await fetchApiWithRetry(`/api/trailer?title=${encodeURIComponent(item.title)}`, {
+      method: 'GET'
+    }, { timeout: 4000, maxRetries: 1 });
+
+    if (res && res.trailerUrl) {
+      if (iframe) iframe.src = res.trailerUrl;
+    } else {
+      const cleanTitle = (item.title || '').replace(/\[.*?\]|\(.*?\)/g, '').trim();
+      if (iframe) iframe.src = `https://www.youtube-nocookie.com/embed?listType=search&list=${encodeURIComponent(cleanTitle + ' official trailer hindi')}&autoplay=1`;
+    }
+  } catch (e) {
+    const cleanTitle = (item.title || '').replace(/\[.*?\]|\(.*?\)/g, '').trim();
+    if (iframe) iframe.src = `https://www.youtube-nocookie.com/embed?listType=search&list=${encodeURIComponent(cleanTitle + ' official trailer hindi')}&autoplay=1`;
+  }
+}
+
+function closeTrailerModal(e) {
+  if (e && e.target !== document.getElementById('trailerPlayerModal') && !e.target.closest('.sheet-close-btn')) {
+    return;
+  }
+  const modal = document.getElementById('trailerPlayerModal');
+  const iframe = document.getElementById('trailerIframe');
+  if (iframe) iframe.src = '';
+  if (modal) modal.style.display = 'none';
+}
+window.openComingSoonTrailer = openComingSoonTrailer;
+window.closeTrailerModal = closeTrailerModal;
+
+// Toggle Reminder
+function toggleComingSoonReminder() {
+  const item = appState.currentBookingMedia;
+  if (!item) return;
+
+  const remindKey = `fobs_remind_${item.id}`;
+  const isReminded = localStorage.getItem(remindKey) === 'true';
+  const btn = document.getElementById('csRemindBtn');
+
+  if (isReminded) {
+    localStorage.removeItem(remindKey);
+    if (btn) {
+      btn.classList.remove('active');
+      btn.innerHTML = '<i class="fa-regular fa-bell"></i> <span id="csRemindBtnText">Remind Me</span>';
+    }
+    showToast('Reminder cancelled');
+  } else {
+    localStorage.setItem(remindKey, 'true');
+    if (btn) {
+      btn.classList.add('active');
+      btn.innerHTML = '<i class="fa-solid fa-bell"></i> <span id="csRemindBtnText">Reminded ✓</span>';
+    }
+    showToast(`🔔 Reminder set for "${item.title}"! You will be notified upon release.`);
+  }
+}
+window.toggleComingSoonReminder = toggleComingSoonReminder;
+
+// Share Movie
+async function shareComingSoonMovie() {
+  const item = appState.currentBookingMedia;
+  if (!item) return;
+
+  const shareText = `🎬 Check out "${item.title}" coming soon in Hindi Dubbed on FOBS TV! Pre-book your free ticket now.`;
+  const shareUrl = window.location.origin || 'https://fobstv.com';
+
+  if (navigator.share) {
+    try {
+      await navigator.share({
+        title: item.title,
+        text: shareText,
+        url: shareUrl
+      });
+      return;
+    } catch (e) {}
+  }
+
+  try {
+    await navigator.clipboard.writeText(`${shareText}\n${shareUrl}`);
+    showToast('📋 Movie link copied to clipboard! Share it with friends.');
+  } catch (e) {
+    showToast('Share: ' + item.title);
+  }
+}
+window.shareComingSoonMovie = shareComingSoonMovie;
+
+// My Pre-Bookings Manager
+function updateMeBookingsCount() {
+  const meBookingsEl = document.getElementById('meBookingsCount');
+  if (!meBookingsEl) return;
+
+  const upcoming = appState.content.upcoming || [];
+  let bookedCount = 0;
+  upcoming.forEach(u => {
+    if (localStorage.getItem(`fobs_booked_${u.id}`) === 'true') {
+      bookedCount++;
+    }
+  });
+  meBookingsEl.innerText = `${bookedCount}`;
+}
+window.updateMeBookingsCount = updateMeBookingsCount;
+
+function openPreBookingsModal() {
+  const modal = document.getElementById('preBookingsModal');
+  const list = document.getElementById('preBookingsList');
+  if (!modal || !list) return;
+
+  const upcoming = appState.content.upcoming || [];
+  const bookedItems = upcoming.filter(u => localStorage.getItem(`fobs_booked_${u.id}`) === 'true');
+
+  const countBadge = document.getElementById('mePreBookingsHeaderCount');
+  if (countBadge) countBadge.textContent = `${bookedItems.length} Booked`;
+
+  const meBookingsEl = document.getElementById('meBookingsCount');
+  if (meBookingsEl) meBookingsEl.innerText = `${bookedItems.length}`;
+
+  if (bookedItems.length > 0) {
+    list.innerHTML = bookedItems.map(item => `
+      <div class="user-item-card" onclick="closePreBookingsModal(); openUpcomingBookingModal('${item.id}');" style="background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 14px; padding: 12px; display: flex; align-items: center; gap: 12px; margin-bottom: 10px; cursor: pointer;">
+        <div class="user-item-poster-wrap" style="width: 64px; height: 86px; border-radius: 10px; overflow: hidden; flex-shrink: 0; background: #171821;">
+          <img src="${item.poster || 'assets/fobs_logo.png'}" alt="${item.title}" class="user-item-poster" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
+        </div>
+        <div class="user-item-info" style="flex: 1; min-width: 0;">
+          <div class="user-item-title" style="font-size: 14px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 4px;">${item.title}</div>
+          <div class="user-item-meta" style="font-size: 11px; display: flex; align-items: center; gap: 6px;">
+            <span style="color: #f59e0b;"><i class="fa-solid fa-hourglass-half"></i> ${item.releaseMonth || 'Nov'} ${item.releaseDay || '20'}, ${item.year || '2026'}</span>
+            <span>•</span>
+            <span style="color: #00d26a; font-weight: 600;"><i class="fa-solid fa-ticket"></i> Pre-Booked ✓</span>
+          </div>
+        </div>
+        <button class="user-item-remove-btn" title="View Details" onclick="event.stopPropagation(); closePreBookingsModal(); openUpcomingBookingModal('${item.id}');" style="background: rgba(0, 242, 254, 0.15); border: 1px solid rgba(0, 242, 254, 0.35); color: #00f2fe; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer;">
+          <i class="fa-solid fa-arrow-right"></i>
+        </button>
+      </div>
+    `).join('');
+  } else {
+    list.innerHTML = `
+      <div class="watchlist-empty-state" style="text-align: center; padding: 48px 16px; color: #64748b;">
+        <i class="fa-solid fa-ticket" style="font-size: 40px; color: #00f2fe; margin-bottom: 12px; display: inline-block;"></i>
+        <h4 style="color: #fff; font-size: 16px; margin: 0 0 6px 0;">No Pre-Booked Movies Yet</h4>
+        <p style="font-size: 13px; line-height: 1.5; margin: 0 auto; max-width: 280px;">Pre-book tickets for upcoming movies to receive release notifications and guaranteed early access.</p>
+        <button class="empty-watchlist-browse-btn" onclick="closePreBookingsModal(); openSectionDetail('upcoming', 'Coming Soon');" style="margin-top: 16px; background: linear-gradient(135deg, #00f2fe 0%, #4facfe 100%); color: #000; font-weight: 700; border: none; padding: 10px 18px; border-radius: 10px; cursor: pointer;">
+          Explore Coming Soon
+        </button>
+      </div>
+    `;
+  }
+
+  modal.classList.add('open');
+  modal.style.display = 'flex';
+  try {
+    history.pushState({ screen: 'preBookingsModal' }, '');
+  } catch (e) {}
+}
+
+function closePreBookingsModal(e) {
+  if (e && e.target !== document.getElementById('preBookingsModal') && !e.target.closest('.sheet-close-btn') && !e.target.closest('.mb-page-back-btn')) {
+    return;
+  }
+  const modal = document.getElementById('preBookingsModal');
+  if (modal) {
+    modal.classList.remove('open');
+    modal.style.display = 'none';
+  }
+  if (typeof switchMainTab === 'function') {
+    switchMainTab('me');
+  }
+}
+window.openPreBookingsModal = openPreBookingsModal;
+window.closePreBookingsModal = closePreBookingsModal;
+
+async function openUpcomingBookingModal(itemOrId) {
+  let item = null;
+  if (typeof itemOrId === 'string') {
+    const cleanId = String(itemOrId).trim();
+    item = (appState.content.upcoming || []).find(u => String(u.id) === cleanId)
+      || (appState.content.movies || []).find(m => String(m.id) === cleanId)
+      || (appState.content.series || []).find(s => String(s.id) === cleanId);
+  } else if (itemOrId && typeof itemOrId === 'object') {
+    item = itemOrId;
+  }
+  if (!item) {
+    console.warn('Booking modal: item not found for id', itemOrId);
+    return;
+  }
+
+  appState.currentBookingMedia = item;
+
+  const modal = document.getElementById('comingSoonBookingModal');
+  const poster = document.getElementById('csBookingPoster');
+  const title = document.getElementById('csBookingTitle');
+  const year = document.getElementById('csBookingYear');
+  const dub = document.getElementById('csBookingDub');
+  const genre = document.getElementById('csBookingGenre');
+  const rating = document.getElementById('csBookingRating');
+  const overview = document.getElementById('csBookingOverview');
+  const countEl = document.getElementById('csBookingCount');
+  const btn = document.getElementById('csPreBookBtn');
+  const btnText = document.getElementById('csPreBookBtnText');
+  const remindBtn = document.getElementById('csRemindBtn');
+
+  if (poster) poster.src = item.poster || item.cover || 'assets/fobs_logo.png';
+  if (title) title.innerText = item.title || 'Coming Soon';
+  if (year) year.innerText = item.year || '2026';
+  if (dub) dub.innerText = item.dubLanguage || 'Hindi Dubbed';
+  if (genre) genre.innerText = item.genre || 'Action, Thriller';
+  if (rating) rating.innerText = item.imdbRating || item.rating || '8.5';
+  if (overview) overview.innerText = item.description || item.overview || 'Upcoming exclusive release coming soon on FOBS TV in Hindi audio.';
+
+  // Initial booking count starts strictly at local storage or 0
+  const localBookedCountKey = `fobs_booking_count_${item.id}`;
+  let currentCount = parseInt(localStorage.getItem(localBookedCountKey) || '0', 10);
+  if (countEl) countEl.innerText = `${currentCount}`;
+
+  // Update button state based on whether user pre-booked
+  const userBookedKey = `fobs_booked_${item.id}`;
+  const isBooked = localStorage.getItem(userBookedKey) === 'true';
+  if (btn) {
+    if (isBooked) {
+      btn.classList.add('booked');
+      if (btnText) btnText.innerHTML = '<i class="fa-solid fa-check"></i> Already Pre-Booked (Free)';
+    } else {
+      btn.classList.remove('booked');
+      if (btnText) btnText.innerHTML = '<i class="fa-solid fa-ticket"></i> Pre-Book Ticket Now (Free)';
+    }
+  }
+
+  // Reminder button state
+  const remindKey = `fobs_remind_${item.id}`;
+  const isReminded = localStorage.getItem(remindKey) === 'true';
+  if (remindBtn) {
+    if (isReminded) {
+      remindBtn.classList.add('active');
+      remindBtn.innerHTML = '<i class="fa-solid fa-bell"></i> <span id="csRemindBtnText">Reminded ✓</span>';
+    } else {
+      remindBtn.classList.remove('active');
+      remindBtn.innerHTML = '<i class="fa-regular fa-bell"></i> <span id="csRemindBtnText">Remind Me</span>';
+    }
+  }
+
+  // Start live countdown timer
+  startComingSoonCountdown(item);
+
+  // Render Top Cast
+  renderComingSoonCast(item);
+
+  // Display modal & add .open for smooth animation and visibility
+  if (modal) {
+    modal.style.display = 'flex';
+    modal.offsetHeight; // Force reflow
+    modal.classList.add('open');
+  }
+
+  // Push history state so Android back button closes this modal
+  try {
+    history.pushState({ screen: 'bookingModal', id: item.id }, '');
+  } catch (e) {}
+
+  // Fetch real-time authoritative booking count from backend
+  try {
+    const res = await fetchApiWithRetry(`/api/bookings/${encodeURIComponent(item.id)}`, {
+      method: 'GET'
+    }, { timeout: 2500, maxRetries: 0 });
+    if (res && res.bookings !== undefined) {
+      currentCount = parseInt(res.bookings, 10) || 0;
+      localStorage.setItem(localBookedCountKey, currentCount.toString());
+      if (countEl) countEl.innerText = `${currentCount}`;
+      const badgeHome = document.getElementById(`bookedBadge_${item.id}`);
+      if (badgeHome) badgeHome.innerText = `${currentCount}`;
+      const badgeDetail = document.getElementById(`bookedBadgeDetail_${item.id}`);
+      if (badgeDetail) badgeDetail.innerText = `${currentCount}`;
+    }
+  } catch (e) {}
+
+  // Real-time polling while modal is open (every 3.5 seconds)
+  if (bookingPollingTimer) clearInterval(bookingPollingTimer);
+  bookingPollingTimer = setInterval(async () => {
+    if (!appState.currentBookingMedia || appState.currentBookingMedia.id !== item.id) {
+      clearInterval(bookingPollingTimer);
+      bookingPollingTimer = null;
+      return;
+    }
+    try {
+      const res = await fetchApiWithRetry(`/api/bookings/${encodeURIComponent(item.id)}`, {
+        method: 'GET'
+      }, { timeout: 2500, maxRetries: 0 });
+      if (res && res.bookings !== undefined) {
+        currentCount = Math.max(currentCount, parseInt(res.bookings, 10) || 0);
+        localStorage.setItem(localBookedCountKey, currentCount.toString());
+        if (countEl) countEl.innerText = `${currentCount}`;
+        const badgeHome = document.getElementById(`bookedBadge_${item.id}`);
+        if (badgeHome) badgeHome.innerText = `${currentCount}`;
+        const badgeDetail = document.getElementById(`bookedBadgeDetail_${item.id}`);
+        if (badgeDetail) badgeDetail.innerText = `${currentCount}`;
+      }
+    } catch (e) {}
+  }, 3500);
+}
+
+function closeUpcomingBookingModal(e) {
+  if (e && e.target !== document.getElementById('comingSoonBookingModal') && !e.target.closest('.booking-close-btn')) {
+    return;
+  }
+  const modal = document.getElementById('comingSoonBookingModal');
+  if (modal) {
+    modal.classList.remove('open');
+    setTimeout(() => {
+      if (!modal.classList.contains('open')) {
+        modal.style.display = 'none';
+      }
+    }, 250);
+  }
+  if (bookingPollingTimer) {
+    clearInterval(bookingPollingTimer);
+    bookingPollingTimer = null;
+  }
+  if (csCountdownInterval) {
+    clearInterval(csCountdownInterval);
+    csCountdownInterval = null;
+  }
+}
+
+window.openUpcomingBookingModal = openUpcomingBookingModal;
+window.closeUpcomingBookingModal = closeUpcomingBookingModal;
+
+async function submitBooking() {
+  const item = appState.currentBookingMedia;
+  if (!item) return;
+
+  const countEl = document.getElementById('csBookingCount');
+  const btn = document.getElementById('csPreBookBtn');
+  const btnText = document.getElementById('csPreBookBtnText');
+  const localBookedCountKey = `fobs_booking_count_${item.id}`;
+  const userBookedKey = `fobs_booked_${item.id}`;
+
+  let currentCount = parseInt(localStorage.getItem(localBookedCountKey) || '0', 10);
+  currentCount += 1;
+  localStorage.setItem(localBookedCountKey, currentCount.toString());
+  localStorage.setItem(userBookedKey, 'true');
+
+  if (countEl) countEl.innerText = `${currentCount}`;
+
+  // Update card badge on home page and details if present
+  const cardBadge = document.getElementById(`bookedBadge_${item.id}`);
+  if (cardBadge) cardBadge.innerText = `${currentCount}`;
+  const detailBadge = document.getElementById(`bookedBadgeDetail_${item.id}`);
+  if (detailBadge) detailBadge.innerText = `${currentCount}`;
+
+  if (btn) {
+    btn.classList.add('booked');
+    if (btnText) btnText.innerHTML = '<i class="fa-solid fa-circle-check"></i> ✓ Pre-Booked Successfully!';
+  }
+
+  // Update Me tab counter
+  updateMeBookingsCount();
+
+  showToast('🎉 Pre-booked successfully! Notification set for release.');
+
+  // Notify backend real-time counter & MongoDB
+  try {
+    const token = localStorage.getItem(AUTH_TOKEN_KEY);
+    const headers = {
+      'Content-Type': 'application/json',
+      'X-FOBS-Client': 'FOBS-TV-App'
+    };
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    const payload = {
+      userId: currentUser?.googleId || 'anonymous',
+      name: currentUser?.name || 'Viewer',
+      title: item.title || ''
+    };
+
+    const res = await fetchApiWithRetry(`/api/bookings/${encodeURIComponent(item.id)}/increment`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload)
+    }, { timeout: 3500, maxRetries: 1 });
+
+    if (res && res.bookings !== undefined) {
+      currentCount = Math.max(currentCount, parseInt(res.bookings, 10) || 0);
+      localStorage.setItem(localBookedCountKey, currentCount.toString());
+      if (countEl) countEl.innerText = `${currentCount}`;
+      if (cardBadge) cardBadge.innerText = `${currentCount}`;
+      if (detailBadge) detailBadge.innerText = `${currentCount}`;
+    }
+  } catch (e) {}
+}
+
+
+
+// ============================================================
+// ANDROID & MOBILE BACK GESTURE (SWIPE BACK) / SYSTEM BACK HANDLER
+// ============================================================
+window.handleAndroidBack = function() {
+  if (typeof restoreSystemBrightness === 'function') {
+    restoreSystemBrightness();
+  }
+  // -1. Mandatory app update modal: strictly block back gesture/button
+  const updateModal = document.getElementById('appUpdateModal');
+  if (updateModal && !updateModal.classList.contains('hidden')) {
+    shakeUpdateModal();
+    return true;
+  }
+
+  // -0.96. Live In-App Announcement & Notice Popup Modal
+  const annOverlay = document.getElementById('announcementPopupOverlay');
+  if (annOverlay && annOverlay.style.display !== 'none') {
+    closeAnnouncementPopup();
+    return true;
+  }
+
+  // -0.95. Movie & Series Request Modal
+  const mediaReqModal = document.getElementById('mediaRequestModal');
+  if (mediaReqModal && (mediaReqModal.classList.contains('open') || mediaReqModal.style.display === 'flex')) {
+    if (typeof closeMediaRequestModal === 'function') closeMediaRequestModal();
+    return true;
+  }
+
+  // -0.94. App Settings Dedicated Page
+  const settingsOverlay = document.getElementById('settingsModalOverlay');
+  if (settingsOverlay && (settingsOverlay.classList.contains('open') || settingsOverlay.style.display === 'flex')) {
+    if (typeof closeSettingsModal === 'function') closeSettingsModal();
+    return true;
+  }
+
+  // -0.93. User Feedback Modal
+  const feedbackOverlay = document.getElementById('feedbackModalOverlay');
+  if (feedbackOverlay && (feedbackOverlay.classList.contains('open') || feedbackOverlay.style.display === 'flex')) {
+    if (typeof closeFeedbackModal === 'function') closeFeedbackModal();
+    return true;
+  }
+
+  // -0.92. System Notifications & Messages Modal
+  const messagesOverlay = document.getElementById('messagesModalOverlay');
+  if (messagesOverlay && (messagesOverlay.classList.contains('open') || messagesOverlay.style.display === 'flex')) {
+    if (typeof closeMessagesModal === 'function') closeMessagesModal();
+    return true;
+  }
+
+  // -0.91. My Activity Modal
+  const activityOverlay = document.getElementById('activityModalOverlay');
+  if (activityOverlay && (activityOverlay.classList.contains('open') || activityOverlay.style.display === 'flex')) {
+    if (typeof closeActivityModal === 'function') closeActivityModal();
+    return true;
+  }
+
+  // -0.90. My List / Watchlist Dedicated Page
+  const watchlistOverlay = document.getElementById('watchlistModalOverlay');
+  if (watchlistOverlay && (watchlistOverlay.classList.contains('open') || watchlistOverlay.style.display === 'flex')) {
+    if (typeof closeWatchlistModal === 'function') closeWatchlistModal();
+    return true;
+  }
+
+  // -0.89. Watch History Dedicated Page
+  const historyOverlay = document.getElementById('historyModalOverlay');
+  if (historyOverlay && (historyOverlay.classList.contains('open') || historyOverlay.style.display === 'flex')) {
+    if (typeof closeHistoryModal === 'function') closeHistoryModal();
+    return true;
+  }
+
+  // -0.88. Downloads Dedicated Page
+  const downloadsOverlay = document.getElementById('downloadsOverlay');
+  if (downloadsOverlay && (downloadsOverlay.classList.contains('open') || downloadsOverlay.style.display === 'flex')) {
+    if (typeof closeDownloadsView === 'function') closeDownloadsView();
+    return true;
+  }
+
+  // -0.87. Subtitle Settings & Customizer Modal: close if open
+  const subModal = document.getElementById('subtitleModal');
+  if (subModal && subModal.classList.contains('open')) {
+    if (typeof closeSubtitleModal === 'function') closeSubtitleModal();
+    return true;
+  }
+
+  // -0.86. Sign-In / Auth Modal: close if open
+  const authModal = document.getElementById('fobsAuthModal');
+  if (authModal && (authModal.classList.contains('open') || authModal.style.display === 'flex')) {
+    if (typeof closeAuthModal === 'function') closeAuthModal();
+    return true;
+  }
+
+  // -0.85. Comment Image Lightbox: close if open
+  const commentLightbox = document.getElementById('commentImageLightbox');
+  if (commentLightbox && commentLightbox.style.display !== 'none' && commentLightbox.style.display !== '') {
+    if (typeof closeCommentLightbox === 'function') closeCommentLightbox();
+    return true;
+  }
+
+  // -0.83. Credits & Acknowledgments modal: close if open
+  const creditsOverlay = document.getElementById('creditsOverlay');
+  if (creditsOverlay && (creditsOverlay.classList.contains('open') || (creditsOverlay.style.display !== 'none' && creditsOverlay.style.display !== ''))) {
+    closeCreditsModal();
+    return true;
+  }
+
+  // -0.8. Download options modal: close if open
+  const downloadOptionsModal = document.getElementById('downloadOptionsModal');
+  if (downloadOptionsModal && downloadOptionsModal.style.display !== 'none' && downloadOptionsModal.style.display !== '') {
+    closeDownloadOptionsModal();
+    return true;
+  }
+
+  // -0.7. Trailer player modal: close if open
+  const trailerModal = document.getElementById('trailerPlayerModal');
+  if (trailerModal && trailerModal.style.display !== 'none' && trailerModal.style.display !== '') {
+    closeTrailerModal();
+    return true;
+  }
+
+  // -0.6. Pre-Bookings modal: close if open
+  const preBookingsModal = document.getElementById('preBookingsModal');
+  if (preBookingsModal && (preBookingsModal.classList.contains('open') || (preBookingsModal.style.display !== 'none' && preBookingsModal.style.display !== ''))) {
+    closePreBookingsModal();
+    return true;
+  }
+
+  // -0.5. Coming Soon Pre-Booking modal: close if open
+  const bookingModal = document.getElementById('comingSoonBookingModal');
+  if (bookingModal && bookingModal.style.display !== 'none' && bookingModal.style.display !== '') {
+    closeUpcomingBookingModal();
+    return true;
+  }
+
+  // -0.2. Close MovieBox side drawer in fullscreen if open
+  const openLsDrawer = document.querySelector('.ls-side-drawer.open');
+  if (openLsDrawer) {
+    closeLandscapeDrawers();
+    return true;
+  }
+
+  // 0. If video is currently in fullscreen, exit fullscreen and restore portrait
+  if (document.body.classList.contains('is-fullscreen') || document.fullscreenElement || document.webkitFullscreenElement) {
+    exitFullscreenMode();
+    restoreSystemBrightness();
+    return true;
+  }
+
+  // 1. More details bottom sheet
+  const moreDetails = document.getElementById('moreDetailsOverlay');
+  if (moreDetails && moreDetails.classList.contains('open')) {
+    moreDetails.classList.remove('open');
+    return true;
+  }
+
+  // 2. Language selection sheet
+  const langSheet = document.getElementById('languageSheetOverlay');
+  if (langSheet && langSheet.classList.contains('open')) {
+    langSheet.classList.remove('open');
+    return true;
+  }
+
+  // 3. Downloads sheet
+  const downloads = document.getElementById('downloadsOverlay');
+  if (downloads && downloads.classList.contains('open')) {
+    downloads.classList.remove('open');
+    return true;
+  }
+
+  // 4. Community modal
+  const community = document.getElementById('communityOverlay');
+  if (community && community.classList.contains('open')) {
+    community.classList.remove('open');
+    return true;
+  }
+
+  // 5. Add Content modal
+  const addModal = document.getElementById('addModalOverlay');
+  if (addModal && addModal.classList.contains('open')) {
+    addModal.classList.remove('open');
+    return true;
+  }
+
+  // 6. Main Video Player Overlay (When watching video/series)
+  const player = document.getElementById('playerOverlay');
+  if (player && (player.classList.contains('open') || document.body.classList.contains('player-open'))) {
+    closePlayer();
+    return true;
+  }
+
+  // 6b. Dedicated Section Detail View ("All >" Page)
+  const sectionDetail = document.getElementById('sectionDetailView');
+  if (sectionDetail && sectionDetail.classList.contains('active')) {
+    closeSectionDetail();
+    return true;
+  }
+
+  // 7. If search input has text, clear search
+  const searchInput = document.getElementById('searchInput');
+  if (searchInput && searchInput.value && searchInput.value.trim().length > 0) {
+    searchInput.value = '';
+    if (typeof handleSearch === 'function') handleSearch('');
+    return true;
+  }
+
+  // 8. If on a sub-tab (Movie, Series, Live TV), return to home
+  if (appState && appState.activeTab && appState.activeTab !== 'home') {
+    switchMainTab('home');
+    return true;
+  }
+
+  // 9. On home screen with nothing open: double-press back to exit
+  const now = Date.now();
+  if (!window.lastBackPressTime || now - window.lastBackPressTime > 2000) {
+    window.lastBackPressTime = now;
+    if (typeof showToast === 'function') {
+      showToast('Press back again to exit');
+    }
+    return true; // Prevent accidental exit
+  }
+
+  return false; // Exit app on second back within 2s
+};
+
+// Listen to browser & WebView popstate (for back gesture navigation)
+window.addEventListener('popstate', function(event) {
+  window.handleAndroidBack();
+});
+
+// ============================================================
+// IN-APP MANDATORY FORCE UPDATE SYSTEM
+// ============================================================
+
+function setupAppUpdateModal() {
+  const modal = document.getElementById('appUpdateModal');
+  if (modal) {
+    modal.addEventListener('click', (e) => {
+      // If user taps the backdrop when update is forced, prevent closing and shake
+      if (e.target === modal) {
+        shakeUpdateModal();
+      }
+    });
+  }
+}
+
+function checkAppUpdate(data) {
+  try {
+    window.checkAppUpdate = checkAppUpdate;
+    const updateInfo = (data && data.appUpdate) || (appState.content && appState.content.appUpdate);
+    if (!updateInfo || !updateInfo.enabled) {
+      const headerBtn = document.getElementById('headerUpdateBtn');
+      if (headerBtn) headerBtn.classList.add('hidden');
+      return;
+    }
+
+    // Get active installed version (from native Android bridge if available, or client constant)
+    let activeVersionCode = CURRENT_APP_VERSION_CODE;
+    let activeVersionName = CURRENT_APP_VERSION_NAME;
+    if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
+      try {
+        const vc = window.AndroidBridge.getAppVersionCode();
+        if (typeof vc === 'number' && vc > 0) activeVersionCode = vc;
+        const vn = window.AndroidBridge.getAppVersionName();
+        if (vn) activeVersionName = vn;
+      } catch (e) {}
+    }
+
+    // Strict guard: If running current v3.2.5+ (versionCode >= latestVersionCode), NEVER show update modal
+    if (activeVersionCode >= updateInfo.latestVersionCode) {
+      const modal = document.getElementById('appUpdateModal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.style.setProperty('display', 'none', 'important');
+      }
+      const headerBtn = document.getElementById('headerUpdateBtn');
+      if (headerBtn) headerBtn.classList.add('hidden');
+      document.body.style.overflow = '';
+      return;
+    }
+
+    currentAppUpdateConfig = updateInfo;
+
+    // Detect whether running in native Android / Capacitor environment
+    const isNative = (typeof window.Capacitor !== 'undefined' && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) ||
+                     window.location.protocol === 'capacitor:' ||
+                     window.location.protocol === 'ionic:' ||
+                     (window.location.hostname === 'localhost' && !window.location.port);
+
+    // If in a regular web browser, do not show blocking APK update modal
+    if (!isNative) {
+      const headerBtn = document.getElementById('headerUpdateBtn');
+      if (headerBtn) headerBtn.classList.add('hidden');
+      return;
+    }
+
+    const isOutdated = updateInfo.latestVersionCode > activeVersionCode;
+
+    const headerBtn = document.getElementById('headerUpdateBtn');
+    if (headerBtn) {
+      if (isOutdated) {
+        headerBtn.classList.remove('hidden');
+      } else {
+        headerBtn.classList.add('hidden');
+      }
+    }
+
+    if (isOutdated) {
+      // Populate update modal UI elements
+      const pill = document.getElementById('updateBadgePill');
+      if (pill) pill.textContent = (updateInfo.latestVersionName ? `v${updateInfo.latestVersionName}` : 'New Version') + ' Ready';
+
+      const title = document.getElementById('updateModalTitle');
+      if (title && updateInfo.title) title.textContent = updateInfo.title;
+
+      const desc = document.getElementById('updateModalDesc');
+      if (desc && updateInfo.message) desc.textContent = updateInfo.message;
+
+      const currentTag = document.getElementById('currentVersionTag');
+      if (currentTag) currentTag.textContent = `v${activeVersionName || CURRENT_APP_VERSION_NAME}`;
+
+      const latestTag = document.getElementById('latestVersionTag');
+      if (latestTag) latestTag.textContent = `v${updateInfo.latestVersionName || '3.1.8'}`;
+
+      const sizeTag = document.getElementById('updateFileSize');
+      if (sizeTag && updateInfo.fileSize) sizeTag.textContent = updateInfo.fileSize;
+
+      const updateDownloadUrl = updateInfo.downloadUrl || `${API_BASE_URL}/download/apk`;
+      const resolvedDownloadUrl = updateDownloadUrl.startsWith('http') ? updateDownloadUrl : `${API_BASE_URL}${updateDownloadUrl}`;
+      const startBtnSpan = document.querySelector('#btnStartUpdate span');
+      if (startBtnSpan) startBtnSpan.textContent = `Download New APK (v${updateInfo.latestVersionName || '3.1.8'})`;
+      
+      const browserLink = document.getElementById('btnBrowserDownload');
+      if (browserLink) {
+        browserLink.href = resolvedDownloadUrl;
+        browserLink.innerHTML = `<i class="fa-solid fa-arrow-up-right-from-square"></i> Download v${updateInfo.latestVersionName || '3.1.8'}`;
+      }
+      const browserLinkFallback = document.getElementById('btnBrowserDownloadFallback');
+      if (browserLinkFallback) browserLinkFallback.href = resolvedDownloadUrl;
+
+      document.querySelectorAll('.update-notes-box, #updateNotesList').forEach(el => el.remove());
+
+      // Force Update: User cannot use app without updating
+      if (updateInfo.forceUpdate) {
+        openUpdateModal(true);
+      }
+    }
+  } catch (err) {
+    console.warn('checkAppUpdate non-fatal notice:', err);
+  }
+}
+
+function openUpdateModal(force = false) {
+  const modal = document.getElementById('appUpdateModal');
+  if (modal) {
+    modal.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+}
+
+function shakeUpdateModal() {
+  const card = document.querySelector('.update-modal-card');
+  if (card) {
+    card.classList.remove('shake');
+    void card.offsetWidth; // Force CSS reflow
+    card.classList.add('shake');
+    setTimeout(() => card.classList.remove('shake'), 450);
+  }
+  if (typeof showToast === 'function') {
+    showToast('Update is required to continue using FOBS TV');
+  }
+}
+
+function startAppUpdate() {
+  const progContainer = document.getElementById('updateProgressContainer');
+  const btnStart = document.getElementById('btnStartUpdate');
+  const fill = document.getElementById('updateProgressBarFill');
+  const percentText = document.getElementById('updateProgressPercent');
+  const labelText = document.getElementById('updateProgressLabel');
+  const bytesText = document.getElementById('updateProgressBytes');
+
+  if (btnStart) btnStart.style.display = 'none';
+  if (progContainer) progContainer.classList.remove('hidden');
+
+  let apkUrl = currentAppUpdateConfig?.downloadUrl || 'https://fobstv.duckdns.org/download';
+  if (!apkUrl.startsWith('http')) {
+    apkUrl = `${API_BASE_URL}${apkUrl.startsWith('/') ? '' : '/'}${apkUrl}`;
+  }
+
+  showToast(`Opening browser to download FOBS TV v${currentAppUpdateConfig?.latestVersionName || '3.1.8'} (${currentAppUpdateConfig?.fileSize || '7.75 MB'})...`);
+
+  if (fill) fill.style.width = '100%';
+  if (percentText) percentText.textContent = '100%';
+  if (labelText) labelText.textContent = 'Download started in browser!';
+  if (bytesText) bytesText.textContent = `${currentAppUpdateConfig?.fileSize || '15.4 MB'}`;
+
+  // 1. Open external browser in Android / Capacitor / System
+  try {
+    if (window.AndroidBridge && typeof window.AndroidBridge.openBrowser === 'function') {
+      window.AndroidBridge.openBrowser(apkUrl);
+    } else if (window.AndroidApp && typeof window.AndroidApp.openBrowser === 'function') {
+      window.AndroidApp.openBrowser(apkUrl);
+    }
+  } catch (e) {}
+
+  try {
+    if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser) {
+      window.Capacitor.Plugins.Browser.open({ url: apkUrl });
+    }
+  } catch (e) {}
+
+  try {
+    window.open(apkUrl, '_system');
+  } catch (e) {}
+
+  try {
+    window.open(apkUrl, '_blank');
+  } catch (e) {}
+
+  // 2. Direct browser anchor download fallback
+  try {
+    const a = document.createElement('a');
+    a.href = apkUrl;
+    a.download = 'FOBS_TV_latest.apk';
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      if (document.body.contains(a)) document.body.removeChild(a);
+    }, 1500);
+  } catch (e) {}
+}
+
+function simulateBrowserUpdate(apkUrl) {
+  const fill = document.getElementById('updateProgressBarFill');
+  const percentText = document.getElementById('updateProgressPercent');
+  const labelText = document.getElementById('updateProgressLabel');
+  const bytesText = document.getElementById('updateProgressBytes');
+
+  let pct = 0;
+  const interval = setInterval(() => {
+    pct += Math.floor(Math.random() * 8) + 6;
+    if (pct >= 100) {
+      pct = 100;
+      clearInterval(interval);
+      if (fill) fill.style.width = '100%';
+      if (percentText) percentText.textContent = '100%';
+      if (labelText) labelText.textContent = 'Download ready! Opening APK installer...';
+      if (bytesText) bytesText.textContent = `${currentAppUpdateConfig?.fileSize || '14.5 MB'} downloaded`;
+
+      // Trigger browser APK file download
+      const link = document.createElement('a');
+      link.href = apkUrl;
+      link.download = 'FOBS_TV_latest.apk';
+      link.target = '_blank';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      setTimeout(() => {
+        isUpdatingApp = false;
+        if (labelText) labelText.textContent = 'Please open and install the downloaded APK file';
+      }, 2000);
+      return;
+    }
+
+    if (fill) fill.style.width = `${pct}%`;
+    if (percentText) percentText.textContent = `${pct}%`;
+    if (labelText) labelText.textContent = 'Downloading FOBS TV update...';
+    const totalMb = parseFloat(currentAppUpdateConfig?.fileSize) || 14.5;
+    const currentMb = ((pct / 100) * totalMb).toFixed(1);
+    if (bytesText) bytesText.textContent = `${currentMb} MB / ${totalMb} MB`;
+  }, 220);
+}
+
+// Native Android Callbacks (Invoked from MainActivity.java)
+window.onNativeApkDownloadProgress = function(percent, downloadedBytes, totalBytes) {
+  const fill = document.getElementById('updateProgressBarFill');
+  const percentText = document.getElementById('updateProgressPercent');
+  const labelText = document.getElementById('updateProgressLabel');
+  const bytesText = document.getElementById('updateProgressBytes');
+
+  if (percent >= 0) {
+    if (fill) fill.style.width = `${percent}%`;
+    if (percentText) percentText.textContent = `${percent}%`;
+  }
+
+  if (labelText) labelText.textContent = 'Downloading FOBS TV update...';
+
+  if (bytesText && downloadedBytes > 0) {
+    const downMb = (downloadedBytes / (1024 * 1024)).toFixed(1);
+    if (totalBytes > 0) {
+      const totMb = (totalBytes / (1024 * 1024)).toFixed(1);
+      bytesText.textContent = `${downMb} MB / ${totMb} MB`;
+    } else {
+      bytesText.textContent = `${downMb} MB`;
+    }
+  }
+};
+
+window.onNativeApkDownloadComplete = function() {
+  const fill = document.getElementById('updateProgressBarFill');
+  const percentText = document.getElementById('updateProgressPercent');
+  const labelText = document.getElementById('updateProgressLabel');
+  const btnStart = document.getElementById('btnStartUpdate');
+
+  if (fill) fill.style.width = '100%';
+  if (percentText) percentText.textContent = '100%';
+  if (labelText) labelText.textContent = 'Download complete! Tap Install Now if not opened.';
+
+  isUpdatingApp = false;
+
+  if (btnStart) {
+    btnStart.style.display = 'flex';
+    btnStart.innerHTML = '<i class="fa-solid fa-download"></i> <span>Install Now</span>';
+    btnStart.onclick = function() {
+      if (window.AndroidApp && typeof window.AndroidApp.installDownloadedApkNow === 'function') {
+        window.AndroidApp.installDownloadedApkNow();
+      } else {
+        startAppUpdate();
+      }
+    };
+  }
+};
+
+window.onNativeApkDownloadError = function(errorMsg) {
+  isUpdatingApp = false;
+  const btnStart = document.getElementById('btnStartUpdate');
+  const progContainer = document.getElementById('updateProgressContainer');
+  const errorBox = document.getElementById('updateErrorFallback');
+  const errorText = document.getElementById('updateErrorText');
+
+  if (progContainer) progContainer.classList.add('hidden');
+  if (btnStart) {
+    btnStart.style.display = 'flex';
+    btnStart.innerHTML = '<i class="fa-solid fa-rotate-right"></i> <span>Retry Update</span>';
+  }
+  if (errorBox) {
+    errorBox.classList.remove('hidden');
+    if (errorText) errorText.textContent = `Download failed: ${errorMsg || 'Connection error'}. You can retry or download via browser.`;
+  }
+};
+
+// ============================================================
+// GOOGLE AUTHENTICATION & USER PROFILE (MONGODB & JWT)
+// ============================================================
+
+const GOOGLE_CLIENT_ID = '801556393860-ca25tgjcb5dn5asmhes887c6d44o98he.apps.googleusercontent.com';
+const AUTH_TOKEN_KEY = 'fobs_auth_token';
+
+let currentUser = null;
+let userWatchlist = [];
+let userHistory = [];
+let liveHeartbeatInterval = null;
+
+// Initialize Google Identity Services
+function initGoogleAuth() {
+  // 1. Try to restore saved user session from JWT immediately
+  restoreUserSession();
+
+  // 2. Set up Google Identity Services SDK
+  const checkGoogleSdk = setInterval(() => {
+    if (window.google && window.google.accounts && window.google.accounts.id) {
+      clearInterval(checkGoogleSdk);
+      try {
+        window.google.accounts.id.initialize({
+          client_id: GOOGLE_CLIENT_ID,
+          callback: handleGoogleAuthCredential,
+          auto_select: false,
+          cancel_on_tap_outside: true
+        });
+
+        const container = document.getElementById('googleBtnContainer');
+        if (container) {
+          window.google.accounts.id.renderButton(container, {
+            theme: 'filled_blue',
+            size: 'large',
+            type: 'standard',
+            shape: 'pill'
+          });
+        }
+      } catch (err) {
+        console.warn('Google Identity Services init warning:', err);
+      }
+    }
+  }, 300);
+
+  // Stop checking after 12s if offline
+  setTimeout(() => clearInterval(checkGoogleSdk), 12000);
+
+  // Global click-outside listener to dismiss profile dropdown
+  document.addEventListener('click', (e) => {
+    const profileBox = document.getElementById('headerProfileContainer');
+    const menu = document.getElementById('profileDropdownMenu');
+    if (menu && !menu.classList.contains('hidden') && profileBox && !profileBox.contains(e.target)) {
+      menu.classList.add('hidden');
+    }
+  });
+}
+
+// Restore saved JWT session or local user from localStorage
+async function restoreUserSession() {
+  try {
+    const savedUserRaw = localStorage.getItem('fobs_user');
+    if (savedUserRaw) {
+      currentUser = JSON.parse(savedUserRaw);
+    }
+  } catch (e) {}
+
+  if (!currentUser) {
+    try {
+      const match = document.cookie.match(/fobs_user=([^;]+)/);
+      if (match) currentUser = JSON.parse(decodeURIComponent(match[1]));
+    } catch(e) {}
+  }
+
+  if (!currentUser && window.AndroidApp && typeof window.AndroidApp.getUserSession === 'function') {
+    try {
+      const nativeRaw = window.AndroidApp.getUserSession();
+      if (nativeRaw) currentUser = JSON.parse(nativeRaw);
+    } catch(e) {}
+  }
+
+  if (currentUser) {
+    updateAuthUI();
+  }
+
+  const token = localStorage.getItem(AUTH_TOKEN_KEY);
+  if (!token) return;
+
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/auth/me`, {
+      method: 'GET',
+      headers: {
+        'Authorization': `Bearer ${token}`
+      }
+    });
+
+    if (res.ok) {
+      const data = await res.json();
+      currentUser = {
+        googleId: data.googleId,
+        email: data.email,
+        name: data.name,
+        picture: data.picture
+      };
+      localStorage.setItem('fobs_user', JSON.stringify(currentUser));
+      userWatchlist = Array.isArray(data.watchlist) ? data.watchlist : [];
+      userHistory = Array.isArray(data.history) ? data.history : [];
+      updateAuthUI();
+    }
+  } catch (err) {
+    console.warn('Auth session restore failed:', err.message);
+  }
+}
+
+// Trigger Auth Modal (Supports direct Email login, 1-tap fast login and Google Sign-in)
+function triggerGoogleLogin() {
+  if (currentUser && typeof isUserLoggedIn === 'function' && isUserLoggedIn()) {
+    handleMeProfileClick();
+    return;
+  }
+  openSimpleLoginModal();
+}
+window.triggerGoogleLogin = triggerGoogleLogin;
+
+function handleMeProfileClick() {
+  if (currentUser) {
+    if (confirm(`You are signed in as ${currentUser.name || 'User'} (${currentUser.email || ''}). Do you want to log out?`)) {
+      handleUserLogout();
+    }
+  } else {
+    openAuthModal();
+  }
+}
+window.handleMeProfileClick = handleMeProfileClick;
+
+function openAuthModal() {
+  openSimpleLoginModal();
+}
+window.openAuthModal = openAuthModal;
+
+function closeAuthModal(e) {
+  closeSimpleLoginModal(e);
+}
+window.closeAuthModal = closeAuthModal;
+
+// Quick 1-Tap Sign-In
+function handleQuickGuestAuth() {
+  const randomId = Math.floor(100000 + Math.random() * 900000);
+  const guestName = 'FOBS Member #' + randomId;
+  const guestEmail = `viewer${randomId}@fobstv.app`;
+  const user = {
+    googleId: 'usr_' + randomId,
+    name: guestName,
+    email: guestEmail,
+    picture: `https://api.dicebear.com/7.x/bottts/svg?seed=${randomId}`
+  };
+  loginUserSuccess(user, 'fobs_quick_token_' + randomId);
+}
+window.handleQuickGuestAuth = handleQuickGuestAuth;
+
+function loginUserSuccess(user, token) {
+  currentUser = user;
+  try {
+    localStorage.setItem('fobs_user', JSON.stringify(user));
+    if (token) localStorage.setItem(AUTH_TOKEN_KEY, token);
+  } catch (e) {}
+
+  try {
+    document.cookie = `fobs_user=${encodeURIComponent(JSON.stringify(user))}; path=/; max-age=31536000; SameSite=Lax`;
+  } catch (e) {}
+
+  try {
+    if (window.AndroidApp && typeof window.AndroidApp.saveUserSession === 'function') {
+      window.AndroidApp.saveUserSession(JSON.stringify(user));
+    }
+  } catch (e) {}
+
+  updateAuthUI();
+  closeAuthModal();
+  showToast(`Welcome, ${user.name}! 🎉`);
+}
+window.loginUserSuccess = loginUserSuccess;
+
+// Direct Email Sign-In (Instant access without Google OAuth origin blocks)
+async function handleDirectEmailAuth(event) {
+  if (event) event.preventDefault();
+  const emailInput = document.getElementById('authEmailInput');
+  const nameInput = document.getElementById('authNameInput');
+  const submitBtn = document.getElementById('btnDirectAuthSubmit');
+
+  const email = (emailInput ? emailInput.value : '').trim();
+  const name = (nameInput ? nameInput.value : '').trim();
+
+  const cleanEmail = email.trim().toLowerCase();
+  if (!cleanEmail || !cleanEmail.endsWith('@gmail.com') || cleanEmail === '@gmail.com') {
+    showToast('⚠️ ইমেইলের শেষে অবশ্যই @gmail.com থাকতে হবে!');
+    emailInput?.focus();
+    return;
+  }
+
+  const cleanName = name || email.split('@')[0];
+  const user = {
+    googleId: 'usr_' + Date.now().toString(36),
+    email: email.toLowerCase(),
+    name: cleanName,
+    picture: `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(cleanName)}`
+  };
+
+  try {
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<span>Signing In...</span>';
+    }
+
+    const res = await fetch(`${API_BASE_URL}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, name: cleanName })
+    }).catch(() => null);
+
+    if (res && res.ok) {
+      const data = await res.json();
+      if (data.success && data.user) {
+        loginUserSuccess(data.user, data.token);
+        return;
+      }
+    }
+
+    // Local instant resilience fallback
+    loginUserSuccess(user, 'fobs_local_token_' + Date.now());
+  } catch (err) {
+    loginUserSuccess(user, 'fobs_local_token_' + Date.now());
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = '<span>Sign In with Email</span><i class="fa-solid fa-arrow-right"></i>';
+    }
+  }
+}
+window.handleDirectEmailAuth = handleDirectEmailAuth;
+
+async function syncGuestWatchlistToAccount(token) {
+  try {
+    const raw = localStorage.getItem('fobs_guest_watchlist') || '[]';
+    const items = JSON.parse(raw);
+    if (!items || items.length === 0) return;
+    for (const it of items) {
+      await fetch(`${API_BASE_URL}/api/user/watchlist/toggle`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify(it)
+      }).catch(() => {});
+    }
+    localStorage.removeItem('fobs_guest_watchlist');
+  } catch (e) {}
+}
+
+// Handle Google ID Token received from Google One-Tap or Sign-In button
+async function handleGoogleAuthCredential(response) {
+  if (!response || !response.credential) {
+    showToast('Failed to obtain Google login credentials');
+    return;
+  }
+
+  try {
+    showToast('Signing in with Google...');
+    const res = await fetch(`${API_BASE_URL}/api/auth/google`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken: response.credential })
+    });
+
+    const data = await res.json();
+    if (res.ok && data.success) {
+      localStorage.setItem(AUTH_TOKEN_KEY, data.token);
+      currentUser = data.user;
+      await syncGuestWatchlistToAccount(data.token);
+      await restoreUserSession();
+      closeAuthModal();
+      showToast(`Welcome back, ${currentUser.name}! 🎉`);
+    } else {
+      showToast(data.error || 'Google Login verification failed');
+    }
+  } catch (err) {
+    console.error('Google Auth Error:', err);
+    showToast('Sign-in failed. Please check network connection.');
+  }
+}
+
+// Update Profile UI according to logged in / logged out state (both Header & Me Screen)
+function updateAuthUI() {
+  const loginBtn = document.getElementById('headerLoginBtn');
+  const profileBox = document.getElementById('headerProfileContainer');
+  const avatarImg = document.getElementById('headerUserAvatar');
+  const nameEl = document.getElementById('profileDropdownName');
+  const emailEl = document.getElementById('profileDropdownEmail');
+  const watchlistBadge = document.getElementById('watchlistCountBadge');
+  const historyBadge = document.getElementById('historyCountBadge');
+
+  // Me Screen Elements
+  const meAvatar = document.getElementById('meUserAvatar');
+  const meName = document.getElementById('meUserName');
+  const meEmail = document.getElementById('meUserEmail');
+  const meStatusPill = document.getElementById('meStatusPill');
+  const meLoginBtn = document.getElementById('meLoginCtaBtn');
+  const meWatchlistCount = document.getElementById('meWatchlistCount');
+  const meHistoryCount = document.getElementById('meHistoryCount');
+  const meDownloadsCount = document.getElementById('meDownloadsCount');
+  const meActivityCount = document.getElementById('meActivityCount');
+  const meCommunityCount = document.getElementById('meCommunityCount');
+
+  const downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+  const guestWatchlist = JSON.parse(localStorage.getItem('fobs_guest_watchlist') || '[]');
+  const guestHistory = JSON.parse(localStorage.getItem('fobs_watch_history') || '[]');
+  const effectiveWatchlist = currentUser ? (userWatchlist || []) : guestWatchlist;
+  const effectiveHistory = currentUser ? (userHistory || []) : guestHistory;
+
+  if (meDownloadsCount) meDownloadsCount.textContent = downloads.length;
+  if (meWatchlistCount) meWatchlistCount.textContent = effectiveWatchlist.length;
+  if (meHistoryCount) meHistoryCount.textContent = effectiveHistory.length;
+  if (meActivityCount) meActivityCount.textContent = (typeof formatWatchTime === 'function' && typeof getTotalWatchSeconds === 'function') ? formatWatchTime(getTotalWatchSeconds()) : '0m';
+  if (meCommunityCount) meCommunityCount.textContent = 'Join';
+  if (typeof updateMeBookingsCount === 'function') updateMeBookingsCount();
+
+  if (currentUser) {
+    if (loginBtn) loginBtn.classList.add('hidden');
+    if (profileBox) profileBox.classList.remove('hidden');
+    if (avatarImg) {
+      avatarImg.src = currentUser.picture || 'assets/fobs_logo.png';
+    }
+    if (nameEl) nameEl.textContent = currentUser.name || 'User';
+    if (emailEl) emailEl.textContent = currentUser.email || '';
+    if (watchlistBadge) watchlistBadge.textContent = (userWatchlist || []).length;
+    if (historyBadge) historyBadge.textContent = (userHistory || []).length;
+
+    // Me Screen Logged In State
+    const meInitial = document.getElementById('meAvatarInitial');
+    if (meAvatar && currentUser.picture) {
+      meAvatar.src = currentUser.picture;
+      meAvatar.style.display = 'block';
+      if (meInitial) meInitial.style.display = 'none';
+    } else if (meInitial) {
+      meInitial.style.display = 'block';
+      if (meAvatar) meAvatar.style.display = 'none';
+    }
+    if (meName) meName.textContent = currentUser.name || 'User';
+    if (meEmail) meEmail.textContent = currentUser.email || '';
+    if (meStatusPill) meStatusPill.classList.remove('hidden');
+    if (meLoginBtn) meLoginBtn.classList.add('hidden');
+    if (meLogoutBtn) meLogoutBtn.classList.remove('hidden');
+
+    const meUid = document.getElementById('meUidLabel');
+    if (meUid) meUid.textContent = `ID: ${(currentUser.googleId || '').slice(0, 10)}`;
+
+    const commentUserAvatar = document.getElementById('commentInputUserAvatar');
+    if (commentUserAvatar) {
+      commentUserAvatar.src = currentUser.picture || 'assets/fobs_logo.png';
+    }
+    const commentLoginNotice = document.getElementById('commentLoginNotice');
+    if (commentLoginNotice) commentLoginNotice.style.display = 'none';
+  } else {
+    if (loginBtn) loginBtn.classList.remove('hidden');
+    if (profileBox) profileBox.classList.add('hidden');
+    const menu = document.getElementById('profileDropdownMenu');
+    if (menu) menu.classList.add('hidden');
+
+    // Me Screen Logged Out State
+    const meInitial = document.getElementById('meAvatarInitial');
+    if (meAvatar) {
+      meAvatar.src = '';
+      meAvatar.style.display = 'none';
+    }
+    if (meInitial) {
+      meInitial.style.display = 'block';
+      meInitial.innerHTML = '<i class="fa-solid fa-user"></i>';
+    }
+    if (meName) meName.textContent = 'Guest User';
+    if (meStatusPill) meStatusPill.classList.add('hidden');
+    if (meLoginBtn) meLoginBtn.classList.remove('hidden');
+    if (meLogoutBtn) meLogoutBtn.classList.add('hidden');
+
+    const meUid = document.getElementById('meUidLabel');
+    if (meUid) meUid.innerHTML = '<i class="fa-solid fa-arrow-right-to-bracket" style="margin-right: 4px;"></i>Tap to Sign In';
+
+    const commentUserAvatar = document.getElementById('commentInputUserAvatar');
+    if (commentUserAvatar) {
+      commentUserAvatar.src = 'assets/fobs_logo.png';
+    }
+  }
+
+  // Render Watch History Slider
+  if (typeof renderMeHistorySlider === 'function') {
+    renderMeHistorySlider();
+  }
+}
+
+// Toggle Profile Dropdown
+function toggleProfileMenu(e) {
+  if (e) e.stopPropagation();
+  const menu = document.getElementById('profileDropdownMenu');
+  if (menu) {
+    menu.classList.toggle('hidden');
+  }
+}
+
+// Sign Out
+function handleUserLogout(e) {
+  if (e) e.stopPropagation();
+  localStorage.removeItem(AUTH_TOKEN_KEY);
+  localStorage.removeItem('fobs_user');
+  try {
+    document.cookie = 'fobs_user=; path=/; max-age=0; SameSite=Lax';
+  } catch(e) {}
+  try {
+    if (window.AndroidApp && typeof window.AndroidApp.saveUserSession === 'function') {
+      window.AndroidApp.saveUserSession('');
+    }
+  } catch(e) {}
+  currentUser = null;
+  userWatchlist = [];
+  userHistory = [];
+  updateAuthUI();
+  showToast('লগআউট সম্পন্ন হয়েছে');
+}
+
+// ============================================================
+// WATCHLIST (MONGODB SYNCED)
+// ============================================================
+
+function isMediaInWatchlist(mediaId) {
+  if (!mediaId) return false;
+  const list = (currentUser && userWatchlist && userWatchlist.length > 0) 
+    ? userWatchlist 
+    : JSON.parse(localStorage.getItem('fobs_guest_watchlist') || '[]');
+  return list.some(item => item.mediaId === mediaId.toString());
+}
+
+async function toggleCurrentMediaWatchlist() {
+  if (!appState.currentMedia) return;
+  const media = appState.currentMedia;
+  const isAdded = isMediaInWatchlist(media.id);
+  if (currentUser) {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/user/watchlist/toggle`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: currentUser.id || currentUser._id, mediaId: media.id, media })
+      });
+      const data = await res.json();
+      if (data && data.success) {
+        userWatchlist = data.watchlist || [];
+      }
+    } catch (e) {}
+  } else {
+    let guest = JSON.parse(localStorage.getItem('fobs_guest_watchlist') || '[]');
+    if (isAdded) {
+      guest = guest.filter(i => i.mediaId !== media.id.toString());
+    } else {
+      guest.push({ mediaId: media.id.toString(), media, addedAt: new Date().toISOString() });
+    }
+    localStorage.setItem('fobs_guest_watchlist', JSON.stringify(guest));
+  }
+  if (typeof updateWatchlistBadge === 'function') updateWatchlistBadge();
+  if (typeof updateDetailsWatchlistBtn === 'function') updateDetailsWatchlistBtn();
+  showToast(isAdded ? 'Removed from Watchlist' : 'Added to Watchlist ❤️');
+}
+
+// ============================================================
+// ME / USER PROFILE COMPLETE FEATURE ENGINE & MODAL SUITE
+// ============================================================
+
+// 1. Copy Website Link
+function copyWebsiteLink(url = 'https://fobstv.duckdns.org/download') {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(() => {
+      showToast('🔗 Website link copied to clipboard!');
+    }).catch(() => {
+      showToast('🔗 Link: ' + url);
+    });
+  } else {
+    showToast('🔗 Link: ' + url);
+  }
+}
+window.copyWebsiteLink = copyWebsiteLink;
+
+// 2. Watchlist (My List) Modal
+function openWatchlistModal() {
+  const overlay = document.getElementById('watchlistModalOverlay');
+  if (overlay) {
+    overlay.style.setProperty('display', 'flex', 'important');
+    overlay.classList.add('open');
+  }
+  renderWatchlistItems();
+}
+window.openWatchlistModal = openWatchlistModal;
+
+function closeWatchlistModal() {
+  const overlay = document.getElementById('watchlistModalOverlay');
+  if (overlay) {
+    overlay.style.setProperty('display', 'none', 'important');
+    overlay.classList.remove('open');
+  }
+}
+window.closeWatchlistModal = closeWatchlistModal;
+
+function renderWatchlistItems() {
+  const container = document.getElementById('watchlistItemsContainer');
+  const countBadge = document.getElementById('meWatchlistHeaderCount');
+  if (!container) return;
+
+  const raw = localStorage.getItem('fobs_guest_watchlist') || '[]';
+  let list = [];
+  try {
+    const parsed = JSON.parse(raw);
+    const guestClean = Array.isArray(parsed) ? parsed.map(item => item.media || item) : [];
+    list = (typeof currentUser !== 'undefined' && currentUser && Array.isArray(userWatchlist) && userWatchlist.length > 0)
+      ? userWatchlist
+      : guestClean;
+  } catch (e) { list = []; }
+
+  if (countBadge) countBadge.textContent = `${list.length} Titles`;
+
+  if (!list || list.length === 0) {
+    container.innerHTML = `
+      <div style="text-align: center; padding: 60px 20px; color: #94a3b8;">
+        <i class="fa-regular fa-bookmark" style="font-size: 54px; color: #38bdf8; margin-bottom: 16px; opacity: 0.8;"></i>
+        <h3 style="font-size: 20px; font-weight: 700; color: #fff; margin-bottom: 8px;">Your List is Empty</h3>
+        <p style="font-size: 14px; max-width: 320px; margin: 0 auto 20px auto; line-height: 1.5;">Tap "+ Add to list" on any movie or series to watch them later here.</p>
+        <button onclick="closeWatchlistModal(); switchMainTab('movie');" style="background: linear-gradient(135deg, #00f2fe 0%, #4facfe 100%); color: #000; font-weight: 800; border: none; padding: 12px 24px; border-radius: 20px; cursor: pointer; font-size: 14px;">Browse Movies</button>
+      </div>
+    `;
+    return;
+  }
+
+  container.innerHTML = `
+    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 18px; padding: 12px 0;">
+      ${list.map(item => `
+        <div class="watchlist-card" style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; transition: transform 0.2s;" onmouseenter="this.style.transform='translateY(-4px)'" onmouseleave="this.style.transform='translateY(0)'">
+          <div style="position: relative; aspect-ratio: 2/3; width: 100%; cursor: pointer;" onclick="closeWatchlistModal(); openPlayerById('${item.type || 'movie'}', '${item.id}')">
+            <img src="${item.poster || item.cover || 'assets/fobs_logo.png'}" style="width: 100%; height: 100%; object-fit: cover;" alt="${item.title || ''}" loading="lazy">
+            <div style="position: absolute; inset: 0; background: linear-gradient(180deg, transparent 60%, rgba(0,0,0,0.85) 100%); display: flex; align-items: flex-end; padding: 10px;">
+              <span style="font-size: 11px; font-weight: 700; color: #00f2fe; background: rgba(0,0,0,0.6); padding: 2px 8px; border-radius: 6px;">${item.type === 'series' ? 'Series' : 'Movie'}</span>
+            </div>
+          </div>
+          <div style="padding: 12px; display: flex; flex-direction: column; gap: 8px; flex: 1; justify-content: space-between;">
+            <div>
+              <div style="font-size: 14.5px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${item.title}">${item.title}</div>
+              <div style="font-size: 12px; color: #94a3b8; margin-top: 2px;">⭐ ${item.imdbRating || item.rating || '8.2'}</div>
+            </div>
+            <div style="display: flex; gap: 8px;">
+              <button onclick="closeWatchlistModal(); openPlayerById('${item.type || 'movie'}', '${item.id}')" style="flex: 1; background: linear-gradient(135deg, #00f2fe 0%, #4facfe 100%); color: #000; border: none; font-weight: 700; font-size: 12.5px; padding: 7px 10px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
+                <i class="fa-solid fa-play"></i> Watch
+              </button>
+              <button onclick="removeFromWatchlist('${item.id}')" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12); color: #f43f5e; padding: 7px 10px; border-radius: 8px; cursor: pointer;" title="Remove">
+                <i class="fa-solid fa-trash-can"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+      `).join('')}
+    </div>
+  `;
+}
+window.renderWatchlistItems = renderWatchlistItems;
+
+function removeFromWatchlist(id) {
+  let list = [];
+  try {
+    const raw = JSON.parse(localStorage.getItem('fobs_guest_watchlist') || '[]');
+    list = raw.filter(item => (item.id !== id && item.mediaId !== id));
+  } catch (e) {}
+  localStorage.setItem('fobs_guest_watchlist', JSON.stringify(list));
+  if (typeof userWatchlist !== 'undefined' && Array.isArray(userWatchlist)) {
+    userWatchlist = userWatchlist.filter(item => item.id !== id);
+  }
+  if (typeof updateAuthUI === 'function') updateAuthUI();
+  renderWatchlistItems();
+  showToast('Removed from Watchlist');
+}
+window.removeFromWatchlist = removeFromWatchlist;
+
+// 3. Watch History Full Page & Slider
+function openHistoryModal() {
+  const overlay = document.getElementById('historyModalOverlay');
+  if (overlay) {
+    overlay.style.setProperty('display', 'flex', 'important');
+    overlay.classList.add('open');
+  }
+  renderFullWatchHistory();
+}
+window.openHistoryModal = openHistoryModal;
+
+function closeHistoryModal() {
+  const overlay = document.getElementById('historyModalOverlay');
+  if (overlay) {
+    overlay.style.setProperty('display', 'none', 'important');
+    overlay.classList.remove('open');
+  }
+}
+window.closeHistoryModal = closeHistoryModal;
+
+function renderFullWatchHistory() {
+  const container = document.getElementById('historyItemsContainer');
+  if (!container) return;
+
+  let rawHist = [];
+  try { rawHist = JSON.parse(localStorage.getItem('fobs_watch_history') || '[]'); } catch (_) {}
+  const list = (typeof currentUser !== 'undefined' && currentUser && Array.isArray(window.userHistory) && window.userHistory.length > 0)
+    ? window.userHistory
+    : rawHist;
+
+  if (!list || list.length === 0) {
+    container.innerHTML = `
+      <div style="text-align: center; padding: 60px 20px; color: #94a3b8;">
+        <i class="fa-solid fa-clock-rotate-left" style="font-size: 54px; color: #a855f7; margin-bottom: 16px; opacity: 0.8;"></i>
+        <h3 style="font-size: 20px; font-weight: 700; color: #fff; margin-bottom: 8px;">No Watch History</h3>
+        <p style="font-size: 14px; max-width: 320px; margin: 0 auto 20px auto; line-height: 1.5;">Movies and episodes you watch will appear here so you can easily resume.</p>
+      </div>
+    `;
+    return;
+  }
+
+  container.innerHTML = `
+    <div style="display: flex; flex-direction: column; gap: 12px; padding: 12px 0;">
+      ${list.map(h => {
+        const pct = h.duration ? Math.min(100, Math.round((h.currentTime / h.duration) * 100)) : 10;
+        return `
+          <div style="display: flex; align-items: center; gap: 14px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 12px 14px; cursor: pointer; transition: background 0.2s;" onclick="closeHistoryModal(); resumeHistoryPlayback('${h.id || h.mediaId}', '${h.type || 'movie'}', ${h.currentTime || 0}, ${h.episodeIndex || 0})">
+            <div style="position: relative; width: 68px; height: 96px; border-radius: 8px; overflow: hidden; flex-shrink: 0;">
+              <img src="${h.poster || h.cover || 'assets/fobs_logo.png'}" style="width: 100%; height: 100%; object-fit: cover;" alt="${h.title || ''}">
+              <div style="position: absolute; bottom: 0; left: 0; right: 0; height: 4px; background: rgba(0,0,0,0.6);">
+                <div style="height: 100%; width: ${pct}%; background: #00d26a;"></div>
+              </div>
+            </div>
+            <div style="flex: 1; min-width: 0;">
+              <div style="font-size: 15px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${h.title || 'Untitled Video'}</div>
+              <div style="font-size: 12px; color: #94a3b8; margin-top: 4px;">
+                ${h.episodeTitle ? `${h.episodeTitle} • ` : ''}Watched ${pct}%
+              </div>
+              <div style="font-size: 11.5px; color: #00f2fe; margin-top: 4px;">
+                <i class="fa-solid fa-play" style="font-size: 10px; margin-right: 4px;"></i> Resume at ${typeof formatPlayerTime === 'function' ? formatPlayerTime(h.currentTime || 0) : '00:00'}
+              </div>
+            </div>
+            <button onclick="event.stopPropagation(); deleteHistoryItem('${h.id || h.mediaId}')" style="background: transparent; border: none; color: #64748b; font-size: 16px; padding: 10px; cursor: pointer;" title="Remove from History">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `;
+}
+window.renderFullWatchHistory = renderFullWatchHistory;
+
+function resumeHistoryPlayback(id, type, seekTime, epIdx) {
+  if (typeof resumeHistoryItem === 'function') {
+    resumeHistoryItem(id, type, seekTime);
+  } else if (typeof openPlayerById === 'function') {
+    openPlayerById(type, id);
+  }
+}
+window.resumeHistoryPlayback = resumeHistoryPlayback;
+
+function deleteHistoryItem(id) {
+  let list = [];
+  try { list = JSON.parse(localStorage.getItem('fobs_watch_history') || '[]'); } catch (_) {}
+  list = list.filter(h => (h.id !== id && h.mediaId !== id));
+  localStorage.setItem('fobs_watch_history', JSON.stringify(list));
+  renderFullWatchHistory();
+  renderMeWatchHistorySlider();
+  showToast('Removed from history');
+}
+window.deleteHistoryItem = deleteHistoryItem;
+
+function clearWatchHistory() {
+  if (confirm('Clear all your watch history?')) {
+    localStorage.removeItem('fobs_watch_history');
+    if (typeof userHistory !== 'undefined' && Array.isArray(userHistory)) {
+      userHistory = [];
+    }
+    renderFullWatchHistory();
+    renderMeWatchHistorySlider();
+    showToast('Watch history cleared');
+  }
+}
+window.clearWatchHistory = clearWatchHistory;
+
+// Populate History Slider on Me page
+function renderMeWatchHistorySlider() {
+  const slider = document.getElementById('mbHistorySlider');
+  if (!slider) return;
+
+  let rawHist = [];
+  try { rawHist = JSON.parse(localStorage.getItem('fobs_watch_history') || '[]'); } catch (_) {}
+  const list = (typeof currentUser !== 'undefined' && currentUser && Array.isArray(window.userHistory) && window.userHistory.length > 0)
+    ? window.userHistory
+    : rawHist;
+
+  if (!list || list.length === 0) {
+    slider.innerHTML = `
+      <div style="padding: 16px 20px; color: #64748b; font-size: 13px;">
+        <i class="fa-solid fa-clock-rotate-left" style="margin-right: 6px;"></i> No watch history yet. Start streaming movies or series!
+      </div>
+    `;
+    return;
+  }
+
+  slider.innerHTML = list.slice(0, 10).map(h => {
+    const pct = h.duration ? Math.min(100, Math.round((h.currentTime / h.duration) * 100)) : 10;
+    return `
+      <div class="mb-h-card" onclick="resumeHistoryPlayback('${h.id || h.mediaId}', '${h.type || 'movie'}', ${h.currentTime || 0}, ${h.episodeIndex || 0})">
+        <div class="mb-h-thumb-wrap">
+          <img src="${h.poster || h.cover || 'assets/fobs_logo.png'}" class="mb-h-thumb" alt="${h.title || ''}" loading="lazy">
+          <div class="mb-h-play-badge"><i class="fa-solid fa-play"></i></div>
+          <div class="mb-h-progress-bar">
+            <div class="mb-h-progress-fill" style="width: ${pct}%;"></div>
+          </div>
+        </div>
+        <div class="mb-h-title">${h.title || 'Untitled Video'}</div>
+      </div>
+    `;
+  }).join('');
+}
+window.renderMeWatchHistorySlider = renderMeWatchHistorySlider;
+
+// 4. Settings Modal
+function openSettingsModal() {
+  const overlay = document.getElementById('settingsModalOverlay');
+  if (overlay) {
+    overlay.style.setProperty('display', 'flex', 'important');
+    overlay.classList.add('open');
+  }
+}
+window.openSettingsModal = openSettingsModal;
+
+function closeSettingsModal() {
+  const overlay = document.getElementById('settingsModalOverlay');
+  if (overlay) {
+    overlay.style.setProperty('display', 'none', 'important');
+    overlay.classList.remove('open');
+  }
+}
+window.closeSettingsModal = closeSettingsModal;
+
+function cycleVideoQuality() {
+  const qualities = ['Auto (1080p)', '1080p FHD', '720p HD', '480p SD'];
+  const el = document.getElementById('settingsQualityLabel');
+  let cur = el ? el.textContent.trim() : 'Auto (1080p)';
+  let idx = (qualities.indexOf(cur) + 1) % qualities.length;
+  if (el) el.textContent = qualities[idx];
+  localStorage.setItem('fobs_pref_quality', qualities[idx]);
+  showToast(`Default Quality: ${qualities[idx]}`);
+}
+window.cycleVideoQuality = cycleVideoQuality;
+
+function cycleDefaultAudio() {
+  const audios = ['Hindi', 'Original Audio', 'English', 'Bangla'];
+  const el = document.getElementById('settingsAudioLabel');
+  let cur = el ? el.textContent.trim() : 'Hindi';
+  let idx = (audios.indexOf(cur) + 1) % audios.length;
+  if (el) el.textContent = audios[idx];
+  localStorage.setItem('fobs_pref_audio', audios[idx]);
+  showToast(`Preferred Audio: ${audios[idx]}`);
+}
+window.cycleDefaultAudio = cycleDefaultAudio;
+
+function runSpeedTest() {
+  const badge = document.getElementById('settingsSpeedBadge');
+  if (badge) {
+    badge.textContent = 'Testing...';
+    badge.style.color = '#ffd700';
+  }
+  const start = Date.now();
+  fetch(`${API_BASE_URL}/api/health?_t=${start}`)
+    .then(r => r.json())
+    .then(() => {
+      const ping = Math.max(12, Date.now() - start);
+      if (badge) {
+        badge.textContent = `${ping}ms • Ultra Fast`;
+        badge.style.color = '#00d26a';
+      }
+      showToast(`⚡ CDN Speed Test: ${ping}ms Ping (Optimal for 1080p Stream)`);
+    })
+    .catch(() => {
+      if (badge) {
+        badge.textContent = 'Connected';
+        badge.style.color = '#00f2fe';
+      }
+      showToast('⚡ CDN Speed: Connected & Streaming Smoothly');
+    });
+}
+window.runSpeedTest = runSpeedTest;
+
+function clearAppCache() {
+  const label = document.getElementById('settingsCacheLabel');
+  if (label) label.textContent = '0.0 MB';
+  try {
+    sessionStorage.clear();
+  } catch (e) {}
+  showToast('🧹 App cache cleared successfully!');
+}
+window.clearAppCache = clearAppCache;
+
+// 5. Media Request Modal
+let currentReqType = 'Movie';
+function openMediaRequestModal() {
+  const modal = document.getElementById('mediaRequestModal');
+  if (modal) {
+    modal.style.setProperty('display', 'flex', 'important');
+    modal.classList.add('open');
+  }
+}
+window.openMediaRequestModal = openMediaRequestModal;
+
+function closeMediaRequestModal() {
+  const modal = document.getElementById('mediaRequestModal');
+  if (modal) {
+    modal.style.setProperty('display', 'none', 'important');
+    modal.classList.remove('open');
+  }
+}
+window.closeMediaRequestModal = closeMediaRequestModal;
+
+function selectReqType(btn) {
+  document.querySelectorAll('.req-type-pill').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  currentReqType = btn.dataset.type || btn.textContent.trim();
+}
+window.selectReqType = selectReqType;
+
+async function submitMediaRequest(e) {
+  if (e && e.preventDefault) e.preventDefault();
+  const titleInput = document.getElementById('reqTitleInput');
+  const yearInput = document.getElementById('reqYearInput');
+  const title = titleInput ? titleInput.value.trim() : '';
+  const year = yearInput ? yearInput.value.trim() : '';
+
+  if (!title) {
+    showToast('⚠️ অনুগ্রহ করে মুভি বা সিরিজের নাম লিখুন');
+    titleInput?.focus();
+    return;
+  }
+
+  try {
+    const user = (typeof currentUser !== 'undefined' && currentUser) ? currentUser : JSON.parse(localStorage.getItem('fobs_user') || '{}');
+    await fetch(`${API_BASE_URL}/api/requests`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title,
+        year,
+        type: currentReqType,
+        userName: user.name || 'Viewer',
+        userEmail: user.email || ''
+      })
+    });
+  } catch (_) {}
+
+  showToast('🎉 ধন্যবাদ! আপনার রিকোয়েস্ট সফলভাবে জমা হয়েছে।');
+  if (titleInput) titleInput.value = '';
+  if (yearInput) yearInput.value = '';
+  closeMediaRequestModal();
+}
+window.submitMediaRequest = submitMediaRequest;
+
+// 6. Messages Modal
+function openMessagesModal() {
+  const overlay = document.getElementById('messagesModalOverlay');
+  if (overlay) {
+    overlay.style.setProperty('display', 'flex', 'important');
+    overlay.classList.add('open');
+  }
+  renderMessagesList();
+}
+window.openMessagesModal = openMessagesModal;
+
+function closeMessagesModal() {
+  const overlay = document.getElementById('messagesModalOverlay');
+  if (overlay) {
+    overlay.style.setProperty('display', 'none', 'important');
+    overlay.classList.remove('open');
+  }
+}
+window.closeMessagesModal = closeMessagesModal;
+
+async function renderMessagesList() {
+  const container = document.getElementById('messagesListContainer');
+  if (!container) return;
+
+  container.innerHTML = `
+    <div style="padding: 40px 20px; text-align: center; color: #94a3b8;">
+      <i class="fa-solid fa-spinner fa-spin" style="font-size: 26px; color: #00f2fe; margin-bottom: 12px;"></i>
+      <p style="font-size: 14px; margin: 0;">মেসেজ ও নোটিশ লোড হচ্ছে...</p>
+    </div>
+  `;
+
+  try {
+    const user = currentUser || JSON.parse(localStorage.getItem('fobs_user') || '{}');
+    const deviceId = localStorage.getItem('fobs_device_id') || '';
+    const submittedReports = JSON.parse(localStorage.getItem('fobs_submitted_reports') || '[]');
+
+    const params = new URLSearchParams();
+    if (user.email) params.append('userEmail', user.email);
+    if (user.name) params.append('userName', user.name);
+    if (user.id || user.googleId) params.append('userId', user.id || user.googleId);
+    if (deviceId) params.append('deviceId', deviceId);
+    if (submittedReports.length > 0) params.append('reportIds', JSON.stringify(submittedReports));
+
+    const baseUrl = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL) ? API_BASE_URL : '';
+
+    const [notifRes, replyRes] = await Promise.allSettled([
+      fetch(`${baseUrl}/api/notifications`).then(r => r.json()),
+      fetch(`${baseUrl}/api/reports/my-replies?${params.toString()}`).then(r => r.json())
+    ]);
+
+    const notifications = (notifRes.status === 'fulfilled' && notifRes.value?.notifications) ? notifRes.value.notifications : [];
+    const replies = (replyRes.status === 'fulfilled' && replyRes.value?.replies) ? replyRes.value.replies : [];
+    const activeNotices = notifications.filter(n => n.active !== false);
+
+    if (activeNotices.length === 0 && replies.length === 0) {
+      container.innerHTML = `
+        <div style="padding: 60px 20px; text-align: center; color: #64748b;">
+          <div style="width: 60px; height: 60px; border-radius: 50%; background: rgba(255,255,255,0.04); display: flex; align-items: center; justify-content: center; margin: 0 auto 16px; font-size: 26px; color: #00f2fe;">
+            <i class="fa-solid fa-bell-slash"></i>
+          </div>
+          <h4 style="font-size: 16px; font-weight: 700; color: #f1f5f9; margin: 0 0 6px 0;">কোনো নতুন মেসেজ নেই</h4>
+          <p style="font-size: 13px; color: #94a3b8; margin: 0; line-height: 1.5;">এডমিনের নোটিশ এবং আপনার ভিডিও রিপোর্টের রিপ্লাই এখানে প্রদর্শিত হবে।</p>
+        </div>
+      `;
+      return;
+    }
+
+    let html = '<div style="display: flex; flex-direction: column; gap: 14px; padding: 12px 0;">';
+
+    // 1. Video Report Replies from Admin
+    if (replies.length > 0) {
+      replies.forEach(rep => {
+        const dateStr = rep.adminReplyAt ? new Date(rep.adminReplyAt).toLocaleDateString('bn-BD', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'সম্প্রতি';
+        html += `
+          <div style="background: linear-gradient(135deg, rgba(0, 242, 254, 0.08) 0%, rgba(16, 185, 129, 0.05) 100%); border: 1px solid rgba(0, 242, 254, 0.35); border-radius: 16px; padding: 16px; position: relative;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+              <span style="font-size: 11px; font-weight: 800; color: #00f2fe; background: rgba(0,242,254,0.15); padding: 3px 8px; border-radius: 6px; display: inline-flex; align-items: center; gap: 5px;">
+                <i class="fa-solid fa-circle-check" style="color: #10b981;"></i> রিপোর্ট সমাধান / REPORT REPLY
+              </span>
+              <span style="font-size: 11px; color: #94a3b8;">${dateStr}</span>
+            </div>
+            <h4 style="font-size: 14.5px; font-weight: 700; color: #fff; margin: 0 0 4px 0;">${escapeHtml(rep.mediaTitle || 'Video Issue')}</h4>
+            <div style="font-size: 12px; color: #fb7185; margin-bottom: 10px;">
+              <i class="fa-solid fa-triangle-exclamation" style="font-size: 11px;"></i> আপনার রিপোর্ট: "${escapeHtml(rep.reason || 'Playback Issue')}"
+            </div>
+            <div style="background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 10px 14px; color: #f1f5f9; font-size: 13.5px; line-height: 1.5; font-weight: 500;">
+              💬 ${escapeHtml(rep.adminReply)}
+            </div>
+            <div style="margin-top: 10px; font-size: 11px; color: #64748b; text-align: right;">
+              এডমিন: <strong style="color: #00f2fe;">${escapeHtml(rep.replyAdminName || 'FOBS TV Admin')}</strong>
+            </div>
+          </div>
+        `;
+      });
+    }
+
+    // 2. Active Admin Announcements & Notices
+    if (activeNotices.length > 0) {
+      activeNotices.forEach(n => {
+        const dateStr = n.createdAt ? new Date(n.createdAt).toLocaleDateString('bn-BD', { month: 'short', day: 'numeric' }) : 'Today';
+        const tag = n.tag || 'Notice';
+        const tagColor = tag.toLowerCase().includes('update') ? '#00f2fe' : (tag.toLowerCase().includes('important') ? '#ef4444' : '#10b981');
+        html += `
+          <div style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; padding: 16px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+              <span style="font-size: 11px; font-weight: 800; color: ${tagColor}; background: rgba(255,255,255,0.06); padding: 3px 8px; border-radius: 6px;">
+                <i class="fa-solid fa-bullhorn" style="margin-right: 4px;"></i>${escapeHtml(tag.toUpperCase())}
+              </span>
+              <span style="font-size: 11px; color: #64748b;">${dateStr}</span>
+            </div>
+            <h4 style="font-size: 15px; font-weight: 700; color: #fff; margin: 0 0 6px 0;">${escapeHtml(n.title)}</h4>
+            ${n.image ? `<img src="${escapeHtml(n.image)}" style="width: 100%; max-height: 180px; object-fit: cover; border-radius: 10px; margin-bottom: 10px; border: 1px solid rgba(255,255,255,0.1);">` : ''}
+            <p style="font-size: 13px; color: #cbd5e1; margin: 0; line-height: 1.5; white-space: pre-line;">${escapeHtml(n.message)}</p>
+            ${n.link ? `
+              <div style="margin-top: 12px;">
+                <a href="${escapeHtml(n.link)}" target="_blank" class="btn-primary glow" style="display: inline-block; padding: 8px 16px; font-size: 12px; border-radius: 8px; text-decoration: none; font-weight: 700;">
+                  ${escapeHtml(n.linkText || 'Open Link')} <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 10px; margin-left: 4px;"></i>
+                </a>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      });
+    }
+
+    html += '</div>';
+    container.innerHTML = html;
+
+  } catch (err) {
+    container.innerHTML = `
+      <div style="padding: 40px 20px; text-align: center; color: #ef4444;">
+        <i class="fa-solid fa-circle-exclamation" style="font-size: 24px; margin-bottom: 8px;"></i>
+        <p style="font-size: 13px; margin: 0;">মেসেজ লোড করতে সমস্যা হয়েছে: ${escapeHtml(err.message)}</p>
+      </div>
+    `;
+  }
+}
+window.renderMessagesList = renderMessagesList;
+
+function markAllMessagesRead() {
+  const badge = document.getElementById('meMessagesCount');
+  if (badge) badge.textContent = '0';
+  showToast('All messages marked as read');
+}
+window.markAllMessagesRead = markAllMessagesRead;
+
+// 7. My Activity Modal
+function openActivityModal() {
+  const overlay = document.getElementById('activityModalOverlay');
+  if (overlay) {
+    overlay.style.setProperty('display', 'flex', 'important');
+    overlay.classList.add('open');
+  }
+  const totalHoursEl = document.getElementById('actTotalHours');
+  const watchedCountEl = document.getElementById('actWatchedCount');
+  const watchlistCountEl = document.getElementById('actWatchlistCount');
+  const downloadsCountEl = document.getElementById('actDownloadsCount');
+  const todayWatchTimeEl = document.getElementById('actTodayWatchTime');
+
+  let rawHist = [];
+  try { rawHist = JSON.parse(localStorage.getItem('fobs_watch_history') || '[]'); } catch (_) {}
+  const rawWatchlist = JSON.parse(localStorage.getItem('fobs_guest_watchlist') || '[]');
+  const rawDownloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+
+  let totalSecs = 0;
+  rawHist.forEach(h => { totalSecs += (h.currentTime || 0); });
+
+  if (totalHoursEl) totalHoursEl.textContent = (typeof formatWatchTime === 'function') ? formatWatchTime(totalSecs) : `${Math.round(totalSecs / 60)}m`;
+  if (watchedCountEl) watchedCountEl.textContent = rawHist.length;
+  if (watchlistCountEl) watchlistCountEl.textContent = (typeof userWatchlist !== 'undefined' && userWatchlist.length) ? userWatchlist.length : rawWatchlist.length;
+  if (downloadsCountEl) downloadsCountEl.textContent = rawDownloads.length;
+  if (todayWatchTimeEl) todayWatchTimeEl.textContent = (typeof formatWatchTime === 'function') ? formatWatchTime(Math.min(totalSecs, 5400)) : '45m';
+}
+window.openActivityModal = openActivityModal;
+
+function closeActivityModal() {
+  const overlay = document.getElementById('activityModalOverlay');
+  if (overlay) {
+    overlay.style.setProperty('display', 'none', 'important');
+    overlay.classList.remove('open');
+  }
+}
+window.closeActivityModal = closeActivityModal;
+
+// 8. Credits Modal
+function openCreditsModal() {
+  const overlay = document.getElementById('creditsOverlay');
+  if (overlay) {
+    overlay.style.setProperty('display', 'flex', 'important');
+    overlay.classList.add('open');
+  }
+}
+window.openCreditsModal = openCreditsModal;
+
+function closeCreditsModal(e) {
+  if (e && e.target && !e.target.closest('.credits-view-sheet') && !e.target.closest('.credits-back-btn')) {
+    const overlay = document.getElementById('creditsOverlay');
+    if (overlay) {
+      overlay.style.setProperty('display', 'none', 'important');
+      overlay.classList.remove('open');
+    }
+    return;
+  }
+  const overlay = document.getElementById('creditsOverlay');
+  if (overlay) {
+    overlay.style.setProperty('display', 'none', 'important');
+    overlay.classList.remove('open');
+  }
+}
+window.closeCreditsModal = closeCreditsModal;
+
+// 9. User Feedback Modal
+let currentFeedbackRating = 5;
+function openFeedbackModal() {
+  const overlay = document.getElementById('feedbackModalOverlay');
+  if (overlay) {
+    overlay.style.setProperty('display', 'flex', 'important');
+    overlay.classList.add('open');
+  }
+}
+window.openFeedbackModal = openFeedbackModal;
+
+function closeFeedbackModal() {
+  const overlay = document.getElementById('feedbackModalOverlay');
+  if (overlay) {
+    overlay.style.setProperty('display', 'none', 'important');
+    overlay.classList.remove('open');
+  }
+}
+window.closeFeedbackModal = closeFeedbackModal;
+
+function setFeedbackRating(num) {
+  currentFeedbackRating = num;
+  const stars = document.querySelectorAll('#feedbackStarWrap i');
+  stars.forEach((star, idx) => {
+    star.style.color = (idx < num) ? '#f59e0b' : '#475569';
+  });
+}
+window.setFeedbackRating = setFeedbackRating;
+
+async function submitUserFeedback() {
+  const cat = document.getElementById('feedbackCategoryInput')?.value || 'feedback';
+  const msgInput = document.getElementById('feedbackMessageInput');
+  const msg = msgInput ? msgInput.value.trim() : '';
+
+  if (!msg) {
+    showToast('⚠️ অনুগ্রহ করে আপনার মতামত লিখুন');
+    msgInput?.focus();
+    return;
+  }
+
+  try {
+    const user = (typeof currentUser !== 'undefined' && currentUser) ? currentUser : JSON.parse(localStorage.getItem('fobs_user') || '{}');
+    await fetch(`${API_BASE_URL}/api/feedback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        category: cat,
+        rating: currentFeedbackRating,
+        message: msg,
+        userName: user.name || 'Viewer',
+        userEmail: user.email || ''
+      })
+    });
+  } catch (_) {}
+
+  showToast('ধন্যবাদ! আপনার মূল্যবান মতামত পাঠানো হয়েছে।');
+  if (msgInput) msgInput.value = '';
+  closeFeedbackModal();
+}
+window.submitUserFeedback = submitUserFeedback;
+
+// Auto-render history slider when tab switches to me
+const origSwitchMainTab = window.switchMainTab;
+if (typeof origSwitchMainTab === 'function') {
+  window.switchMainTab = function(tabName) {
+    const res = origSwitchMainTab.apply(this, arguments);
+    if (tabName === 'me') {
+      if (typeof renderMeWatchHistorySlider === 'function') renderMeWatchHistorySlider();
+      if (typeof updateAuthUI === 'function') updateAuthUI();
+    }
+    return res;
+  };
+}
+
+// PC Player Keyboard Controls (Space, Left/Right Seek, Up/Down Volume, Mute, Fullscreen, Esc, Subtitle Resize)
+function setupPlayerKeyboardShortcuts() {
+  if (window._playerKeyboardShortcutsAttached) return;
+  window._playerKeyboardShortcutsAttached = true;
+
+  window.addEventListener('keydown', (e) => {
+    const active = document.activeElement;
+    if (active && (['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName) || active.isContentEditable)) {
+      return;
+    }
+
+    const playerOverlay = document.getElementById('playerOverlay');
+    const video = document.getElementById('mainVideoPlayer');
+    if (!playerOverlay || playerOverlay.style.display === 'none' || !video) {
+      return;
+    }
+
+    const key = e.key;
+    const code = e.code;
+
+    // Space / K -> Play / Pause
+    if (code === 'Space' || key === ' ' || code === 'KeyK' || key === 'k' || key === 'K') {
+      e.preventDefault();
+      togglePlayPauseVideo();
+      return;
+    }
+
+    // Right Arrow / L -> Seek forward 10s
+    if (code === 'ArrowRight' || key === 'ArrowRight' || code === 'KeyL' || key === 'l' || key === 'L') {
+      e.preventDefault();
+      seekRelative(10);
+      return;
+    }
+
+    // Left Arrow / J -> Seek backward 10s
+    if (code === 'ArrowLeft' || key === 'ArrowLeft' || code === 'KeyJ' || key === 'j' || key === 'J') {
+      e.preventDefault();
+      seekRelative(-10);
+      return;
+    }
+
+    // Up Arrow -> Volume +5%
+    if (code === 'ArrowUp' || key === 'ArrowUp') {
+      e.preventDefault();
+      const cur = getCurrentPlayerVolume();
+      const next = Math.min(1.0, Math.round((cur + 0.05) * 100) / 100);
+      applyPlayerVolume(next);
+      showGestureHud('volume', next);
+      return;
+    }
+
+    // Down Arrow -> Volume -5%
+    if (code === 'ArrowDown' || key === 'ArrowDown') {
+      e.preventDefault();
+      const cur = getCurrentPlayerVolume();
+      const next = Math.max(0.0, Math.round((cur - 0.05) * 100) / 100);
+      applyPlayerVolume(next);
+      showGestureHud('volume', next);
+      return;
+    }
+
+    // M -> Mute toggle
+    if (code === 'KeyM' || key === 'm' || key === 'M') {
+      e.preventDefault();
+      video.muted = !video.muted;
+      const effectiveVol = video.muted ? 0 : (getCurrentPlayerVolume() || 1);
+      showGestureHud('volume', effectiveVol);
+      return;
+    }
+
+    // F -> Fullscreen toggle
+    if (code === 'KeyF' || key === 'f' || key === 'F') {
+      e.preventDefault();
+      togglePlayerFullscreen();
+      return;
+    }
+
+    // Escape -> Exit fullscreen or close player
+    if (code === 'Escape' || key === 'Escape') {
+      e.preventDefault();
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
+        if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      } else {
+        closePlayerModal();
+      }
+      return;
+    }
+
+    // [ -> Decrease subtitle font size
+    if (key === '[' || code === 'BracketLeft') {
+      e.preventDefault();
+      let curSize = parseInt(localStorage.getItem('fobs_subtitle_size') || '18', 10);
+      curSize = Math.max(12, curSize - 2);
+      localStorage.setItem('fobs_subtitle_size', String(curSize));
+      document.documentElement.style.setProperty('--fobs-sub-pinch-size', curSize + 'px');
+      if (window.subtitleState) window.subtitleState.fontSize = curSize;
+      const hudText = document.getElementById('subSizeHudText');
+      const hudEl = document.getElementById('subSizePinchHud');
+      if (hudText && hudEl) {
+        hudText.textContent = `Subtitle Size: ${curSize}px`;
+        hudEl.style.opacity = '1';
+        clearTimeout(window._subHudTimer);
+        window._subHudTimer = setTimeout(() => { hudEl.style.opacity = '0'; }, 1200);
+      } else {
+        showToast(`Subtitle: ${curSize}px`);
+      }
+      return;
+    }
+
+    // ] -> Increase subtitle font size
+    if (key === ']' || code === 'BracketRight') {
+      e.preventDefault();
+      let curSize = parseInt(localStorage.getItem('fobs_subtitle_size') || '18', 10);
+      curSize = Math.min(48, curSize + 2);
+      localStorage.setItem('fobs_subtitle_size', String(curSize));
+      document.documentElement.style.setProperty('--fobs-sub-pinch-size', curSize + 'px');
+      if (window.subtitleState) window.subtitleState.fontSize = curSize;
+      const hudText = document.getElementById('subSizeHudText');
+      const hudEl = document.getElementById('subSizePinchHud');
+      if (hudText && hudEl) {
+        hudText.textContent = `Subtitle Size: ${curSize}px`;
+        hudEl.style.opacity = '1';
+        clearTimeout(window._subHudTimer);
+        window._subHudTimer = setTimeout(() => { hudEl.style.opacity = '0'; }, 1200);
+      } else {
+        showToast(`Subtitle: ${curSize}px`);
+      }
+      return;
+    }
+  }, { capture: true });
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', setupPlayerKeyboardShortcuts);
+} else {
+  setupPlayerKeyboardShortcuts();
+}

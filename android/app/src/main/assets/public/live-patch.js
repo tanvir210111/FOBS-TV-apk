@@ -1,7 +1,17 @@
-// FOBS TV Live OTA Patch Bundle v3.0.9 (v3.2.5 Active + Subtitle Hang Fix + All Fixes)
+// FOBS TV Live OTA Patch Bundle v3.0.10 (v3.2.5 Active + Click/TDZ/Search Fix + Subtitle Hang Fix)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v3.0.9 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '3.0.9';
+  console.log('⚡ FOBS TV Live Patch v3.0.10 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '3.0.10';
+
+  function getAppStateSafe() {
+    try {
+      if (typeof appState !== 'undefined' && appState) {
+        if (!window.appState) window.appState = appState;
+        return appState;
+      }
+    } catch (_) {}
+    return window.appState || null;
+  }
 
   // Purge any legacy cached style rules that aggressively hid Auto-Sync button
   try {
@@ -176,7 +186,7 @@
   // -------------------------------------------------------------
   function enforceRemarriedEmpressFeaturedAndLatest() {
     try {
-      const st = (typeof appState !== 'undefined' ? appState : window.appState);
+      const st = getAppStateSafe();
       if (!st || !st.content) return;
 
       // Filter out any Hindi duplicate from series
@@ -252,7 +262,7 @@
   // Active current media checker
   function checkAndRenderActiveDetailsEpisodes() {
     try {
-      const st = (typeof appState !== 'undefined' ? appState : window.appState);
+      const st = getAppStateSafe();
       if (!st || !st.currentMedia) return;
       const isSeries = st.currentMedia.type === 'series' || (st.currentMedia.episodes && st.currentMedia.episodes.length > 0) || (st.currentMedia.seasons && st.currentMedia.seasons.length > 0) || (st.currentMedia.id && st.currentMedia.id.startsWith('mb-s-'));
       if (isSeries) {
@@ -1004,14 +1014,20 @@
       `).join('');
       box.style.display = 'block';
       box.querySelectorAll('.fobs-rec-item').forEach((el, idx) => {
-        el.addEventListener('mousedown', (ev) => {
-          ev.preventDefault();
+        let _lastTap = 0;
+        const openChosen = (ev) => {
+          const now = Date.now();
+          if (now - _lastTap < 350) return;
+          _lastTap = now;
+          try { ev.preventDefault(); ev.stopPropagation(); } catch (_) {}
           box.style.display = 'none';
           const chosen = top[idx]?.it;
           if (chosen && typeof window.openPlayerById === 'function') {
             window.openPlayerById(chosen._t, chosen.id);
           }
-        });
+        };
+        el.addEventListener('mousedown', openChosen);
+        el.addEventListener('click', openChosen);
       });
     };
 
@@ -1577,6 +1593,7 @@
   const baseOpenPlayerById = window._fobsOriginalOpenPlayerById || (typeof window.openPlayerById === 'function' && !window.openPlayerById._hasFobsHook ? window.openPlayerById : null);
 
   window.openPlayerById = function (type, id) {
+    getAppStateSafe();
     if (type !== 'upcoming' && typeof isUserLoggedIn === 'function' && !isUserLoggedIn()) {
       if (window.appState) window.appState.pendingOpenMedia = { type, id };
       if (typeof openSimpleLoginModal === 'function') openSimpleLoginModal();
@@ -1604,7 +1621,19 @@
       console.warn('activeBase openPlayerById notice:', err);
     }
 
-    const foundItem = findMediaInCatalog(id, type);
+    let foundItem = findMediaInCatalog(id, type);
+    if (!foundItem && id && (/^mb-[sm]-/i.test(String(id)) || /^\d{16,20}$/.test(String(id)))) {
+      const sId = String(id).replace(/^mb-[sm]-/, '').replace(/-hindi$/, '');
+      const isSer = type === 'series' || String(id).startsWith('mb-s-');
+      foundItem = {
+        id: String(id),
+        subjectId: sId,
+        title: 'Loading...',
+        type: isSer ? 'series' : 'movie',
+        seasons: isSer ? [{ seasonNumber: 1, episodes: [{ episodeNumber: 1, title: 'Episode 1', streamUrl: getAbsoluteApiUrl(`/api/moviebox/stream?id=${encodeURIComponent(sId)}&se=1&ep=1&q=480`) }] }] : [],
+        streamUrl: getAbsoluteApiUrl(`/api/moviebox/stream?id=${encodeURIComponent(sId)}&se=0&ep=0&q=480`)
+      };
+    }
     if (foundItem) {
       if (type !== 'upcoming' && typeof isUserLoggedIn === 'function' && !isUserLoggedIn()) {
         if (window.appState) window.appState.pendingOpenMedia = { type, id };
@@ -1628,6 +1657,7 @@
       }
       return window.openPlayer(foundItem);
     }
+    hideConnectingLoader();
   };
   window.openPlayerById._hasFobsHook = true;
 
