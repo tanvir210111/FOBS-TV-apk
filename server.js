@@ -1361,21 +1361,24 @@ app.get('/api/content', async (req, res) => {
 
     res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
 
+    const isLite = req.query.lite === '1' || req.query.lite === 'true';
+
     // Lightning-fast RAM cache check (60s TTL) with pre-gzipped streaming
-    if (_contentApiCache.payload && _contentApiCache.etag && (Date.now() - _contentApiCache.timestamp < 60000)) {
+    const activeCache = isLite ? (_contentApiCache.lite || {}) : _contentApiCache;
+    if (activeCache.payload && activeCache.etag && (Date.now() - activeCache.timestamp < 60000)) {
       const clientEtag = req.headers['if-none-match'];
-      if (clientEtag && clientEtag === _contentApiCache.etag) {
+      if (clientEtag && clientEtag === activeCache.etag) {
         return res.status(304).end();
       }
-      res.setHeader('ETag', _contentApiCache.etag);
+      res.setHeader('ETag', activeCache.etag);
       const acceptEncoding = req.headers['accept-encoding'] || '';
-      if (_contentApiCache.gzipBuffer && acceptEncoding.includes('gzip')) {
+      if (activeCache.gzipBuffer && acceptEncoding.includes('gzip')) {
         res.setHeader('Content-Encoding', 'gzip');
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        return res.send(_contentApiCache.gzipBuffer);
+        return res.send(activeCache.gzipBuffer);
       }
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      return res.send(_contentApiCache.payload);
+      return res.send(activeCache.payload);
     }
 
     const data = getContentData();
@@ -1579,20 +1582,83 @@ app.get('/api/content', async (req, res) => {
       payload: jsonString,
       gzipBuffer: gzipBuffer,
       etag: `"${hash}"`,
-      timestamp: Date.now()
+      timestamp: Date.now(),
+      lite: _contentApiCache.lite || null
     };
-    res.setHeader('ETag', _contentApiCache.etag);
+
+    // Build ultra-lightweight (~250KB gzipped) catalog without heavy episode arrays for instant mobile loading
+    try {
+      const liteData = {
+        ...data,
+        _isLite: true,
+        movies: (data.movies || []).map(m => {
+          const { subtitles, cast, ...rest } = m;
+          return rest;
+        }),
+        series: (data.series || []).map(s => {
+          const { episodes, subtitles, cast, ...rest } = s;
+          const liteSeasons = Array.isArray(s.seasons)
+            ? s.seasons.map(sea => {
+                const { episodes: _se, ...sRest } = sea;
+                return { ...sRest, episodesCount: sea.episodesCount || (Array.isArray(sea.episodes) ? sea.episodes.length : 0) };
+              })
+            : [];
+          return {
+            ...rest,
+            _isLite: true,
+            seasons: liteSeasons,
+            totalEpisodes: s.totalEpisodes || (Array.isArray(s.episodes) ? s.episodes.length : 0)
+          };
+        })
+      };
+      const liteStr = JSON.stringify(liteData);
+      const liteHash = crypto.createHash('md5').update(liteStr).digest('hex');
+      let liteGzip = null;
+      try { liteGzip = zlib.gzipSync(Buffer.from(liteStr, 'utf8'), { level: 6 }); } catch (_) { }
+      _contentApiCache.lite = {
+        payload: liteStr,
+        gzipBuffer: liteGzip,
+        etag: `"${liteHash}"`,
+        timestamp: Date.now()
+      };
+    } catch (_) { }
+
+    const chosen = isLite && _contentApiCache.lite ? _contentApiCache.lite : _contentApiCache;
+    res.setHeader('ETag', chosen.etag);
     const acceptEncoding = req.headers['accept-encoding'] || '';
-    if (gzipBuffer && acceptEncoding.includes('gzip')) {
+    if (chosen.gzipBuffer && acceptEncoding.includes('gzip')) {
       res.setHeader('Content-Encoding', 'gzip');
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      return res.send(gzipBuffer);
+      return res.send(chosen.gzipBuffer);
     }
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.send(jsonString);
+    res.send(chosen.payload);
   } catch (err) {
     console.error('Error serving /api/content:', err);
     res.status(500).json({ error: err.message });
+  }
+});
+
+// Lazy-load episodes & seasons for a single series (used with /api/content?lite=1)
+app.get('/api/series/:id/episodes', (req, res) => {
+  try {
+    const id = String(req.params.id || '').trim();
+    const data = getContentData();
+    const series = (data.series || []).find(s => String(s.id) === id || String(s.subjectId) === id);
+    if (!series) return res.status(404).json({ ok: false, error: 'Series not found' });
+    let eps = Array.isArray(series.episodes) && series.episodes.length > 0 ? series.episodes : [];
+    if (eps.length === 0 && Array.isArray(series.seasons) && series.seasons[0]?.episodes) {
+      eps = series.seasons[0].episodes;
+    }
+    res.json({
+      ok: true,
+      id: series.id,
+      episodes: eps,
+      seasons: Array.isArray(series.seasons) ? series.seasons : [],
+      totalEpisodes: series.totalEpisodes || eps.length
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
   }
 });
 
@@ -3490,6 +3556,10 @@ app.get('/api/live-patch/check', (req, res) => {
 app.get('/api/live-patch/bundle.js', (req, res) => {
   res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  const bootPath = path.join(__dirname, 'public', 'live-patch-boot.js');
+  if (fs.existsSync(bootPath)) {
+    return res.sendFile(bootPath);
+  }
   const patchFilePath = path.join(__dirname, 'public', 'live-patch.js');
   if (fs.existsSync(patchFilePath)) {
     return res.sendFile(patchFilePath);
@@ -3497,6 +3567,16 @@ app.get('/api/live-patch/bundle.js', (req, res) => {
   const minPatchPath = path.join(__dirname, 'public', 'live-patch.min.js');
   if (fs.existsSync(minPatchPath)) {
     return res.sendFile(minPatchPath);
+  }
+  res.send('// FOBS TV Live OTA Patch: No active patches.');
+});
+
+app.get('/api/live-patch/full.js', (req, res) => {
+  res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  const patchFilePath = path.join(__dirname, 'public', 'live-patch.js');
+  if (fs.existsSync(patchFilePath)) {
+    return res.sendFile(patchFilePath);
   }
   res.send('// FOBS TV Live OTA Patch: No active patches.');
 });

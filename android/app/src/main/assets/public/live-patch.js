@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.9.8 (Fix Search Dropdown Over Notice Re-Init & Full Catalog Sync)
+// FOBS TV Live OTA Patch Bundle v2.9.9 (Ultra Lightning Fast Lite Catalog + Lazy Episode Loader)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.9.8 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.9.8';
+  console.log('⚡ FOBS TV Live Patch v2.9.9 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.9.9';
 
   // Purge any legacy cached style rules that aggressively hid Auto-Sync button
   try {
@@ -1152,12 +1152,58 @@
       }
     } catch (_) {}
 
-    // Background hard refresh while intro is playing (or immediately on OTA load)
+    // Lazy episode loader when series was fetched via /api/content?lite=1
+    async function ensureSeriesEpisodesLoaded(media) {
+      if (!media || media.type !== 'series') return media;
+      if (Array.isArray(media.episodes) && media.episodes.length > 0 && !media._isLite) return media;
+      if (media.id === 'bili-study-group-2025') { patchStudyGroupState(); return media; }
+      try {
+        const base = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL) ? API_BASE_URL : 'https://fobstv.duckdns.org';
+        const res = await window.fetch(`${base}/api/series/${encodeURIComponent(media.id)}/episodes`);
+        if (res.ok) {
+          const epData = await res.json();
+          if (epData && epData.ok) {
+            media.episodes = Array.isArray(epData.episodes) ? epData.episodes : [];
+            if (Array.isArray(epData.seasons) && epData.seasons.length > 0) media.seasons = epData.seasons;
+            media.totalEpisodes = epData.totalEpisodes || media.episodes.length;
+            media._isLite = false;
+          }
+        }
+      } catch (e) { console.warn('Lazy episode load error:', e?.message || e); }
+      return media;
+    }
+
+    if (typeof window.openPlayer === 'function' && !window.openPlayer._fobsLazyPatched) {
+      const origOpenPlayer = window.openPlayer;
+      window.openPlayer = async function (media, episodeIndex) {
+        if (media && media.type === 'series' && (media._isLite || !media.episodes || media.episodes.length === 0)) {
+          await ensureSeriesEpisodesLoaded(media);
+        }
+        return origOpenPlayer.call(this, media, episodeIndex);
+      };
+      window.openPlayer._fobsLazyPatched = true;
+    }
+
+    if (typeof window.openPlayerById === 'function' && !window.openPlayerById._fobsLazyPatched) {
+      const origOpenPlayerById = window.openPlayerById;
+      window.openPlayerById = async function (type, id) {
+        if (type === 'series' && window.appState?.content?.series) {
+          const s = window.appState.content.series.find(x => String(x.id) === String(id));
+          if (s && (s._isLite || !s.episodes || s.episodes.length === 0)) {
+            await ensureSeriesEpisodesLoaded(s);
+          }
+        }
+        return origOpenPlayerById.call(this, type, id);
+      };
+      window.openPlayerById._fobsLazyPatched = true;
+    }
+
+    // Background hard refresh while intro is playing using ultra-fast lite catalog (~250KB gzipped)
     setTimeout(async () => {
       try {
         if (!navigator.onLine) return;
         const base = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL) ? API_BASE_URL : 'https://fobstv.duckdns.org';
-        const res = await window.fetch(`${base}/api/content?_hard=${Date.now()}`, { cache: 'no-store' });
+        const res = await window.fetch(`${base}/api/content?lite=1&_hard=${Date.now()}`, { cache: 'no-store' });
         if (!res.ok) return;
         const data = await res.json();
         if (data && (data.movies?.length || data.series?.length)) {
@@ -1180,7 +1226,7 @@
       } catch (err) {
         console.warn('Intro background hard refresh notice:', err?.message || err);
       }
-    }, 300);
+    }, 150);
   })();
 
   window.getActiveEpisodeStream = function (ep, audioTrack) {
