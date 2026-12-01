@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.9.7 (Fix Search Dropdown Z-Index Over Notice & Permanent Server Unavailable Fix)
+// FOBS TV Live OTA Patch Bundle v2.9.8 (Fix Search Dropdown Over Notice Re-Init & Full Catalog Sync)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.9.7 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.9.7';
+  console.log('⚡ FOBS TV Live Patch v2.9.8 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.9.8';
 
   // Purge any legacy cached style rules that aggressively hid Auto-Sync button
   try {
@@ -932,35 +932,33 @@
   // Live Per-Word / Per-Character Search Recommendations Dropdown
   function initLiveSearchRecommendations() {
     const input = document.getElementById('searchInput');
-    if (!input || input.dataset.fobsRecommendInit) return;
-    input.dataset.fobsRecommendInit = '1';
+    if (!input || input.dataset.fobsRecommendVer === '2.9.8') return;
+    input.dataset.fobsRecommendVer = '2.9.8';
 
     const wrapper = input.closest('.search-bar-wrapper') || input.parentElement;
     if (!wrapper) return;
 
-    let box = document.getElementById('fobsSearchRecommendBox');
-    if (!box) {
-      box = document.createElement('div');
-      box.id = 'fobsSearchRecommendBox';
-      box.style.cssText = [
-        'position:fixed',
-        'top:64px',
-        'left:12px',
-        'width:300px',
-        'max-height:360px',
-        'overflow-y:auto',
-        'background:rgba(15,19,30,0.98)',
-        'backdrop-filter:blur(16px)',
-        '-webkit-backdrop-filter:blur(16px)',
-        'border:1px solid rgba(0,242,254,0.32)',
-        'border-radius:14px',
-        'box-shadow:0 16px 40px rgba(0,0,0,0.8)',
-        'z-index:2147483647',
-        'display:none',
-        'padding:6px'
-      ].join(';');
-      document.body.appendChild(box);
-    }
+    document.querySelectorAll('#fobsSearchRecommendBox').forEach(el => el.remove());
+    const box = document.createElement('div');
+    box.id = 'fobsSearchRecommendBox';
+    box.style.cssText = [
+      'position:fixed',
+      'top:64px',
+      'left:12px',
+      'width:300px',
+      'max-height:360px',
+      'overflow-y:auto',
+      'background:rgba(15,19,30,0.98)',
+      'backdrop-filter:blur(16px)',
+      '-webkit-backdrop-filter:blur(16px)',
+      'border:1px solid rgba(0,242,254,0.32)',
+      'border-radius:14px',
+      'box-shadow:0 16px 40px rgba(0,0,0,0.8)',
+      'z-index:2147483647',
+      'display:none',
+      'padding:6px'
+    ].join(';');
+    document.body.appendChild(box);
 
     function positionRecommendBox() {
       const rect = wrapper.getBoundingClientRect();
@@ -1170,6 +1168,11 @@
           if (typeof window.saveContentToCache === 'function') window.saveContentToCache(data);
           if (window._introFinished && typeof window.renderAllViews === 'function') {
             window.renderAllViews();
+          } else {
+            // Also re-render once intro finishes if it hasn't yet
+            setTimeout(() => {
+              if (typeof window.renderAllViews === 'function') window.renderAllViews();
+            }, 3500);
           }
           const bar = document.getElementById('serverStatusBar');
           if (bar) { bar.classList.add('hidden'); bar.style.display = 'none'; }
