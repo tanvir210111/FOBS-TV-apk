@@ -53,7 +53,7 @@ public class NativeDownloadManager {
 
     public NativeDownloadManager(Context context) {
         this.context = context.getApplicationContext();
-        this.executor = Executors.newFixedThreadPool(2); // Download 1-2 streams concurrently
+        this.executor = Executors.newFixedThreadPool(1); // Serial queue: 1 stream at full bandwidth
         this.mainHandler = new Handler(Looper.getMainLooper());
         ensureDownloadsDirectory();
     }
@@ -163,7 +163,7 @@ public class NativeDownloadManager {
         }
 
         // Save metadata JSON
-        saveMetadata(cleanId, title, poster, quality, season, episode, isSeries, url, metaJson);
+        saveMetadata(cleanId, title, poster, quality, season, episode, isSeries, url, bnSubUrl, enSubUrl, metaJson);
 
         DownloadWorker worker = new DownloadWorker(cleanId, url, title, poster, quality,
                 season, episode, isSeries, bnSubUrl, enSubUrl);
@@ -254,7 +254,8 @@ public class NativeDownloadManager {
     }
 
     private void saveMetadata(String id, String title, String poster, String quality,
-                              int season, int episode, boolean isSeries, String url, String metaJson) {
+                              int season, int episode, boolean isSeries, String url,
+                              String bnSubUrl, String enSubUrl, String metaJson) {
         try {
             JSONObject json;
             if (metaJson != null && !metaJson.trim().isEmpty()) {
@@ -274,6 +275,8 @@ public class NativeDownloadManager {
             json.put("episode", episode);
             json.put("isSeries", isSeries);
             json.put("url", url);
+            json.put("bnSubUrl", bnSubUrl != null ? bnSubUrl : "");
+            json.put("enSubUrl", enSubUrl != null ? enSubUrl : "");
             json.put("savedAt", System.currentTimeMillis());
 
             File metaFile = new File(getDownloadsDir(), id + ".json");
@@ -486,7 +489,7 @@ public class NativeDownloadManager {
                 raf.seek(existingBytes);
 
                 in = conn.getInputStream();
-                byte[] buffer = new byte[65536]; // 64KB buffer
+                byte[] buffer = new byte[131072]; // 128KB buffer for high-throughput Wi-Fi and mobile download
                 long downloaded = existingBytes;
                 long lastProgressTime = 0;
                 int lastPercent = -1;
@@ -524,6 +527,9 @@ public class NativeDownloadManager {
                 raf.close();
                 raf = null;
 
+                if (targetFile.exists()) {
+                    targetFile.delete();
+                }
                 if (partFile.renameTo(targetFile)) {
                     // Download Subtitles in background
                     fetchAndSaveSubtitles(id, bnSubUrl, enSubUrl);
@@ -561,11 +567,13 @@ public class NativeDownloadManager {
 
             while (redirects < 6) {
                 conn = (HttpURLConnection) curUrl.openConnection();
-                conn.setConnectTimeout(20000);
-                conn.setReadTimeout(60000);
+                conn.setConnectTimeout(45000); // 45s resilient connect timeout for Wi-Fi
+                conn.setReadTimeout(120000);  // 120s read timeout
                 conn.setInstanceFollowRedirects(false);
                 conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36");
                 conn.setRequestProperty("Accept", "video/mp4, video/*;q=0.9, */*;q=0.8");
+                conn.setRequestProperty("Connection", "Keep-Alive");
+                conn.setRequestProperty("Accept-Encoding", "identity");
 
                 if (existingBytes > 0) {
                     conn.setRequestProperty("Range", "bytes=" + existingBytes + "-");
@@ -603,8 +611,8 @@ public class NativeDownloadManager {
             try {
                 URL u = new URL(urlStr);
                 HttpURLConnection c = (HttpURLConnection) u.openConnection();
-                c.setConnectTimeout(10000);
-                c.setReadTimeout(15000);
+                c.setConnectTimeout(25000);
+                c.setReadTimeout(50000);
                 c.setRequestProperty("User-Agent", "FOBS-TV-SubDownloader");
                 c.connect();
                 if (c.getResponseCode() == 200) {
