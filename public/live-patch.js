@@ -879,6 +879,8 @@
   // Universal Instant Stream Resolver: Ensures 480p SD default & auto-renewing stream endpoints
   window.getActiveEpisodeStream = function (ep, audioTrack) {
     if (!ep) return '';
+    if (ep.videoUrl && ep.videoUrl.startsWith('bili://')) return ep.videoUrl;
+    if (ep.streamUrl && ep.streamUrl.startsWith('bili://')) return ep.streamUrl;
     const m = getActiveMedia();
     const isMovie = m?.type === 'movie' || (!m?.seasons && !m?.episodes);
     const epNum = isMovie ? 0 : (ep?.episode ?? ep?.episodeNumber ?? parseInt(ep?.number, 10) ?? 1);
@@ -925,7 +927,7 @@
       return getAbsoluteApiUrl(`/api/stream?url=${encodeURIComponent(rawCdn)}`);
     }
 
-    return ep?.streamUrl || m?.streamUrl || '';
+    return ep?.streamUrl || ep?.videoUrl || m?.streamUrl || m?.videoUrl || '';
   };
 
   // Hook playStreamUrl: Guaranteed 480p millisecond start & safe fallback
@@ -947,7 +949,88 @@
 
     const activeBasePlay = window._fobsOriginalPlayStreamUrl || basePlayStreamUrl;
 
-    if (isIframeProvider(url)) {
+    if (isIframeProvider(url) || (typeof url === 'string' && url.startsWith('bili://'))) {
+      if (typeof url === 'string' && url.startsWith('bili://')) {
+        showConnectingLoader();
+        const aid = url.replace('bili://', '').replace(/[^0-9]/g, '');
+        const vpEl = document.getElementById('mainVideoPlayer');
+        if (vpEl) {
+          vpEl.style.display = 'block';
+          try { vpEl.pause(); vpEl.removeAttribute('src'); vpEl.load(); } catch (_) {}
+        }
+        if (window.activeHlsPlayer) { try { window.activeHlsPlayer.destroy(); } catch (_) {} window.activeHlsPlayer = null; }
+        if (window.activeDashPlayer) { try { window.activeDashPlayer.reset(); } catch (_) {} window.activeDashPlayer = null; }
+
+        (async () => {
+          try {
+            let mpdUrl = getAbsoluteApiUrl(`/api/bili/manifest.mpd?aid=${aid}`);
+            let vpsOk = false;
+            try {
+              const chk = await fetch(mpdUrl, { method: 'GET' });
+              if (chk.ok) {
+                const txt = await chk.text();
+                if (txt && txt.includes('<MPD')) {
+                  mpdUrl = URL.createObjectURL(new Blob([txt], { type: 'application/dash+xml' }));
+                  vpsOk = true;
+                }
+              }
+            } catch (_) {}
+
+            if (!vpsOk && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp) {
+              const bRes = await window.Capacitor.Plugins.CapacitorHttp.get({
+                url: `https://api.bilibili.tv/intl/gateway/web/playurl?s_locale=en_US&platform=web&aid=${aid}&qn=64`,
+                headers: {
+                  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+                  'Referer': `https://www.bilibili.tv/en/video/${aid}`,
+                  'Origin': 'https://www.bilibili.tv'
+                }
+              });
+              const rawBData = typeof bRes?.data === 'string' ? JSON.parse(bRes.data) : bRes?.data;
+              const playurl = rawBData?.data?.playurl;
+              if (playurl && Array.isArray(playurl.video) && playurl.video.length > 0) {
+                const durSec = ((playurl.duration || 2400000) / 1000).toFixed(3);
+                const escXml = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+                const videoReps = playurl.video.filter(v => v.video_resource?.url && v.video_resource?.segment_base).map((v, i) => {
+                  const vr = v.video_resource;
+                  return `<Representation id="v_${vr.quality || i}" mimeType="${escXml(vr.mime_type || 'video/mp4')}" codecs="${escXml(vr.codecs || 'avc1.640028')}" width="${vr.width || 1280}" height="${vr.height || 720}" bandwidth="${vr.bandwidth || 400000}" startWithSAP="${vr.start_with_sap || 1}"><BaseURL>${escXml(vr.url)}</BaseURL><SegmentBase indexRange="${escXml(vr.segment_base.index_range)}"><Initialization range="${escXml(vr.segment_base.range)}"/></SegmentBase></Representation>`;
+                }).join('');
+                const bestAudio = (playurl.audio_resource || []).filter(a => a.url && a.segment_base).sort((a, b) => (b.bandwidth || 0) - (a.bandwidth || 0))[0];
+                const audioSet = bestAudio ? `<AdaptationSet mimeType="${escXml(bestAudio.mime_type || 'audio/mp4')}" contentType="audio" segmentAlignment="true" subsegmentAlignment="true" subsegmentStartsWithSAP="1"><Representation id="a_${bestAudio.quality || 0}" codecs="${escXml(bestAudio.codecs || 'mp4a.40.2')}" bandwidth="${bestAudio.bandwidth || 96000}" startWithSAP="${bestAudio.start_with_sap || 1}"><BaseURL>${escXml(bestAudio.url)}</BaseURL><SegmentBase indexRange="${escXml(bestAudio.segment_base.index_range)}"><Initialization range="${escXml(bestAudio.segment_base.range)}"/></SegmentBase></Representation></AdaptationSet>` : '';
+                const mpdXml = `<?xml version="1.0" encoding="UTF-8"?><MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT${durSec}S" minBufferTime="PT2.0S" profiles="urn:mpeg:dash:profile:isoff-on-demand:2011"><Period duration="PT${durSec}S"><AdaptationSet mimeType="video/mp4" contentType="video" segmentAlignment="true" subsegmentAlignment="true" subsegmentStartsWithSAP="1">${videoReps}</AdaptationSet>${audioSet}</Period></MPD>`;
+                mpdUrl = URL.createObjectURL(new Blob([mpdXml], { type: 'application/dash+xml' }));
+              }
+            }
+
+            if (!window.dashjs) {
+              await new Promise((resolve, reject) => {
+                const sc = document.createElement('script');
+                sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/dashjs/4.7.4/dash.all.min.js';
+                sc.onload = resolve;
+                sc.onerror = reject;
+                document.head.appendChild(sc);
+              });
+            }
+            if (window.dashjs && vpEl) {
+              const dashPlayer = window.dashjs.MediaPlayer().create();
+              window.activeDashPlayer = dashPlayer;
+              dashPlayer.initialize(vpEl, mpdUrl, true);
+              dashPlayer.on(window.dashjs.MediaPlayer.events.CAN_PLAY, () => {
+                if (seekTime && seekTime > 0) { try { dashPlayer.seek(seekTime); } catch (_) {} }
+                hideConnectingLoader(true);
+              });
+              dashPlayer.on(window.dashjs.MediaPlayer.events.ERROR, () => {
+                hideConnectingLoader(true);
+              });
+            } else {
+              hideConnectingLoader(true);
+            }
+          } catch (e) {
+            console.warn('Bilibili OTA playback error:', e);
+            hideConnectingLoader(true);
+          }
+        })();
+        return;
+      }
       if (typeof activeBasePlay === 'function' && activeBasePlay !== fobsPlayStreamHook) {
         return activeBasePlay(url, audioIndex, seekTime);
       }
