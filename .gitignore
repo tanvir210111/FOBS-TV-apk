@@ -20,6 +20,7 @@ android/captures/
 !public/download/FOBS_TV_latest.apk
 !public/download/FOBS_TV_v3.2.1.apk
 !public/download/FOBS_TV_v3.2.2.apk
+!public/download/FOBS_TV_v3.2.3.apk
 android/app/src/main/assets/public/apk/
 android/app/src/main/assets/public/download/
 *.jpeg
