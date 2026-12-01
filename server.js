@@ -2346,6 +2346,7 @@ app.get(['/download', '/download/'], (req, res) => {
 // Direct APK Download route
 app.get('/download/apk', (req, res) => {
   const candidates = [
+    path.join(__dirname, 'public', 'download', 'FOBS_TV_v3.2.5.apk'),
     path.join(__dirname, 'public', 'download', 'FOBS_TV_v3.2.3.apk'),
     path.join(__dirname, 'public', 'download', 'FOBS_TV_v3.2.2.apk'),
     path.join(__dirname, 'public', 'download', 'FOBS_TV_latest.apk'),
@@ -2358,7 +2359,7 @@ app.get('/download/apk', (req, res) => {
   ];
   for (const apkPath of candidates) {
     if (fs.existsSync(apkPath)) {
-      res.setHeader('Content-Disposition', 'attachment; filename="FOBS_TV_v3.2.3.apk"');
+      res.setHeader('Content-Disposition', 'attachment; filename="FOBS_TV_v3.2.5.apk"');
       return res.sendFile(apkPath);
     }
   }
@@ -3548,21 +3549,16 @@ app.get('/api/live-patch/check', (req, res) => {
   } catch (e) { }
   const clientVer = req.query.v || '0';
   const hasUpdate = livePatchConfig.enabled && clientVer !== ver;
-  const bootExists = fs.existsSync(path.join(__dirname, 'public', 'live-patch-boot.js'));
   res.json({
     hasUpdate,
     version: ver,
-    scriptUrl: bootExists ? `/live-patch-boot.js?v=${encodeURIComponent(ver)}` : livePatchConfig.scriptUrl
+    scriptUrl: livePatchConfig.scriptUrl
   });
 });
 
 app.get('/api/live-patch/bundle.js', (req, res) => {
   res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-  const bootPath = path.join(__dirname, 'public', 'live-patch-boot.js');
-  if (fs.existsSync(bootPath)) {
-    return res.sendFile(bootPath);
-  }
   const patchFilePath = path.join(__dirname, 'public', 'live-patch.js');
   if (fs.existsSync(patchFilePath)) {
     return res.sendFile(patchFilePath);

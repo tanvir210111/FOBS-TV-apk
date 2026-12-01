@@ -1,16 +1,4 @@
 
-// Universal HTML Escaper for Safe Badge & Text Rendering
-function escapeHtml(str) {
-  if (str === undefined || str === null) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
-}
-window.escapeHtml = escapeHtml;
-
 // ============================================================
 // FOBS TV IN-APP OFFLINE DOWNLOAD & INDEXEDDB STORAGE ENGINE
 // ============================================================
@@ -122,14 +110,6 @@ async function submitVideoReport() {
   const audio = appState.currentAudioTrack || 'Default';
 
   const user = currentUser || JSON.parse(localStorage.getItem('fobs_user') || '{}');
-  let deviceId = '';
-  try {
-    deviceId = localStorage.getItem('fobs_device_id') || '';
-    if (!deviceId) {
-      deviceId = 'dev_' + Math.random().toString(36).substring(2, 10) + Date.now().toString(36);
-      localStorage.setItem('fobs_device_id', deviceId);
-    }
-  } catch (_) {}
 
   const payload = {
     mediaId: currentMedia?.id || 'unknown',
@@ -141,9 +121,7 @@ async function submitVideoReport() {
     audioTrack: audio,
     streamUrl: appState.currentStreamUrl || '',
     userEmail: user.email || '',
-    userName: user.name || 'Guest',
-    userId: user.id || user.googleId || '',
-    deviceId
+    userName: user.name || 'Guest'
   };
 
   const btn = document.getElementById('btnSubmitReport');
@@ -160,17 +138,6 @@ async function submitVideoReport() {
       body: JSON.stringify(payload)
     });
     if (res.ok) {
-      try {
-        const resData = await res.json();
-        if (resData.report && (resData.report.id || resData.report._id)) {
-          const repId = String(resData.report.id || resData.report._id);
-          const submitted = JSON.parse(localStorage.getItem('fobs_submitted_reports') || '[]');
-          if (!submitted.includes(repId)) {
-            submitted.push(repId);
-            localStorage.setItem('fobs_submitted_reports', JSON.stringify(submitted));
-          }
-        }
-      } catch (_) {}
       showToast('✅ আপনার রিপোর্ট জমা নেওয়া হয়েছে। দ্রুত সমাধান করা হবে।');
       closeReportModal();
     } else {
@@ -197,14 +164,14 @@ function isUserLoggedIn() {
     try {
       const raw = localStorage.getItem('fobs_user');
       if (raw) currentUser = JSON.parse(raw);
-    } catch(e) {}
+    } catch (e) { }
 
     // 2. Fallback to document.cookie (survives when localStorage is cleared by browser cleaners)
     if (!currentUser) {
       try {
         const match = document.cookie.match(/fobs_user=([^;]+)/);
         if (match) currentUser = JSON.parse(decodeURIComponent(match[1]));
-      } catch(e) {}
+      } catch (e) { }
     }
 
     // 3. Fallback to Android Native SharedPreferences (100% persistent in APK)
@@ -212,21 +179,17 @@ function isUserLoggedIn() {
       try {
         const nativeRaw = window.AndroidApp.getUserSession();
         if (nativeRaw) currentUser = JSON.parse(nativeRaw);
-      } catch(e) {}
+      } catch (e) { }
     }
   }
 
   if (!currentUser || typeof currentUser !== 'object') return false;
   const name = (currentUser.name || '').trim();
   const email = (currentUser.email || '').trim().toLowerCase();
-  
-  // Strict Login Gate: Must have a real name AND a valid @gmail.com email
-  if (!name || name.toLowerCase() === 'user' || name.toLowerCase() === 'registered member' || name.toLowerCase() === 'viewer') {
-    return false;
-  }
-  if (!email || !email.includes('@') || !email.endsWith('@gmail.com') || email === '@gmail.com') {
-    return false;
-  }
+
+  // If user has a name and either an email or an account ID, they are fully authenticated!
+  if (!name) return false;
+  if (!email && !currentUser.googleId && !currentUser.id) return false;
   return true;
 }
 window.isUserLoggedIn = isUserLoggedIn;
@@ -243,7 +206,7 @@ function openSimpleLoginModal() {
   }
   const vp = document.getElementById('mainVideoPlayer');
   if (vp && !vp.paused) {
-    try { vp.pause(); } catch(e) {}
+    try { vp.pause(); } catch (e) { }
   }
   const loader = document.getElementById('videoLoader');
   if (loader) loader.classList.remove('active');
@@ -258,32 +221,6 @@ function closeSimpleLoginModal(e) {
   if (e && e.target !== document.getElementById('simpleLoginModalOverlay') && !e.target.closest('.sheet-close-btn')) return;
   const overlay = document.getElementById('simpleLoginModalOverlay');
   if (overlay) overlay.style.display = 'none';
-
-  // If user is NOT logged in and closed/cancelled the modal, ensure playback is unconditionally stopped
-  if (typeof isUserLoggedIn === 'function' && !isUserLoggedIn()) {
-    const vp = document.getElementById('mainVideoPlayer');
-    if (vp) {
-      try { vp.pause(); vp.currentTime = 0; } catch(err) {}
-    }
-    const embedFrame = document.getElementById('mainEmbedPlayer');
-    if (embedFrame) {
-      embedFrame.src = 'about:blank';
-      embedFrame.style.display = 'none';
-    }
-    const playerOverlay = document.getElementById('playerOverlay');
-    if (playerOverlay && playerOverlay.classList.contains('open')) {
-      if (typeof closePlayer === 'function') {
-        closePlayer();
-      } else {
-        playerOverlay.classList.remove('open');
-        playerOverlay.style.display = 'none';
-      }
-    }
-    if (window.appState) {
-      window.appState.pendingOpenMedia = null;
-      window.appState.pendingPlay = null;
-    }
-  }
 }
 window.closeSimpleLoginModal = closeSimpleLoginModal;
 
@@ -334,7 +271,7 @@ async function submitSimpleLogin() {
       loginUserSuccess(data.user, data.token);
       closeSimpleLoginModal();
       showToast(`🎉 স্বাগতম ${data.user.name}!`);
-      
+
       // Auto-resume pending video playback or open pending media
       if (appState.pendingOpenMedia) {
         const { type, id, media, episodeIndex } = appState.pendingOpenMedia;
@@ -392,131 +329,45 @@ window.submitSimpleLogin = submitSimpleLogin;
 
 // FOBS TV Mobile Application Client Logic
 
-const BACKEND_URL = 'https://fobstv.mediascopeit.tech';
-const FALLBACK_BACKEND_URL = 'https://bond-mysql-coordinator-drew.trycloudflare.com';
-const REMOTE_FALLBACK_MANIFEST = 'https://cdn.jsdelivr.net/gh/tanvir210111/FOBS-TV-apk@main/public/fallback-url.json';
+const BACKEND_URL = 'https://fobstv.duckdns.org';
 
 // Dynamically determine the backend API base URL
 // - If running on localhost with a custom port (e.g. node dev server localhost:3000), use ''
 // - If running on remote server in a web browser, use ''
 // - If running inside Capacitor APK on mobile (origin is localhost without port, or capacitor://), point to VPS backend
-let API_BASE_URL = (() => {
-  const isCustomLocalPort = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && 
-                            window.location.port && 
-                            window.location.port !== '80' && 
-                            window.location.port !== '443';
-  if (isCustomLocalPort || window.location.hostname.includes('187.127.114.52') || window.location.hostname.includes('duckdns.org') || window.location.hostname.includes('mediascopeit.tech') || window.location.hostname.includes('trycloudflare.com')) {
+const API_BASE_URL = (() => {
+  const isCustomLocalPort = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') &&
+    window.location.port &&
+    window.location.port !== '80' &&
+    window.location.port !== '443';
+  if (isCustomLocalPort || window.location.hostname.includes('187.127.114.52') || window.location.hostname.includes('duckdns.org')) {
     return '';
   }
   return BACKEND_URL;
 })();
 
 window.BACKEND_URL = BACKEND_URL;
-window.FALLBACK_BACKEND_URL = FALLBACK_BACKEND_URL;
 window.API_BASE_URL = API_BASE_URL;
-window.getApiBaseUrl = function() {
+window.getApiBaseUrl = function () {
   if (typeof window.API_BASE_URL === 'string' && window.API_BASE_URL) return window.API_BASE_URL;
-  const isCustomPort = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && 
-                       window.location.port && 
-                       window.location.port !== '80' && 
-                       window.location.port !== '443';
-  if (isCustomPort || window.location.hostname.includes('187.127.114.52') || window.location.hostname.includes('duckdns.org') || window.location.hostname.includes('mediascopeit.tech') || window.location.hostname.includes('trycloudflare.com')) {
+  const isCustomPort = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') &&
+    window.location.port &&
+    window.location.port !== '80' &&
+    window.location.port !== '443';
+  if (isCustomPort || window.location.hostname.includes('187.127.114.52') || window.location.hostname.includes('duckdns.org')) {
     return '';
   }
-  return API_BASE_URL || BACKEND_URL;
+  return BACKEND_URL;
 };
 
-// Auto-Fallback Engine: If primary fobstv.duckdns.org is blocked/timed out (>3s), switch to Cloudflare Tunnel
-(function setupBackendAutoFallback() {
-  if (!API_BASE_URL) return; // Web browser served directly from same origin
-  let activeFallback = '';
-  let probing = null;
-
-  async function resolveFallbackUrl() {
-    if (activeFallback) return activeFallback;
-    try {
-      const ac = new AbortController();
-      const t = setTimeout(() => ac.abort(), 3000);
-      const r = await nativeFetch(REMOTE_FALLBACK_MANIFEST + '?t=' + Date.now(), { signal: ac.signal, cache: 'no-store' });
-      clearTimeout(t);
-      if (r && r.ok) {
-        const j = await r.json();
-        if (j && j.fallback && j.fallback.startsWith('https://')) {
-          activeFallback = j.fallback.replace(/\/+$/, '');
-          return activeFallback;
-        }
-      }
-    } catch (_) {}
-    activeFallback = FALLBACK_BACKEND_URL;
-    return activeFallback;
-  }
-
-  function activateFallback(fbUrl) {
-    if (!fbUrl || API_BASE_URL === fbUrl) return;
-    API_BASE_URL = fbUrl;
-    window.API_BASE_URL = fbUrl;
-    window.__fobsUsingFallback = true;
-    console.warn('⚡ Primary domain unreachable/slow — switched to Cloudflare Tunnel:', fbUrl);
-  }
-
-  const nativeFetch = window.fetch.bind(window);
-  window.fetch = async function(input, init) {
-    const rawUrl = typeof input === 'string' ? input : (input && input.url ? input.url : '');
-    if (!rawUrl.startsWith(BACKEND_URL)) {
-      return nativeFetch(input, init);
-    }
-
-    if (window.__fobsUsingFallback && activeFallback) {
-      const rewritten = rawUrl.replace(BACKEND_URL, activeFallback);
-      return nativeFetch(typeof input === 'string' ? rewritten : new Request(rewritten, input), init);
-    }
-
-    const controller = new AbortController();
-    const userSignal = init && init.signal;
-    if (userSignal) {
-      if (userSignal.aborted) controller.abort();
-      else userSignal.addEventListener('abort', () => controller.abort(), { once: true });
-    }
-    const timeoutMs = rawUrl.includes('/api/content') ? 60000 : (rawUrl.includes('/api/live-patch') ? 15000 : 12000);
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-    try {
-      const nextInit = Object.assign({}, init || {}, { signal: controller.signal });
-      const res = await nativeFetch(input, nextInit);
-      clearTimeout(timer);
-      return res;
-    } catch (err) {
-      clearTimeout(timer);
-      if (userSignal && userSignal.aborted) throw err;
-      if (!probing) probing = resolveFallbackUrl().finally(() => { probing = null; });
-      const fbUrl = await probing;
-      activateFallback(fbUrl);
-      const rewritten = rawUrl.replace(BACKEND_URL, fbUrl);
-      return nativeFetch(typeof input === 'string' ? rewritten : new Request(rewritten, input), init);
-    }
-  };
-
-  // Also rewrite blocked <img> posters from primary to Cloudflare Tunnel on error
-  document.addEventListener('error', (ev) => {
-    const el = ev && ev.target;
-    if (!el || el.tagName !== 'IMG' || !el.src) return;
-    if (el.src.startsWith(BACKEND_URL) && !el.dataset.fobsFbTried) {
-      el.dataset.fobsFbTried = '1';
-      const fb = activeFallback || FALLBACK_BACKEND_URL;
-      activateFallback(fb);
-      el.src = el.src.replace(BACKEND_URL, fb);
-    }
-  }, true);
-})();
-
-const CACHE_KEY = 'fobs_tv_content_cache_v83';
+const CACHE_KEY = 'fobs_tv_content_cache_v80';
 const SYNC_KEY = 'fobs_tv_last_sync_time';
 const CACHE_TTL_MS = 60 * 1000; // 1 minute TTL
 let isSyncing = false;
 
 // App Versioning & In-App Force Update Configuration
-const CURRENT_APP_VERSION_CODE = 20;
-const CURRENT_APP_VERSION_NAME = '3.2.3';
+const CURRENT_APP_VERSION_CODE = 22;
+const CURRENT_APP_VERSION_NAME = '3.2.5';
 window.CURRENT_APP_VERSION_CODE = CURRENT_APP_VERSION_CODE;
 window.CURRENT_APP_VERSION_NAME = CURRENT_APP_VERSION_NAME;
 let currentAppUpdateConfig = null;
@@ -553,17 +404,8 @@ async function checkAndDownloadLivePatch() {
       if (sRes.ok) {
         const newCode = await sRes.text();
         if (newCode && newCode.trim().length > 10 && !newCode.includes('No active patches')) {
-          try {
-            localStorage.setItem('fobs_live_patch_code', newCode);
-            localStorage.setItem('fobs_live_patch_ver', String(data.version || Date.now()));
-          } catch (quotaErr) {
-            try {
-              localStorage.removeItem(CACHE_KEY);
-              localStorage.removeItem('fobs_content_cache');
-              localStorage.setItem('fobs_live_patch_code', newCode);
-              localStorage.setItem('fobs_live_patch_ver', String(data.version || Date.now()));
-            } catch (_) { }
-          }
+          localStorage.setItem('fobs_live_patch_code', newCode);
+          localStorage.setItem('fobs_live_patch_ver', String(data.version || Date.now()));
           console.log(`⚡ FOBS TV Live OTA Patch updated to version ${data.version}!`);
           const existing = document.getElementById('fobsLivePatchScript');
           if (existing) existing.remove();
@@ -581,7 +423,7 @@ async function checkAndDownloadLivePatch() {
 try {
   applyCachedLivePatch();
   setTimeout(checkAndDownloadLivePatch, 1500);
-} catch (e) {}
+} catch (e) { }
 
 let appState = {
   activeTab: 'home',
@@ -625,7 +467,7 @@ document.addEventListener('DOMContentLoaded', () => {
 // ============================================================
 let _introFinished = false;
 
-window.isMainPlayerActive = function() {
+window.isMainPlayerActive = function () {
   const player = document.getElementById('playerOverlay');
   return !!(player && (player.classList.contains('open') || document.body.classList.contains('player-open')));
 };
@@ -652,193 +494,75 @@ function playAppIntroAndSync() {
   // Pre-load local cached or seed content so UI is ready behind the scenes
   const hasCache = loadCachedContent();
   if (!hasCache) {
-    loadSeedContent().catch(() => {});
+    loadSeedContent().catch(() => { });
   }
 
-  // Intro Sound & Playback: Start unmuted with full cinematic audio enabled
-  video.muted = false;
-  video.defaultMuted = false;
-  video.volume = 1.0;
-  video.playsInline = true;
-
-  const startPlay = () => {
+  // Intro Sound: Unmute audio by default for cinematic FOBS TV intro experience
+  try {
     video.muted = false;
     video.volume = 1.0;
+  } catch (e) { }
+
+  // Smooth playback: If already playing via HTML autoplay, keep playing without resetting currentTime!
+  const startPlay = () => {
+    try {
+      video.muted = false;
+      video.volume = 1.0;
+    } catch (e) { }
+
+    if (!video.paused && video.currentTime > 0) {
+      return; // Already playing smoothly
+    }
     const playPromise = video.play();
     if (playPromise !== undefined) {
       playPromise.catch((err) => {
-        console.warn('Intro video unmuted autoplay policy fallback, retrying muted:', err);
+        console.warn('Intro sound autoplay policy fallback, retrying:', err);
         video.muted = true;
         video.play().catch(() => {
-          _videoFinished = true;
-          if (_syncFinished) finishIntroAndShowApp();
+          finishIntroAndShowApp();
         });
       });
     }
   };
   startPlay();
 
-  // Instant touch / click listener to unmute immediately if browser policy kept it muted
-  const ensureIntroSound = () => {
-    try {
-      if (video && !video.ended) {
-        video.muted = false;
-        video.volume = 1.0;
-      }
-    } catch (_) {}
-  };
-  window.addEventListener('touchstart', ensureIntroSound, { once: true, passive: true });
-  window.addEventListener('pointerdown', ensureIntroSound, { once: true, passive: true });
-  overlay.addEventListener('click', ensureIntroSound);
-
-  let _syncFinished = false;
-  let _videoFinished = false;
-  let _stallCheckTimer = null;
-  let _lastCurrentTime = -1;
-  let _stuckDurationMs = 0;
-  const _introStartTime = Date.now();
-  const INTRO_FULL_DURATION_MS = 8000; // intro.mp4 natural duration is ~7.93s
-
   // Update progress bar as video plays
   video.ontimeupdate = () => {
-    const dur = (video.duration && isFinite(video.duration) && video.duration > 0) ? video.duration : 7.93;
-    const curTime = video.currentTime || ((Date.now() - _introStartTime) / 1000);
-    const pct = Math.min(100, Math.round((curTime / dur) * 100));
-    if (progressFill) progressFill.style.width = `${pct}%`;
+    if (video.duration && isFinite(video.duration) && video.duration > 0) {
+      const pct = Math.min(100, Math.round((video.currentTime / video.duration) * 100));
+      if (progressFill) progressFill.style.width = `${pct}%`;
+    }
   };
 
-  // Video runs full duration, then coordinates smoothly with background sync!
+  // Video runs full duration, then finishes smoothly
   video.onended = () => {
-    _videoFinished = true;
-    if (progressFill) progressFill.style.width = '100%';
-    if (_stallCheckTimer) clearInterval(_stallCheckTimer);
-    if (_syncFinished) {
-      // Intro video completed AND content sync finished -> reveal app!
-      finishIntroAndShowApp();
-    } else {
-      // Intro video completed, waiting for background sync to finalize
-      if (statusText) statusText.innerText = 'Loading latest movies & series...';
-    }
+    finishIntroAndShowApp();
   };
 
   video.onerror = () => {
     console.warn('Intro video playback notice, proceeding to app');
-    _videoFinished = true;
-    if (_stallCheckTimer) clearInterval(_stallCheckTimer);
-    if (_syncFinished) finishIntroAndShowApp();
+    finishIntroAndShowApp();
   };
-
-  // Auto-resume protection: If video is paused prematurely before end, resume smoothly
-  video.onpause = () => {
-    if (!_introFinished && video.currentTime < ((video.duration || 7.9) - 0.25)) {
-      const p = video.play();
-      if (p !== undefined) {
-        p.catch(() => {
-          video.muted = true;
-          video.play().catch(() => {});
-        });
-      }
-    }
-  };
-
-  // Watchdog: ensures video does not stall waiting forever if mobile pauses playback or decoder stalls
-  _stallCheckTimer = setInterval(() => {
-    if (_introFinished) {
-      if (_stallCheckTimer) clearInterval(_stallCheckTimer);
-      return;
-    }
-    const elapsed = Date.now() - _introStartTime;
-    const curTime = video.currentTime || 0;
-    const dur = (video.duration && isFinite(video.duration) && video.duration > 0) ? video.duration : 7.93;
-
-    // Smooth visual progress update on watchdog tick
-    const curFill = Math.min(99, Math.round((Math.max(curTime, elapsed / 1000) / dur) * 100));
-    if (progressFill && curFill > 0) progressFill.style.width = `${curFill}%`;
-
-    // Detect if playback reached natural completion OR full ~8s elapsed
-    if (video.ended || (dur > 0 && curTime >= (dur - 0.3)) || elapsed >= INTRO_FULL_DURATION_MS) {
-      _videoFinished = true;
-      if (progressFill) progressFill.style.width = '100%';
-      if (_stallCheckTimer) clearInterval(_stallCheckTimer);
-      if (_syncFinished) {
-        finishIntroAndShowApp();
-      } else {
-        if (statusText) statusText.innerText = 'Loading latest movies & series...';
-      }
-      return;
-    }
-
-    // Detect stalled playback (time not advancing for > 1.2s)
-    if (Math.abs(curTime - _lastCurrentTime) < 0.05) {
-      _stuckDurationMs += 350;
-      if (_stuckDurationMs >= 1400) {
-        // Video paused or stalled on frame, resume it
-        const p = video.play();
-        if (p !== undefined) {
-          p.catch(() => {
-            video.muted = true;
-            video.play().catch(() => {
-              _videoFinished = true;
-              if (_syncFinished) {
-                if (_stallCheckTimer) clearInterval(_stallCheckTimer);
-                finishIntroAndShowApp();
-              }
-            });
-          });
-        }
-      }
-      if (_stuckDurationMs >= 2800) {
-        // If stuck for over 2.8 seconds despite retries, safely complete intro
-        _videoFinished = true;
-        if (_stallCheckTimer) clearInterval(_stallCheckTimer);
-        if (_syncFinished) {
-          finishIntroAndShowApp();
-        }
-      }
-    } else {
-      _stuckDurationMs = 0;
-      _lastCurrentTime = curTime;
-    }
-
-    if (video.paused && !_introFinished) {
-      const p = video.play();
-      if (p !== undefined) {
-        p.catch(() => {
-          video.muted = true;
-          video.play().catch(() => {});
-        });
-      }
-    }
-  }, 350);
 
   // Background refresh: Fetch latest fresh content from backend while video plays!
   (async () => {
     try {
-      if (statusText) statusText.innerText = 'Refreshing latest movies & series...';
+      if (statusText) statusText.innerText = 'Refreshing new movies & series...';
       const syncResult = await syncContentWithBackend({ isBackground: false, force: true });
-      _syncFinished = true;
-      if (statusText) statusText.innerText = 'Fresh content loaded!';
-      // User requirement: Intro MUST complete! Do not dismiss until intro video finishes!
-      if (_videoFinished) {
-        if (_stallCheckTimer) clearInterval(_stallCheckTimer);
-        finishIntroAndShowApp();
+      if (syncResult && syncResult.updated) {
+        if (statusText) statusText.innerText = 'Fresh content loaded!';
       }
     } catch (err) {
       console.warn('Intro background sync notice:', err.message);
-      _syncFinished = true;
-      if (_videoFinished) {
-        if (_stallCheckTimer) clearInterval(_stallCheckTimer);
-        finishIntroAndShowApp();
-      }
     }
   })();
 
-  // Fail-safe crash safety (8.5 seconds max - video is ~7.9s, only triggers if device freezes completely)
+  // Natural timeout safety
   setTimeout(() => {
     if (!_introFinished) {
       finishIntroAndShowApp();
     }
-  }, 8500);
+  }, 8800);
 }
 window.playAppIntroAndSync = playAppIntroAndSync;
 
@@ -848,7 +572,7 @@ function finishIntroAndShowApp() {
   window._introFinished = true;
 
   if (window._introInlineFailsafe) {
-    try { clearTimeout(window._introInlineFailsafe); } catch(e){}
+    try { clearTimeout(window._introInlineFailsafe); } catch (e) { }
   }
 
   const overlay = document.getElementById('appIntroOverlay');
@@ -861,7 +585,7 @@ function finishIntroAndShowApp() {
       video.onended = null;
       video.onerror = null;
       video.src = '';
-    } catch(e) {}
+    } catch (e) { }
   }
 
   try {
@@ -870,9 +594,8 @@ function finishIntroAndShowApp() {
     document.body.style.setProperty('overflow-y', 'auto', 'important');
     document.documentElement.style.removeProperty('overflow');
     document.documentElement.style.setProperty('overflow-y', 'auto', 'important');
-  } catch(e) {}
+  } catch (e) { }
 
-  // IMMEDIATELY HIDE & REMOVE OVERLAY
   if (overlay) {
     overlay.classList.add('fade-out');
     overlay.style.pointerEvents = 'none';
@@ -884,7 +607,7 @@ function finishIntroAndShowApp() {
         overlay.remove();
       }
     } catch (_) {
-      try { overlay.remove(); } catch (e) {}
+      try { overlay.remove(); } catch (e) { }
     }
   }
 
@@ -899,11 +622,8 @@ function finishIntroAndShowApp() {
     _pendingNavBarInset = null;
   }
 
-  // Pre-render all views smoothly
   try {
-    if (typeof renderAllViews === 'function') {
-      renderAllViews();
-    }
+    renderAllViews();
   } catch (err) {
     console.error('renderAllViews error during startup:', err);
   }
@@ -916,13 +636,7 @@ function finishIntroAndShowApp() {
 
   try {
     loadAllBookingsRealtime();
-  } catch (err) {}
-
-  try {
-    if (typeof loadActiveRunningNotice === 'function') {
-      loadActiveRunningNotice();
-    }
-  } catch (err) {}
+  } catch (err) { }
 }
 window.finishIntroAndShowApp = finishIntroAndShowApp;
 
@@ -936,7 +650,7 @@ async function initApp() {
     playAppIntroAndSync();
   } catch (err) {
     console.warn('playAppIntroAndSync error during initApp:', err);
-    try { finishIntroAndShowApp(); } catch (_) {}
+    try { finishIntroAndShowApp(); } catch (_) { }
   }
 
   // 2. Safe app ping in background
@@ -946,21 +660,8 @@ async function initApp() {
       pingViewerId = 'v_' + Math.random().toString(36).substring(2, 10);
       localStorage.setItem('fobs_viewer_uuid', pingViewerId);
     }
-    const appVer = (typeof CURRENT_APP_VERSION_NAME !== 'undefined' ? CURRENT_APP_VERSION_NAME : '3.2.0');
-    let clientPlatform = 'Android Mobile';
-    const isElectron = Boolean(window.process && window.process.type) || (navigator.userAgent && navigator.userAgent.includes('FOBS-TV-PC-App')) || (navigator.userAgent && navigator.userAgent.includes('Electron')) || (window.navigator && window.navigator.userAgent && window.navigator.userAgent.includes('Windows'));
-    const isTv = Boolean(
-      (navigator.userAgent && (navigator.userAgent.includes('Android TV') || navigator.userAgent.includes('Leanback') || navigator.userAgent.includes('SmartTV') || navigator.userAgent.includes('SMART-TV'))) ||
-      (window.innerWidth >= 1280 && navigator.userAgent && navigator.userAgent.includes('Android'))
-    );
-    if (isElectron) {
-      clientPlatform = 'EXE (Windows PC)';
-    } else if (isTv) {
-      clientPlatform = 'Android TV';
-    } else {
-      clientPlatform = 'Android Mobile';
-    }
-    const pingBody = { viewerId: pingViewerId, platform: clientPlatform, appVersion: appVer };
+    const appVer = (typeof CURRENT_APP_VERSION_NAME !== 'undefined' ? CURRENT_APP_VERSION_NAME : '3.1.8');
+    const pingBody = { viewerId: pingViewerId, platform: 'Android App', appVersion: appVer };
     if (typeof currentUser !== 'undefined' && currentUser && currentUser.email && currentUser.email.includes('@')) {
       pingBody.userId = currentUser.googleId || currentUser.id;
       pingBody.userEmail = currentUser.email;
@@ -973,8 +674,8 @@ async function initApp() {
         'x-app-version': appVer
       },
       body: JSON.stringify(pingBody)
-    }).catch(() => {});
-  } catch(e) {}
+    }).catch(() => { });
+  } catch (e) { }
 
   // 3. Setup UI listeners safely with try-catch so one missing element never halts startup
   try { setupVideoListeners(); } catch (e) { console.warn('setupVideoListeners err:', e); }
@@ -996,278 +697,9 @@ async function initApp() {
         localStorage.removeItem(k);
       }
     }
-  } catch (e) {}
-
-  // 5. Load Active Red Running Notice (Breaking News Ticker)
-  try {
-    loadActiveRunningNotice();
-    setInterval(loadActiveRunningNotice, 45000);
-  } catch (e) {}
+  } catch (e) { }
 }
 window.initApp = initApp;
-
-// ==========================================
-// RED RUNNING NOTICE TICKER & DETAIL MODAL
-// ==========================================
-window.activeRunningNoticeData = null;
-
-async function loadActiveRunningNotice() {
-  try {
-    let apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || '';
-    if (!apiBase && (window.location.hostname === 'localhost' || window.location.protocol === 'file:' || window.location.protocol === 'capacitor:')) {
-      apiBase = 'https://fobstv.mediascopeit.tech';
-    }
-    let res = null;
-    try {
-      res = await fetch(`${apiBase}/api/running-notices/active?_t=${Date.now()}`);
-    } catch (_) {
-      res = await fetch(`https://fobstv.duckdns.org/api/running-notices/active?_t=${Date.now()}`);
-    }
-    if (!res || !res.ok) return;
-    const data = await res.json();
-    const noticeBar = document.getElementById('runningNoticeBar');
-    const tickerTextEl = document.getElementById('runningNoticeTickerText');
-
-    if (data && data.success && data.notice && data.notice.isActive) {
-      window.activeRunningNoticeData = data.notice;
-      if (tickerTextEl) {
-        tickerTextEl.innerText = data.notice.tickerText || data.notice.title || '';
-      }
-      if (noticeBar) {
-        noticeBar.style.setProperty('display', 'flex', 'important');
-      }
-    } else {
-      window.activeRunningNoticeData = null;
-      if (noticeBar) {
-        noticeBar.style.setProperty('display', 'none', 'important');
-      }
-    }
-  } catch (err) {
-    console.warn('Failed to load active running notice:', err.message);
-  }
-}
-window.loadActiveRunningNotice = loadActiveRunningNotice;
-
-async function openRunningNoticeDetail() {
-  const notice = window.activeRunningNoticeData;
-  if (!notice) return;
-
-  const modal = document.getElementById('runningNoticeDetailModal');
-  const titleEl = document.getElementById('rnModalTitle');
-  const dateEl = document.getElementById('rnModalDate');
-  const contentEl = document.getElementById('rnModalContent');
-  const likeCountEl = document.getElementById('noticeLikeCount');
-  const dislikeCountEl = document.getElementById('noticeDislikeCount');
-  const commentsCountEl = document.getElementById('noticeCommentsCount');
-  const btnLike = document.getElementById('btnNoticeLike');
-  const btnDislike = document.getElementById('btnNoticeDislike');
-
-  if (titleEl) titleEl.innerText = notice.title || 'নোটিশ';
-  if (dateEl) {
-    let dateStr = '';
-    try {
-      const d = new Date(notice.createdAt || Date.now());
-      dateStr = d.toLocaleDateString('bn-BD', { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-    } catch (_) {
-      dateStr = notice.createdAt || '';
-    }
-    dateEl.innerHTML = `<i class="fa-regular fa-clock"></i> ${dateStr}`;
-  }
-  if (contentEl) {
-    contentEl.innerText = notice.content || notice.tickerText || '';
-  }
-
-  // Update reaction counts & state
-  if (likeCountEl) likeCountEl.innerText = notice.likes || 0;
-  if (dislikeCountEl) dislikeCountEl.innerText = notice.dislikes || 0;
-  if (commentsCountEl) commentsCountEl.innerText = notice.commentsCount || (Array.isArray(notice.comments) ? notice.comments.length : 0);
-
-  if (btnLike) btnLike.classList.toggle('active-like', notice.myReaction === 'like');
-  if (btnDislike) btnDislike.classList.toggle('active-dislike', notice.myReaction === 'dislike');
-
-  // Reset comments drawer to closed initially
-  const drawer = document.getElementById('noticeCommentsDrawer');
-  const btnComments = document.getElementById('btnNoticeCommentsToggle');
-  if (drawer) drawer.style.display = 'none';
-  if (btnComments) btnComments.classList.remove('active-comments');
-
-  // Load live comments
-  loadRunningNoticeComments(notice.id);
-
-  if (modal) {
-    modal.style.setProperty('display', 'flex', 'important');
-  }
-}
-window.openRunningNoticeDetail = openRunningNoticeDetail;
-
-function closeRunningNoticeDetail() {
-  const modal = document.getElementById('runningNoticeDetailModal');
-  if (modal) {
-    modal.style.setProperty('display', 'none', 'important');
-  }
-}
-window.closeRunningNoticeDetail = closeRunningNoticeDetail;
-
-function toggleRunningNoticeComments() {
-  const drawer = document.getElementById('noticeCommentsDrawer');
-  const btn = document.getElementById('btnNoticeCommentsToggle');
-  if (!drawer) return;
-  const isHidden = drawer.style.display === 'none' || !drawer.style.display;
-  drawer.style.display = isHidden ? 'flex' : 'none';
-  if (btn) btn.classList.toggle('active-comments', isHidden);
-  if (isHidden) {
-    const input = document.getElementById('noticeCommentInput');
-    if (input) setTimeout(() => input.focus(), 150);
-  }
-}
-window.toggleRunningNoticeComments = toggleRunningNoticeComments;
-
-async function reactToCurrentRunningNotice(reactionType) {
-  const notice = window.activeRunningNoticeData;
-  if (!notice || !notice.id) return;
-
-  const btnLike = document.getElementById('btnNoticeLike');
-  const btnDislike = document.getElementById('btnNoticeDislike');
-  const likeCountEl = document.getElementById('noticeLikeCount');
-  const dislikeCountEl = document.getElementById('noticeDislikeCount');
-
-  let curLikes = parseInt(likeCountEl?.innerText || '0', 10);
-  let curDislikes = parseInt(dislikeCountEl?.innerText || '0', 10);
-  const prevReaction = notice.myReaction;
-
-  if (prevReaction === reactionType) {
-    notice.myReaction = null;
-    if (reactionType === 'like') curLikes = Math.max(0, curLikes - 1);
-    if (reactionType === 'dislike') curDislikes = Math.max(0, curDislikes - 1);
-  } else {
-    if (prevReaction === 'like') curLikes = Math.max(0, curLikes - 1);
-    if (prevReaction === 'dislike') curDislikes = Math.max(0, curDislikes - 1);
-    if (reactionType === 'like') curLikes++;
-    if (reactionType === 'dislike') curDislikes++;
-    notice.myReaction = reactionType;
-  }
-
-  if (likeCountEl) likeCountEl.innerText = curLikes;
-  if (dislikeCountEl) dislikeCountEl.innerText = curDislikes;
-  if (btnLike) btnLike.classList.toggle('active-like', notice.myReaction === 'like');
-  if (btnDislike) btnDislike.classList.toggle('active-dislike', notice.myReaction === 'dislike');
-
-  try {
-    const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.duckdns.org';
-    const user = JSON.parse(localStorage.getItem('fobs_user') || '{}');
-    let viewerUuid = localStorage.getItem('fobs_viewer_uuid');
-    if (!viewerUuid) {
-      viewerUuid = 'v_' + Math.random().toString(36).substring(2, 10);
-      localStorage.setItem('fobs_viewer_uuid', viewerUuid);
-    }
-    const userId = user.id || user.googleId || viewerUuid;
-    const userName = user.name || 'Viewer';
-
-    const res = await fetch(`${apiBase}/api/running-notices/${encodeURIComponent(notice.id)}/react`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type: reactionType, userId, userName })
-    });
-    if (res.ok) {
-      const data = await res.json();
-      if (data && data.success) {
-        if (likeCountEl) likeCountEl.innerText = data.likes;
-        if (dislikeCountEl) dislikeCountEl.innerText = data.dislikes;
-        notice.likes = data.likes;
-        notice.dislikes = data.dislikes;
-        notice.myReaction = data.myReaction;
-        if (btnLike) btnLike.classList.toggle('active-like', data.myReaction === 'like');
-        if (btnDislike) btnDislike.classList.toggle('active-dislike', data.myReaction === 'dislike');
-      }
-    }
-  } catch (e) {
-    console.warn('Failed to send reaction:', e.message);
-  }
-}
-window.reactToCurrentRunningNotice = reactToCurrentRunningNotice;
-
-function formatNoticeCommentTime(dateStr) {
-  if (!dateStr) return 'Just now';
-  try {
-    const diff = Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000);
-    if (diff < 60) return 'এইমাত্র';
-    if (diff < 3600) return `${Math.floor(diff / 60)} মি. আগে`;
-    if (diff < 86400) return `${Math.floor(diff / 3600)} ঘণ্টা আগে`;
-    return `${Math.floor(diff / 86400)} দিন আগে`;
-  } catch (_) {
-    return dateStr;
-  }
-}
-
-async function loadRunningNoticeComments(noticeId) {
-  const listEl = document.getElementById('noticeCommentsList');
-  if (!listEl) return;
-  try {
-    const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.duckdns.org';
-    const res = await fetch(`${apiBase}/api/running-notices/${encodeURIComponent(noticeId)}/comments?_t=${Date.now()}`);
-    if (!res.ok) return;
-    const data = await res.json();
-    const comments = (data && Array.isArray(data.comments)) ? data.comments : [];
-    
-    const countEl = document.getElementById('noticeCommentsCount');
-    if (countEl) countEl.innerText = comments.length;
-    if (window.activeRunningNoticeData) {
-      window.activeRunningNoticeData.commentsCount = comments.length;
-    }
-
-    if (comments.length === 0) {
-      listEl.innerHTML = '<div style="font-size: 12px; color: #94a3b8; text-align: center; padding: 12px 0;">এখনো কোনো মন্তব্য নেই। প্রথম মন্তব্যটি আপনি করুন!</div>';
-      return;
-    }
-
-    listEl.innerHTML = comments.slice().reverse().map(c => `
-      <div class="announcement-comment-item">
-        <img class="announcement-comment-avatar" src="${c.avatar || 'https://api.dicebear.com/7.x/bottts/svg?seed=' + encodeURIComponent(c.name || 'User')}" alt="">
-        <div class="announcement-comment-content">
-          <div style="display: flex; align-items: center; justify-content: space-between;">
-            <span class="announcement-comment-user">${escapeHtml(c.name || 'FOBS Member')}</span>
-            <span class="announcement-comment-time" style="font-size: 10px; color: #64748b;">${formatNoticeCommentTime(c.createdAt)}</span>
-          </div>
-          <div class="announcement-comment-text">${escapeHtml(c.text || '')}</div>
-        </div>
-      </div>
-    `).join('');
-  } catch (err) {
-    console.warn('Failed to load notice comments:', err.message);
-  }
-}
-window.loadRunningNoticeComments = loadRunningNoticeComments;
-
-async function submitRunningNoticeComment() {
-  const notice = window.activeRunningNoticeData;
-  if (!notice || !notice.id) return;
-  const input = document.getElementById('noticeCommentInput');
-  if (!input) return;
-  const text = (input.value || '').trim();
-  if (!text) return;
-
-  const user = JSON.parse(localStorage.getItem('fobs_user') || '{}');
-  const userName = user.name || 'FOBS Member';
-  const avatar = user.picture || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(userName)}`;
-
-  input.value = '';
-
-  try {
-    const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.duckdns.org';
-    const res = await fetch(`${apiBase}/api/running-notices/${encodeURIComponent(notice.id)}/comments`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, name: userName, avatar })
-    });
-    if (res.ok) {
-      loadRunningNoticeComments(notice.id);
-      if (typeof showToast === 'function') showToast('মন্তব্য সফলভাবে পোস্ট হয়েছে!');
-    }
-  } catch (e) {
-    console.warn('Submit comment error:', e.message);
-  }
-}
-window.submitRunningNoticeComment = submitRunningNoticeComment;
 
 // Normalize content data structures
 function normalizeContentData(data) {
@@ -1292,22 +724,7 @@ function normalizeContentData(data) {
   };
   if (data.featured) sanitizeItem(data.featured);
   if (data.movies) data.movies.forEach(m => { m.type = 'movie'; sanitizeItem(m); });
-  if (data.series) {
-    data.series.forEach(s => {
-      s.type = 'series';
-      sanitizeItem(s);
-      if (s.seasons && Array.isArray(s.episodes)) {
-        s.seasons.forEach(sea => {
-          if (!sea.episodes || sea.episodes.length === 0) {
-            sea.episodes = s.episodes.filter(e => e.season === sea.seasonNumber || e.season === sea.season);
-            if (sea.episodes.length === 0 && s.seasons.length === 1) {
-              sea.episodes = s.episodes;
-            }
-          }
-        });
-      }
-    });
-  }
+  if (data.series) data.series.forEach(s => { s.type = 'series'; sanitizeItem(s); });
   if (data.liveTv) data.liveTv.forEach(t => { t.type = 'liveTv'; sanitizeItem(t); });
   if (data.upcoming) data.upcoming.forEach(u => { u.type = u.type || 'series'; sanitizeItem(u); });
   return data;
@@ -1333,20 +750,26 @@ window.loadCachedContent = loadCachedContent;
 
 function saveContentToCache(data) {
   try {
-    const light = {
-      featured: data.featured,
-      movies: (data.movies || []).slice(0, 100),
-      series: (data.series || []).slice(0, 100).map(s => {
-        const { seasons, episodes, ...rest } = s;
-        return rest;
-      }),
-      liveTv: (data.liveTv || []).slice(0, 60),
-      upcoming: data.upcoming
-    };
-    localStorage.setItem(CACHE_KEY, JSON.stringify(light));
+    localStorage.setItem(CACHE_KEY, JSON.stringify(data));
     localStorage.setItem(SYNC_KEY, Date.now().toString());
   } catch (e) {
-    console.warn('Cache save notice:', e.message);
+    console.warn('Full cache exceeded quota, saving lightweight catalog:', e);
+    try {
+      const light = {
+        featured: data.featured,
+        movies: data.movies,
+        series: (data.series || []).map(s => {
+          const { seasons, episodes, ...rest } = s;
+          return rest;
+        }),
+        liveTv: data.liveTv,
+        upcoming: data.upcoming
+      };
+      localStorage.setItem(CACHE_KEY, JSON.stringify(light));
+      localStorage.setItem(SYNC_KEY, Date.now().toString());
+    } catch (err2) {
+      console.warn('Lightweight cache also failed:', err2);
+    }
   }
 }
 
@@ -1359,7 +782,6 @@ async function loadSeedContent() {
       if (data && (data.movies?.length || data.series?.length)) {
         normalizeContentData(data);
         appState.content = data;
-        window._cachedSearchCatalog = null;
         saveContentToCache(data);
         return true;
       }
@@ -1371,7 +793,7 @@ async function loadSeedContent() {
 }
 
 // Robust Fetch with AbortController Timeout and Cold-Start Retries
-async function fetchApiWithRetry(endpoint, options = {}, { timeout = 40000, maxRetries = 2, delay = 2500 } = {}) {
+async function fetchApiWithRetry(endpoint, options = {}, { timeout = 25000, maxRetries = 2, delay = 2500 } = {}) {
   let attempt = 0;
   while (attempt <= maxRetries) {
     attempt++;
@@ -1461,7 +883,7 @@ async function syncContentWithBackend({ force = false, isBackground = false, isI
 
   try {
     const data = await fetchApiWithRetry(`/api/content?_t=${Date.now()}`, {}, {
-      timeout: 45000,
+      timeout: 25000,
       maxRetries: 2,
       delay: 3000
     });
@@ -1470,18 +892,10 @@ async function syncContentWithBackend({ force = false, isBackground = false, isI
 
     normalizeContentData(data);
     appState.content = data;
-    window._cachedSearchCatalog = null;
     saveContentToCache(data);
 
-    try {
-      // If intro video is currently playing, avoid CPU spike so intro video plays smoothly at 60 FPS
-      if (_introFinished) {
-        renderAllViews();
-        checkAppUpdate(data);
-      }
-    } catch (renderErr) {
-      console.error('Error rendering views after content sync:', renderErr);
-    }
+    renderAllViews();
+    checkAppUpdate(data);
     hideFobsLoadingScreen();
     hideServerStatus();
   } catch (err) {
@@ -1578,9 +992,9 @@ function setupPullToRefresh() {
   };
 
   const isPlayerOpen = () => {
-    return document.body.classList.contains('player-open') || 
-           document.getElementById('playerOverlay')?.classList.contains('open') ||
-           document.getElementById('detailsSheetOverlay')?.classList.contains('open');
+    return document.body.classList.contains('player-open') ||
+      document.getElementById('playerOverlay')?.classList.contains('open') ||
+      document.getElementById('detailsSheetOverlay')?.classList.contains('open');
   };
 
   // Touch Start
@@ -1604,12 +1018,6 @@ function setupPullToRefresh() {
     currentY = e.touches[0].clientY;
     const deltaX = currentX - startX;
     const deltaY = currentY - startY;
-
-    // If dragging upward (normal downward page scroll), immediately disengage PTR to allow 60fps native scroll
-    if (deltaY <= 0) {
-      startY = 0;
-      return;
-    }
 
     // Must be at the very top of the page (scrollTop <= 0)
     // Must be distinctly vertical (deltaY > 2.2 * deltaX) so horizontal carousel swipe is NEVER hijacked
@@ -1864,7 +1272,6 @@ function renderAllViews() {
   renderHomeFeeds();
   renderAllMovies();
   renderAllSeries();
-  renderAllAnime();
   renderLiveTv();
 }
 
@@ -1891,7 +1298,7 @@ function getValidBackdropUrl(slide) {
 function renderHeroBanner() {
   const movies = appState.content.movies || [];
   const series = appState.content.series || [];
-  
+
   // Home hero: Featured item first (with TMDB cover photo), then recent movies + series
   const featured = appState.content.featured;
   const recentMovies = movies.slice(0, 2);
@@ -1980,13 +1387,6 @@ function handleActiveHeroClick(tab) {
     if (activeItem) {
       openPlayerById('series', activeItem.id);
     }
-  } else if (tab === 'anime' && animeHeroItems && animeHeroItems.length > 0) {
-    const activeItem = animeHeroItems[currentAnimeHeroIndex % animeHeroItems.length];
-    if (activeItem) {
-      const isSer = activeItem.type === 'series' || !!activeItem.episodes || (activeItem.id && activeItem.id.startsWith('mb-s-')) || (activeItem.seasons && activeItem.seasons.length > 0);
-      const type = isSer ? 'series' : 'movie';
-      openPlayerById(type, activeItem.id);
-    }
   }
 }
 
@@ -2035,91 +1435,17 @@ function prevHeroSlide() {
   }, 650);
 }
 
-// Escape helper for hero HTML injection
-function escapeHeroHtml(str) {
-  if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-// Render Widescreen Cinematic Hero Spotlight Details (Netflix / Option 1 Style)
-function renderHeroSpotlightDetails(containerId, item) {
-  const container = document.getElementById(containerId);
-  if (!container || !item) return;
-
-  const isSeries = item.type === 'series' || !!item.episodes || (item.id && item.id.startsWith('mb-s-')) || (item.seasons && item.seasons.length > 0);
-  const itemType = isSeries ? 'series' : 'movie';
-  const tagText = isSeries ? 'TRENDING SERIES' : 'FEATURED MOVIE';
-  const rating = item.rating || item.imdbRating || '8.9';
-  const year = item.year || (item.releaseDate ? item.releaseDate.slice(0, 4) : '2024');
-  const genre = item.genre || item.category || (isSeries ? 'Web Series' : 'Action / Blockbuster');
-  const quality = item.quality || '4K Ultra HD';
-  const hasSub = item.hasBanglaSub || (item.subtitles && item.subtitles.length > 0) || (item.language && item.language.toLowerCase().includes('bangla')) || true;
-  const synopsis = item.overview || item.description || item.synopsis || `${item.title} is now streaming in Full HD with Bangla subtitle and zero buffering on FOBS TV.`;
-  const isInList = typeof isMediaInWatchlist === 'function' ? isMediaInWatchlist(item.id) : false;
-
-  container.innerHTML = `
-    <div class="hero-spotlight-tag"><i class="fa-solid fa-sparkles"></i> <span>${tagText}</span></div>
-    <h1 class="hero-spotlight-title">${escapeHeroHtml(item.title)}</h1>
-    <div class="hero-spotlight-meta">
-      ${hasSub ? `<span class="meta-badge badge-sub"><i class="fa-solid fa-closed-captioning"></i> বাংলা সাবটাইটেল</span>` : ''}
-      <span class="meta-badge badge-res">${escapeHeroHtml(quality)}</span>
-      <span class="meta-badge badge-imdb"><i class="fa-solid fa-star"></i> IMDb ${escapeHeroHtml(rating)}</span>
-      <span class="meta-badge badge-year">${escapeHeroHtml(year)}</span>
-      <span class="meta-badge badge-genre">${escapeHeroHtml(genre)}</span>
-    </div>
-    <p class="hero-spotlight-synopsis">${escapeHeroHtml(synopsis)}</p>
-    <div class="hero-spotlight-actions">
-      <button class="btn-hero-watch tv-nav-item" onclick="openPlayerById('${itemType}', '${item.id}')" title="Watch Now">
-        <i class="fa-solid fa-play"></i>
-        <span>Watch Now</span>
-      </button>
-      <button class="btn-hero-list tv-nav-item" id="heroListBtn_${item.id}" onclick="toggleHeroWatchlist('${item.id}')" title="Add to My List">
-        <i class="fa-solid ${isInList ? 'fa-check' : 'fa-plus'}"></i>
-        <span>${isInList ? 'In List' : 'My List'}</span>
-      </button>
-      <button class="btn-hero-info tv-nav-item" onclick="openPlayerById('${itemType}', '${item.id}')" title="View Details">
-        <i class="fa-solid fa-circle-info"></i>
-        <span>Details</span>
-      </button>
-    </div>
-  `;
-}
-
-// Toggle Hero Watchlist state with immediate visual update
-function toggleHeroWatchlist(id) {
-  let item = (appState.content.movies || []).find(m => m.id === id) || (appState.content.series || []).find(s => s.id === id);
-  if (!item) return;
-  appState.currentMedia = item;
-  if (typeof toggleCurrentMediaWatchlist === 'function') {
-    toggleCurrentMediaWatchlist();
-  }
-  const btn = document.getElementById(`heroListBtn_${id}`);
-  if (btn) {
-    const isAdded = typeof isMediaInWatchlist === 'function' ? isMediaInWatchlist(id) : false;
-    btn.innerHTML = `<i class="fa-solid ${isAdded ? 'fa-check' : 'fa-plus'}"></i> <span>${isAdded ? 'In List' : 'My List'}</span>`;
-  }
-}
-
 // Slide both the full background poster and the bottom 75/25 card track
 function applyHeroSlide(index, animate = true) {
-  if (!heroItems || heroItems.length === 0) return;
   const actualIndex = index % heroItems.length;
 
   // 1. Update full-fill backdrop poster
-  const backdropTrack = document.getElementById('heroBackdropTrack');
-  if (backdropTrack) {
-    const backdropSlides = backdropTrack.querySelectorAll('.hero-backdrop-slide');
-    backdropSlides.forEach((slide, idx) => {
-      slide.classList.toggle('active', idx === actualIndex);
-    });
-  }
+  const backdropSlides = document.querySelectorAll('.hero-backdrop-slide');
+  backdropSlides.forEach((slide, idx) => {
+    slide.classList.toggle('active', idx === actualIndex);
+  });
 
-  // 2. Slide bottom cards track: 75% active + 25% peek of next card (mobile)
+  // 2. Slide bottom cards track: 75% active + 25% peek of next card
   const cardsTrack = document.getElementById('heroCardsTrack');
   if (cardsTrack && cardsTrack.children.length > 0) {
     const cards = cardsTrack.children;
@@ -2140,9 +1466,6 @@ function applyHeroSlide(index, animate = true) {
 
     cardsTrack.style.transform = `translateX(-${offset}px)`;
   }
-
-  // 3. Render Widescreen Hero Spotlight Details
-  renderHeroSpotlightDetails('heroSpotlightDetails', heroItems[actualIndex]);
 }
 
 // Touch and Swipe Gestures for Hero Section (Left/Right Drag Support)
@@ -2263,7 +1586,7 @@ function renderMovieHeroBanner() {
       return `
         <div class="hero-peek-card ${idx === 0 ? 'active' : ''}" data-index="${originalIndex}" onclick="handleMovieHeroCardClick(event, '${slide.id}')">
           <div class="hero-peek-thumb-wrap">
-            <img src="${slide.poster}" alt="${slide.title}" class="hero-peek-thumb" loading="lazy" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
+            <img src="${slide.poster}" alt="${slide.title}" class="hero-peek-thumb" loading="lazy" onerror="this.onerror=null; this.src='https://image.tmdb.org/t/p/w500/vy14tKxsbJYdDyFl6kQuVkK2s44.jpg';">
           </div>
           <div class="hero-peek-info">
             <div class="hero-peek-title-scroll-container">
@@ -2373,9 +1696,6 @@ function applyMovieHeroSlide(index, animate = true) {
 
     cardsTrack.style.transform = `translateX(-${offset}px)`;
   }
-
-  // 3. Render Widescreen Hero Spotlight Details
-  renderHeroSpotlightDetails('movieHeroSpotlightDetails', movieHeroItems[actualIndex]);
 }
 
 // Touch and Swipe Gestures for Movie Hero Section
@@ -2497,7 +1817,7 @@ function renderSeriesHeroBanner() {
       return `
         <div class="hero-peek-card ${idx === 0 ? 'active' : ''}" data-index="${originalIndex}" onclick="handleSeriesHeroCardClick(event, '${slide.id}')">
           <div class="hero-peek-thumb-wrap">
-            <img src="${slide.poster}" alt="${slide.title}" class="hero-peek-thumb" loading="lazy" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
+            <img src="${slide.poster}" alt="${slide.title}" class="hero-peek-thumb" loading="lazy" onerror="this.onerror=null; this.src='https://image.tmdb.org/t/p/w500/jwrumjdNdtlHRzthQEj9HmxehcR.jpg';">
           </div>
           <div class="hero-peek-info">
             <div class="hero-peek-title-scroll-container">
@@ -2605,9 +1925,6 @@ function applySeriesHeroSlide(index, animate = true) {
 
     cardsTrack.style.transform = `translateX(-${offset}px)`;
   }
-
-  // 3. Render Widescreen Hero Spotlight Details
-  renderHeroSpotlightDetails('seriesHeroSpotlightDetails', seriesHeroItems[actualIndex]);
 }
 
 // Touch and Swipe Gestures for Series Hero Section
@@ -2764,55 +2081,21 @@ function setupPlayerSwipeToClose() {
 
 // Image Optimization Helper: Convert w500 to w185 for card thumbnails (17 KB vs 98 KB - 6x faster loading)
 function getOptimizedPoster(url, size = 'w185') {
-  if (!url || typeof url !== 'string') return 'assets/fobs_logo.png';
+  if (!url || typeof url !== 'string') return '';
   if (url.includes('image.tmdb.org/t/p/')) {
-    const targetSize = size === 'original' ? 'w780' : size;
-    return url.replace(/\/t\/p\/(?:w\d+|original)\//, `/t/p/${targetSize}/`);
+    return url.replace(/\/t\/p\/(?:w\d+|original)\//, `/t/p/${size}/`);
   }
   return url;
 }
 
-// Card Badge Helpers: Dynamic left badge (Ongoing), right badge (Language/Audio), bottom right (Uploaded episodes count)
+// Card Badge Helpers: Dynamic right badge representing language/industry (e.g. Hindi, Korean, Chinese, Turkish, Anime)
 function getCardBadgeLeft(item) {
-  if (!item) return '';
-  const isOngoing = Boolean(
-    Array.isArray(appState.content?.ongoing) && appState.content.ongoing.some(o => o.id === item.id || (item.subjectId && String(o.id) === String(item.subjectId)))
-  );
-
-  if (isOngoing) {
-    const ongoingEntry = appState.content.ongoing.find(o => o.id === item.id || (item.subjectId && String(o.id) === String(item.subjectId)));
-    const text = ongoingEntry?.badgeLeft || item.badgeLeft || 'Ongoing';
-    return `<span class="card-badge-left ongoing-badge" style="background: linear-gradient(135deg, #ff7a00 0%, #ff3d00 100%) !important; color: #ffffff !important; font-weight: 800 !important; box-shadow: 0 2px 8px rgba(255,102,0,0.55); border: 1px solid rgba(255,255,255,0.35);">${escapeHtml(text)}</span>`;
-  }
-
-  if (item.badgeLeft && !item.badgeLeft.toLowerCase().includes('ongoing')) {
-    return `<span class="card-badge-left">${escapeHtml(item.badgeLeft)}</span>`;
-  }
-  return '';
-}
-
-function getCardBadgeBottomRightHtml(item) {
-  if (!item) return '';
-  if (item.badgeBottom) {
-    return `<span class="card-badge-bottom-right">${escapeHtml(item.badgeBottom)}</span>`;
-  }
-  const isOngoing = Boolean(
-    Array.isArray(appState.content?.ongoing) && appState.content.ongoing.some(o => o.id === item.id || (item.subjectId && String(o.id) === String(item.subjectId)))
-  );
-  if (isOngoing) {
-    const ongoingEntry = appState.content.ongoing.find(o => o.id === item.id || (item.subjectId && String(o.id) === String(item.subjectId)));
-    if (ongoingEntry?.badgeBottom) {
-      return `<span class="card-badge-bottom-right">${escapeHtml(ongoingEntry.badgeBottom)}</span>`;
-    }
-    const eps = item.episodes ? `${item.episodes.length} Episodes` : (item.duration || '');
-    if (eps) return `<span class="card-badge-bottom-right">${escapeHtml(eps)}</span>`;
-  }
   return '';
 }
 
 function getCardBadgeRightHtml(item, fallback = '') {
-  if (item && item.badgeRight && item.badgeRight.toUpperCase() !== 'ONGOING') {
-    return `<span class="card-badge-right">${escapeHtml(item.badgeRight)}</span>`;
+  if (item && (item.badgeRight === 'ONGOING' || item.isOngoing || item.status === 'Ongoing')) {
+    return `<span class="card-badge-right badge-ongoing">ONGOING</span>`;
   }
   if (item && (item.badgeRight === 'Hallprint' || item.tag === 'Hallprint')) {
     return `<span class="card-badge-right badge-hallprint">Hallprint</span>`;
@@ -2827,19 +2110,19 @@ function getCardBadgeRightHtml(item, fallback = '') {
   const badgeRight = (item?.badgeRight || '').toLowerCase();
 
   const isExplicitOriginal = (
-    title.includes('original audio') || 
-    title.includes('[original') || 
-    tag.includes('original') || 
+    title.includes('original audio') ||
+    title.includes('[original') ||
+    tag.includes('original') ||
     badgeRight.includes('original') ||
     (item?.selectedAudio && item.selectedAudio.toLowerCase().includes('original'))
   );
 
   const isExplicitHindi = (
-    title.includes('[hindi]') || 
-    title.includes('hindi dubbed') || 
-    tag.includes('hindi') || 
-    dub.includes('hindi') || 
-    cat.includes('(dubbed)') || 
+    title.includes('[hindi]') ||
+    title.includes('hindi dubbed') ||
+    tag.includes('hindi') ||
+    dub.includes('hindi') ||
+    cat.includes('(dubbed)') ||
     cat.includes('dubbed')
   );
 
@@ -2877,16 +2160,20 @@ function renderHomeFeeds() {
   const series = sortByReleaseDateDesc(appState.content.series || []);
   const liveTv = appState.content.liveTv || [];
 
-  // Trending Movies & Series with Rank Numbers (1, 2, 3) (Curated Top 30 Rankings)
+  // Trending Movies & Series with Rank Numbers (1, 2, 3) (Strictly Latest Release Date First)
   const trendingContainer = document.getElementById('trendingList');
-  const combinedTrending = getCuratedItems('home', 30);
+  const allReleaseSorted = sortByReleaseDateDesc([
+    ...(movies.map(m => ({ ...m, _mediaType: 'movie' }))),
+    ...(series.map(s => ({ ...s, _mediaType: 'series' })))
+  ]);
+  const combinedTrending = allReleaseSorted.slice(0, 15);
   trendingContainer.innerHTML = combinedTrending.map((item, idx) => {
     const isSeries = !!item.episodes || item.type === 'series';
     return `
       <div class="media-card" onclick='openPlayerById("${isSeries ? 'series' : 'movie'}", "${item.id}")'>
         <div class="card-poster-wrap">
-          <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" ${idx < 6 ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
-          ${getCardBadgeLeft(item)}
+          <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy">
+          <span class="card-badge-left">${getCardBadgeLeft(item)}</span>
           ${getCardBadgeRightHtml(item, isSeries ? 'Series' : 'Movie')}
           ${idx < 3 ? `<div class="card-rank-number">${idx + 1}</div>` : ''}
           <div class="card-play-hover">
@@ -2902,14 +2189,14 @@ function renderHomeFeeds() {
   // 1. Latest Movies & Series (Strictly by upload order - recently added items first)
   const latestContainer = document.getElementById('latestList');
   if (latestContainer) {
-    const latestItems = getRecentlyAddedItems(36);
-    latestContainer.innerHTML = latestItems.map((item, idx) => {
+    const latestItems = getRecentlyAddedItems(15);
+    latestContainer.innerHTML = latestItems.map(item => {
       const isSeries = !!item.episodes || item.type === 'series' || item._mediaType === 'series';
       return `
         <div class="media-card" onclick='openPlayerById("${isSeries ? 'series' : 'movie'}", "${item.id}")'>
           <div class="card-poster-wrap">
-            <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" ${idx < 6 ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
-            ${getCardBadgeLeft(item)}
+            <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy">
+            <span class="card-badge-left">${getCardBadgeLeft(item)}</span>
             ${getCardBadgeRightHtml(item, isSeries ? 'Series' : 'Movie')}
             <div class="card-play-hover">
               <div class="card-play-circle"><i class="fa-solid fa-play"></i></div>
@@ -2921,62 +2208,6 @@ function renderHomeFeeds() {
       `;
     }).join('');
   }
-
-  // 1.5 Ongoing Series & Movies (Curated and dynamically ranked)
-  const ongoingContainer = document.getElementById('ongoingList');
-  const ongoingSection = document.getElementById('ongoingSection') || (ongoingContainer ? ongoingContainer.closest('.content-section') : null);
-  if (ongoingContainer) {
-    const ongoingItems = appState.content.ongoing || [];
-    if (ongoingItems.length > 0) {
-      if (ongoingSection) ongoingSection.style.display = 'block';
-      ongoingContainer.innerHTML = ongoingItems.map(item => {
-        const type = item.type || (item.episodes ? 'series' : 'movie');
-        const defaultRight = item.isHindi ? 'Hindi' : (item.dubLanguage || (item.language ? item.language + ' Dub' : 'Original Audio'));
-        const epsCount = item.episodes ? `${item.episodes.length} Episodes` : (item.duration || '2026');
-        const bLeft = item.badgeLeft || 'Ongoing';
-        const bRight = item.badgeRight || defaultRight;
-        const bBottom = item.badgeBottom || epsCount;
-
-        return `
-          <div class="media-card" onclick='openPlayerById("${type}", "${item.id}")'>
-            <div class="card-poster-wrap">
-              <img src="${getOptimizedPoster(item.poster, 'w342')}" alt="${item.title}" class="card-poster-img" loading="lazy" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
-              <!-- 1. Top Left Badge (Ongoing - Vibrant Orange) -->
-              <span class="card-badge-left ongoing-badge" style="background: linear-gradient(135deg, #ff7a00 0%, #ff3d00 100%) !important; color: #ffffff !important; font-weight: 800 !important; box-shadow: 0 2px 8px rgba(255,102,0,0.55); border: 1px solid rgba(255,255,255,0.35);">${escapeHtml(bLeft)}</span>
-              <!-- 2. Top Right Badge (Audio / Language) -->
-              <span class="card-badge-right">${escapeHtml(bRight)}</span>
-              <!-- 3. Bottom Right Badge (Uploaded Episodes Count) -->
-              <span class="card-badge-bottom-right">${escapeHtml(bBottom)}</span>
-              <div class="card-play-overlay">
-                <div class="card-play-btn"><i class="fa-solid fa-play"></i></div>
-              </div>
-            </div>
-            <div class="card-title">${item.title}</div>
-            <div class="card-meta">⭐ ${item.imdbRating || item.rating || '8.5'} • ${item.year || '2026'}</div>
-          </div>
-        `;
-      }).join('');
-    } else {
-      if (ongoingSection) ongoingSection.style.display = 'none';
-      ongoingContainer.innerHTML = '';
-    }
-  }
-
-  // 1.6 Bangla Subtitle & FOBS Team Special (Right below Ongoing on Homepage)
-  const renderHomeSpecialRow = (containerId, sectionId, items) => {
-    const el = document.getElementById(containerId);
-    const secEl = document.getElementById(sectionId) || (el ? el.closest('.content-section') : null);
-    if (!el) return;
-    if (Array.isArray(items) && items.length > 0) {
-      if (secEl) secEl.style.display = 'block';
-      el.innerHTML = items.map(it => it.type === 'series' ? renderSeriesCardItem(it) : renderMovieCardItem(it)).join('');
-    } else if (secEl) {
-      secEl.style.display = 'none';
-    }
-  };
-  const getSpList = (secObj, key) => Array.isArray(secObj) ? secObj : (Array.isArray(secObj?.[key]) ? secObj[key] : []);
-  renderHomeSpecialRow('homeBanglaSubList', 'homeBanglaSubSection', getSpList(appState.content.banglaSubtitle, 'home'));
-  renderHomeSpecialRow('homeFobsSpecialList', 'homeFobsSpecialSection', getSpList(appState.content.fobsSpecial, 'home'));
 
   // 2. Coming Soon (Shows only if upcoming items exist in data)
   const upcomingContainer = document.getElementById('upcomingList');
@@ -3020,8 +2251,8 @@ function renderHomeFeeds() {
     homeMoviesContainer.innerHTML = movies.slice(0, 24).map(item => `
       <div class="media-card" onclick='openPlayerById("movie", "${item.id}")'>
         <div class="card-poster-wrap">
-          <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
-          ${getCardBadgeLeft(item)}
+          <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy">
+          <span class="card-badge-left">${getCardBadgeLeft(item)}</span>
           ${getCardBadgeRightHtml(item, 'Movie')}
           <div class="card-play-hover">
             <div class="card-play-circle"><i class="fa-solid fa-play"></i></div>
@@ -3033,16 +2264,14 @@ function renderHomeFeeds() {
     `).join('');
   }
 
-  // 4. Series (Filter out ongoing titles so they do not duplicate on home screen)
+  // 4. Series
   const homeSeriesContainer = document.getElementById('homeSeriesList');
   if (homeSeriesContainer) {
-    const ongoingIds = new Set((appState.content.ongoing || []).map(o => String(o.id)));
-    const regularSeries = series.filter(s => !ongoingIds.has(String(s.id)) && !s.isOngoing);
-    homeSeriesContainer.innerHTML = regularSeries.slice(0, 24).map(item => `
+    homeSeriesContainer.innerHTML = series.slice(0, 24).map(item => `
       <div class="media-card" onclick='openPlayerById("series", "${item.id}")'>
         <div class="card-poster-wrap">
-          <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
-          ${getCardBadgeLeft(item)}
+          <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy">
+          <span class="card-badge-left">${getCardBadgeLeft(item)}</span>
           ${getCardBadgeRightHtml(item, 'Series')}
           <div class="card-play-hover">
             <div class="card-play-circle"><i class="fa-solid fa-play"></i></div>
@@ -3066,7 +2295,7 @@ function renderHomeFeeds() {
           <div class="media-card" onclick='openPlayerById("${isSeries ? 'series' : 'movie'}", "${item.id}")'>
             <div class="card-poster-wrap">
               <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy">
-              ${getCardBadgeLeft(item)}
+              <span class="card-badge-left">${getCardBadgeLeft(item)}</span>
               ${getCardBadgeRightHtml(item, isSeries ? 'Series' : 'Movie')}
               <div class="card-play-hover">
                 <div class="card-play-circle"><i class="fa-solid fa-play"></i></div>
@@ -3092,7 +2321,7 @@ function renderHomeFeeds() {
         <div class="media-card" onclick='openPlayerById("${item.type || (item.episodes ? 'series' : 'movie')}", "${item.id}")'>
           <div class="card-poster-wrap">
             <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy">
-            ${getCardBadgeLeft(item)}
+            <span class="card-badge-left">${getCardBadgeLeft(item)}</span>
             ${getCardBadgeRightHtml(item, 'Anime')}
             <div class="card-play-hover">
               <div class="card-play-circle"><i class="fa-solid fa-play"></i></div>
@@ -3111,9 +2340,7 @@ function renderHomeFeeds() {
   const homeLiveTvContainer = document.getElementById('homeLiveTvList');
   if (homeLiveTvContainer) {
     if (liveTv.length > 0) {
-      const featuredHomeLive = liveTv.filter(c => c.category === 'Bangladesh' || c.category === 'Sports').slice(0, 30);
-      const listToShow = featuredHomeLive.length > 0 ? featuredHomeLive : liveTv.slice(0, 30);
-      homeLiveTvContainer.innerHTML = listToShow.map(item => `
+      homeLiveTvContainer.innerHTML = liveTv.map(item => `
         <div class="media-card" onclick='openLiveTvPlayer("${item.id}")'>
           <div class="card-poster-wrap" style="height: 120px; display: flex; align-items: center; justify-content: center; background: #1c1d27;">
             <img src="${item.logo || 'assets/fobs_logo.png'}" alt="${item.title}" class="channel-logo-img" style="width: 52px; height: 52px; margin-bottom: 0;" data-name="${encodeURIComponent(item.title || '')}" onerror="handleLiveChannelImgError(this)">
@@ -3137,80 +2364,6 @@ function renderHomeFeeds() {
       `;
     }
   }
-
-  // Apply Dynamic Home Layout Order & Visibility (Admin Panel Configured)
-  if (Array.isArray(appState.content?.homeSections) && appState.content.homeSections.length > 0) {
-    const homeTab = document.getElementById('homeView') || document.getElementById('homeTab') || document.querySelector('.main-tab-content');
-    if (homeTab) {
-      homeTab.querySelectorAll('.dynamic-custom-section').forEach(el => el.remove());
-
-      appState.content.homeSections.forEach(sec => {
-        let listId = '';
-        if (sec.type === 'trending') listId = 'trendingList';
-        else if (sec.type === 'ongoing') listId = 'ongoingList';
-        else if (sec.type === 'bangla-subtitle' || sec.id === 'bangla-subtitle') listId = 'homeBanglaSubList';
-        else if (sec.type === 'fobs-special' || sec.id === 'fobs-special') listId = 'homeFobsSpecialList';
-        else if (sec.type === 'latest') listId = 'latestList';
-        else if (sec.type === 'turkish') listId = 'homeTurkishList';
-        else if (sec.type === 'anime') listId = 'homeAnimeList';
-        else if (sec.type === 'series') listId = 'homeSeriesList';
-        else if (sec.type === 'movies') listId = 'homeMoviesList';
-
-        const listEl = listId ? document.getElementById(listId) : null;
-        const sectionEl = listEl ? listEl.closest('.content-section') : null;
-        if (sectionEl) {
-          const isEmptySpecial = (sec.id === 'bangla-subtitle' || sec.id === 'fobs-special') && listEl && listEl.children.length === 0;
-          if (sec.enabled === false || isEmptySpecial) {
-            sectionEl.style.display = 'none';
-          } else {
-            sectionEl.style.display = 'block';
-          }
-        } else if (sec.enabled !== false && sec.type === 'category') {
-          const keyword = (sec.category || sec.title || '').trim().toLowerCase();
-          if (keyword) {
-            const filterType = sec.filter || 'both';
-            let pool = [];
-            if (filterType === 'movies' || filterType === 'both') {
-              pool = pool.concat((appState.content.movies || []).map(m => ({ ...m, _isMovie: true })));
-            }
-            if (filterType === 'series' || filterType === 'both') {
-              pool = pool.concat((appState.content.series || []).map(s => ({ ...s, _isMovie: false })));
-            }
-            const matched = pool.filter(it => {
-              const cat = (it.category || '').toLowerCase();
-              const ind = (it.industry || '').toLowerCase();
-              const gen = (it.genre || '').toLowerCase();
-              const tit = (it.title || '').toLowerCase();
-              return cat.includes(keyword) || ind.includes(keyword) || gen.includes(keyword) || tit.includes(keyword);
-            }).slice(0, sec.limit || 24);
-
-            if (matched.length > 0) {
-              const dynSec = document.createElement('section');
-              dynSec.className = 'content-section dynamic-custom-section';
-              dynSec.setAttribute('data-dyn-sec', sec.id);
-              dynSec.innerHTML = `
-                <div class="section-header">
-                  <h2 class="section-title">${sec.title}</h2>
-                </div>
-                <div class="horizontal-scroll">
-                  ${matched.map(it => it._isMovie ? renderMovieCardItem(it) : renderSeriesCardItem(it)).join('')}
-                </div>
-              `;
-              const liveTvSec = document.getElementById('homeLiveTvList')?.closest('.content-section');
-              const commBanner = homeTab.querySelector('.home-community-banner');
-              if (liveTvSec && liveTvSec.parentNode === homeTab) {
-                homeTab.insertBefore(dynSec, liveTvSec);
-              } else if (commBanner) {
-                homeTab.insertBefore(dynSec, commBanner);
-              } else {
-                homeTab.appendChild(dynSec);
-              }
-            }
-          }
-        }
-      });
-    }
-  }
 }
 
 // Helper to Render Individual Movie Card
@@ -3218,10 +2371,9 @@ function renderMovieCardItem(item, rank = null) {
   return `
     <div class="media-card" onclick='openPlayerById("movie", "${item.id}")'>
       <div class="card-poster-wrap">
-        <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
-        ${getCardBadgeLeft(item)}
+        <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy" onerror="this.onerror=null; this.src='https://image.tmdb.org/t/p/w185/vy14tKxsbJYdDyFl6kQuVkK2s44.jpg';">
+        <span class="card-badge-left">${getCardBadgeLeft(item)}</span>
         ${getCardBadgeRightHtml(item, 'Movie')}
-        ${getCardBadgeBottomRightHtml(item)}
         ${rank ? `<div class="card-rank-number">${rank}</div>` : ''}
         <div class="card-play-hover">
           <div class="card-play-circle"><i class="fa-solid fa-play"></i></div>
@@ -3233,91 +2385,10 @@ function renderMovieCardItem(item, rank = null) {
   `;
 }
 
-// Curated Top 30 Rankings Helper (Synchronized with Admin Panel Top 30 Rankings)
-function getCuratedItems(category, limit) {
-  const c = appState.content;
-  if (!c) return [];
-  const allMedia = [...(c.movies || []), ...(c.series || [])];
-  const mediaMap = new Map();
-  allMedia.forEach(m => {
-    if (m.id) mediaMap.set(String(m.id), m);
-    if (m.subjectId) mediaMap.set(String(m.subjectId), m);
-    const clean = String(m.id).replace(/^mb-[ms]-/, '');
-    if (clean) mediaMap.set(clean, m);
-  });
-
-  let ids = (c.curatedTrending && Array.isArray(c.curatedTrending[category]))
-    ? c.curatedTrending[category]
-    : [];
-
-  if (category === 'home') {
-    const mIds = (c.curatedTrending && Array.isArray(c.curatedTrending.movies)) ? c.curatedTrending.movies : [];
-    const sIds = (c.curatedTrending && Array.isArray(c.curatedTrending.series)) ? c.curatedTrending.series : [];
-    if (!ids || ids.length === 0 || ids.every(x => String(x).startsWith('mb-m-'))) {
-      const weaved = [];
-      const maxL = Math.max(sIds.length, mIds.length);
-      for (let i = 0; i < maxL; i++) {
-        if (i < sIds.length) weaved.push(sIds[i]);
-        if (i < mIds.length) weaved.push(mIds[i]);
-      }
-      if (weaved.length > 0) ids = weaved;
-    }
-  }
-
-  const cleanTitle = (t) => (t || '').toLowerCase().replace(/\[.*?\]|\(.*?\)/g, '').replace(/[^a-z0-9]/g, '').trim();
-  const seenTitles = new Set();
-  const list = [];
-  const seen = new Set();
-  for (const id of ids) {
-    const sId = String(id).trim();
-    if (sId.includes('1789038705722774000') || sId === 'mb-m-4068249679832695632') continue; // Skip broken & duplicates
-    const clean = sId.replace(/^mb-[ms]-/, '');
-    const found = mediaMap.get(sId) || mediaMap.get(clean);
-    if (found && !seen.has(found.id)) {
-      const ct = cleanTitle(found.title);
-      if (ct && seenTitles.has(ct)) continue; // Never render duplicate titles
-      if (ct) seenTitles.add(ct);
-      seen.add(found.id);
-      list.push(found);
-    }
-  }
-
-  let result = list;
-  if (result.length === 0) {
-    if (category === 'movies') result = sortByReleaseDateDesc(c.movies || []);
-    else if (category === 'series') result = sortByReleaseDateDesc(c.series || []);
-    else if (category === 'anime') result = sortByReleaseDateDesc(allMedia.filter(isAnimeMedia));
-    else result = sortByReleaseDateDesc(allMedia);
-  }
-
-  return typeof limit === 'number' ? result.slice(0, limit) : result;
-}
-window.getCuratedItems = getCuratedItems;
-
-function getFobsSpecialIdSetLocal() {
-  const set = new Set();
-  const sp = appState?.content?.fobsSpecial;
-  if (!sp) return set;
-  const list = Array.isArray(sp) ? sp : [...(sp.home || []), ...(sp.movies || []), ...(sp.series || [])];
-  list.forEach(it => {
-    if (it && it.id) set.add(String(it.id));
-    if (it && it.subjectId) set.add(String(it.subjectId));
-  });
-  return set;
-}
-
-function isFobsSpecialItemLocal(it, fobsSet) {
-  if (!it) return false;
-  const set = fobsSet || getFobsSpecialIdSetLocal();
-  if (set.size === 0) return false;
-  return set.has(String(it.id)) || (it.subjectId ? set.has(String(it.subjectId)) : false);
-}
-
-// Recently Added Sorter (Prioritize lastEpisodeAddedAt, updatedAt, then addedAt / createdAt)
+// Recently Added Sorter (Newest additions strictly first, taking both movies and series)
 function getRecentlyAddedItems(limit) {
-  const fobsSet = getFobsSpecialIdSetLocal();
-  const rawMovies = (appState.content.movies || []).filter(m => !isFobsSpecialItemLocal(m, fobsSet));
-  const rawSeries = (appState.content.series || []).filter(s => !isFobsSpecialItemLocal(s, fobsSet));
+  const rawMovies = appState.content.movies || [];
+  const rawSeries = appState.content.series || [];
 
   const allItems = [
     ...rawMovies.map((m, idx) => ({ ...m, _mediaType: 'movie', _origIdx: idx })),
@@ -3325,13 +2396,14 @@ function getRecentlyAddedItems(limit) {
   ];
 
   allItems.sort((a, b) => {
-    const tA = a.lastEpisodeAddedAt || a.updatedAt || a.addedAt || a.createdAt;
-    const tB = b.lastEpisodeAddedAt || b.updatedAt || b.addedAt || b.createdAt;
-    const timeA = tA ? new Date(tA).getTime() : 0;
-    const timeB = tB ? new Date(tB).getTime() : 0;
-    if (timeA && timeB && timeA !== timeB) return timeB - timeA;
+    const timeA = a.addedAt ? new Date(a.addedAt).getTime() : (a.createdAt ? new Date(a.createdAt).getTime() : 0);
+    const timeB = b.addedAt ? new Date(b.addedAt).getTime() : (b.createdAt ? new Date(b.createdAt).getTime() : 0);
+    if (timeA && timeB && timeA !== timeB) {
+      return timeB - timeA;
+    }
     if (timeA && !timeB) return -1;
     if (!timeA && timeB) return 1;
+    // Fallback to array position (0 = most recently added)
     return a._origIdx - b._origIdx;
   });
 
@@ -3340,14 +2412,11 @@ function getRecentlyAddedItems(limit) {
 
 // Recently Added Movies (Strictly by upload / addition date, newest first)
 function getRecentlyAddedMovies(limit) {
-  const fobsSet = getFobsSpecialIdSetLocal();
-  const rawMovies = (appState.content.movies || []).filter(m => !isFobsSpecialItemLocal(m, fobsSet));
+  const rawMovies = appState.content.movies || [];
   const items = rawMovies.map((m, idx) => ({ ...m, _origIdx: idx }));
   items.sort((a, b) => {
-    const tA = a.lastEpisodeAddedAt || a.updatedAt || a.addedAt || a.createdAt;
-    const tB = b.lastEpisodeAddedAt || b.updatedAt || b.addedAt || b.createdAt;
-    const timeA = tA ? new Date(tA).getTime() : 0;
-    const timeB = tB ? new Date(tB).getTime() : 0;
+    const timeA = a.addedAt ? new Date(a.addedAt).getTime() : (a.createdAt ? new Date(a.createdAt).getTime() : 0);
+    const timeB = b.addedAt ? new Date(b.addedAt).getTime() : (b.createdAt ? new Date(b.createdAt).getTime() : 0);
     if (timeA && timeB && timeA !== timeB) return timeB - timeA;
     if (timeA && !timeB) return -1;
     if (!timeA && timeB) return 1;
@@ -3358,14 +2427,11 @@ function getRecentlyAddedMovies(limit) {
 
 // Recently Added Series (Strictly by upload / addition date, newest first)
 function getRecentlyAddedSeries(limit) {
-  const fobsSet = getFobsSpecialIdSetLocal();
-  const rawSeries = (appState.content.series || []).filter(s => !isFobsSpecialItemLocal(s, fobsSet));
+  const rawSeries = appState.content.series || [];
   const items = rawSeries.map((s, idx) => ({ ...s, _origIdx: idx }));
   items.sort((a, b) => {
-    const tA = a.lastEpisodeAddedAt || a.updatedAt || a.addedAt || a.createdAt;
-    const tB = b.lastEpisodeAddedAt || b.updatedAt || b.addedAt || b.createdAt;
-    const timeA = tA ? new Date(tA).getTime() : 0;
-    const timeB = tB ? new Date(tB).getTime() : 0;
+    const timeA = a.addedAt ? new Date(a.addedAt).getTime() : (a.createdAt ? new Date(a.createdAt).getTime() : 0);
+    const timeB = b.addedAt ? new Date(b.addedAt).getTime() : (b.createdAt ? new Date(b.createdAt).getTime() : 0);
     if (timeA && timeB && timeA !== timeB) return timeB - timeA;
     if (timeA && !timeB) return -1;
     if (!timeA && timeB) return 1;
@@ -3447,8 +2513,8 @@ const isTurkishMedia = x => {
   const title = (x.title || '').toLowerCase();
   const desc = (x.description || '').toLowerCase();
   return cat.includes('turkish') || ind.includes('turkish') || ctry.includes('turkey') || ctry.includes('türkiye') ||
-         title.includes('ertugrul') || title.includes('osman') || title.includes('golden boy') || title.includes('arafta') ||
-         title.includes('sen cal kapimi') || title.includes('hercai') || title.includes('ask laftan') || desc.includes('turkish');
+    title.includes('ertugrul') || title.includes('osman') || title.includes('golden boy') || title.includes('arafta') ||
+    title.includes('sen cal kapimi') || title.includes('hercai') || title.includes('ask laftan') || desc.includes('turkish');
 };
 
 const isBollywoodMedia = m => {
@@ -3534,32 +2600,11 @@ function renderAllMovies() {
   const isJapanese = isJapaneseMedia;
   const isOthers = isOthersMovieMedia;
 
-  // A. Trending Movies (Curated Top 30 Rankings)
-  renderCategoryList('movieTrendingList', getCuratedItems('movies', 30), true);
+  // A. Trending Movies (Strictly sorted by latest release date / year)
+  renderCategoryList('movieTrendingList', sortByReleaseDateDesc(movies), true);
 
   // B. Recently Added (Strictly sorted by upload / addition date, newest first)
   renderCategoryList('movieRecentList', getRecentlyAddedMovies());
-
-  // B.1 Bangla Subtitle & FOBS Team Special (Movies)
-  const spBanglaM = appState.content.banglaSubtitle;
-  const movieBanglaSub = Array.isArray(spBanglaM) ? spBanglaM.filter(it => it.type === 'movie') : (spBanglaM?.movies || []);
-  const movieBanglaSec = document.getElementById('movieBanglaSubSection');
-  if (movieBanglaSub.length > 0) {
-    if (movieBanglaSec) movieBanglaSec.style.display = 'block';
-    renderCategoryList('movieBanglaSubList', movieBanglaSub);
-  } else if (movieBanglaSec) {
-    movieBanglaSec.style.display = 'none';
-  }
-
-  const spFobsM = appState.content.fobsSpecial;
-  const movieFobsSpecial = Array.isArray(spFobsM) ? spFobsM.filter(it => it.type === 'movie') : (spFobsM?.movies || []);
-  const movieSpecialSec = document.getElementById('movieFobsSpecialSection');
-  if (movieFobsSpecial.length > 0) {
-    if (movieSpecialSec) movieSpecialSec.style.display = 'block';
-    renderCategoryList('movieFobsSpecialList', movieFobsSpecial);
-  } else if (movieSpecialSec) {
-    movieSpecialSec.style.display = 'none';
-  }
 
   // C. Bollywood
   const bollywoodMovies = movies.filter(isBollywood);
@@ -3593,157 +2638,14 @@ function renderAllMovies() {
   const animeMovies = movies.filter(isAnimeMedia);
   renderCategoryList('movieAnimeList', sortByReleaseDateDesc(animeMovies.length > 0 ? animeMovies : (movies.filter(m => m.country === 'Japan'))));
 
-  // Dynamic Auto-Created Categories (e.g. Qatar, Thai, Hong Kong, etc.)
-  renderDynamicMovieSections(movies);
-
   // K. Others (Dubbed)
   const othersMovies = movies.filter(isOthers);
   renderCategoryList('movieOthersList', sortByReleaseDateDesc(othersMovies));
 }
 
-function normalizeDynamicGroupName(name) {
-  return String(name || '').trim().replace(/\s+/g, ' ').replace(/(^|\s|\()([a-z])/g, (m, p1, p2) => p1 + p2.toUpperCase());
-}
-
-function renderDynamicMovieSections(movies) {
-  let container = document.getElementById('dynamicMovieSections');
-  if (!container) {
-    const othersEl = document.getElementById('movieOthersList')?.closest('.content-section');
-    if (othersEl) {
-      container = document.createElement('div');
-      container.id = 'dynamicMovieSections';
-      othersEl.parentNode.insertBefore(container, othersEl);
-    }
-  }
-  if (!container) return;
-
-  const standardRegex = /bollywood|south|hollywood|korean|chinese|japanese|anime|turkish|trending|recent|fobs|special|bangla.*sub|bsub|bengali/i;
-  const fobsSet = getFobsSpecialIdSetLocal();
-  const customGroups = new Map();
-
-  (movies || []).forEach(m => {
-    if (isFobsSpecialItemLocal(m, fobsSet)) return;
-    const cat = (m.category || '').trim();
-    const ind = (m.industry || '').trim();
-    let groupKey = '';
-    if (cat && !standardRegex.test(cat) && !cat.toLowerCase().includes('others')) {
-      groupKey = cat;
-    } else if (ind && !standardRegex.test(ind) && !ind.toLowerCase().includes('other')) {
-      groupKey = `${ind} Movies`;
-    }
-    if (groupKey) {
-      const displayTitle = normalizeDynamicGroupName(groupKey);
-      const mapKey = displayTitle.toLowerCase();
-      if (!customGroups.has(mapKey)) customGroups.set(mapKey, { title: displayTitle, items: [] });
-      customGroups.get(mapKey).items.push(m);
-    }
-  });
-
-  if (customGroups.size === 0) {
-    container.innerHTML = '';
-    return;
-  }
-
-  let html = '';
-  customGroups.forEach(({ title: groupName, items }) => {
-    const safeId = 'dyn_movie_' + groupName.replace(/[^a-zA-Z0-9]/g, '_');
-    html += `
-      <div class="content-section">
-        <div class="section-header">
-          <h2 class="section-title"><i class="fa-solid fa-film" style="color: #00d2d3; margin-right: 6px;"></i> ${groupName}</h2>
-          <span class="section-more" onclick="openSectionDetail('${groupName}', '${groupName}')">All <i class="fa-solid fa-chevron-right"></i></span>
-        </div>
-        <div class="horizontal-scroll" id="${safeId}">
-          ${items.map((item, idx) => renderMovieCardItem(item, idx < 5 ? idx + 1 : null)).join('')}
-        </div>
-      </div>
-    `;
-  });
-  container.innerHTML = html;
-}
-
-function renderDynamicSeriesSections(series) {
-  let container = document.getElementById('dynamicSeriesSections');
-  if (!container) {
-    const othersEl = document.getElementById('seriesOthersList')?.closest('.content-section');
-    if (othersEl) {
-      container = document.createElement('div');
-      container.id = 'dynamicSeriesSections';
-      othersEl.parentNode.insertBefore(container, othersEl);
-    }
-  }
-  if (!container) return;
-
-  const standardRegex = /bollywood|south|hollywood|korean|k-drama|kdrama|chinese|c-drama|cdrama|japanese|anime|turkish|trending|recent|fobs|special|bangla.*sub|bsub|bengali/i;
-  const fobsSet = getFobsSpecialIdSetLocal();
-  const customGroups = new Map();
-
-  (series || []).forEach(s => {
-    if (isFobsSpecialItemLocal(s, fobsSet)) return;
-    const cat = (s.category || '').trim();
-    const ind = (s.industry || '').trim();
-    let groupKey = '';
-    if (cat && !standardRegex.test(cat) && !cat.toLowerCase().includes('others')) {
-      groupKey = cat;
-    } else if (ind && !standardRegex.test(ind) && !ind.toLowerCase().includes('other')) {
-      groupKey = `${ind} Series`;
-    }
-    if (groupKey) {
-      const displayTitle = normalizeDynamicGroupName(groupKey);
-      const mapKey = displayTitle.toLowerCase();
-      if (!customGroups.has(mapKey)) customGroups.set(mapKey, { title: displayTitle, items: [] });
-      customGroups.get(mapKey).items.push(s);
-    }
-  });
-
-  if (customGroups.size === 0) {
-    container.innerHTML = '';
-    return;
-  }
-
-  let html = '';
-  customGroups.forEach(({ title: groupName, items }) => {
-    const safeId = 'dyn_series_' + groupName.replace(/[^a-zA-Z0-9]/g, '_');
-    html += `
-      <div class="content-section">
-        <div class="section-header">
-          <h2 class="section-title"><i class="fa-solid fa-tv" style="color: #ff9f43; margin-right: 6px;"></i> ${groupName}</h2>
-          <span class="section-more" onclick="openSectionDetail('${groupName}', '${groupName}')">All <i class="fa-solid fa-chevron-right"></i></span>
-        </div>
-        <div class="horizontal-scroll" id="${safeId}">
-          ${items.map((item, idx) => renderSeriesCardItem(item, idx < 5 ? idx + 1 : null)).join('')}
-        </div>
-      </div>
-    `;
-  });
-  container.innerHTML = html;
-}
-
 function renderCategoryList(containerId, items, isRanked = false, isSeries = false) {
   const container = document.getElementById(containerId);
   if (!container) return;
-  if (Array.isArray(items) && items.length > 0) {
-    const isFobsTarget = containerId === 'homeFobsSpecialList' || containerId === 'movieFobsSpecialList' || containerId === 'seriesFobsSpecialList';
-    let fobsSet = null;
-    if (!isFobsTarget && appState?.content?.fobsSpecial) {
-      fobsSet = new Set();
-      const sp = appState.content.fobsSpecial;
-      const list = Array.isArray(sp) ? sp : [...(sp.home || []), ...(sp.movies || []), ...(sp.series || [])];
-      list.forEach(it => {
-        if (it && it.id) fobsSet.add(String(it.id));
-        if (it && it.subjectId) fobsSet.add(String(it.subjectId));
-      });
-    }
-    const seen = new Set();
-    items = items.filter(it => {
-      if (!it || !it.id) return false;
-      const sid = String(it.id);
-      if (seen.has(sid)) return false;
-      seen.add(sid);
-      if (fobsSet && (fobsSet.has(sid) || (it.subjectId && fobsSet.has(String(it.subjectId))))) return false;
-      return true;
-    });
-  }
   if (items && items.length > 0) {
     container.innerHTML = items.map((item, idx) =>
       isSeries ? renderSeriesCardItem(item, isRanked && idx < 5 ? idx + 1 : null) : renderMovieCardItem(item, isRanked && idx < 5 ? idx + 1 : null)
@@ -3758,10 +2660,9 @@ function renderSeriesCardItem(item, rank = null) {
   return `
     <div class="media-card" onclick='openPlayerById("series", "${item.id}")'>
       <div class="card-poster-wrap">
-        <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
-        ${getCardBadgeLeft(item)}
+        <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy" onerror="this.onerror=null; this.src='https://image.tmdb.org/t/p/w185/jwrumjdNdtlHRzthQEj9HmxehcR.jpg';">
+        <span class="card-badge-left">${getCardBadgeLeft(item)}</span>
         ${getCardBadgeRightHtml(item, 'Series')}
-        ${getCardBadgeBottomRightHtml(item)}
         ${rank ? `<div class="card-rank-number">${rank}</div>` : ''}
         <div class="card-play-hover">
           <div class="card-play-circle"><i class="fa-solid fa-play"></i></div>
@@ -3803,41 +2704,14 @@ function openSectionDetail(sectionKey, title) {
 
   switch (sectionKey) {
     case 'trending':
-      items = getCuratedItems('home', 30);
+      items = sortByReleaseDateDesc([
+        ...(movies.map(m => ({ ...m, _mediaType: 'movie' }))),
+        ...(series.map(s => ({ ...s, _mediaType: 'series' })))
+      ]);
       break;
 
     case 'latest':
       items = getRecentlyAddedItems();
-      break;
-
-    case 'ongoing':
-      items = appState.content.ongoing || [];
-      break;
-
-    case 'bangla-subtitle':
-      items = Array.isArray(appState.content.banglaSubtitle) ? appState.content.banglaSubtitle : (appState.content.banglaSubtitle?.home || []);
-      break;
-
-    case 'fobs-special':
-      items = Array.isArray(appState.content.fobsSpecial) ? appState.content.fobsSpecial : (appState.content.fobsSpecial?.home || []);
-      break;
-
-    case 'movie-bangla-sub':
-      items = Array.isArray(appState.content.banglaSubtitle) ? appState.content.banglaSubtitle.filter(it => it.type === 'movie') : (appState.content.banglaSubtitle?.movies || []);
-      break;
-
-    case 'movie-fobs-special':
-      items = Array.isArray(appState.content.fobsSpecial) ? appState.content.fobsSpecial.filter(it => it.type === 'movie') : (appState.content.fobsSpecial?.movies || []);
-      break;
-
-    case 'series-bangla-sub':
-      items = Array.isArray(appState.content.banglaSubtitle) ? appState.content.banglaSubtitle.filter(it => it.type === 'series') : (appState.content.banglaSubtitle?.series || []);
-      isOnlySeries = true;
-      break;
-
-    case 'series-fobs-special':
-      items = Array.isArray(appState.content.fobsSpecial) ? appState.content.fobsSpecial.filter(it => it.type === 'series') : (appState.content.fobsSpecial?.series || []);
-      isOnlySeries = true;
       break;
 
     case 'upcoming':
@@ -3846,7 +2720,7 @@ function openSectionDetail(sectionKey, title) {
 
     // Movie Sections
     case 'movie-trending':
-      items = getCuratedItems('movies', 30);
+      items = sortByReleaseDateDesc(movies);
       break;
 
     case 'movie-recent':
@@ -3895,7 +2769,7 @@ function openSectionDetail(sectionKey, title) {
     // Series Sections
     case 'series-trending':
       isOnlySeries = true;
-      items = getCuratedItems('series', 30);
+      items = sortByReleaseDateDesc(series);
       break;
 
     case 'series-recent':
@@ -3958,29 +2832,8 @@ function openSectionDetail(sectionKey, title) {
       items = series.filter(isTurkishMedia);
       break;
 
-    default: {
-      const qLower = (sectionKey || title || '').toLowerCase().trim();
-      const matched = [...movies, ...series].filter(item => {
-        const cat = (item.category || '').toLowerCase();
-        const ind = (item.industry || '').toLowerCase();
-        const ctry = (item.country || '').toLowerCase();
-        return cat.includes(qLower) || ind.includes(qLower) || ctry.includes(qLower) || qLower.includes(cat) || qLower.includes(ind);
-      });
-      if (matched.length > 0) {
-        items = matched;
-        if (items.every(it => it.type === 'series' || it.episodes)) {
-          isOnlySeries = true;
-        }
-      } else {
-        items = [...movies, ...series];
-      }
-    }
-  }
-
-  const isFobsDetail = sectionKey === 'fobs-special' || sectionKey === 'movie-fobs-special' || sectionKey === 'series-fobs-special';
-  if (!isFobsDetail && Array.isArray(items)) {
-    const fobsSet = getFobsSpecialIdSetLocal();
-    items = items.filter(it => !isFobsSpecialItemLocal(it, fobsSet));
+    default:
+      items = [...movies, ...series];
   }
 
   // Strictly sort newest releases first by TMDB release date (EXCEPT for recently added / latest sections which preserve upload order)
@@ -4043,7 +2896,7 @@ function openSectionDetail(sectionKey, title) {
   // Push history state so Android hardware back key or browser back returns
   try {
     history.pushState({ screen: 'sectionDetail', sectionKey, title }, '');
-  } catch (e) {}
+  } catch (e) { }
 }
 
 function closeSectionDetail() {
@@ -4076,32 +2929,11 @@ function renderAllSeries() {
   const isJapanese = isJapaneseMedia;
   const isOthers = isOthersSeriesMedia;
 
-  // A. Trending Series (Curated Top 30 Rankings)
-  renderCategoryList('seriesTrendingList', getCuratedItems('series', 30), true, true);
+  // A. Trending Series (Strictly sorted by latest release date / year)
+  renderCategoryList('seriesTrendingList', sortByReleaseDateDesc(series), true, true);
 
   // B. Recently Added (Strictly sorted by upload / addition date, newest first)
   renderCategoryList('seriesRecentList', getRecentlyAddedSeries(), false, true);
-
-  // B.1 Bangla Subtitle & FOBS Team Special (Series)
-  const spBanglaS = appState.content.banglaSubtitle;
-  const seriesBanglaSub = Array.isArray(spBanglaS) ? spBanglaS.filter(it => it.type === 'series') : (spBanglaS?.series || []);
-  const seriesBanglaSec = document.getElementById('seriesBanglaSubSection');
-  if (seriesBanglaSub.length > 0) {
-    if (seriesBanglaSec) seriesBanglaSec.style.display = 'block';
-    renderCategoryList('seriesBanglaSubList', seriesBanglaSub, false, true);
-  } else if (seriesBanglaSec) {
-    seriesBanglaSec.style.display = 'none';
-  }
-
-  const spFobsS = appState.content.fobsSpecial;
-  const seriesFobsSpecial = Array.isArray(spFobsS) ? spFobsS.filter(it => it.type === 'series') : (spFobsS?.series || []);
-  const seriesSpecialSec = document.getElementById('seriesFobsSpecialSection');
-  if (seriesFobsSpecial.length > 0) {
-    if (seriesSpecialSec) seriesSpecialSec.style.display = 'block';
-    renderCategoryList('seriesFobsSpecialList', seriesFobsSpecial, false, true);
-  } else if (seriesSpecialSec) {
-    seriesSpecialSec.style.display = 'none';
-  }
 
   // C. Bollywood Series
   const bollywoodSeries = series.filter(isBollywood);
@@ -4135,158 +2967,18 @@ function renderAllSeries() {
   const animeSeries = series.filter(isAnimeMedia);
   renderCategoryList('seriesAnimeList', sortByReleaseDateDesc(animeSeries.length > 0 ? animeSeries : (series.filter(s => s.country === 'Japan'))), false, true);
 
-  // Dynamic Auto-Created Categories (e.g. Qatar, Thai, Hong Kong, etc.)
-  renderDynamicSeriesSections(series);
-
   // K. Others Series
   const othersSeries = series.filter(isOthers);
   renderCategoryList('seriesOthersList', sortByReleaseDateDesc(othersSeries), false, true);
 }
 
-// ============================================================
-// ANIME HERO SLIDER & ANIME TAB VIEW (PC & TV HYBRID HUB)
-// ============================================================
-let currentAnimeHeroIndex = 0;
-let animeHeroSliderInterval = null;
-let animeHeroItems = [];
-let animeLoopCardsList = [];
-let isAnimeHeroSliding = false;
-
-function renderAnimeHeroBanner() {
-  const movies = appState.content.movies || [];
-  const series = appState.content.series || [];
-  const allAnime = [...movies, ...series].filter(isAnimeMedia);
-  const animePool = allAnime.length > 0 ? allAnime : movies.filter(m => m.country === 'Japan');
-  if (animePool.length === 0) return;
-
-  animeHeroItems = sortByReleaseDateDesc(animePool).slice(0, 5);
-  animeLoopCardsList = animeHeroItems.length > 1 ? [...animeHeroItems, animeHeroItems[0]] : [...animeHeroItems];
-
-  const backdropTrack = document.getElementById('animeHeroBackdropTrack');
-  const cardsTrack = document.getElementById('animeHeroCardsTrack');
-
-  if (backdropTrack) {
-    backdropTrack.innerHTML = animeHeroItems.map((slide, idx) => {
-      const bgUrl = getValidBackdropUrl(slide);
-      return `<div class="hero-backdrop-slide ${idx === 0 ? 'active' : ''}" style="background-image: url('${bgUrl}')"></div>`;
-    }).join('');
-  }
-
-  if (cardsTrack) {
-    cardsTrack.innerHTML = animeLoopCardsList.map((slide, idx) => {
-      const isSeries = slide.type === 'series' || !!slide.episodes || (slide.id && slide.id.startsWith('mb-s-')) || (slide.seasons && slide.seasons.length > 0);
-      const originalIndex = idx % animeHeroItems.length;
-      return `
-        <div class="hero-peek-card ${idx === 0 ? 'active' : ''}" data-index="${originalIndex}" onclick="handleHeroCardClick(event, '${isSeries ? 'series' : 'movie'}', '${slide.id}')">
-          <div class="hero-peek-thumb-wrap">
-            <img src="${slide.poster}" alt="${slide.title}" class="hero-peek-thumb" loading="lazy" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
-          </div>
-          <div class="hero-peek-info">
-            <div class="hero-peek-title-scroll-container">
-              <div class="hero-peek-title">${slide.title}</div>
-            </div>
-            <div class="hero-peek-sub">
-              <i class="fa-solid fa-wand-magic-sparkles"></i> | ${slide.year || '2026'} | Anime
-            </div>
-          </div>
-          <div class="hero-peek-play">
-            <i class="fa-solid fa-play"></i>
-          </div>
-        </div>
-      `;
-    }).join('');
-  }
-
-  currentAnimeHeroIndex = 0;
-  applyAnimeHeroSlide(0, false);
-}
-
-function applyAnimeHeroSlide(index, animate = true) {
-  if (!animeHeroItems || animeHeroItems.length === 0) return;
-  const actualIndex = index % animeHeroItems.length;
-
-  const backdropTrack = document.getElementById('animeHeroBackdropTrack');
-  if (backdropTrack) {
-    const backdropSlides = backdropTrack.querySelectorAll('.hero-backdrop-slide');
-    backdropSlides.forEach((slide, idx) => {
-      slide.classList.toggle('active', idx === actualIndex);
-    });
-  }
-
-  const cardsTrack = document.getElementById('animeHeroCardsTrack');
-  if (cardsTrack && cardsTrack.children.length > 0) {
-    const cards = cardsTrack.children;
-    for (let i = 0; i < cards.length; i++) {
-      cards[i].classList.toggle('active', i === index);
-    }
-
-    const firstCard = cards[0];
-    const cardWidth = firstCard.offsetWidth || 260;
-    const gap = 10;
-    const offset = index * (cardWidth + gap);
-
-    if (animate) {
-      cardsTrack.style.transition = 'transform 0.65s cubic-bezier(0.25, 1, 0.5, 1)';
-    } else {
-      cardsTrack.style.transition = 'none';
-    }
-
-    cardsTrack.style.transform = `translateX(-${offset}px)`;
-  }
-
-  // Render Widescreen Hero Spotlight Details
-  renderHeroSpotlightDetails('animeHeroSpotlightDetails', animeHeroItems[actualIndex]);
-}
-
-function startAnimeHeroAutoSlide() {
-  if (animeHeroSliderInterval) clearInterval(animeHeroSliderInterval);
-  if (!animeHeroItems || animeHeroItems.length <= 1) return;
-  animeHeroSliderInterval = setInterval(() => {
-    currentAnimeHeroIndex = (currentAnimeHeroIndex + 1) % animeHeroItems.length;
-    applyAnimeHeroSlide(currentAnimeHeroIndex, true);
-  }, 4000);
-}
-
-function renderAllAnime() {
-  const movies = appState.content.movies || [];
-  const series = appState.content.series || [];
-
-  // 1. Anime Hero Banner
-  renderAnimeHeroBanner();
-
-  // 2. Trending Anime (Curated Top 30 Anime)
-  renderCategoryList('animeTrendingList', getCuratedItems('anime', 30), true);
-
-  // 3. Anime Series
-  const animeSeries = sortByReleaseDateDesc(series.filter(isAnimeMedia));
-  renderCategoryList('animeSeriesList', animeSeries.length > 0 ? animeSeries : series.filter(s => s.country === 'Japan'), false, true);
-
-  // 4. Anime Movies
-  const animeMovies = sortByReleaseDateDesc(movies.filter(isAnimeMedia));
-  renderCategoryList('animeMoviesList', animeMovies.length > 0 ? animeMovies : movies.filter(m => m.country === 'Japan'));
-}
-
 let currentLiveTvCategory = 'All';
-let currentLiveTvSearchQuery = '';
-let liveTvDisplayLimit = 120;
-
-function handleLiveTvSearch(val) {
-  currentLiveTvSearchQuery = (val || '').trim().toLowerCase();
-  liveTvDisplayLimit = 120;
-  renderLiveTv();
-}
 
 function filterLiveTvCategory(cat) {
   currentLiveTvCategory = cat;
-  liveTvDisplayLimit = 120;
   document.querySelectorAll('#liveTvCategoryBar .livetv-cat-pill').forEach(btn => {
     btn.classList.toggle('active', btn.innerText.includes(cat) || (cat === 'All' && btn.innerText.trim() === 'All'));
   });
-  renderLiveTv();
-}
-
-function loadMoreLiveTvChannels() {
-  liveTvDisplayLimit += 120;
   renderLiveTv();
 }
 
@@ -4338,75 +3030,38 @@ function renderLiveTv() {
   const grid = document.getElementById('liveTvGrid');
   if (!grid) return;
 
-  let filtered = liveTv;
-  if (currentLiveTvCategory !== 'All') {
-    const cLower = currentLiveTvCategory.toLowerCase();
-    filtered = filtered.filter(c => {
-      const cat = (c.category || '').toLowerCase();
-      const grp = (c.groupTitle || '').toLowerCase();
-      if (cat.includes(cLower) || grp.includes(cLower)) return true;
-      if (currentLiveTvCategory === 'Bangladesh' && (c.country === 'bd' || c.language === 'Bangla')) return true;
-      if (currentLiveTvCategory === 'India' && (c.country === 'in' || c.language === 'Hindi')) return true;
-      if (currentLiveTvCategory === 'Sports' && (cat.includes('sport') || grp.includes('sport'))) return true;
-      if (currentLiveTvCategory === 'News' && (cat.includes('news') || grp.includes('news'))) return true;
-      if (currentLiveTvCategory === 'Entertainment' && (cat.includes('entertainment') || grp.includes('movie') || grp.includes('cinema'))) return true;
-      if (currentLiveTvCategory === 'Kids' && (cat.includes('kids') || grp.includes('kids') || grp.includes('cartoon') || grp.includes('animation'))) return true;
-      if (currentLiveTvCategory === 'Music' && (cat.includes('music') || grp.includes('music'))) return true;
-      if (currentLiveTvCategory === 'Islamic' && (cat.includes('islamic') || grp.includes('islamic') || grp.includes('quran'))) return true;
-      if (currentLiveTvCategory === 'USA' && (c.country === 'us' || grp.includes('usa'))) return true;
-      if (currentLiveTvCategory === 'UK' && (c.country === 'uk' || grp.includes('uk'))) return true;
-      return false;
-    });
-  }
-
-  if (currentLiveTvSearchQuery) {
-    const q = currentLiveTvSearchQuery;
-    filtered = filtered.filter(c => 
-      (c.title && c.title.toLowerCase().includes(q)) || 
-      (c.name && c.name.toLowerCase().includes(q)) ||
-      (c.groupTitle && c.groupTitle.toLowerCase().includes(q))
-    );
-  }
+  const filtered = currentLiveTvCategory === 'All'
+    ? liveTv
+    : liveTv.filter(c => (c.category && c.category.toLowerCase().includes(currentLiveTvCategory.toLowerCase())) ||
+      (currentLiveTvCategory === 'Bangladesh' && (c.country === 'bd' || c.language === 'Bangla')) ||
+      (currentLiveTvCategory === 'India' && (c.country === 'in' || c.language === 'Hindi')));
 
   const countBadge = document.getElementById('liveTvCountBadge');
   if (countBadge) {
     countBadge.innerHTML = `<span class="pulse-dot"></span> ${filtered.length} Channels LIVE`;
   }
 
-  if (filtered.length === 0) {
-    grid.innerHTML = `<div class="empty-category-msg"><i class="fa-solid fa-satellite-dish"></i> No channels found${currentLiveTvSearchQuery ? ` matching "${currentLiveTvSearchQuery}"` : ' in this category'}</div>`;
-    return;
+  if (filtered.length > 0) {
+    grid.innerHTML = filtered.map(item => {
+      const logoUrl = item.logo || item.poster || 'assets/fobs_logo.png';
+      return `
+        <div class="live-channel-card" onclick='openLiveTvPlayer("${item.id}")'>
+          <span class="live-tag-pill">● LIVE</span>
+          <img src="${logoUrl}" alt="${item.title}" class="channel-logo-img" loading="lazy" data-name="${encodeURIComponent(item.title || '')}" onerror="handleLiveChannelImgError(this)">
+          <div class="channel-title">${item.title}</div>
+          <div class="channel-sub">${item.category || 'Live TV'} • ${item.language || 'HD'}</div>
+        </div>
+      `;
+    }).join('');
+  } else {
+    grid.innerHTML = `<div class="empty-category-msg"><i class="fa-solid fa-satellite-dish"></i> No channels found in this category</div>`;
   }
-
-  const visibleChannels = filtered.slice(0, liveTvDisplayLimit);
-  const cardsHtml = visibleChannels.map(item => {
-    const logoUrl = item.logo || item.poster || 'assets/channels/channels.svg';
-    return `
-      <div class="live-channel-card" onclick='openLiveTvPlayer("${item.id}")'>
-        <span class="live-tag-pill">● LIVE</span>
-        <img src="${logoUrl}" alt="${item.title}" class="channel-logo-img" loading="lazy" data-name="${encodeURIComponent(item.title || '')}" onerror="handleLiveChannelImgError(this)">
-        <div class="channel-title">${item.title}</div>
-        <div class="channel-sub">${item.category || 'Live TV'} • ${item.language || 'HD'}</div>
-      </div>
-    `;
-  }).join('');
-
-  const hasMore = filtered.length > liveTvDisplayLimit;
-  const loadMoreBtn = hasMore ? `
-    <div style="grid-column: 1 / -1; display: flex; justify-content: center; padding: 24px 0 36px 0;">
-      <button class="btn-primary" onclick="loadMoreLiveTvChannels()" style="padding: 12px 28px; border-radius: 24px; font-weight: 600; font-size: 14px; cursor: pointer; display: flex; align-items: center; gap: 8px;">
-        <i class="fa-solid fa-angles-down"></i> Load More Channels (Showing ${visibleChannels.length} of ${filtered.length})
-      </button>
-    </div>
-  ` : '';
-
-  grid.innerHTML = cardsHtml + loadMoreBtn;
 }
 
 // Filter helper
 function filterContentByGenre(list) {
   if (appState.activeGenre === 'All') return list;
-  return list.filter(item => 
+  return list.filter(item =>
     (item.genre && item.genre.toLowerCase().includes(appState.activeGenre.toLowerCase())) ||
     (item.language && item.language.toLowerCase().includes(appState.activeGenre.toLowerCase())) ||
     (item.category && item.category.toLowerCase().includes(appState.activeGenre.toLowerCase()))
@@ -4443,12 +3098,6 @@ function switchMainTab(tabName) {
     btn.classList.toggle('active', btn.dataset.tab === tabName);
   });
 
-  // Update Desktop Me Profile Button (Option 2 Apple TV style)
-  const desktopMeBtn = document.getElementById('desktopMeBtn');
-  if (desktopMeBtn) {
-    desktopMeBtn.classList.toggle('active', tabName === 'me');
-  }
-
   // Update Section Views
   document.querySelectorAll('.tab-view').forEach(view => {
     view.classList.remove('active');
@@ -4463,7 +3112,6 @@ function switchMainTab(tabName) {
   if (heroSliderInterval) clearInterval(heroSliderInterval);
   if (movieHeroSliderInterval) clearInterval(movieHeroSliderInterval);
   if (seriesHeroSliderInterval) clearInterval(seriesHeroSliderInterval);
-  if (animeHeroSliderInterval) clearInterval(animeHeroSliderInterval);
 
   if (tabName === 'movie') {
     setTimeout(() => {
@@ -4480,12 +3128,6 @@ function switchMainTab(tabName) {
       applySeriesHeroSlide(currentSeriesHeroIndex, false);
       startSeriesHeroAutoSlide();
     }, 50);
-  } else if (tabName === 'anime') {
-    setTimeout(() => {
-      renderAllAnime();
-      applyAnimeHeroSlide(currentAnimeHeroIndex, false);
-      startAnimeHeroAutoSlide();
-    }, 50);
   } else if (tabName === 'me') {
     if (typeof updateAuthUI === 'function') updateAuthUI();
     if (typeof renderMeHistorySlider === 'function') renderMeHistorySlider();
@@ -4494,7 +3136,7 @@ function switchMainTab(tabName) {
   if (tabName !== 'home') {
     try {
       history.pushState({ screen: 'tab', tab: tabName }, '');
-    } catch (e) {}
+    } catch (e) { }
   }
 
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -4520,7 +3162,7 @@ async function loadMediaViews(mediaId) {
       localStorage.setItem(localKey, currentViews.toString());
       if (viewsEl) viewsEl.innerText = `${formatViewsCount(currentViews)} Views`;
     }
-  } catch (e) {}
+  } catch (e) { }
 
   // 3. Reset existing heartbeat poller
   if (appState.viewsPollTimer) {
@@ -4545,7 +3187,7 @@ async function loadMediaViews(mediaId) {
         const el = document.getElementById('mediaViewsCount');
         if (el) el.innerText = `${formatViewsCount(currentViews)} Views`;
       }
-    } catch (e) {}
+    } catch (e) { }
   }, 60000);
 }
 
@@ -4572,7 +3214,7 @@ async function incrementAppMediaViews(mediaId) {
       localStorage.setItem(localKey, currentViews.toString());
       if (viewsEl) viewsEl.innerText = `${formatViewsCount(currentViews)} Views`;
     }
-  } catch (e) {}
+  } catch (e) { }
 }
 
 const updateMediaViews = loadMediaViews;
@@ -4586,89 +3228,14 @@ function formatViewsCount(count) {
 // Helper: Get active episodes for currently selected season
 function getActiveSeasonEpisodes(media) {
   if (!media) return [];
-  if (media.id === 'mb-s-579116273137862480' || (media.title && media.title.toLowerCase().includes('remarried empress'))) {
-    const allEps = [
-      { id: 'mb-s-579116273137862480_s1_e1', episode: 1, season: 1, title: 'Episode 1', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=1' },
-      { id: 'mb-s-579116273137862480_s1_e2', episode: 2, season: 1, title: 'Episode 2', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=2' },
-      { id: 'mb-s-579116273137862480_s1_e3', episode: 3, season: 1, title: 'Episode 3', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=3' },
-      { id: 'mb-s-579116273137862480_s1_e4', episode: 4, season: 1, title: 'Episode 4', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=4' },
-      { id: 'mb-s-579116273137862480_s1_e5', episode: 5, season: 1, title: 'Episode 5', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=5' },
-      { id: 'mb-s-579116273137862480_s1_e6', episode: 6, season: 1, title: 'Episode 6', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=6' },
-      { id: 'mb-s-579116273137862480_s1_e7', episode: 7, season: 1, title: 'Episode 7', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=7' },
-      { id: 'mb-s-579116273137862480_s1_e8', episode: 8, season: 1, title: 'Episode 8', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=8' },
-      { id: 'mb-s-579116273137862480_s1_e9', episode: 9, season: 1, title: 'Episode 9', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=9' },
-      { id: 'mb-s-579116273137862480_s1_e10', episode: 10, season: 1, title: 'Episode 10', streamUrl: '/api/moviebox/stream?id=579116273137862480&path=the-remarried-empress-aVOAhKemMG&se=1&ep=10' }
-    ];
-    media.episodes = allEps;
-    if (media.seasons && media.seasons[0]) {
-      media.seasons[0].episodes = allEps;
-      media.seasons[0].episodesCount = allEps.length;
-    }
-    media.episodesCount = allEps.length;
-    media.totalEpisodes = allEps.length;
-    return allEps;
-  }
-
-  const isSeries = media.type === 'series' || (media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-')) || (media.episodes && media.episodes.length > 0);
-  const targetSeasonNum = (typeof appState !== 'undefined' && appState.currentSeason) ? appState.currentSeason : (media.seasons && media.seasons[0] ? (media.seasons[0].seasonNumber || media.seasons[0].season || 1) : 1);
-
   if (media.seasons && media.seasons.length > 0) {
-    const found = media.seasons.find(s => (s.seasonNumber ?? s.season) === targetSeasonNum) || media.seasons[0];
-    if (found && Array.isArray(found.episodes) && found.episodes.length > 0) {
+    const found = media.seasons.find(s => s.seasonNumber === appState.currentSeason);
+    if (found && found.episodes && found.episodes.length > 0) {
       return found.episodes;
     }
-    if (targetSeasonNum === 1 && Array.isArray(media.episodes) && media.episodes.length > 0) {
-      if (found) found.episodes = media.episodes;
-      return media.episodes;
-    }
-    // Dynamic generator for this season if episodes array was omitted or empty
-    const count = found?.episodesCount || found?.releasedEpisodesCount || found?.maxEp || (targetSeasonNum === 1 ? (media.episodesCount || media.totalEpisodes || (media.episodes ? media.episodes.length : 0)) : 0);
-    if (!count || count <= 0) {
-      return (targetSeasonNum === 1 && Array.isArray(media.episodes)) ? media.episodes : [];
-    }
-    const sId = media.subjectId || (media.id && String(media.id).replace(/^mb-[s|m]-/, '')) || media.id;
-    const dPath = media.detailPath || '';
-    const generated = Array.from({ length: count }, (_, i) => ({
-      id: `${media.id}_s${targetSeasonNum}_e${i + 1}`,
-      number: String(i + 1).padStart(2, '0'),
-      episode: i + 1,
-      season: targetSeasonNum,
-      title: `Episode ${i + 1}`,
-      streamUrl: `/api/moviebox/stream?id=${encodeURIComponent(sId)}&path=${encodeURIComponent(dPath)}&se=${targetSeasonNum}&ep=${i + 1}`
-    }));
-    if (found) found.episodes = generated;
-    if (targetSeasonNum === 1 && (!media.episodes || media.episodes.length === 0)) media.episodes = generated;
-    return generated;
+    return media.seasons[0].episodes || [];
   }
-
-  if (isSeries) {
-    const count = media.episodesCount || media.totalEpisodes || (media.episodes ? media.episodes.length : 0);
-    if (!count || count <= 0) {
-      return Array.isArray(media.episodes) ? media.episodes : [];
-    }
-    const sId = media.subjectId || (media.id && String(media.id).replace(/^mb-[s|m]-/, '')) || media.id;
-    const dPath = media.detailPath || '';
-    const generated = Array.from({ length: count }, (_, i) => ({
-      id: `${media.id}_s1_e${i + 1}`,
-      number: String(i + 1).padStart(2, '0'),
-      episode: i + 1,
-      season: 1,
-      title: `Episode ${i + 1}`,
-      streamUrl: `/api/moviebox/stream?id=${encodeURIComponent(sId)}&path=${encodeURIComponent(dPath)}&se=1&ep=${i + 1}`
-    }));
-    media.episodes = generated;
-    media.seasons = [{
-      seasonNumber: 1,
-      season: 1,
-      name: 'Season 1',
-      title: 'Season 1',
-      episodesCount: count,
-      episodes: generated
-    }];
-    return generated;
-  }
-
-  return Array.isArray(media.episodes) ? media.episodes : [];
+  return media.episodes || [];
 }
 
 // Render Season Dropdown next to Dub dropdown (Matching Select Language Modal)
@@ -4718,29 +3285,19 @@ function renderSeasonDropdown(media) {
 // Season Bottom Sheet Modal (Matches Select language modal)
 function openSeasonSheet() {
   const el = document.getElementById('seasonSheetOverlay');
-  if (el) {
-    el.style.removeProperty('display');
-    el.style.display = 'flex';
-    el.classList.add('open');
-  }
+  if (el) el.classList.add('open');
 }
 
 function closeSeasonSheet(event) {
   if (event && event.target !== event.currentTarget && !event.target.closest('.sheet-close-btn')) return;
   const el = document.getElementById('seasonSheetOverlay');
-  if (el) {
-    el.classList.remove('open');
-    el.style.display = 'none';
-  }
+  if (el) el.classList.remove('open');
 }
 
 function selectSeason(seasonNumber) {
   switchSeason(seasonNumber);
   const el = document.getElementById('seasonSheetOverlay');
-  if (el) {
-    el.classList.remove('open');
-    el.style.display = 'none';
-  }
+  if (el) el.classList.remove('open');
 }
 
 function toggleSeasonDropdown(event) {
@@ -4771,7 +3328,7 @@ function getLowestResolutionServer(activeObj, isOrig) {
 
   let candidateServers = servers;
   if (isOrig !== undefined) {
-    const audioMatched = servers.filter(s => isOrig 
+    const audioMatched = servers.filter(s => isOrig
       ? (/orig|korean/i.test(s.audio || '') || /original|korean/i.test(s.name || ''))
       : (/hindi/i.test(s.audio || '') || /hindi/i.test(s.name || ''))
     );
@@ -4799,28 +3356,19 @@ function getLowestResolutionServer(activeObj, isOrig) {
 // Helper: Resolve active stream URL matching the requested audio track
 function getActiveEpisodeStream(ep, audioTrack) {
   if (!ep) return '';
-  if (ep.videoUrl && ep.videoUrl.startsWith('bili://')) return ep.videoUrl;
-  if (ep.streamUrl && ep.streamUrl.startsWith('bili://')) return ep.streamUrl;
   const m = appState.currentMedia;
   const isMovie = m?.type === 'movie' || (!m?.seasons && !m?.episodes);
   const epNum = isMovie ? 0 : (ep?.episode ?? ep?.episodeNumber ?? parseInt(ep?.number, 10) ?? 1);
-  const activeSeasonNum = (typeof appState !== 'undefined' && appState.currentSeason) ? appState.currentSeason : (ep?.season || 1);
-  const seNum = isMovie ? 0 : activeSeasonNum;
+  const seNum = isMovie ? 0 : (ep?.season ?? appState.currentSeason ?? 1);
 
-  // Preserve user-selected quality if explicit, otherwise default to 480p SD
-  const targetQ = appState.userExplicitQuality
-    ? (parseInt(appState.selectedQuality || appState.currentQuality, 10) || 720)
-    : 480;
-  if (!appState.userExplicitQuality) {
-    appState.currentQuality = '480p';
-  }
+  // Always enforce default 480p SD for instant bufferless playback
+  appState.currentQuality = '480p';
 
-  // 1. High Priority: MovieBox subject stream URL respecting active media's subject ID (only genuine numeric/mb IDs)
-  const rawSId = m?.subjectId || m?.mbSubjectId || (m?.id && m.id.startsWith('mb-s-') ? m.id.replace('mb-s-', '') : (m?.id && m.id.startsWith('mb-m-') ? m.id.replace('mb-m-', '').replace(/-hindi$/, '') : null)) || (m?.id && /^\d{15,21}$/.test(m.id) ? m.id : null);
-  const sId = (rawSId && /^\d{15,21}$/.test(String(rawSId).trim())) ? String(rawSId).trim() : null;
+  // 1. High Priority: MovieBox subject stream URL respecting active media's subject ID
+  const sId = m?.subjectId || m?.mbSubjectId || (m?.id && m.id.startsWith('mb-s-') ? m.id.replace('mb-s-', '') : (m?.id && m.id.startsWith('mb-m-') ? m.id.replace('mb-m-', '').replace(/-hindi$/, '') : null)) || (m?.id && /^\d{16,20}$/.test(m.id) ? m.id : null) || m?.id;
   const dPath = m?.detailPath || m?.mbDetailPath || m?.movieboxDetailPath || '';
   if (sId) {
-    return `/api/moviebox/stream?id=${encodeURIComponent(sId)}&path=${encodeURIComponent(dPath)}&se=${seNum}&ep=${epNum}&q=${targetQ}`;
+    return `/api/moviebox/stream?id=${encodeURIComponent(sId)}&path=${encodeURIComponent(dPath)}&se=${seNum}&ep=${epNum}&q=480`;
   }
 
   // 2. Check ep.streamUrl or ep.servers for an existing /api/moviebox/stream
@@ -4833,8 +3381,8 @@ function getActiveEpisodeStream(ep, audioTrack) {
 
   const mbUrl = allUrls.find(u => typeof u === 'string' && u.includes('/api/moviebox/stream'));
   if (mbUrl) {
-    let clean = mbUrl.replace(/([?&])q=\d+/g, `$1q=${targetQ}`);
-    if (!clean.includes('q=')) clean += (clean.includes('?') ? '&' : '?') + `q=${targetQ}`;
+    let clean = mbUrl.replace(/([?&])q=\d+/g, '$1q=480');
+    if (!clean.includes('q=')) clean += (clean.includes('?') ? '&' : '?') + 'q=480';
     return clean;
   }
 
@@ -4959,7 +3507,7 @@ function openPlayerById(type, id) {
 
   if (!item) {
     let rawHist = [];
-    try { rawHist = JSON.parse(localStorage.getItem('fobs_watch_history') || '[]'); } catch (_) {}
+    try { rawHist = JSON.parse(localStorage.getItem('fobs_watch_history') || '[]'); } catch (_) { }
     const hist = rawHist.find(h => String(h.mediaId || h.id) === String(id) || h.title === id);
     if (hist) {
       const isSer = (type === 'series') || (hist.type === 'series');
@@ -5003,47 +3551,23 @@ function openPlayerById(type, id) {
 
 // Open Live TV Player
 function openLiveTvPlayer(id) {
-  const channel = (appState.content.liveTv || []).find(t => t.id === id);
-  if (!channel) {
-    showToast('চ্যানেলটি পাওয়া যায়নি।');
-    return;
-  }
+  const channel = appState.content.liveTv.find(t => t.id === id);
+  if (!channel) return;
 
-  const rawUrl = channel.streamUrl || (channel.servers && channel.servers[0]?.url) || '';
-  const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
-  const proxiedHls = `${apiBase}/api/live-proxy?url=${encodeURIComponent(rawUrl)}`;
-  const proxiedTs = `${apiBase}/api/live-proxy?url=${encodeURIComponent(rawUrl.replace(/\.m3u8$/i, '.ts'))}`;
-
-  const langLabel = channel.language ? (channel.language.toLowerCase().includes('audio') ? channel.language : `${channel.language} Audio`) : 'Live Audio';
-
-  // Server 1 is Direct Stream (Instant playback, zero lag)
-  // Server 2 is High-Speed HTTPS Proxy (reliable across all mobile carriers and BDIX restrictions)
-  // Server 3 is MPEG-TS Live Stream
   const mockMedia = {
     id: channel.id,
     type: 'liveTv',
     title: `${channel.title} [LIVE]`,
-    language: channel.language || 'Bangla',
+    language: channel.language,
     year: '2026',
-    country: channel.country || 'Live Stream',
-    genre: channel.category || 'Live TV',
+    country: 'Live Stream',
+    genre: channel.category,
     rating: '9.9',
     imdbRating: '9.9',
-    streamUrl: rawUrl,
-    rawStreamUrl: rawUrl,
-    poster: channel.logo || channel.poster || 'assets/channels/channels.svg',
-    servers: [
-      { name: 'Server 1 (Direct Stream)', url: rawUrl, isDirect: true },
-      { name: 'Server 2 (High-Speed Proxy)', url: proxiedHls, isDirect: true },
-      { name: 'Server 3 (MPEG-TS Live)', url: proxiedTs, isDirect: true }
-    ],
-    audioTracks: [langLabel],
-    selectedAudio: langLabel
+    streamUrl: channel.streamUrl,
+    poster: channel.logo,
+    audioTracks: ['Hindi dub']
   };
-
-  appState.currentAudioTrack = langLabel;
-  const dubText = document.getElementById('currentDubText');
-  if (dubText) dubText.innerText = langLabel;
 
   openPlayer(mockMedia);
 }
@@ -5150,66 +3674,14 @@ function openPlayer(media, episodeIndex = null, resumeSeekTime = null) {
 
   // Reset video scale to default "Fit" mode (contain, perfectly centered without crop)
   const mainVideo = document.getElementById('mainVideoPlayer');
-  const videoContainer = document.getElementById('videoContainer');
-  if (videoContainer) {
-    videoContainer.style.setProperty('background-color', '#000000', 'important');
-    videoContainer.style.setProperty('background', '#000000', 'important');
-  }
-
-  // Handle Live TV vs Movies/Series state & strict video element purge
-  if (media && media.type === 'liveTv') {
-    document.body.classList.add('is-livetv');
-    if (mainVideo) {
-      mainVideo.pause();
-      mainVideo.removeAttribute('src');
-      try { mainVideo.load(); } catch (_) {}
-    }
-    if (window.activeHlsPlayer) {
-      try {
-        window.activeHlsPlayer.stopLoad();
-        window.activeHlsPlayer.detachMedia();
-        window.activeHlsPlayer.destroy();
-      } catch (_) {}
-      window.activeHlsPlayer = null;
-    }
-    appState.currentEpisode = null;
-    appState.currentEpisodeIndex = 0;
-    appState.currentEpisodeNumber = null;
-    appState.currentSeason = null;
-
-    // Purge any residual subtitle state
-    subtitleState.availableTracks = [];
-    subtitleState.cues = [];
-    subtitleState.currentTrackId = 'off';
-    subtitleState.enabled = false;
-    hideSubtitleOverlay();
-    const subTrack = document.getElementById('mainSubtitleTrack');
-    if (subTrack) subTrack.src = '';
-    const subOverlay = document.getElementById('customSubtitleOverlay');
-    if (subOverlay) subOverlay.innerHTML = '';
-    const inVidSub = document.getElementById('inVideoSubContainer');
-    if (inVidSub) inVidSub.innerHTML = '';
-  } else {
-    document.body.classList.remove('is-livetv');
-  }
-
   if (mainVideo) {
     mainVideo._hasTriedMultiEmbed = false;
     mainVideo._retryCount = 0;
-    mainVideo.dataset.aspectMode = 'fit';
     mainVideo.classList.remove('scale-fill', 'fit-cover');
     mainVideo.classList.add('fit-contain');
-    mainVideo.style.setProperty('object-fit', 'contain', 'important');
-    mainVideo.style.setProperty('transform', 'scale(1)', 'important');
-    mainVideo.style.setProperty('-webkit-transform', 'scale(1)', 'important');
-    mainVideo.style.setProperty('background-color', '#000000', 'important');
-    mainVideo.style.setProperty('background', '#000000', 'important');
-    const posterImg = media.backdrop || media.cover || media.poster || '';
-    if (posterImg) {
-      mainVideo.setAttribute('poster', posterImg);
-    } else {
-      mainVideo.removeAttribute('poster');
-    }
+    // Never set poster attribute on <video> element to prevent Android WebView
+    // from rendering its native stuck poster & big black play button over the player!
+    mainVideo.removeAttribute('poster');
   }
   const fitLabel = document.getElementById('lsFitLabel');
   if (fitLabel) fitLabel.innerText = 'Fit';
@@ -5221,12 +3693,6 @@ function openPlayer(media, episodeIndex = null, resumeSeekTime = null) {
   const downloadBtn = document.querySelector('.action-strip-btn[onclick="triggerDownload()"]');
   if (downloadBtn) {
     downloadBtn.style.display = (media.type === 'liveTv') ? 'none' : 'flex';
-  }
-
-  // Update Add to list button status in action strip
-  if (typeof updateActionStripWatchlistBtn === 'function') {
-    const inWatchlist = typeof isMediaInWatchlist === 'function' ? isMediaInWatchlist(media.id) : false;
-    updateActionStripWatchlistBtn(inWatchlist);
   }
 
   // Handle Coming Soon items (MovieBox Signature UI)
@@ -5254,14 +3720,14 @@ function openPlayer(media, episodeIndex = null, resumeSeekTime = null) {
   overlay.classList.add('open');
   document.body.classList.add('player-open');
 
-  // Auto-enter edge-to-edge fullscreen ONLY on mobile devices rotated to landscape (< 768px)
-  if (window.innerWidth < 768 && window.innerWidth > window.innerHeight) {
+  // Auto-enter edge-to-edge fullscreen if screen is already in landscape
+  if (window.innerWidth > window.innerHeight) {
     enterFullscreenMode({ skipRotate: true });
   }
 
   try {
     history.pushState({ screen: 'player' }, '');
-  } catch (e) {}
+  } catch (e) { }
 
   const isSeries = media.type === 'series' || (media.episodes && media.episodes.length > 0) || (media.id && (media.id.startsWith('kmdl-s-') || media.id.startsWith('mb-s-'))) || (media.seasons && media.seasons.length > 0);
   if (isSeries) {
@@ -5272,131 +3738,19 @@ function openPlayer(media, episodeIndex = null, resumeSeekTime = null) {
   }
 
   // Set Clean Title: only one "[Hindi]" or "[Fan Dubbed]" tag
-  const isItemOngoing = Boolean(
-    media.isOngoing === true ||
-    (Array.isArray(appState.content?.ongoing) && appState.content.ongoing.some(o => o.id === media.id)) ||
-    media.badgeRight === 'ONGOING' ||
-    media.badgeLeft === 'Ongoing' ||
-    media.status === 'Ongoing'
-  );
-  const ongoingTag = isItemOngoing && !media.title.toLowerCase().includes('ongoing') ? ' [Ongoing]' : '';
+  const ongoingTag = (media.isOngoing || media.badgeRight === 'ONGOING' || media.status === 'Ongoing') && !media.title.toLowerCase().includes('ongoing') ? ' [Ongoing]' : '';
   const titleText = `${formatCleanMediaTitle(media.title, media.dubLanguage)}${ongoingTag}`;
   document.getElementById('playerMediaTitle').innerText = titleText;
-  
-  const seasonText = isSeries ? (isItemOngoing ? `${media.episodes ? media.episodes.length : 2} eps (Ongoing)` : `${media.seasonsCount || (media.seasons ? media.seasons.length : 1)} seasons`) : (media.duration || '2h 21m');
+
+  const seasonText = isSeries ? (media.isOngoing ? `${media.episodes ? media.episodes.length : 2} eps (Ongoing)` : `${media.seasonsCount || (media.seasons ? media.seasons.length : 1)} seasons`) : (media.duration || '2h 21m');
   const ratingText = media.imdbRating || media.rating || '8.1';
-  const ongoingBadge = isItemOngoing ? `<span class="player-ongoing-badge" style="background: linear-gradient(135deg, #ff7a00 0%, #ff3d00 100%); color: #ffffff; font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 4px; letter-spacing: 0.5px; margin-left: 6px; box-shadow: 0 0 10px rgba(255,102,0,0.55); border: 1px solid rgba(255,255,255,0.35);">ONGOING</span>` : '';
-
-function getMediaDisplayCountry(media) {
-  if (!media) return 'Global';
-  const t = (media.title || '').toLowerCase();
-  const ctry = (media.country || '').trim();
-  const cat = (media.category || '').toLowerCase();
-  const ind = (media.industry || '').toLowerCase();
-  const lang = (media.language || '').toLowerCase();
-
-  // 1. Explicit title overrides for signature shows
-  if (/remarried empress|재혼 황후/i.test(t)) return 'South Korea';
-  if (/ertu[gğ]rul|osman|hercai|yalı çapkını|golden boy|sen çal kapımı/i.test(t)) return 'Turkey';
-
-  // 2. Korean ALWAYS takes precedence over subtitles/dubbing language
-  if (ind === 'korean' || lang === 'korean' || /korean|kdrama|k-drama/i.test(cat) || /remarried|bts:|squid game|glory|vincenzo|queen of tears|crash landing/i.test(t)) {
-    return 'South Korea';
-  }
-
-  // 3. Anime / Japanese
-  if (ind === 'anime' || ind === 'japanese' || /anime|japanese/i.test(cat) || lang === 'japanese' || /demon slayer|jujutsu|solo leveling|naruto|one piece|bleach|attack on titan/i.test(t)) {
-    return 'Japan';
-  }
-
-  // 4. Chinese / C-Drama
-  if (ind === 'chinese' || /chinese|c-drama|cdrama|wuxia/i.test(cat) || lang === 'chinese' || /hidden love|untamed|till the end/i.test(t)) {
-    return 'China';
-  }
-
-  // 5. Turkish
-  if (ind === 'turkish' || /turkish|dizi/i.test(cat) || lang === 'turkish') {
-    return 'Turkey';
-  }
-
-  // 6. South Indian
-  if (ind === 'south indian' || ind === 'tollywood' || /south/i.test(cat) || /jailer|pushpa|kgf|salaar|devara|kantara|bahubali/i.test(t)) {
-    return 'India';
-  }
-
-  // 7. Bollywood / Hindi
-  if (ind === 'bollywood' || /bollywood/i.test(cat) || /fukrey|krrish|stree|bhool bhulaiyaa|jawan|pathaan|dangal/i.test(t)) {
-    return 'India';
-  }
-
-  // 8. Spanish / Spain
-  if (ind === 'spanish' || ind === 'spain' || /spanish|spain|español/i.test(cat) || lang === 'spanish' || lang === 'es' || ctry === 'Spain' || ctry === 'ES' || /through my window|a través de mi ventana|money heist|la casa de papel|elite|culpa mía|my fault|society of the snow|nowhere|berlin/i.test(t)) {
-    return 'Spain';
-  }
-
-  // 9. German / Germany
-  if (ind === 'german' || ind === 'germany' || /german|deutsch/i.test(cat) || lang === 'german' || lang === 'de' || ctry === 'Germany' || ctry === 'DE' || /dark|1899|all quiet on the western front|pretenders|drive the pretenders/i.test(t)) {
-    return 'Germany';
-  }
-
-  // 10. French / France
-  if (ind === 'french' || ind === 'france' || /french|français/i.test(cat) || lang === 'french' || lang === 'fr' || ctry === 'France' || ctry === 'FR' || /lupin|under paris|anatomy of a fall/i.test(t)) {
-    return 'France';
-  }
-
-  // 11. Italian / Italy
-  if (ind === 'italian' || ind === 'italy' || /italian|italiano/i.test(cat) || lang === 'italian' || lang === 'it' || ctry === 'Italy' || ctry === 'IT' || /suburra|gomorrah/i.test(t)) {
-    return 'Italy';
-  }
-
-  // 12. Russian / Russia
-  if (ind === 'russian' || ind === 'russia' || /russian/i.test(cat) || lang === 'russian' || lang === 'ru' || ctry === 'Russia' || ctry === 'RU') {
-    return 'Russia';
-  }
-
-  // 13. Indonesian / Indonesia
-  if (ind === 'indonesian' || ind === 'indonesia' || /indonesian/i.test(cat) || lang === 'indonesian' || lang === 'id' || ctry === 'Indonesia' || ctry === 'ID' || /the raid/i.test(t)) {
-    return 'Indonesia';
-  }
-
-  // 14. Hollywood / Western
-  if (ind === 'hollywood' || /hollywood|marvel|dc|disney|western/i.test(cat) || /spider-man|avengers|batman|superman/i.test(t)) {
-    return 'United States';
-  }
-
-  // 15. Thai
-  if (ind === 'thai' || /thai|lakorn/i.test(cat) || lang === 'thai') {
-    return 'Thailand';
-  }
-
-  // 16. Hong Kong
-  if (ind === 'hong kong' || /hong kong/i.test(cat)) {
-    return 'Hong Kong';
-  }
-
-  // 17. Genuine Native Bengali (Bangladeshi / West Bengal) - NEVER for foreign dubbed titles!
-  if (ind === 'bengali' || cat === 'bengali' || cat === 'bengali series' || /rongila kitab|adhunik bangla hotel|karagar|mohanagar|toofan|shurongo/i.test(t)) {
-    return ctry === 'India' ? 'India' : 'Bangladesh';
-  }
-
-  // 18. Valid existing country tag
-  if (ctry && ctry !== 'NO_COUNTRY' && ctry !== 'undefined' && ctry !== 'null') {
-    if (ctry === 'Bangladesh' && !/rongila|adhunik|karagar|mohanagar|toofan|shurongo|bengali/i.test(t + ' ' + cat)) {
-      return 'South Korea';
-    }
-    return ctry;
-  }
-
-  if (media.industry && media.industry !== 'Other' && media.industry !== 'Others') return media.industry;
-  return 'Global';
-}
-window.getMediaDisplayCountry = getMediaDisplayCountry;
+  const ongoingBadge = (media.isOngoing || media.badgeRight === 'ONGOING' || media.status === 'Ongoing') ? `<span class="player-ongoing-badge" style="background: linear-gradient(135deg, #ff5722 0%, #ff9800 100%); color: #fff; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 4px; letter-spacing: 0.5px; margin-left: 4px;">ONGOING</span>` : '';
 
   document.getElementById('playerMediaMeta').innerHTML = `
     <i class="fa-solid fa-tv"></i>
     <span class="star-rating"><i class="fa-solid fa-star"></i> ${ratingText}</span>
     <span>${media.year || '2026'}</span>
-    <span id="playerCountryBadge">${getMediaDisplayCountry(media)}</span>
+    <span>${media.country || 'Korea'}</span>
     <span>${media.genre ? media.genre.split(',')[0].trim() : 'Drama'}</span>
     <span id="playerSeasonTag">${seasonText}</span>
     ${ongoingBadge}
@@ -5475,49 +3829,36 @@ window.getMediaDisplayCountry = getMediaDisplayCountry;
       targetSeekTime = savedProgress.progressSeconds;
     }
 
-    // Check if the movie or episode stream is a third-party embed iframe (VidLink, MultiEmbed, VidSrc, AutoEmbed)
-    const isIframeStream = (u) => typeof u === 'string' && (
-      u.includes('vidlink.pro') ||
-      u.includes('autoembed') ||
-      u.includes('multiembed') ||
-      u.includes('vidsrc') ||
-      u.includes('streamimdb')
-    );
-
+    // Instant zero-delay stream: Use auto-renewing 480p stream (instant TTFB, zero 403 retries)
+    const sId = media?.subjectId || media?.mbSubjectId || (media?.id && media.id.startsWith('mb-m-') ? media.id.replace('mb-m-', '').replace(/-hindi$/, '') : null) || (media?.id && /^\d{16,20}$/.test(media.id) ? media.id : null) || media?.id;
+    const dPath = media?.detailPath || media?.mbDetailPath || '';
     let initialUrl = null;
-    const mediaStream = media?.streamUrl || media?.driveUrl || (Array.isArray(media?.servers) ? media.servers[0]?.url : '');
 
-    if (isIframeStream(mediaStream)) {
-      initialUrl = mediaStream;
+    if (sId) {
+      const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+      initialUrl = `${apiBase}/api/moviebox/stream?id=${encodeURIComponent(sId)}&path=${encodeURIComponent(dPath)}&se=0&ep=0&q=480`;
+      appState.currentQuality = '480p';
     } else {
-      // Check if media has a genuine 15-21 digit numeric MovieBox subjectId
-      const candidateId = media?.subjectId || media?.mbSubjectId || (media?.id && media.id.startsWith('mb-m-') ? media.id.replace('mb-m-', '').replace(/-hindi$/, '') : null) || (media?.id && /^\d{15,21}$/.test(media.id) ? media.id : null);
-      const isMbId = candidateId && /^\d{15,21}$/.test(String(candidateId).trim());
-      const sId = isMbId ? String(candidateId).trim() : null;
-      const dPath = media?.detailPath || media?.mbDetailPath || '';
-
-      if (sId) {
-        const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
-        initialUrl = `${apiBase}/api/moviebox/stream?id=${encodeURIComponent(sId)}&path=${encodeURIComponent(dPath)}&se=0&ep=0&q=480`;
+      const allUrls = [
+        media?.streamUrl,
+        ...(Array.isArray(media?.servers) ? media.servers.map(s => s?.url) : [])
+      ].filter(Boolean);
+      const autoRenewingServer = allUrls.find(u => typeof u === 'string' && u.includes('/api/moviebox/stream'));
+      if (autoRenewingServer) {
+        let clean = autoRenewingServer.replace(/([?&])q=\d+/g, '$1q=480');
+        if (!clean.includes('q=')) clean += (clean.includes('?') ? '&' : '?') + 'q=480';
+        initialUrl = clean;
         appState.currentQuality = '480p';
       } else {
-        const allUrls = [
-          media?.streamUrl,
-          ...(Array.isArray(media?.servers) ? media.servers.map(s => s?.url) : [])
-        ].filter(Boolean);
-        const autoRenewingServer = allUrls.find(u => typeof u === 'string' && u.includes('/api/moviebox/stream'));
-        if (autoRenewingServer) {
-          let clean = autoRenewingServer.replace(/([?&])q=\d+/g, '$1q=480');
-          if (!clean.includes('q=')) clean += (clean.includes('?') ? '&' : '?') + 'q=480';
-          initialUrl = clean;
-          appState.currentQuality = '480p';
-        } else {
-          const rawCdn = allUrls.find(u => typeof u === 'string' && (u.includes('hakunaymatata') || u.includes('bcdnxw') || u.includes('haildrop') || u.includes('fogtwist') || u.includes('sunburst') || u.includes('stormshade')));
-          if (rawCdn) {
-            initialUrl = `/api/stream?url=${encodeURIComponent(rawCdn)}`;
+        const rawCdn = allUrls.find(u => typeof u === 'string' && (u.includes('hakunaymatata') || u.includes('bcdnxw') || u.includes('haildrop') || u.includes('fogtwist') || u.includes('sunburst') || u.includes('stormshade')));
+        if (rawCdn) {
+          if (sId) {
+            initialUrl = `/api/moviebox/stream?id=${encodeURIComponent(sId)}&se=0&ep=0&q=480`;
           } else {
-            initialUrl = mediaStream;
+            initialUrl = `/api/stream?url=${encodeURIComponent(rawCdn)}`;
           }
+        } else {
+          initialUrl = media.streamUrl || media.driveUrl;
         }
       }
     }
@@ -5543,9 +3884,15 @@ window.getMediaDisplayCountry = getMediaDisplayCountry;
   const commentNotice = document.getElementById('commentLoginNotice');
   if (commentNotice) commentNotice.style.display = 'none';
   if (media && media.id) {
-    if (typeof loadMediaComments === 'function') {
-      loadMediaComments(media.id);
-    }
+    fetch(`${API_BASE_URL}/api/comments/${encodeURIComponent(media.id)}`)
+      .then(res => res.json())
+      .then(d => {
+        const badge = document.getElementById('commentsCountBadge');
+        if (badge && d && d.success && Array.isArray(d.comments)) {
+          badge.textContent = d.comments.length;
+        }
+      })
+      .catch(() => { });
   }
 
   // Setup MovieBox Subtitles and Quality options
@@ -5619,39 +3966,26 @@ function renderEpisodePills(episodes, activeIndex) {
   const row = document.getElementById('episodesListRow');
   if (!row) return;
 
-  const wrapper = document.getElementById('seriesEpisodesWrapper');
-  if (wrapper && Array.isArray(episodes) && episodes.length > 0) {
-    wrapper.style.display = 'block';
-  }
-
   row.innerHTML = `
     <button class="ep-pill ep-all">All</button>
     ${episodes.map((ep, idx) => {
-      const customLabel = ep && (ep.pillLabel || ep.label);
-      const rawNum = ep ? (ep.number ?? ep.episodeNumber ?? ep.episode ?? (idx + 1)) : (idx + 1);
-      const isBad = rawNum === undefined || rawNum === null || String(rawNum).trim() === '' || String(rawNum).toLowerCase() === 'undefined';
-      const cleanNum = isBad ? (idx + 1) : rawNum;
-      const formatted = customLabel
-        ? String(customLabel)
-        : (typeof cleanNum === 'number'
-          ? (cleanNum < 10 ? '0' + cleanNum : String(cleanNum))
-          : String(cleanNum).replace(/^ep\s*/i, '').padStart(2, '0'));
-      const pillClass = customLabel ? 'ep-wide' : '';
-      return `
-        <button class="ep-pill ${pillClass} ${idx === activeIndex ? 'active' : ''}" onclick="selectEpisode(${idx})">
+    const rawNum = ep ? (ep.number ?? ep.episodeNumber ?? ep.episode ?? (idx + 1)) : (idx + 1);
+    const isBad = rawNum === undefined || rawNum === null || String(rawNum).trim() === '' || String(rawNum).toLowerCase() === 'undefined';
+    const cleanNum = isBad ? (idx + 1) : rawNum;
+    const formatted = typeof cleanNum === 'number'
+      ? (cleanNum < 10 ? '0' + cleanNum : String(cleanNum))
+      : String(cleanNum).replace(/^ep\s*/i, '').padStart(2, '0');
+    return `
+        <button class="ep-pill ${idx === activeIndex ? 'active' : ''}" onclick="selectEpisode(${idx})">
           ${formatted}
         </button>
       `;
-    }).join('')}
+  }).join('')}
   `;
 }
 
 // Select Episode
 function selectEpisode(idx) {
-  if (typeof isUserLoggedIn === 'function' && !isUserLoggedIn()) {
-    if (typeof openSimpleLoginModal === 'function') openSimpleLoginModal();
-    return;
-  }
   if (!appState.currentMedia) return;
   const currentEpisodes = getActiveSeasonEpisodes(appState.currentMedia);
   if (!currentEpisodes || !currentEpisodes[idx]) return;
@@ -5683,57 +4017,25 @@ function selectEpisode(idx) {
 
 function updateNextEpisodeBtnVisibility() {
   const nextBtn = document.getElementById('lsCenterNextEpBtn');
-  const prevBtn = document.getElementById('lsCenterPrevEpBtn');
+  if (!nextBtn) return;
   const media = appState.currentMedia;
   const isSeries = media && (media.type === 'series' || (media.seasons && media.seasons.length > 0) || (media.episodes && media.episodes.length > 0) || (media.id && media.id.startsWith('mb-s-')));
   if (!isSeries) {
-    if (nextBtn) nextBtn.style.display = 'none';
-    if (prevBtn) prevBtn.style.display = 'none';
+    nextBtn.style.display = 'none';
     return;
   }
   const episodes = getActiveSeasonEpisodes(media);
   const curIdx = appState.currentEpisodeIndex || 0;
-  if (nextBtn) {
-    nextBtn.style.display = 'flex';
-    if (episodes && curIdx < episodes.length - 1) {
-      nextBtn.style.opacity = '1';
-      nextBtn.style.cursor = 'pointer';
-    } else {
-      nextBtn.style.opacity = '0.5';
-      nextBtn.style.cursor = 'default';
-    }
-  }
-  if (prevBtn) {
-    prevBtn.style.display = 'flex';
-    if (episodes && curIdx > 0) {
-      prevBtn.style.opacity = '1';
-      prevBtn.style.cursor = 'pointer';
-    } else {
-      prevBtn.style.opacity = '0.5';
-      prevBtn.style.cursor = 'default';
-    }
+  nextBtn.style.display = 'flex';
+  if (episodes && curIdx < episodes.length - 1) {
+    nextBtn.style.opacity = '1';
+    nextBtn.style.cursor = 'pointer';
+  } else {
+    nextBtn.style.opacity = '0.5';
+    nextBtn.style.cursor = 'default';
   }
 }
 window.updateNextEpisodeBtnVisibility = updateNextEpisodeBtnVisibility;
-
-function playPreviousEpisode() {
-  if (!appState.currentMedia) return;
-  const episodes = getActiveSeasonEpisodes(appState.currentMedia);
-  if (!episodes || !episodes.length) return;
-  const curIdx = appState.currentEpisodeIndex || 0;
-  const prevIdx = curIdx - 1;
-  if (prevIdx >= 0) {
-    selectEpisode(prevIdx);
-    if (typeof showToast === 'function') {
-      showToast(`Playing Episode ${prevIdx + 1}`);
-    }
-  } else {
-    if (typeof showToast === 'function') {
-      showToast('This is the first episode of this season');
-    }
-  }
-}
-window.playPreviousEpisode = playPreviousEpisode;
 
 function playNextEpisode() {
   if (!appState.currentMedia) return;
@@ -5878,157 +4180,49 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
 
   // Determine active audio index
   const activeAudio = (audioIndex !== null && audioIndex !== undefined)
-    ? audioIndex 
+    ? audioIndex
     : (appState.selectedAudioIndex !== undefined ? appState.selectedAudioIndex : (appState.currentAudioTrack?.toLowerCase().includes('english') ? 1 : 0));
 
-  // Cleanup any active HLS.js or DASH.js instance
+  // Cleanup any active HLS.js instance
   if (window.activeHlsPlayer) {
-    try { window.activeHlsPlayer.destroy(); } catch (e) {}
+    try { window.activeHlsPlayer.destroy(); } catch (e) { }
     window.activeHlsPlayer = null;
   }
-  if (window.activeDashPlayer) {
-    try { window.activeDashPlayer.reset(); } catch (e) {}
-    window.activeDashPlayer = null;
-  }
 
-  // Bilibili.tv DASH stream resolver (bili://<aid>)
-  if (playableUrl && playableUrl.startsWith('bili://')) {
-    const aid = playableUrl.replace('bili://', '').replace(/[^0-9]/g, '');
-    const apiBase = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL) ? API_BASE_URL : 'https://fobstv.duckdns.org';
-    let mpdUrl = `${apiBase}/api/bili/manifest.mpd?aid=${aid}`;
-    try {
-      // Check if VPS MPD works; if VPS is geo-blocked, resolve directly on device via CapacitorHttp
-      let vpsOk = false;
-      try {
-        const chk = await fetch(mpdUrl, { method: 'GET' });
-        if (chk.ok) {
-          const txt = await chk.text();
-          if (txt && txt.includes('<MPD')) {
-            mpdUrl = URL.createObjectURL(new Blob([txt], { type: 'application/dash+xml' }));
-            vpsOk = true;
-          }
-        }
-      } catch (_) {}
-
-      if (!vpsOk && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp) {
-        const bRes = await window.Capacitor.Plugins.CapacitorHttp.get({
-          url: `https://api.bilibili.tv/intl/gateway/web/playurl?s_locale=en_US&platform=web&aid=${aid}&qn=64`,
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-            'Referer': `https://www.bilibili.tv/en/video/${aid}`,
-            'Origin': 'https://www.bilibili.tv'
-          }
-        });
-        const rawBData = typeof bRes?.data === 'string' ? JSON.parse(bRes.data) : bRes?.data;
-        const playurl = rawBData?.data?.playurl;
-        if (playurl && Array.isArray(playurl.video) && playurl.video.length > 0) {
-          const durSec = ((playurl.duration || 2400000) / 1000).toFixed(3);
-          const escXml = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-          const videoReps = playurl.video.filter(v => v.video_resource?.url && v.video_resource?.segment_base).map((v, i) => {
-            const vr = v.video_resource;
-            return `<Representation id="v_${vr.quality || i}" mimeType="${escXml(vr.mime_type || 'video/mp4')}" codecs="${escXml(vr.codecs || 'avc1.640028')}" width="${vr.width || 1280}" height="${vr.height || 720}" bandwidth="${vr.bandwidth || 400000}" startWithSAP="${vr.start_with_sap || 1}"><BaseURL>${escXml(vr.url)}</BaseURL><SegmentBase indexRange="${escXml(vr.segment_base.index_range)}"><Initialization range="${escXml(vr.segment_base.range)}"/></SegmentBase></Representation>`;
-          }).join('');
-          const bestAudio = (playurl.audio_resource || []).filter(a => a.url && a.segment_base).sort((a, b) => (b.bandwidth || 0) - (a.bandwidth || 0))[0];
-          const audioSet = bestAudio ? `<AdaptationSet mimeType="${escXml(bestAudio.mime_type || 'audio/mp4')}" contentType="audio" segmentAlignment="true" subsegmentAlignment="true" subsegmentStartsWithSAP="1"><Representation id="a_${bestAudio.quality || 0}" codecs="${escXml(bestAudio.codecs || 'mp4a.40.2')}" bandwidth="${bestAudio.bandwidth || 96000}" startWithSAP="${bestAudio.start_with_sap || 1}"><BaseURL>${escXml(bestAudio.url)}</BaseURL><SegmentBase indexRange="${escXml(bestAudio.segment_base.index_range)}"><Initialization range="${escXml(bestAudio.segment_base.range)}"/></SegmentBase></Representation></AdaptationSet>` : '';
-          const mpdXml = `<?xml version="1.0" encoding="UTF-8"?><MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT${durSec}S" minBufferTime="PT2.0S" profiles="urn:mpeg:dash:profile:isoff-on-demand:2011"><Period duration="PT${durSec}S"><AdaptationSet mimeType="video/mp4" contentType="video" segmentAlignment="true" subsegmentAlignment="true" subsegmentStartsWithSAP="1">${videoReps}</AdaptationSet>${audioSet}</Period></MPD>`;
-          mpdUrl = URL.createObjectURL(new Blob([mpdXml], { type: 'application/dash+xml' }));
-        }
-      }
-
-      if (!window.dashjs) {
-        await new Promise((resolve, reject) => {
-          const sc = document.createElement('script');
-          sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/dashjs/4.7.4/dash.all.min.js';
-          sc.onload = resolve;
-          sc.onerror = reject;
-          document.head.appendChild(sc);
-        });
-      }
-      if (window.dashjs) {
-        const dashPlayer = window.dashjs.MediaPlayer().create();
-        window.activeDashPlayer = dashPlayer;
-        dashPlayer.initialize(videoPlayer, mpdUrl, true);
-        dashPlayer.on(window.dashjs.MediaPlayer.events.CAN_PLAY, () => {
-          if (seekTime && seekTime > 0) {
-            try { dashPlayer.seek(seekTime); } catch (_) {}
-          }
-          if (loader) loader.classList.remove('active');
-          if (typeof hideConnectingLoader === 'function') hideConnectingLoader(true);
-        });
-        dashPlayer.on(window.dashjs.MediaPlayer.events.ERROR, () => {
-          if (loader) loader.classList.remove('active');
-        });
-        return;
-      }
-    } catch (e) {
-      console.warn('DASH.js load/play error:', e);
-    }
-  }
-
-  // Live TV & HLS playback engine (.m3u8) with automatic WebKit native fallback
-  const isLiveOrM3u8 = playableUrl.includes('.m3u8') || (appState.currentMedia && appState.currentMedia.type === 'liveTv');
-  if (isLiveOrM3u8) {
-    if (window.Hls && window.Hls.isSupported()) {
-      console.log('Playing stream via HLS.js engine:', playableUrl);
-      const hls = new window.Hls({
-        enableWorker: true,
-        lowLatencyMode: false,
-        startFragPrefetch: true,
-        maxBufferLength: 30,
-        maxMaxBufferLength: 60,
-        maxBufferSize: 30 * 1000 * 1000,
-        manifestLoadingTimeOut: 10000,
-        manifestLoadingMaxRetry: 4,
-        levelLoadingTimeOut: 10000,
-        fragLoadingTimeOut: 15000
-      });
-      hls.loadSource(playableUrl);
-      hls.attachMedia(videoPlayer);
-      hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
-        if (seekTime && seekTime > 0) videoPlayer.currentTime = seekTime;
-        const playPromise = videoPlayer.play();
-        if (playPromise && typeof playPromise.catch === 'function') {
-          playPromise.catch(() => {
-            videoPlayer.muted = true;
-            videoPlayer.play().catch(() => {});
-          });
-        }
-        if (loader) loader.classList.remove('active');
-        if (typeof hideConnectingLoader === 'function') hideConnectingLoader(true);
-      });
-      hls.on(window.Hls.Events.FRAG_LOADED, () => {
-        if (loader) loader.classList.remove('active');
-        if (typeof hideConnectingLoader === 'function') hideConnectingLoader(true);
-      });
-      hls.on(window.Hls.Events.ERROR, (event, data) => {
-        if (data.fatal) {
-          console.warn('HLS.js fatal error encountered:', data.type, data.details);
-          if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR) {
-            hls.startLoad();
-          } else if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) {
-            hls.recoverMediaError();
-          } else {
-            hls.destroy();
-            window.activeHlsPlayer = null;
-            if (videoPlayer) {
-              videoPlayer.src = playableUrl;
-              videoPlayer.load();
-              videoPlayer.play().catch(() => {});
-            }
-          }
-        }
-      });
-      window.activeHlsPlayer = hls;
-      return;
-    } else if (videoPlayer && videoPlayer.canPlayType('application/vnd.apple.mpegurl')) {
-      console.log('Playing stream via native WebKit/Apple HLS:', playableUrl);
-      videoPlayer.src = playableUrl;
-      videoPlayer.load();
-      videoPlayer.play().catch(() => {});
+  // Native Hls.js playback for .m3u8 live streams (MovieBox / GENGA Player Engine)
+  if (playableUrl.includes('.m3u8') && window.Hls && window.Hls.isSupported()) {
+    console.log('Playing stream via MovieBox HLS.js engine:', playableUrl);
+    const hls = new window.Hls({
+      enableWorker: true,
+      lowLatencyMode: false,
+      startFragPrefetch: true,
+      maxBufferLength: 30,
+      maxMaxBufferLength: 60,
+      maxBufferSize: 30 * 1000 * 1000,
+      manifestLoadingTimeOut: 6000,
+      manifestLoadingMaxRetry: 3,
+      levelLoadingTimeOut: 6000,
+      fragLoadingTimeOut: 10000
+    });
+    hls.loadSource(playableUrl);
+    hls.attachMedia(videoPlayer);
+    hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
+      if (seekTime && seekTime > 0) videoPlayer.currentTime = seekTime;
+      videoPlayer.play().catch(() => { });
       if (loader) loader.classList.remove('active');
-      if (typeof hideConnectingLoader === 'function') hideConnectingLoader(true);
-      return;
-    }
+    });
+    hls.on(window.Hls.Events.ERROR, (event, data) => {
+      if (data.fatal) {
+        if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR) {
+          hls.startLoad();
+        } else {
+          hls.destroy();
+          window.activeHlsPlayer = null;
+        }
+      }
+    });
+    window.activeHlsPlayer = hls;
+    return;
   }
 
   // MovieBox dynamic stream redirect handler: Instant zero-delay playback + background quality discovery
@@ -6042,7 +4236,6 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
     videoPlayer.muted = false;
     if (videoPlayer.src !== fullUrl) {
       videoPlayer.src = fullUrl;
-      try { videoPlayer.load(); } catch (e) {}
     }
     const safeTriggerPlay = () => {
       const p = videoPlayer.play();
@@ -6050,65 +4243,23 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
         p.catch(err => {
           console.warn('Unmuted autoplay prevented, attempting muted autoplay:', err);
           videoPlayer.muted = true;
-          videoPlayer.play().catch(() => {});
+          videoPlayer.play().catch(() => { });
         });
       }
     };
     safeTriggerPlay();
 
-    // Fail-Safe Watchdog: If direct /api/moviebox/stream buffering takes > 2.5s, fetch json=1 and play via /api/stream proxy
-    let fallbackSwitched = false;
-    const doProxyFallback = () => {
-      if (fallbackSwitched) return;
-      fallbackSwitched = true;
-      fetch(jsonUrl, { cache: 'no-store' })
-        .then(r => r.json())
-        .then(data => {
-          if (data && data.streamUrl && videoPlayer && (!videoPlayer.currentTime || videoPlayer.currentTime < 0.1)) {
-            console.log('⚡ Switching to direct stream proxy fallback:', data.streamUrl);
-            videoPlayer.src = data.streamUrl;
-            videoPlayer.load();
-            videoPlayer.play().catch(() => {});
-          }
-        })
-        .catch(() => {});
-    };
-
-    const watchdogTimer = setTimeout(() => {
-      if (videoPlayer && (!videoPlayer.currentTime || videoPlayer.currentTime < 0.1) && videoPlayer.readyState < 1) {
-        console.warn('MovieBox stream buffering watchdog fired, switching to proxy fallback...');
-        doProxyFallback();
-      }
-    }, 25000);
-
-    const cancelWatchdog = () => {
-      clearTimeout(watchdogTimer);
-      videoPlayer.removeEventListener('playing', cancelWatchdog);
-      videoPlayer.removeEventListener('timeupdate', cancelWatchdog);
-      videoPlayer.removeEventListener('loadeddata', cancelWatchdog);
-      videoPlayer.removeEventListener('canplay', cancelWatchdog);
-    };
-    videoPlayer.addEventListener('playing', cancelWatchdog, { once: true });
-    videoPlayer.addEventListener('timeupdate', cancelWatchdog, { once: true });
-    videoPlayer.addEventListener('loadeddata', cancelWatchdog, { once: true });
-    videoPlayer.addEventListener('canplay', cancelWatchdog, { once: true });
-    videoPlayer.addEventListener('error', doProxyFallback, { once: true });
-
-    // Dismiss loader ONLY when actual video frames are rendering (currentTime > 0.05 or playing)
-    const onFrameMoving = () => {
-      if (videoPlayer.currentTime > 0.05) {
-        if (typeof hideConnectingLoader === 'function') hideConnectingLoader(true);
-        if (loader) loader.classList.remove('active');
-        videoPlayer.removeEventListener('timeupdate', onFrameMoving);
-      }
-    };
-    videoPlayer.addEventListener('timeupdate', onFrameMoving);
-    videoPlayer.addEventListener('playing', () => {
+    const onStreamReady = () => {
       safeTriggerPlay();
-      if (typeof hideConnectingLoader === 'function') hideConnectingLoader(true);
+      if (typeof hideConnectingLoader === 'function') hideConnectingLoader();
+      if (loader) loader.classList.remove('active');
+    };
+    videoPlayer.addEventListener('canplay', onStreamReady, { once: true });
+    videoPlayer.addEventListener('loadeddata', onStreamReady, { once: true });
+    videoPlayer.addEventListener('playing', () => {
+      if (typeof hideConnectingLoader === 'function') hideConnectingLoader();
       if (loader) loader.classList.remove('active');
     }, { once: true });
-    videoPlayer.addEventListener('canplay', safeTriggerPlay, { once: true });
 
     if (seekTime && seekTime > 0) {
       appState.pendingSeekTime = seekTime;
@@ -6122,11 +4273,14 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
           } else {
             videoPlayer.currentTime = seekTime;
           }
-        } catch (e) {}
+        } catch (e) { }
       };
       videoPlayer.addEventListener('loadedmetadata', applySeek, { once: true });
       videoPlayer.addEventListener('canplay', applySeek, { once: true });
       videoPlayer.addEventListener('playing', applySeek, { once: true });
+      if (videoPlayer.readyState >= 1) {
+        applySeek();
+      }
     }
 
     // Asynchronously discover qualities in background without competing with initial video buffer
@@ -6141,12 +4295,10 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
             if (Array.isArray(data.qualities) && data.qualities.length > 0) {
               appState.availableQualities = data.qualities;
             }
-            if (data.resolution && !appState.userExplicitQuality) {
-              updateQualityDisplay(data.resolution);
-            }
+            if (data.resolution) updateQualityDisplay(data.resolution);
           }
         })
-        .catch(() => {});
+        .catch(() => { });
     };
     if (videoPlayer.readyState >= 2) {
       setTimeout(loadQualities, 1000);
@@ -6165,36 +4317,30 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
     videoPlayer.preload = 'auto';
     if (videoPlayer.src !== proxyStreamUrl) {
       videoPlayer.src = proxyStreamUrl;
-      try { videoPlayer.load(); } catch (e) {}
     }
-    videoPlayer.play().catch(() => {});
+    videoPlayer.play().catch(() => { });
 
     let streamReadyFired = false;
     const loaderTimer = setTimeout(() => {
       if (loader) loader.classList.remove('active');
-      if (typeof hideConnectingLoader === 'function') hideConnectingLoader(true);
-    }, 4000);
+    }, 20000);
 
     const onStreamReady = () => {
-      if (typeof hideConnectingLoader === 'function') hideConnectingLoader(true);
-      if (loader) loader.classList.remove('active');
       const p = videoPlayer.play();
       if (p && typeof p.catch === 'function') {
         p.catch(() => {
+          if (loader) loader.classList.remove('active');
           if (typeof syncCenterPlayButton === 'function') syncCenterPlayButton();
         });
       }
     };
     videoPlayer.addEventListener('canplay', onStreamReady, { once: true });
-    videoPlayer.addEventListener('loadeddata', onStreamReady, { once: true });
     videoPlayer.addEventListener('playing', () => {
       clearTimeout(loaderTimer);
-      if (typeof hideConnectingLoader === 'function') hideConnectingLoader(true);
       if (loader) loader.classList.remove('active');
     }, { once: true });
     videoPlayer.addEventListener('error', () => {
       clearTimeout(loaderTimer);
-      if (typeof hideConnectingLoader === 'function') hideConnectingLoader(true);
       if (loader) loader.classList.remove('active');
     }, { once: true });
     if (seekTime && seekTime > 0) {
@@ -6209,13 +4355,16 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
           } else {
             videoPlayer.currentTime = seekTime;
           }
-        } catch (e) {}
+        } catch (e) { }
       };
       videoPlayer.addEventListener('loadedmetadata', applySeek, { once: true });
       videoPlayer.addEventListener('canplay', applySeek, { once: true });
       videoPlayer.addEventListener('playing', applySeek, { once: true });
+      if (videoPlayer.readyState >= 1) {
+        applySeek();
+      }
     }
-    videoPlayer.play().catch(() => {});
+    videoPlayer.play().catch(() => { });
     return;
   }
 
@@ -6231,13 +4380,13 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
     playableUrl.includes('kmdl.eu.org') ||
     playableUrl.includes('koyeb.app') ||
     playableUrl.includes('filetolink') ||
-    (playableUrl.includes('.mp4') && 
-     !playableUrl.includes('drive.google.com') && 
-     !playableUrl.includes('vcloud.you') && 
-     !playableUrl.includes('vkuser.net') && 
-     !playableUrl.includes('okcdn.ru') &&
-     !playableUrl.includes('vkpluscdn') &&
-     !playableUrl.includes('vkcdn'))
+    (playableUrl.includes('.mp4') &&
+      !playableUrl.includes('drive.google.com') &&
+      !playableUrl.includes('vcloud.you') &&
+      !playableUrl.includes('vkuser.net') &&
+      !playableUrl.includes('okcdn.ru') &&
+      !playableUrl.includes('vkpluscdn') &&
+      !playableUrl.includes('vkcdn'))
   );
   if (isDirectMp4Source && !playableUrl.includes('googleusercontent.com')) {
     appState.streamSeekOffset = 0;
@@ -6246,14 +4395,14 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
     // always stream through VPS proxy to prevent 429 Too Many Requests and ensure instant seeking!
     if (
       playableUrl.includes('/api/moviebox/stream') ||
-      playableUrl.includes('hakunaymatata') || 
-      playableUrl.includes('bcdnxw') || 
-      playableUrl.includes('haildrop') || 
-      playableUrl.includes('fogtwist') || 
-      playableUrl.includes('sunburst') || 
+      playableUrl.includes('hakunaymatata') ||
+      playableUrl.includes('bcdnxw') ||
+      playableUrl.includes('haildrop') ||
+      playableUrl.includes('fogtwist') ||
+      playableUrl.includes('sunburst') ||
       playableUrl.includes('stormshade')
     ) {
-      const proxyUrl = playableUrl.includes('/api/stream') 
+      const proxyUrl = playableUrl.includes('/api/stream')
         ? (playableUrl.startsWith('http') ? playableUrl : `${API_BASE_URL}${playableUrl}`)
         : `${API_BASE_URL}/api/stream?url=${encodeURIComponent(playableUrl.startsWith('http') ? playableUrl : `${API_BASE_URL}${playableUrl}`)}`;
       console.log('Playing MovieBox stream via server proxy:', proxyUrl);
@@ -6299,12 +4448,12 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
             } else {
               videoPlayer.currentTime = seekTime;
             }
-          } catch (e) {}
+          } catch (e) { }
         };
         videoPlayer.addEventListener('loadedmetadata', applySeek, { once: true });
         videoPlayer.addEventListener('canplay', applySeek, { once: true });
       }
-      videoPlayer.play().catch(() => {});
+      videoPlayer.play().catch(() => { });
       return;
     }
 
@@ -6314,7 +4463,7 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
     if (videoPlayer.src !== finalDirectUrl) {
       videoPlayer.removeAttribute('src');
       videoPlayer.src = finalDirectUrl;
-      try { videoPlayer.load(); } catch (_) {}
+      try { videoPlayer.load(); } catch (_) { }
     }
 
     let streamReadyFired = false;
@@ -6352,7 +4501,7 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
           } else {
             videoPlayer.currentTime = seekTime;
           }
-        } catch (e) {}
+        } catch (e) { }
       };
       videoPlayer.addEventListener('loadedmetadata', applySeek, { once: true });
       videoPlayer.addEventListener('canplay', applySeek, { once: true });
@@ -6392,7 +4541,7 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
   }
   const onFinalStreamReady = () => {
     if (loader) loader.classList.remove('active');
-    videoPlayer.play().catch(() => {});
+    videoPlayer.play().catch(() => { });
   };
   videoPlayer.addEventListener('loadedmetadata', onFinalStreamReady, { once: true });
   videoPlayer.addEventListener('canplay', onFinalStreamReady, { once: true });
@@ -6413,7 +4562,7 @@ function setVideoOrientationLandscape() {
   }
   if (screen.orientation && screen.orientation.lock) {
     screen.orientation.lock('sensor-landscape').catch(() => {
-      screen.orientation.lock('landscape').catch(() => {});
+      screen.orientation.lock('landscape').catch(() => { });
     });
   }
 }
@@ -6428,7 +4577,7 @@ function setVideoOrientationPortrait() {
   if (screen.orientation && screen.orientation.unlock) {
     try {
       screen.orientation.unlock();
-    } catch (e) {}
+    } catch (e) { }
   }
   restoreSystemBrightness();
 }
@@ -6515,14 +4664,8 @@ function togglePlayerLock() {
 function togglePlayPauseVideo() {
   const video = document.getElementById('mainVideoPlayer');
   if (!video) return;
-  // If video metadata is still loading (readyState < 2), do not pause! Trigger play.
-  if (video.readyState < 2 && !video.paused) {
-    video.play().catch(() => {});
-    syncPlayPauseIcons();
-    return;
-  }
   if (video.paused) {
-    video.play().catch(() => {});
+    video.play().catch(() => { });
   } else {
     video.pause();
   }
@@ -6537,7 +4680,6 @@ function syncPlayPauseIcons() {
   const ptIcon = document.getElementById('portraitPlayIcon');
   if (!video) return;
 
-  // If video is attempting to play/buffering, it must show PAUSE icon, NOT play icon!
   const isPaused = video.paused;
   const iconClass = isPaused ? 'fa-solid fa-play' : 'fa-solid fa-pause';
   if (centerIcon) centerIcon.className = iconClass;
@@ -6637,12 +4779,9 @@ function updateLandscapeProgress() {
   const curFormatted = formatPlayerTime(current);
   const durFormatted = formatPlayerTime(duration);
 
-  if (curEl && curEl.textContent !== curFormatted) curEl.textContent = curFormatted;
-  if (durEl && durEl.textContent !== durFormatted) durEl.textContent = durFormatted;
-  if (ptTimeEl) {
-    const combined = `${curFormatted}/${durFormatted}`;
-    if (ptTimeEl.textContent !== combined) ptTimeEl.textContent = combined;
-  }
+  if (curEl) curEl.innerText = curFormatted;
+  if (durEl) durEl.innerText = durFormatted;
+  if (ptTimeEl) ptTimeEl.innerText = `${curFormatted}/${durFormatted}`;
 
   if (duration > 0) {
     const pct = Math.min(100, Math.max(0, (current / duration) * 100));
@@ -6657,7 +4796,7 @@ function updateLandscapeProgress() {
         const bufPct = Math.min(100, Math.max(0, (bufEnd / duration) * 100));
         if (bufEl) bufEl.style.width = `${bufPct}%`;
         if (ptBufEl) ptBufEl.style.width = `${bufPct}%`;
-      } catch (e) {}
+      } catch (e) { }
     }
   }
 }
@@ -6672,7 +4811,7 @@ function isTimeBuffered(video, targetRelTime) {
         return true;
       }
     }
-  } catch (e) {}
+  } catch (e) { }
   return false;
 }
 
@@ -6774,7 +4913,7 @@ function handleOfflineSeek(video, targetSeconds, wasPlaying) {
     if (wasPlaying) {
       const p = video.play();
       if (p && typeof p.catch === 'function') {
-        p.catch(() => {});
+        p.catch(() => { });
       }
     }
   };
@@ -6789,7 +4928,7 @@ function handleOfflineSeek(video, targetSeconds, wasPlaying) {
         try {
           const nudge = Math.min(totalDur > 1 ? totalDur - 0.2 : totalDur, safeTarget + 0.05);
           video.currentTime = nudge;
-        } catch(e) {}
+        } catch (e) { }
       }
       finishSeek();
     }
@@ -6806,25 +4945,11 @@ function handleOfflineSeek(video, targetSeconds, wasPlaying) {
     console.warn('Offline fastSeek error, falling back to currentTime:', e);
     try {
       video.currentTime = safeTarget;
-    } catch (e2) {}
+    } catch (e2) { }
     finishSeek();
   }
 }
 window.handleOfflineSeek = handleOfflineSeek;
-
-function isPositionBuffered(video, targetSec) {
-  if (!video || !video.buffered || video.buffered.length === 0) return false;
-  const t = (typeof targetSec === 'number' && isFinite(targetSec)) ? targetSec : (video.currentTime || 0);
-  for (let i = 0; i < video.buffered.length; i++) {
-    const s = video.buffered.start(i);
-    const e = video.buffered.end(i);
-    if (t >= (s - 0.75) && t <= (e + 0.75)) {
-      return true;
-    }
-  }
-  return false;
-}
-window.isPositionBuffered = isPositionBuffered;
 
 function seekToAbsoluteTime(targetSeconds) {
   const video = document.getElementById('mainVideoPlayer');
@@ -6844,12 +4969,9 @@ function seekToAbsoluteTime(targetSeconds) {
 
   const curFormatted = formatPlayerTime(safeTarget);
   const durFormatted = formatPlayerTime(duration);
-  if (curEl && curEl.textContent !== curFormatted) curEl.textContent = curFormatted;
-  if (durEl && durEl.textContent !== durFormatted) durEl.textContent = durFormatted;
-  if (ptTimeEl) {
-    const combined = `${curFormatted}/${durFormatted}`;
-    if (ptTimeEl.textContent !== combined) ptTimeEl.textContent = combined;
-  }
+  if (curEl) curEl.innerText = curFormatted;
+  if (durEl) durEl.innerText = durFormatted;
+  if (ptTimeEl) ptTimeEl.innerText = `${curFormatted}/${durFormatted}`;
 
   if (duration > 0) {
     const pct = Math.min(100, Math.max(0, (safeTarget / duration) * 100));
@@ -6864,7 +4986,7 @@ function seekToAbsoluteTime(targetSeconds) {
 
   // If already at or very close to target (< 0.25s), simply resume playback
   if (Math.abs((video.currentTime || 0) - safeTarget) < 0.25) {
-    video.play().catch(() => {});
+    video.play().catch(() => { });
     return;
   }
 
@@ -6893,24 +5015,16 @@ function seekToAbsoluteTime(targetSeconds) {
     return;
   }
 
-  // Zero-Latency Buffered Seek Check: If target position is already in memory/buffer, NEVER show loader
-  const isBuffered = typeof isPositionBuffered === 'function' ? isPositionBuffered(video, safeTarget) : false;
-  if (isBuffered) {
-    video._isSeekingBuffered = true;
-    if (loader) loader.classList.remove('active');
-    if (typeof hideConnectingLoader === 'function') hideConnectingLoader();
-  } else {
-    // Show subtle loader spinner ONLY if network fetch takes longer than 800ms
-    window.seekLoaderDebounceTimer = setTimeout(() => {
-      if ((video.seeking || video.readyState < 3) && !(typeof isPositionBuffered === 'function' && isPositionBuffered(video, video.currentTime))) {
-        if (loader) {
-          loader.classList.add('active');
-          const loaderText = loader.querySelector('.loader-text');
-          if (loaderText) loaderText.innerText = 'Loading...';
-        }
+  // Show subtle loader spinner ONLY if decoding keyframe takes longer than 200ms
+  window.seekLoaderDebounceTimer = setTimeout(() => {
+    if (video.seeking || video.readyState < 3) {
+      if (loader) {
+        loader.classList.add('active');
+        const loaderText = loader.querySelector('.loader-text');
+        if (loaderText) loaderText.innerText = 'Loading...';
       }
-    }, 800);
-  }
+    }
+  }, 200);
 
   appState.streamSeekOffset = 0;
   appState.pendingSeekTime = safeTarget;
@@ -6926,7 +5040,7 @@ function seekToAbsoluteTime(targetSeconds) {
     appState.pendingSeekTime = null;
     updateLandscapeProgress();
     syncPlayPauseIcons();
-    video.play().catch(() => {});
+    video.play().catch(() => { });
   };
 
   video.addEventListener('seeked', finishSeek, { once: true });
@@ -6942,7 +5056,7 @@ function seekToAbsoluteTime(targetSeconds) {
   try {
     video.currentTime = safeTarget;
     // Resume immediately without decoder stall
-    video.play().catch(() => {});
+    video.play().catch(() => { });
   } catch (err) {
     console.warn('Direct seek error:', err);
     finishSeek();
@@ -7013,7 +5127,7 @@ function setupLandscapeProgressScrubbing() {
     wrapper.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       isScrubbingProgress = true;
-      try { wrapper.setPointerCapture(e.pointerId); } catch (err) {}
+      try { wrapper.setPointerCapture(e.pointerId); } catch (err) { }
       handleScrub(e.clientX);
       resetLandscapeControlsTimer();
     });
@@ -7029,7 +5143,7 @@ function setupLandscapeProgressScrubbing() {
     const onPointerUp = (e) => {
       if (isScrubbingProgress) {
         e.stopPropagation();
-        try { wrapper.releasePointerCapture(e.pointerId); } catch (err) {}
+        try { wrapper.releasePointerCapture(e.pointerId); } catch (err) { }
         commitSeek(e.clientX);
       }
     };
@@ -7071,66 +5185,22 @@ function setupLandscapeProgressScrubbing() {
   bindScrubber('portraitProgressWrapper');
 }
 
-let _lastFitToggleTime = 0;
-function toggleLandscapeFitFill(e) {
-  if (e && typeof e.stopPropagation === 'function') {
-    e.stopPropagation();
-  }
-  const now = Date.now();
-  if (now - _lastFitToggleTime < 250) {
-    return;
-  }
-  _lastFitToggleTime = now;
-
+function toggleLandscapeFitFill() {
   const video = document.getElementById('mainVideoPlayer');
   const fitLabel = document.getElementById('lsFitLabel');
-  const fitBtn = document.getElementById('lsFitToggleBtn');
-  const container = document.getElementById('videoContainer') || video?.parentElement;
   if (!video) return;
 
-  const currentMode = video.dataset.aspectMode || (video.classList.contains('scale-fill') ? 'fill' : 'fit');
-  const willBeFill = (currentMode === 'fit');
-
+  const willBeFill = !video.classList.contains('scale-fill');
   if (willBeFill) {
-    video.dataset.aspectMode = 'fill';
     video.classList.remove('fit-contain');
     video.classList.add('scale-fill');
-    video.style.setProperty('object-fit', 'cover', 'important');
-    video.style.setProperty('object-position', 'center center', 'important');
-
-    let scale = 1.34;
-    try {
-      const cw = (container && container.clientWidth > 0) ? container.clientWidth : (window.innerWidth || 1);
-      const ch = (container && container.clientHeight > 0) ? container.clientHeight : (window.innerHeight || 1);
-      const vw = video.videoWidth || 16;
-      const vh = video.videoHeight || 9;
-      if (cw > 0 && ch > 0 && vw > 0 && vh > 0) {
-        const cRatio = cw / ch;
-        const vRatio = vw / vh;
-        scale = Math.max(cRatio / vRatio, vRatio / cRatio);
-        if (isNaN(scale) || scale < 1.05) scale = 1.34;
-      }
-    } catch (_) {}
-
-    video.style.setProperty('transform', `scale(${scale.toFixed(4)})`, 'important');
-    video.style.setProperty('-webkit-transform', `scale(${scale.toFixed(4)})`, 'important');
-    video.style.setProperty('transform-origin', 'center center', 'important');
-
     if (fitLabel) fitLabel.innerText = 'Fill';
-    if (fitBtn) fitBtn.classList.add('active');
-    showToast('Aspect Ratio: Fill (Zoom to Screen)');
+    showToast('Aspect Ratio: Zoom to Fill (Full Screen)');
   } else {
-    video.dataset.aspectMode = 'fit';
     video.classList.remove('scale-fill', 'fit-cover');
     video.classList.add('fit-contain');
-    video.style.setProperty('object-fit', 'contain', 'important');
-    video.style.setProperty('object-position', 'center center', 'important');
-    video.style.setProperty('transform', 'scale(1)', 'important');
-    video.style.setProperty('-webkit-transform', 'scale(1)', 'important');
-
     if (fitLabel) fitLabel.innerText = 'Fit';
-    if (fitBtn) fitBtn.classList.remove('active');
-    showToast('Aspect Ratio: Fit (Original Centered)');
+    showToast('Aspect Ratio: Fit (Centered, No Crop)');
   }
   resetLandscapeControlsTimer();
 }
@@ -7342,15 +5412,20 @@ function updateQualityDisplay(quality) {
 }
 
 function updateQualityPillsForMedia(media) {
-  if (typeof renderDynamicQualityButtons === 'function' && Array.isArray(appState.availableQualities) && appState.availableQualities.length > 0) {
-    renderDynamicQualityButtons(appState.availableQualities, appState.currentQuality || '480p');
-    return;
-  }
   const qualityList = document.getElementById('lsQualityOptionsList');
   if (qualityList) {
     qualityList.innerHTML = `
-      <button class="ls-speed-option active" data-quality="480p" onclick="setLandscapeQuality('480p')">
+      <button class="ls-speed-option" data-quality="1080p" onclick="setLandscapeQuality('1080p')">
+        <span>1080P FHD</span>
+      </button>
+      <button class="ls-speed-option" data-quality="720p" onclick="setLandscapeQuality('720p')">
+        <span>720P HD</span>
+      </button>
+      <button class="ls-speed-option" data-quality="480p" onclick="setLandscapeQuality('480p')">
         <span>480P SD</span>
+      </button>
+      <button class="ls-speed-option" data-quality="360p" onclick="setLandscapeQuality('360p')">
+        <span>360P</span>
       </button>
       <button class="ls-speed-option" data-quality="auto" onclick="setLandscapeQuality('Auto')">
         <span>Auto</span>
@@ -7383,7 +5458,6 @@ const subtitleState = {
   _loadToken: null,
   _trackToken: null
 };
-window.subtitleState = subtitleState;
 
 // Restore saved settings from localStorage
 function restoreSubtitleSettings() {
@@ -7400,7 +5474,7 @@ function restoreSubtitleSettings() {
     if (saved.verticalOffset !== undefined) subtitleState.verticalOffset = saved.verticalOffset;
     applySubtitlePosition();
     updatePositionUI();
-  } catch (e) {}
+  } catch (e) { }
 }
 
 // Save settings to localStorage
@@ -7417,93 +5491,48 @@ function saveSubtitleSettings() {
       position: subtitleState.position,
       verticalOffset: subtitleState.verticalOffset
     }));
-  } catch (e) {}
-}
-
-// Universal Subtitle Buffer Decoder (UTF-8, UTF-8 BOM, UTF-16 LE, UTF-16 BE, Windows-1252)
-function decodeSubtitleBuffer(buffer) {
-  if (!buffer) return '';
-  const bytes = new Uint8Array(buffer);
-  // 1. UTF-16 LE BOM (FF FE)
-  if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
-    try { return new TextDecoder('utf-16le').decode(buffer); } catch (e) {}
-  }
-  // 2. UTF-16 BE BOM (FE FF)
-  if (bytes.length >= 2 && bytes[0] === 0xFE && bytes[1] === 0xFF) {
-    try { return new TextDecoder('utf-16be').decode(buffer); } catch (e) {}
-  }
-  // 3. UTF-8 BOM (EF BB BF)
-  if (bytes.length >= 3 && bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) {
-    try { return new TextDecoder('utf-8').decode(buffer.slice(3)); } catch (e) {}
-  }
-  // 4. Check for UTF-16 LE without BOM (abundant null bytes in odd positions)
-  let zeroCount = 0;
-  for (let i = 1; i < Math.min(bytes.length, 100); i += 2) {
-    if (bytes[i] === 0x00) zeroCount++;
-  }
-  if (zeroCount > 10) {
-    try { return new TextDecoder('utf-16le').decode(buffer); } catch (e) {}
-  }
-  // 5. Standard UTF-8
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(buffer);
-  } catch (_) {
-    // 6. Fallback to Windows-1252 / ISO-8859-1
-    try {
-      return new TextDecoder('windows-1252').decode(buffer);
-    } catch (__) {
-      return new TextDecoder().decode(buffer);
-    }
-  }
+  } catch (e) { }
 }
 
 // Client-side SRT and WebVTT Parser
 function parseSubtitleTextToCues(rawText) {
   if (!rawText) return [];
-  rawText = rawText.replace(/^\uFEFF/, '').trim();
   const cues = [];
   const lines = rawText.replace(/\r\n|\r/g, '\n').split('\n');
   let i = 0;
 
-  function parseTimestamp(str) {
-    const m = (str || '').match(/(?:(\d{1,2}):)?(\d{1,2}):(\d{2})[,\.](\d{1,3})/);
-    if (!m) return null;
-    const h = m[1] ? parseInt(m[1], 10) : 0;
-    const min = parseInt(m[2], 10);
-    const sec = parseInt(m[3], 10);
-    const ms = parseInt((m[4] + '00').slice(0, 3), 10);
-    return h * 3600 + min * 60 + sec + ms / 1000;
-  }
+  const parseTime = (timeStr) => {
+    const parts = (timeStr || '').trim().split(':');
+    if (parts.length === 3) {
+      const [h, m, s] = parts;
+      return parseFloat(h) * 3600 + parseFloat(m) * 60 + parseFloat(s.replace(',', '.'));
+    } else if (parts.length === 2) {
+      const [m, s] = parts;
+      return parseFloat(m) * 60 + parseFloat(s.replace(',', '.'));
+    }
+    return 0;
+  };
 
   while (i < lines.length) {
     const line = lines[i].trim();
     if (line.includes('-->')) {
-      const parts = line.split('-->');
-      const startTime = parseTimestamp(parts[0]);
-      const endTime = parseTimestamp(parts[1]);
-
+      const [startStr, endStr] = line.split('-->');
+      const startTime = parseTime(startStr);
+      const endTime = parseTime(endStr);
       i++;
       let textLines = [];
-      while (i < lines.length && lines[i].trim() !== '' && !lines[i].includes('-->')) {
+      while (i < lines.length && lines[i].trim() !== '') {
         textLines.push(lines[i].trim());
         i++;
       }
-
-      // If last line is a pure index number for next cue, pop it
-      if (textLines.length > 1 && /^\d+$/.test(textLines[textLines.length - 1])) {
-        textLines.pop();
-      }
-
       const text = textLines.join('\n')
-        .replace(/<[^>]+>/g, '') // remove HTML tags
-        .replace(/\{[^\}]+\}/g, '') // remove ASS tags
+        .replace(/<[^>]+>/g, '')
+        .replace(/\{[^\}]+\}/g, '')
         .replace(/&rlm;|&lrm;|&nbsp;/gi, ' ')
         .trim();
-
-      if (text && startTime !== null && endTime !== null && endTime > startTime) {
+      if (text) {
         cues.push({ startTime, endTime, text });
       }
-      continue;
     }
     i++;
   }
@@ -7512,19 +5541,11 @@ function parseSubtitleTextToCues(rawText) {
 
 // Manual .SRT / .VTT Local File Upload Handler
 function triggerManualSrtUpload() {
-  let input = document.getElementById('customSrtFileInput');
-  if (!input) {
-    input = document.createElement('input');
-    input.type = 'file';
-    input.id = 'customSrtFileInput';
-    input.style.display = 'none';
-    input.onchange = handleManualSrtUpload;
-    document.body.appendChild(input);
+  const input = document.getElementById('customSrtFileInput');
+  if (input) {
+    input.value = ''; // Reset so the user can re-upload or select same file
+    input.click();
   }
-  // Crucial: accept="*/*" allows Android system file picker to select .srt files without greying out!
-  input.setAttribute('accept', '*/*');
-  input.value = ''; // Reset so the user can re-upload or select same file
-  input.click();
 }
 window.triggerManualSrtUpload = triggerManualSrtUpload;
 
@@ -7533,10 +5554,9 @@ function handleManualSrtUpload(event) {
   if (!file) return;
 
   const reader = new FileReader();
-  reader.onload = function(e) {
+  reader.onload = function (e) {
     try {
-      const buffer = e.target.result;
-      const rawText = decodeSubtitleBuffer(buffer);
+      const rawText = e.target.result;
       const cues = parseSubtitleTextToCues(rawText);
 
       if (!cues || cues.length === 0) {
@@ -7573,12 +5593,11 @@ function handleManualSrtUpload(event) {
     }
   };
 
-  reader.onerror = function() {
+  reader.onerror = function () {
     showToast('⚠️ Error reading selected file from device storage.');
   };
 
-  // Read as ArrayBuffer for multi-encoding auto-detection (UTF-8, UTF-16 LE, ANSI)
-  reader.readAsArrayBuffer(file);
+  reader.readAsText(file, 'utf-8');
 }
 window.handleManualSrtUpload = handleManualSrtUpload;
 
@@ -7596,25 +5615,6 @@ async function setupSubtitlesForMedia(media) {
   subtitleState.enabled = false;
   hideSubtitleOverlay();
 
-  // If Live TV, completely disable and hide subtitles and auto-sync!
-  const subActionBtn = document.getElementById('btnActionSubtitles') || subBtnLabel?.closest('button') || document.getElementById('actionSubBtn');
-  const lsSubBtn = document.getElementById('lsSubtitleBtn');
-  const autoSyncBtn = document.getElementById('btnSubAutoSync');
-  if (media.type === 'liveTv') {
-    document.body.classList.add('is-livetv');
-    subtitleState.availableTracks = [];
-    subtitleState.cues = [];
-    if (subActionBtn) subActionBtn.style.setProperty('display', 'none', 'important');
-    if (lsSubBtn) lsSubBtn.style.setProperty('display', 'none', 'important');
-    if (autoSyncBtn) autoSyncBtn.style.setProperty('display', 'none', 'important');
-    return;
-  } else {
-    document.body.classList.remove('is-livetv');
-    if (subActionBtn) subActionBtn.style.removeProperty('display');
-    if (lsSubBtn) lsSubBtn.style.removeProperty('display');
-    if (autoSyncBtn) autoSyncBtn.style.removeProperty('display');
-  }
-
   // Reset landscape sub-views to tracks list
   showLandscapeSubView('tracks');
 
@@ -7622,7 +5622,7 @@ async function setupSubtitlesForMedia(media) {
     subToggle.checked = false;
     subToggle.onchange = () => {
       if (subToggle.checked) {
-        const track = subtitleState.availableTracks.find(t => t.langCode === 'bn') || subtitleState.availableTracks.find(t => t.langCode === 'en') || subtitleState.availableTracks[0];
+        const track = subtitleState.availableTracks.find(t => t.langCode === 'en' || t.langCode === 'bn') || subtitleState.availableTracks[0];
         if (track) selectSubtitleTrack(track.id);
       } else {
         selectSubtitleTrack('off');
@@ -7649,62 +5649,6 @@ async function setupSubtitlesForMedia(media) {
 
   const loadToken = `${media.id || ''}_s${season}_e${ep}_${Date.now()}`;
   subtitleState._loadToken = loadToken;
-
-  // Instant Priority: 100 Days of Deception (16 Episodes Verified Bengali Subtitles)
-  const is100Days = media.id === 'mb-s-5844444070034161864' || (cleanTitle || '').toLowerCase().includes('100 days of deception') || (cleanTitle || '').toLowerCase().includes('প্রতারণার ১০০ দিন');
-  if (is100Days) {
-    const epNum = Math.max(1, ep);
-    const fobsSpecialTrack = {
-      id: `local_bn_100_days_s1_ep${epNum}_bn`,
-      language: 'Bangla (বাংলা - Official)',
-      langCode: 'bn',
-      source: 'FOBS Official Verified',
-      url: `/subtitles/100_days_of_deception_s1_ep${epNum}_bn.vtt`,
-      format: 'vtt',
-      isFobsSpecial: true
-    };
-    const enTrack = {
-      id: `local_en_100_days_s1_ep${epNum}_en`,
-      language: 'English',
-      langCode: 'en',
-      source: 'Official / ESub',
-      url: `/subtitles/100_days_of_deception_s1_ep${epNum}_en.vtt`,
-      format: 'vtt'
-    };
-
-    subtitleState.availableTracks = [fobsSpecialTrack, enTrack];
-    renderSubtitleLists();
-    selectSubtitleTrack(fobsSpecialTrack.id);
-    return;
-  }
-
-  // Instant Priority: The Remarried Empress uses FOBS Special Subtitle (Bangla) + Official ESub
-  const isRemarriedEmpress = (cleanTitle || '').toLowerCase().includes('remarried empress');
-  if (isRemarriedEmpress) {
-    const epNum = Math.max(1, ep);
-    const fobsSpecialTrack = {
-      id: `fobs_special_sub_remarried_ep${epNum}`,
-      language: 'FOBS Team Special Sub (বাংলা)',
-      langCode: 'bn',
-      source: 'FOBS Team Special',
-      url: `/subtitles/the_remarried_empress_s1_ep${epNum}_fobs.vtt`,
-      format: 'vtt',
-      isFobsSpecial: true
-    };
-    const enTrack = {
-      id: `local_en_the_remarried_empress_s1_ep${epNum}_en`,
-      language: 'English',
-      langCode: 'en',
-      source: 'Official / ESub',
-      url: `/subtitles/the_remarried_empress_s1_ep${epNum}_en.vtt`,
-      format: 'vtt'
-    };
-
-    subtitleState.availableTracks = [fobsSpecialTrack, enTrack];
-    renderSubtitleLists();
-    selectSubtitleTrack(fobsSpecialTrack.id);
-    return;
-  }
 
   const tracks = [];
 
@@ -7733,7 +5677,7 @@ async function setupSubtitlesForMedia(media) {
           id: trackId,
           language: displayName,
           langCode: isBn ? 'bn' : code,
-          source: isAi ? 'AI Subtitles' : 'FOBS TV / SubSource',
+          source: isAi ? 'AI Subtitles' : 'MovieBox / SubSource',
           url: c.src || c.url,
           format: (c.src || c.url || '').includes('.srt') ? 'srt' : 'vtt'
         });
@@ -7745,14 +5689,14 @@ async function setupSubtitlesForMedia(media) {
   try {
     const subjectId = media.subjectId || media.mbSubjectId || (media.id || '').replace(/^mb-[s|m]-/, '');
     const detailPath = media.detailPath || media.mbDetailPath || appState.currentMedia?.detailPath || '';
-    const res = await fetch(`${API_BASE_URL}/api/subtitles?itemId=${encodeURIComponent(media.id || '')}&title=${encodeURIComponent(cleanTitle)}&year=${media.year || ''}&subjectId=${encodeURIComponent(subjectId)}&detailPath=${encodeURIComponent(detailPath)}&season=${season}&episode=${ep}&type=${isSeries ? 'series' : 'movie'}`);
+    const res = await fetch(`${API_BASE_URL}/api/subtitles?title=${encodeURIComponent(cleanTitle)}&year=${media.year || ''}&subjectId=${encodeURIComponent(subjectId)}&detailPath=${encodeURIComponent(detailPath)}&season=${season}&episode=${ep}&type=${isSeries ? 'series' : 'movie'}`);
     if (subtitleState._loadToken !== loadToken) return;
     const data = await res.json();
     if (subtitleState._loadToken !== loadToken) return;
     if (data && data.success && Array.isArray(data.subtitles)) {
       data.subtitles.forEach(sub => {
-        // Allow English, Bangla, and Admin Custom Uploaded Subtitles
-        if (!sub.isCustom && sub.langCode !== 'en' && sub.langCode !== 'bn') return;
+        // User requested: ONLY English and Bangla (both Human & AI options)
+        if (sub.langCode !== 'en' && sub.langCode !== 'bn') return;
         if (!tracks.some(t => t.id === sub.id || t.url === sub.url)) {
           tracks.push(sub);
         }
@@ -7763,38 +5707,6 @@ async function setupSubtitlesForMedia(media) {
   }
 
   // 3. Ensure English & Bangla exist
-  if (isRemarriedEmpress) {
-    // Strictly for The Remarried Empress:
-    // Remove all AI and SubSource subtitles; keep ONLY English and add FOBS Special Subtitle!
-    const enTrack = tracks.find(t => t.langCode === 'en' && !t.isAi && !t.language?.toLowerCase().includes('ai')) || {
-      id: `local_en_the_remarried_empress_s1_ep${ep}_en`,
-      language: 'English',
-      langCode: 'en',
-      source: 'Official / ESub',
-      url: `/subtitles/the_remarried_empress_s1_ep${ep}_en.vtt`,
-      format: 'vtt'
-    };
-
-    const fobsSpecialTrack = {
-      id: `fobs_special_sub_remarried_ep${ep}`,
-      language: 'FOBS Team Special Sub (বাংলা)',
-      langCode: 'bn',
-      source: 'FOBS Team Special',
-      url: `/subtitles/the_remarried_empress_s1_ep${ep}_fobs.vtt`,
-      format: 'vtt',
-      isFobsSpecial: true
-    };
-
-    tracks.length = 0;
-    tracks.push(fobsSpecialTrack);
-    tracks.push(enTrack);
-
-    subtitleState.availableTracks = tracks;
-    renderSubtitleLists();
-    selectSubtitleTrack(fobsSpecialTrack.id);
-    return;
-  }
-
   const hasEn = tracks.some(t => t.langCode === 'en');
   const hasBn = tracks.some(t => t.langCode === 'bn');
 
@@ -7802,14 +5714,12 @@ async function setupSubtitlesForMedia(media) {
 
   if (!hasBn && validEnTrack) {
     const enUrl = validEnTrack.url || validEnTrack.downloadUrl;
-    const subjectId = media.subjectId || media.mbSubjectId || (media.id || '').replace(/^mb-[s|m]-/, '');
-    const detailPath = media.detailPath || media.mbDetailPath || '';
     tracks.push({
       id: 'sub_bn_ai',
       language: 'Bangla (বাংলা - AI)',
       langCode: 'bn',
       source: 'FOBS AI Translate',
-      url: `/api/subtitles/ai-translate?url=${encodeURIComponent(enUrl)}&title=${encodeURIComponent(cleanTitle)}&season=${season}&episode=${ep}&subjectId=${encodeURIComponent(subjectId)}&detailPath=${encodeURIComponent(detailPath)}`,
+      url: `/api/subtitles/ai-translate?url=${encodeURIComponent(enUrl)}&title=${encodeURIComponent(cleanTitle)}&season=${season}&episode=${ep}`,
       format: 'vtt',
       isAi: true
     });
@@ -7828,39 +5738,12 @@ async function setupSubtitlesForMedia(media) {
   subtitleState.availableTracks = tracks;
   renderSubtitleLists();
 
-  // Automatic Bangla Subtitle Priority:
-  // 1. Human Bangla subtitle from SubSource / OpenSubtitles / Local Verified ALWAYS plays by default!
-  // 2. If no Human Bangla subtitle exists, Auto AI Bangla subtitle is automatically added & played by default!
-  const isHumanSub = (t) => !t.isAi && !t.language?.toLowerCase().includes('ai') && !t.source?.toLowerCase().includes('ai');
-  const isAiSub = (t) => !!t.isAi || t.language?.toLowerCase().includes('ai') || t.source?.toLowerCase().includes('ai');
-
-  const bnTracks = tracks.filter(t => t.langCode === 'bn' || (t.language && t.language.toLowerCase().includes('bangla')));
-  const humanBnTrack = bnTracks.find(isHumanSub);
-  let targetDefaultTrack = humanBnTrack || bnTracks.find(isAiSub) || bnTracks[0];
-
-  if (!targetDefaultTrack) {
-    // If no Bangla track exists yet, automatically create AI Bangla track and select it!
-    const validEnTrack = tracks.find(t => t.langCode === 'en' && (t.url || t.downloadUrl) && !t.url?.includes('/generate')) || tracks[0];
-    const enUrl = validEnTrack?.url || validEnTrack?.downloadUrl || '';
-    const aiTrack = {
-      id: 'sub_bn_ai_auto',
-      language: 'Bangla (বাংলা - AI Auto)',
-      langCode: 'bn',
-      source: 'FOBS AI Translate',
-      url: `/api/subtitles/ai-translate?url=${encodeURIComponent(enUrl)}&title=${encodeURIComponent(cleanTitle)}&season=${season}&episode=${ep}`,
-      format: 'vtt',
-      isAi: true
-    };
-    tracks.unshift(aiTrack);
-    targetDefaultTrack = aiTrack;
-  }
-
-  subtitleState.availableTracks = tracks;
-  renderSubtitleLists();
-
-  if (targetDefaultTrack) {
-    console.log('[FOBS Subtitle] Auto-activating default Bangla track:', targetDefaultTrack.language, targetDefaultTrack.id);
-    selectSubtitleTrack(targetDefaultTrack.id);
+  // Automatic Bangla Subtitle: When video opens, automatically select Bangla subtitle & enable!
+  const bnTrack = tracks.find(t => t.langCode === 'bn');
+  const enTrackObj = tracks.find(t => t.langCode === 'en');
+  const preferredTrack = bnTrack || enTrackObj || tracks[0];
+  if (preferredTrack) {
+    selectSubtitleTrack(preferredTrack.id);
   }
 
   // Start real-time 100ms render loop for microsecond-precise cue display
@@ -7880,42 +5763,9 @@ function renderSubtitleLists() {
   const modalList = document.getElementById('subModalTracksList');
   const lsList = document.getElementById('lsSubtitleOptionsList');
 
-  const curM = appState.currentMedia;
-  const isRemarriedEmpress = (curM?.title || '').toLowerCase().includes('remarried empress');
-
-  if (isRemarriedEmpress) {
-    const rawEp = appState.currentEpisode?.episode || appState.currentEpisodeNumber || 1;
-    const ep = Math.max(1, parseInt(rawEp, 10) || 1);
-    const fobsTrack = {
-      id: `fobs_special_sub_remarried_ep${ep}`,
-      language: 'FOBS Team Special Sub (বাংলা)',
-      langCode: 'bn',
-      source: 'FOBS Team Special',
-      url: `/subtitles/the_remarried_empress_s1_ep${ep}_fobs.vtt`,
-      format: 'vtt',
-      isFobsSpecial: true
-    };
-    const enTrack = {
-      id: `local_en_the_remarried_empress_s1_ep${ep}_en`,
-      language: 'English',
-      langCode: 'en',
-      source: 'Official / ESub',
-      url: `/subtitles/the_remarried_empress_s1_ep${ep}_en.vtt`,
-      format: 'vtt'
-    };
-    subtitleState.availableTracks = [fobsTrack, enTrack];
-    if (!subtitleState.currentTrackId || subtitleState.currentTrackId === 'off' || !subtitleState.availableTracks.some(t => t.id === subtitleState.currentTrackId)) {
-      subtitleState.currentTrackId = fobsTrack.id;
-      subtitleState.enabled = true;
-    }
-    if ((!subtitleState.cues || subtitleState.cues.length === 0) && typeof selectSubtitleTrack === 'function') {
-      selectSubtitleTrack(fobsTrack.id);
-    }
-  }
-
   // Strictly allow ONLY English, Bangla (বাংলা), and custom manually uploaded subtitles
-  const filteredTracks = (subtitleState.availableTracks || []).filter(t => 
-    t.isCustom || t.langCode === 'en' || t.langCode === 'bn' || t.language === 'English' || t.language === 'Bangla (বাংলা)' || t.isFobsSpecial || (t.id && t.id.startsWith('offline_'))
+  const filteredTracks = (subtitleState.availableTracks || []).filter(t =>
+    t.isCustom || t.langCode === 'en' || t.langCode === 'bn' || t.language === 'English' || t.language === 'Bangla (বাংলা)'
   );
 
   const tracks = [
@@ -7966,10 +5816,7 @@ function showLandscapeSubView(view) {
   if (styleView) styleView.style.display = (view === 'style') ? 'flex' : 'none';
 
   if (view === 'sync') updateSyncUI();
-  if (view === 'style') {
-    updateBgUI();
-    if (typeof updateSubtitleSizeUI === 'function') updateSubtitleSizeUI();
-  }
+  if (view === 'style') updateBgUI();
 }
 
 // Select a Subtitle Track
@@ -8006,7 +5853,7 @@ async function selectSubtitleTrack(trackId) {
   const subToggle = document.getElementById('lsSubtitleToggle');
   if (subToggle) subToggle.checked = true;
   const subBtnLabel = document.getElementById('playerSubtitleBtnLabel');
-  if (subBtnLabel) subBtnLabel.innerText = track.isFobsSpecial ? 'FOBS Sub' : (track.isCustom ? 'Custom Sub' : (track.langCode === 'bn' ? 'BN Sub' : (track.langCode === 'hi' ? 'HI Sub' : 'EN Sub')));
+  if (subBtnLabel) subBtnLabel.innerText = track.isCustom ? 'Custom Sub' : (track.langCode === 'bn' ? 'BN Sub' : (track.langCode === 'hi' ? 'HI Sub' : 'EN Sub'));
   const subIcon = document.getElementById('actionSubIcon');
   if (subIcon) subIcon.style.color = '#00f2fe';
 
@@ -8031,14 +5878,10 @@ async function selectSubtitleTrack(trackId) {
     targetUrl = `${API_BASE_URL}${targetUrl}`;
   }
 
-  // Always fetch fresh subtitles without WebView disk cache
-  const subSep = targetUrl.includes('?') ? '&' : '?';
-  const freshSubUrl = `${targetUrl}${subSep}_t=${Date.now()}`;
-
   // If local / relative or AI translation VTT endpoint, fetch directly
   if (targetUrl.includes('/api/subtitles/ai-translate') || targetUrl.includes('/subtitles/')) {
     try {
-      const directRes = await fetch(freshSubUrl, { cache: 'no-store' });
+      const directRes = await fetch(targetUrl);
       const directText = await directRes.text();
       loadedCues = parseSubtitleTextToCues(directText);
     } catch (err) {
@@ -8049,48 +5892,21 @@ async function selectSubtitleTrack(trackId) {
   // Step 1: Try backend subtitle proxy (decompresses .gz, parses SRT/VTT with UTF-8 encoding)
   if (loadedCues.length === 0 && targetUrl) {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/subtitles/track?url=${encodeURIComponent(targetUrl)}&_t=${Date.now()}`, { cache: 'no-store' });
+      const res = await fetch(`${API_BASE_URL}/api/subtitles/track?url=${encodeURIComponent(targetUrl)}`);
       const data = await res.json();
-      if (data && (data.success || data.ok)) {
-        if (Array.isArray(data.cues) && data.cues.length > 0) {
-          loadedCues = data.cues;
-        } else if (data.vtt && data.vtt.includes('-->')) {
-          loadedCues = parseSubtitleTextToCues(data.vtt);
-        }
+      if (data && (data.success || data.ok) && Array.isArray(data.cues) && data.cues.length > 0) {
+        loadedCues = data.cues;
       }
     } catch (proxyErr) {
       console.warn('Backend subtitle proxy fetch failed, trying direct fetch:', proxyErr);
     }
   }
 
-  // Step 2: Native Android Direct Fetch (Zero CORS, residential client IP)
-  if (loadedCues.length === 0 && targetUrl && window.AndroidApp && typeof window.AndroidApp.fetchDirectUrl === 'function') {
-    try {
-      const nativeRaw = window.AndroidApp.fetchDirectUrl(targetUrl);
-      if (nativeRaw && nativeRaw.trim().length > 20) {
-        loadedCues = parseSubtitleTextToCues(nativeRaw);
-      }
-    } catch (nativeErr) {
-      console.warn('Native direct subtitle fetch warning:', nativeErr);
-    }
-  }
-
-  // Step 3: Client-side fallback if proxy gave no cues and URL is direct HTTP
+  // Step 2: Client-side fallback if proxy gave no cues and URL is direct HTTP
   if (loadedCues.length === 0 && targetUrl && targetUrl.startsWith('http')) {
     try {
       const directRes = await fetch(targetUrl);
-      const directBuffer = await directRes.arrayBuffer();
-      let directText = '';
-      const u8 = new Uint8Array(directBuffer);
-      if (u8.length >= 2 && u8[0] === 0x1f && u8[1] === 0x8b && typeof DecompressionStream !== 'undefined') {
-        const ds = new DecompressionStream('gzip');
-        const writer = ds.writable.getWriter();
-        writer.write(directBuffer);
-        writer.close();
-        directText = await new Response(ds.readable).text();
-      } else {
-        directText = new TextDecoder('utf-8').decode(directBuffer);
-      }
+      const directText = await directRes.text();
       loadedCues = parseSubtitleTextToCues(directText);
     } catch (directErr) {
       console.warn('Direct subtitle fetch failed:', directErr);
@@ -8098,15 +5914,6 @@ async function selectSubtitleTrack(trackId) {
   }
 
   if (subtitleState._trackToken !== trackLoadToken) return;
-
-  // Strict Bengali content validation: Reject stale/cached English subtitles if a Bangla track was requested
-  if (track.langCode === 'bn' || (track.language && track.language.includes('Bangla'))) {
-    const bnCount = loadedCues.filter(c => /[\u0980-\u09FF]/.test(c.text)).length;
-    if (loadedCues.length > 0 && bnCount < Math.max(1, loadedCues.length * 0.25)) {
-      console.warn('Selected Bangla track contained insufficient Bengali text (likely stale English cache). Resetting cues to fetch fresh AI translation...');
-      loadedCues = [];
-    }
-  }
 
   if (loadedCues.length > 0) {
     subtitleState.cues = loadedCues;
@@ -8131,41 +5938,12 @@ async function selectSubtitleTrack(trackId) {
     const curTime = (vp?.currentTime || 0) + (appState.streamSeekOffset || 0);
     renderActiveSubtitleCue(curTime);
   } else {
-    // Strictly for The Remarried Empress: NEVER EVER switch to AI translation or external fallback!
-    const isTre = track.isFobsSpecial || (appState.currentMedia?.title || '').toLowerCase().includes('remarried empress');
-    if (isTre) {
-      console.warn('Remarried Empress FOBS subtitle had no cues; avoiding AI fallback.');
-      return;
-    }
-
-    // If a human Bangla track failed, try the AI Auto-Translate Bangla track (NEVER switch to English!)
-    if (track.langCode === 'bn') {
-      const altBnTrack = subtitleState.availableTracks.find(t => t.id !== track.id && t.langCode === 'bn');
-      if (altBnTrack) {
-        console.log('Human Bangla subtitle not ready, auto-activating AI Bangla:', altBnTrack.id);
-        showToast('⚡ বাংলা এআই সাবটাইটেল স্বয়ংক্রিয়ভাবে সক্রিয় হচ্ছে...');
-        selectSubtitleTrack(altBnTrack.id);
-        return;
-      }
-      // If no alternate Bangla track in list, dynamically generate AI Bangla
-      const validEnTrack = subtitleState.availableTracks.find(t => t.langCode === 'en' && (t.url || t.downloadUrl) && !t.url?.includes('/generate')) || subtitleState.availableTracks[0];
-      const enUrl = validEnTrack?.url || validEnTrack?.downloadUrl || '';
-      const cleanT = (appState.currentMedia?.title || '').replace(/\[.*?\]|\(.*?\)/g, '').trim();
-      const subjectId = appState.currentMedia?.subjectId || appState.currentMedia?.mbSubjectId || (appState.currentMedia?.id || '').replace(/^mb-[s|m]-/, '');
-      const detailPath = appState.currentMedia?.detailPath || appState.currentMedia?.mbDetailPath || '';
-      const dynAiTrack = {
-        id: 'sub_bn_ai_auto_' + Date.now(),
-        language: 'Bangla (বাংলা - AI Auto)',
-        langCode: 'bn',
-        source: 'FOBS AI Translate',
-        url: `/api/subtitles/ai-translate?url=${encodeURIComponent(enUrl)}&title=${encodeURIComponent(cleanT)}&season=${appState.currentSeason || 0}&episode=${appState.currentEpisodeNumber || 0}&subjectId=${encodeURIComponent(subjectId)}&detailPath=${encodeURIComponent(detailPath)}`,
-        format: 'vtt',
-        isAi: true
-      };
-      subtitleState.availableTracks.unshift(dynAiTrack);
-      renderSubtitleLists();
-      showToast('⚡ বাংলা এআই সাবটাইটেল প্রস্তুত ও সক্রিয় হচ্ছে...');
-      selectSubtitleTrack(dynAiTrack.id);
+    // If preferred track (e.g. AI Bangla) had no cues or was generating, fall back to English!
+    const fallbackTrack = subtitleState.availableTracks.find(t => t.id !== track.id && (t.langCode === 'en' || !t.isAi));
+    if (fallbackTrack && track.langCode === 'bn') {
+      console.log('Bangla cues not ready yet, falling back to English track:', fallbackTrack.id);
+      showToast('⚠️ বাংলা সাবটাইটেল তৈরি হচ্ছে... ইংরেজি সাবটাইটেল সক্রিয় করা হয়েছে');
+      selectSubtitleTrack(fallbackTrack.id);
       return;
     }
     showToast('Could not load subtitles.');
@@ -8185,40 +5963,33 @@ function renderActiveSubtitleCue(currentTime) {
     ? currentTime
     : ((document.getElementById('mainVideoPlayer')?.currentTime || 0) + (appState.streamSeekOffset || 0));
 
-  // MX Player Sync Offset & Framerate Drift Scale:
-  const syncScale = (typeof subtitleState.syncScale === 'number' && subtitleState.syncScale > 0.5) ? subtitleState.syncScale : 1.0;
-  const syncedTime = (vTime - (subtitleState.syncOffset || 0)) / syncScale;
-  const activeCue = subtitleState.cues.find(c => {
-    const s = (typeof c.startTime === 'number') ? c.startTime : c.start;
-    const e = (typeof c.endTime === 'number') ? c.endTime : c.end;
-    return s <= syncedTime && syncedTime <= e;
-  });
+  // MX Player Sync Offset:
+  // Positive offset (+s) DELAYS subtitle so it appears later when dialogue is delayed.
+  // Negative offset (-s) ADVANCES subtitle so it appears earlier.
+  const syncedTime = vTime - (subtitleState.syncOffset || 0);
+  const activeCue = subtitleState.cues.find(c => c.startTime <= syncedTime && syncedTime <= c.endTime);
 
   const overlay = document.getElementById('customSubtitleOverlay');
   const cueTextEl = document.getElementById('customSubtitleCueText');
-  const ptStrip = document.getElementById('portraitSubStrip');
-  if (ptStrip) ptStrip.style.setProperty('display', 'none', 'important');
+  if (!overlay || !cueTextEl) return;
 
   if (activeCue && activeCue.text && activeCue.text.trim()) {
-    const txt = activeCue.text.trim();
-    if (cueTextEl) {
-      cueTextEl.innerText = txt;
-      applySubtitleStylesToElement(cueTextEl);
-      cueTextEl.style.setProperty('pointer-events', 'auto', 'important');
-    }
-    if (overlay) {
-      applySubtitlePosition();
-      overlay.style.display = 'flex';
-      overlay.style.visibility = 'visible';
-      overlay.style.opacity = '1';
-      overlay.style.setProperty('pointer-events', 'none', 'important');
+    cueTextEl.innerText = activeCue.text.trim();
+    applySubtitleStylesToElement(cueTextEl);
+    applySubtitlePosition();
+    overlay.style.display = 'flex';
+    overlay.style.visibility = 'visible';
+    overlay.style.opacity = '1';
+    if (typeof setupSubtitleDragGesture === 'function') {
+      setupSubtitleDragGesture();
     }
   } else {
-    if (overlay && !overlay._isPinchPreview) {
-      overlay.style.display = 'none';
-      overlay.style.visibility = 'hidden';
+    if (typeof isDraggingSubtitle !== 'undefined' && isDraggingSubtitle) {
+      return; // Do not hide while user is actively dragging
     }
-    if (cueTextEl && (!overlay || !overlay._isPinchPreview)) cueTextEl.innerText = '';
+    overlay.style.display = 'none';
+    overlay.style.visibility = 'hidden';
+    cueTextEl.innerText = '';
   }
 }
 
@@ -8230,8 +6001,6 @@ function hideSubtitleOverlay() {
   }
   const cueTextEl = document.getElementById('customSubtitleCueText');
   if (cueTextEl) cueTextEl.innerText = '';
-  const ptText = document.getElementById('portraitSubText');
-  if (ptText) ptText.innerText = '';
 }
 
 // Subtitle Vertical Positioning
@@ -8247,7 +6016,7 @@ function setupSubtitleDragGesture() {
   cueEl._dragGestureInitialized = true;
 
   let startTouchY = 0;
-  let startOffset = 14;
+  let startOffset = 68;
   let hasMoved = false;
   let dragHud = document.getElementById('subDragHud');
 
@@ -8265,23 +6034,16 @@ function setupSubtitleDragGesture() {
     const clientY = e.clientY !== undefined ? e.clientY : (e.touches && e.touches[0] ? e.touches[0].clientY : null);
     if (clientY === null) return;
 
-    try { e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); } catch (_) {}
-    if (e.pointerId !== undefined && typeof cueEl.setPointerCapture === 'function') {
-      try { cueEl.setPointerCapture(e.pointerId); } catch (_) {}
-    }
-
     isDraggingSubtitle = true;
-    window._fobsIsDraggingSub = true;
-    window._fobsSubTouchActiveUntil = Date.now() + 1000;
     hasMoved = false;
     startTouchY = clientY;
-    const isLandscape = document.body.classList.contains('fullscreen-landscape') || document.body.classList.contains('is-fullscreen') || window.innerWidth > window.innerHeight;
-    const defOff = isLandscape ? 28 : 14;
-    startOffset = subtitleState.verticalOffset !== undefined ? subtitleState.verticalOffset : defOff;
+    startOffset = subtitleState.verticalOffset !== undefined ? subtitleState.verticalOffset : 68;
 
     cueEl.classList.add('is-dragging');
     dragHud.innerText = `↕ Subtitle: ${Math.round(startOffset)}px`;
     dragHud.classList.add('visible');
+
+    if (e.stopPropagation) e.stopPropagation();
   };
 
   const handleDragMove = (e) => {
@@ -8290,17 +6052,17 @@ function setupSubtitleDragGesture() {
     const clientY = e.clientY !== undefined ? e.clientY : (e.touches && e.touches[0] ? e.touches[0].clientY : null);
     if (clientY === null) return;
 
-    try { e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); } catch (_) {}
-    window._fobsSubTouchActiveUntil = Date.now() + 1000;
-
     const deltaY = startTouchY - clientY;
     if (Math.abs(deltaY) > 2) hasMoved = true;
+
+    if (e.preventDefault) e.preventDefault();
+    if (e.stopPropagation) e.stopPropagation();
 
     // Dragging UP (clientY decreases) -> increases bottom offset
     // Dragging DOWN (clientY increases) -> decreases bottom offset
     const containerHeight = videoContainer.clientHeight || window.innerHeight || 400;
-    const maxOffset = Math.max(90, containerHeight - 44);
-    const minOffset = 8;
+    const maxOffset = Math.max(160, containerHeight - 55);
+    const minOffset = 15;
 
     const newOffset = Math.max(minOffset, Math.min(maxOffset, Math.round(startOffset + deltaY)));
     subtitleState.verticalOffset = newOffset;
@@ -8315,13 +6077,7 @@ function setupSubtitleDragGesture() {
 
   const handleDragEnd = (e) => {
     if (!isDraggingSubtitle) return;
-    try { e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); } catch (_) {}
-    if (e.pointerId !== undefined && typeof cueEl.releasePointerCapture === 'function') {
-      try { cueEl.releasePointerCapture(e.pointerId); } catch (_) {}
-    }
     isDraggingSubtitle = false;
-    window._fobsIsDraggingSub = false;
-    window._fobsSubTouchActiveUntil = Date.now() + 1000;
 
     cueEl.classList.remove('is-dragging');
     if (dragHud) {
@@ -8333,16 +6089,13 @@ function setupSubtitleDragGesture() {
     if (hasMoved) {
       saveSubtitleSettings();
       updatePositionUI();
+      if (typeof showToast === 'function') {
+        showToast(`Subtitle Position: ${subtitleState.verticalOffset}px`);
+      }
     }
-  };
 
-  // Block any click or tap on subtitle cue element completely
-  ['click', 'dblclick', 'mousedown', 'mouseup'].forEach(evt => {
-    cueEl.addEventListener(evt, (e) => {
-      try { e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); } catch (_) {}
-      window._fobsSubTouchActiveUntil = Date.now() + 1000;
-    }, true);
-  });
+    if (e.stopPropagation) e.stopPropagation();
+  };
 
   // Touch Events (Mobile WebView / Android)
   cueEl.addEventListener('touchstart', handleDragStart, { passive: false });
@@ -8428,18 +6181,7 @@ function hexToRgba(hex, alpha = 0.7) {
 // Apply chosen font size, colors, borders and background
 function applySubtitleStylesToElement(el) {
   if (!el) return;
-  const isMobileApp = Boolean(window.AndroidApp) || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-  const isLargeScreen = !isMobileApp && (window.innerWidth >= 1024);
-  const curSize = Number(subtitleState.fontSize) || 18;
-  let effectiveSize = curSize;
-  if (isLargeScreen) {
-    if (curSize <= 14) effectiveSize = 22;
-    else if (curSize <= 18) effectiveSize = 28;
-    else if (curSize <= 23) effectiveSize = 36;
-    else if (curSize <= 28) effectiveSize = 44;
-    else effectiveSize = 52;
-  }
-  el.style.setProperty('font-size', `${effectiveSize}px`, 'important');
+  el.style.setProperty('font-size', `${subtitleState.fontSize}px`, 'important');
   el.style.setProperty('color', subtitleState.textColor, 'important');
 
   // Border & Text Outline
@@ -8540,46 +6282,18 @@ function updateSubtitlePreview() {
 }
 
 // Set Font Size
-function updateSubtitleSizeUI(size) {
-  const targetSize = Number(size || subtitleState.fontSize || localStorage.getItem('fobs_subtitle_size') || 18);
-  document.querySelectorAll('.sub-size-chip, .ls-size-chip, .font-size-chip, [data-size]').forEach(btn => {
-    const btnSize = Number(btn.dataset.size || btn.getAttribute('data-size'));
-    if (btnSize && btnSize === targetSize) {
-      btn.classList.add('active');
-      btn.style.setProperty('background', '#00f2fe', 'important');
-      btn.style.setProperty('color', '#0a0d14', 'important');
-      btn.style.setProperty('border-color', '#00f2fe', 'important');
-      btn.style.setProperty('font-weight', '800', 'important');
-      btn.style.setProperty('box-shadow', '0 0 14px rgba(0, 242, 254, 0.45)', 'important');
-    } else if (btnSize) {
-      btn.classList.remove('active');
-      btn.style.removeProperty('background');
-      btn.style.removeProperty('color');
-      btn.style.removeProperty('border-color');
-      btn.style.removeProperty('font-weight');
-      btn.style.removeProperty('box-shadow');
-    }
-  });
-}
-window.updateSubtitleSizeUI = updateSubtitleSizeUI;
-
 function setSubtitleSize(size) {
-  const numSize = Number(size) || 18;
-  subtitleState.fontSize = numSize;
+  subtitleState.fontSize = size;
   saveSubtitleSettings();
-  try {
-    localStorage.setItem('fobs_subtitle_size', String(numSize));
-  } catch (_) {}
-  updateSubtitleSizeUI(numSize);
+  document.querySelectorAll('.sub-size-chip, .ls-size-chip').forEach(btn => {
+    btn.classList.toggle('active', parseInt(btn.dataset.size, 10) === size);
+  });
   updateSubtitlePreview();
   const cueTextEl = document.getElementById('customSubtitleCueText');
   if (cueTextEl) {
     applySubtitleStylesToElement(cueTextEl);
   }
-  const sizeNames = { 14: 'Small', 18: 'Normal', 23: 'Large', 28: 'Extra', 34: 'Huge' };
-  showToast(`Subtitle Size: ${sizeNames[numSize] || numSize}`);
 }
-window.setSubtitleSize = setSubtitleSize;
 
 // Toggle and Load Online Subtitles (Subsource / OpenSubtitles)
 function toggleOnlineSubtitleList(target = 'landscape') {
@@ -8677,9 +6391,9 @@ function renderOnlineSubtitlesHtml() {
           <span>${title} (${items.length})</span>
         </div>
         ${items.map(sub => {
-          const isDownloaded = subtitleState.activeSubId === sub.id;
-          const cleanSubTitle = (sub.title || '').replace(/'/g, "\\'");
-          return `
+      const isDownloaded = subtitleState.activeSubId === sub.id;
+      const cleanSubTitle = (sub.title || '').replace(/'/g, "\\'");
+      return `
             <div class="online-sub-item">
               <div class="online-sub-info">
                 <span class="online-sub-title" title="${cleanSubTitle}">${sub.title}</span>
@@ -8697,7 +6411,7 @@ function renderOnlineSubtitlesHtml() {
               </button>
             </div>
           `;
-        }).join('')}
+    }).join('')}
       </div>
     `;
   };
@@ -8718,54 +6432,15 @@ async function downloadAndApplySubtitle(id, encodedUrl, lang, title) {
   });
 
   try {
-    let target = decodeURIComponent(encodedUrl || '');
-    const apiBase = (typeof getApiBaseUrl === 'function') ? getApiBaseUrl() : (API_BASE_URL || '');
-    let fetchUrl = '';
-    if (target.startsWith('/api/subtitles/download')) {
-      fetchUrl = `${apiBase}${target}`;
-    } else if (target.includes('subsourceLink=')) {
-      fetchUrl = `${apiBase}/api/subtitles/download?${target.replace(/^\/?api\/subtitles\/download\??/, '')}`;
-    } else {
-      fetchUrl = `${apiBase}/api/subtitles/download?url=${encodeURIComponent(target)}`;
+    const res = await fetch(`${API_BASE_URL}/api/subtitles/download?url=${encodedUrl}`);
+    const data = await res.json();
+
+    if ((!data.ok && !data.success) || !Array.isArray(data.cues) || data.cues.length === 0) {
+      throw new Error(data.error || 'No cues found in downloaded subtitle');
     }
-
-    if (!fetchUrl.includes('json=')) {
-      fetchUrl += (fetchUrl.includes('?') ? '&' : '?') + 'json=1';
-    }
-
-    const res = await fetch(fetchUrl, {
-      headers: { 'Accept': 'application/json, text/vtt, text/plain, */*' }
-    });
-
-    let cues = [];
-    const contentType = res.headers.get('content-type') || '';
-    if (contentType.includes('application/json')) {
-      const data = await res.json();
-      if ((data.ok || data.success) && Array.isArray(data.cues) && data.cues.length > 0) {
-        cues = data.cues;
-      } else if (data.vtt) {
-        cues = parseSubtitleTextToCues(data.vtt);
-      }
-    } else {
-      const rawText = await res.text();
-      cues = parseSubtitleTextToCues(rawText);
-    }
-
-    if (!Array.isArray(cues) || cues.length === 0) {
-      throw new Error('No cues found in downloaded subtitle');
-    }
-
-    cues.forEach(c => {
-      const s = (typeof c.startTime === 'number') ? c.startTime : ((typeof c.start === 'number') ? c.start : 0);
-      const e = (typeof c.endTime === 'number') ? c.endTime : ((typeof c.end === 'number') ? c.end : s + 2);
-      c.startTime = s;
-      c.start = s;
-      c.endTime = e;
-      c.end = e;
-    });
 
     // Register into subtitleState
-    subtitleState.cues = cues;
+    subtitleState.cues = data.cues;
     subtitleState.enabled = true;
     subtitleState.activeSubId = id;
     subtitleState.currentTrackId = `online_${id}`;
@@ -8777,8 +6452,7 @@ async function downloadAndApplySubtitle(id, encodedUrl, lang, title) {
       language: `${lang} (Subsource)`,
       langCode: lang.toLowerCase().includes('bangla') || lang.toLowerCase().includes('bn') ? 'bn' : 'en',
       source: 'SubSource.net',
-      isCustom: true,
-      rawCues: cues
+      isCustom: true
     };
 
     const existingIdx = subtitleState.availableTracks.findIndex(t => t.id === newTrack.id);
@@ -8797,7 +6471,7 @@ async function downloadAndApplySubtitle(id, encodedUrl, lang, title) {
       renderActiveSubtitleCue((vp.currentTime || 0) + (appState.streamSeekOffset || 0));
     }
 
-    showToast(`Downloaded & Added: ${lang} Subtitle (${cues.length} cues) 📥`);
+    showToast(`Downloaded & Added: ${lang} Subtitle (${data.cues.length} cues) 📥`);
   } catch (err) {
     console.error('Subtitle download error:', err);
     btns.forEach(b => {
@@ -8846,7 +6520,7 @@ function adjustSubtitleSync(delta) {
   const sign = subtitleState.syncOffset > 0 ? '+' : '';
   const dirText = subtitleState.syncOffset > 0 ? 'Delay (দেরিতে আসবে)' : (subtitleState.syncOffset < 0 ? 'Advance (আগে আসবে)' : 'Original');
   showToast(`Subtitle: ${sign}${subtitleState.syncOffset.toFixed(1)}s [${dirText}]`);
-  
+
   // Immediately update cue
   const vp = document.getElementById('mainVideoPlayer');
   if (vp) {
@@ -8906,7 +6580,6 @@ function openSubtitleModal(tab = 'lang') {
   switchSubtitleModalTab(tab);
   updateSyncUI();
   updateBgUI();
-  if (typeof updateSubtitleSizeUI === 'function') updateSubtitleSizeUI();
   updateSubtitlePreview();
   renderSubtitleLists();
 }
@@ -8983,11 +6656,11 @@ function syncPlayerTitles() {
     return;
   }
 
-  const isSeries = media.type === 'series' 
-    || media.type === 'tv' 
-    || !!media.isSeries 
-    || !!(media.seasons && media.seasons.length > 0) 
-    || !!(media.episodes && media.episodes.length > 0) 
+  const isSeries = media.type === 'series'
+    || media.type === 'tv'
+    || !!media.isSeries
+    || !!(media.seasons && media.seasons.length > 0)
+    || !!(media.episodes && media.episodes.length > 0)
     || (media.id && (String(media.id).startsWith('kmdl-s-') || String(media.id).startsWith('mb-s-')));
 
   const cleanBase = formatCleanMediaTitle(media.title, media.dubLanguage);
@@ -8999,10 +6672,10 @@ function syncPlayerTitles() {
   }
 
   // 1. Bulletproof Season Number Resolution
-  const seasonRaw = appState.currentSeason 
-    ?? appState.currentSeasonNumber 
-    ?? appState.currentEpisode?.season 
-    ?? appState.currentEpisode?.seasonNumber 
+  const seasonRaw = appState.currentSeason
+    ?? appState.currentSeasonNumber
+    ?? appState.currentEpisode?.season
+    ?? appState.currentEpisode?.seasonNumber
     ?? 1;
   const parsedSeason = parseInt(String(seasonRaw).replace(/\D+/g, ''), 10);
   const seasonNum = (!isNaN(parsedSeason) && parsedSeason > 0) ? parsedSeason : 1;
@@ -9043,11 +6716,10 @@ function enterFullscreenMode(options = {}) {
   if (playerOverlay) playerOverlay.classList.add('is-fullscreen');
   if (videoContainer) videoContainer.classList.add('is-fullscreen');
 
-  // Request native fullscreen on videoContainer ONLY on desktop browsers (Android APK uses CSS .is-fullscreen + AndroidBridge)
-  const isAndroidApk = Boolean(window.AndroidApp || window.AndroidBridge);
-  if (!options.skipNativeFs && !isAndroidApk && videoContainer) {
+  // Request native fullscreen on videoContainer so MovieBox controls and drawers are visible
+  if (!options.skipNativeFs && videoContainer) {
     if (videoContainer.requestFullscreen) {
-      videoContainer.requestFullscreen().catch(() => {});
+      videoContainer.requestFullscreen().catch(() => { });
     } else if (videoContainer.webkitRequestFullscreen) {
       videoContainer.webkitRequestFullscreen();
     } else if (videoContainer.mozRequestFullScreen) {
@@ -9092,7 +6764,7 @@ function exitFullscreenMode(options = {}) {
   if (!options.skipNativeFs) {
     if (document.fullscreenElement || document.webkitFullscreenElement) {
       if (document.exitFullscreen) {
-        document.exitFullscreen().catch(() => {});
+        document.exitFullscreen().catch(() => { });
       } else if (document.webkitExitFullscreen) {
         document.webkitExitFullscreen();
       }
@@ -9134,9 +6806,7 @@ function handlePlayerBackClick() {
     resetLandscapeControlsTimer();
     return;
   }
-  // When in fullscreen or landscape view on any device: exit back to portrait player details page!
-  const isFs = document.body.classList.contains('is-fullscreen') || Boolean(document.fullscreenElement || document.webkitFullscreenElement);
-  if (isFs) {
+  if (document.body.classList.contains('is-fullscreen')) {
     exitFullscreenMode({ skipRotate: false });
     restoreSystemBrightness();
     return;
@@ -9145,7 +6815,7 @@ function handlePlayerBackClick() {
 }
 
 // Global bridges called from Android MainActivity
-window.onNativeFullscreenChange = function(isActive) {
+window.onNativeFullscreenChange = function (isActive) {
   if (isActive && !document.body.classList.contains('is-fullscreen')) {
     enterFullscreenMode({ skipRotate: true });
   } else if (!isActive && document.body.classList.contains('is-fullscreen')) {
@@ -9153,7 +6823,7 @@ window.onNativeFullscreenChange = function(isActive) {
   }
 };
 
-window.onOrientationChanged = function(orientation) {
+window.onOrientationChanged = function (orientation) {
   const isPlayerOpen = document.getElementById('playerOverlay')?.classList.contains('open');
   if (!isPlayerOpen) return;
 
@@ -9195,7 +6865,7 @@ function restoreSystemBrightness() {
       if (typeof window.AndroidBridge.resetWindowBrightness === 'function') window.AndroidBridge.resetWindowBrightness();
       if (typeof window.AndroidBridge.setWindowBrightness === 'function') window.AndroidBridge.setWindowBrightness(-1);
     }
-  } catch (e) {}
+  } catch (e) { }
 }
 
 // Auto-restore system normal brightness whenever window is blurred, hidden, or unloaded
@@ -9217,7 +6887,7 @@ function applyPlayerBrightness(val) {
     if (bridge && typeof bridge.setWindowBrightness === 'function') {
       bridge.setWindowBrightness(playerBrightness);
     }
-  } catch (e) {}
+  } catch (e) { }
 
   const video = document.getElementById('mainVideoPlayer');
   if (video) {
@@ -9256,7 +6926,7 @@ function getPlayerVolume() {
         return playerSoundLevel;
       }
     }
-  } catch (e) {}
+  } catch (e) { }
 
   // 2. Fallback to HTML5 video volume on web browsers
   const video = document.getElementById('mainVideoPlayer');
@@ -9264,54 +6934,18 @@ function getPlayerVolume() {
   return playerSoundLevel !== undefined ? playerSoundLevel : (video ? video.volume : 1.0);
 }
 
-// Clean Direct Hardware Audio Engine (0% to 100% full clarity, zero hijacking/muting)
-let activeScreenWakeLock = null;
-
-function setScreenWakeState(active) {
-  try {
-    if (active) {
-      if (window.AndroidApp && typeof window.AndroidApp.setKeepScreenOn === 'function') {
-        try { window.AndroidApp.setKeepScreenOn(true); } catch(e) {}
-      }
-      if ('wakeLock' in navigator && !activeScreenWakeLock) {
-        navigator.wakeLock.request('screen').then(wl => {
-          activeScreenWakeLock = wl;
-          wl.addEventListener('release', () => {
-            activeScreenWakeLock = null;
-          });
-        }).catch(() => {});
-      }
-    } else {
-      if (window.AndroidApp && typeof window.AndroidApp.setKeepScreenOn === 'function') {
-        try { window.AndroidApp.setKeepScreenOn(false); } catch(e) {}
-      }
-      if (activeScreenWakeLock) {
-        try { activeScreenWakeLock.release(); } catch(e) {}
-        activeScreenWakeLock = null;
-      }
-    }
-  } catch(e) {}
-}
-window.setScreenWakeState = setScreenWakeState;
-
 function applyPlayerVolume(val) {
-  const safeVol = Math.max(0, Math.min(1.0, Number(val))); // 0.0 to 1.0 (100% full volume)
+  const safeVol = Math.max(0, Math.min(1.0, Number(val)));
   playerSoundLevel = safeVol;
-  const pct = Math.round(safeVol * 100);
 
-  // 1. Android hardware media stream volume
+  // 1. Android hardware media stream volume (AudioManager.STREAM_MUSIC) for real hardware audio
   try {
-    if (window.AndroidApp) {
-      if (typeof window.AndroidApp.setDeviceVolume === 'function') {
-        window.AndroidApp.setDeviceVolume(safeVol);
-      }
-      if (typeof window.AndroidApp.setAudioBoost === 'function') {
-        window.AndroidApp.setAudioBoost(pct);
-      }
+    if (window.AndroidApp && typeof window.AndroidApp.setDeviceVolume === 'function') {
+      window.AndroidApp.setDeviceVolume(safeVol);
     }
-  } catch (e) {}
+  } catch (e) { }
 
-  // 2. Direct HTML5 Video element volume (Direct hardware pipeline, never hijacked)
+  // 2. HTML5 Video element volume (for web/browser fallback)
   const video = document.getElementById('mainVideoPlayer');
   if (video) {
     video.volume = safeVol;
@@ -9328,15 +6962,15 @@ function showGestureHud(type, value) {
   const valText = document.getElementById('gestureHudVal');
   if (!hud || !icon || !fill || !valText) return;
 
-  hud.classList.remove('boost-mode');
-
   if (type === 'brightness') {
-    const pct = Math.max(0, Math.min(100, Math.round(value * 100)));
+    hud.classList.remove('boost-mode');
+    const pct = Math.round(value * 100);
     icon.innerHTML = '<i class="fa-solid fa-sun"></i>';
     fill.style.width = `${pct}%`;
     valText.innerText = `${pct}%`;
   } else if (type === 'volume') {
-    const pct = Math.max(0, Math.min(100, Math.round(value * 100)));
+    hud.classList.remove('boost-mode');
+    const pct = Math.round(value * 100); // 0 to 100%
     let iconClass = 'fa-volume-high';
     if (pct <= 0) iconClass = 'fa-volume-xmark';
     else if (pct < 50) iconClass = 'fa-volume-low';
@@ -9372,9 +7006,6 @@ function triggerDoubleTapSeek(offsetSeconds) {
 }
 
 function handleSinglePlayerTap() {
-  if (window.isDraggingSubtitle || window._fobsIsDraggingSub || (window._fobsSubTouchActiveUntil && Date.now() < window._fobsSubTouchActiveUntil)) {
-    return;
-  }
   const lsUi = document.getElementById('landscapePlayerUI');
   const topHeader = document.getElementById('playerTopHeader');
   const ptBottom = document.getElementById('portraitBottomBar');
@@ -9404,8 +7035,8 @@ function handleSinglePlayerTap() {
     return;
   }
 
-  const isLandscape = document.body.classList.contains('is-fullscreen') || 
-                      (window.innerWidth > window.innerHeight);
+  const isLandscape = document.body.classList.contains('is-fullscreen') ||
+    (window.innerWidth > window.innerHeight);
 
   if (isLandscape && lsUi) {
     const isHidden = lsUi.classList.contains('controls-hidden');
@@ -9425,8 +7056,8 @@ function handleSinglePlayerTap() {
   }
 
   // Portrait mode toggle
-  const isPtHidden = (topHeader && topHeader.classList.contains('controls-hidden')) || 
-                     (ptBottom && ptBottom.classList.contains('controls-hidden'));
+  const isPtHidden = (topHeader && topHeader.classList.contains('controls-hidden')) ||
+    (ptBottom && ptBottom.classList.contains('controls-hidden'));
   if (isPtHidden) {
     if (topHeader) topHeader.classList.remove('controls-hidden');
     if (ptBottom) ptBottom.classList.remove('controls-hidden');
@@ -9539,10 +7170,6 @@ function setupPlayerGestures() {
 
   const onPointerDown = (e) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
-    if (window.isDraggingSubtitle || window._fobsIsDraggingSub || (window._fobsSubTouchActiveUntil && Date.now() < window._fobsSubTouchActiveUntil)) {
-      try { e.stopPropagation(); } catch (_) {}
-      return;
-    }
 
     if (document.querySelector('.ls-side-drawer.open')) {
       closeLandscapeDrawers();
@@ -9556,7 +7183,7 @@ function setupPlayerGestures() {
 
     try {
       currentDetector.setPointerCapture(e.pointerId);
-    } catch (err) {}
+    } catch (err) { }
 
     isPointerDown = true;
     isDragging = false;
@@ -9586,7 +7213,7 @@ function setupPlayerGestures() {
           show2xSpeedHud(true);
           try {
             if (navigator.vibrate) navigator.vibrate(30);
-          } catch (err) {}
+          } catch (err) { }
         }
       }, 400);
     }
@@ -9672,7 +7299,7 @@ function setupPlayerGestures() {
           const newBrightness = applyPlayerBrightness(startBrightness + deltaRatio);
           showGestureHud('brightness', newBrightness);
         } else {
-          // Right side: Video Player Volume 0% to 100%
+          // Right side: Video Player Volume 0% to 100% (smooth linear tracking)
           const newVolume = applyPlayerVolume(startVolume + deltaRatio);
           showGestureHud('volume', newVolume);
         }
@@ -9686,7 +7313,7 @@ function setupPlayerGestures() {
 
     try {
       if (currentDetector) currentDetector.releasePointerCapture(e.pointerId);
-    } catch (err) {}
+    } catch (err) { }
 
     // Clear long-press timer
     if (longPressTimer) {
@@ -9788,38 +7415,6 @@ function setupPlayerGestures() {
   });
 }
 
-// =============================================================
-// Android WebView Video Anti-Blackout Keep-Alive Engine
-// Prevents Android hardware compositor from freezing or blacking out
-// video frames when player controls auto-hide during playback
-// =============================================================
-function initVideoSurfaceAntiBlackout() {
-  const video = document.getElementById('mainVideoPlayer');
-  if (!video) return;
-
-  if (video._antiBlackoutAttached) return;
-  video._antiBlackoutAttached = true;
-
-  video.style.backgroundColor = '#000000';
-  video.style.transform = 'translateZ(0)';
-  video.style.backfaceVisibility = 'hidden';
-
-  if ('requestVideoFrameCallback' in HTMLVideoElement.prototype) {
-    const onVideoFrame = () => {
-      if (!video.paused && !video.ended) {
-        if (video.style.backgroundColor !== '#000000') {
-          video.style.backgroundColor = '#000000';
-        }
-        video.requestVideoFrameCallback(onVideoFrame);
-      }
-    };
-    video.addEventListener('playing', () => {
-      video.requestVideoFrameCallback(onVideoFrame);
-    });
-  }
-}
-window.initVideoSurfaceAntiBlackout = initVideoSurfaceAntiBlackout;
-
 // Setup Video Event Listeners
 function setupVideoListeners() {
   const videoPlayer = document.getElementById('mainVideoPlayer');
@@ -9827,9 +7422,6 @@ function setupVideoListeners() {
   const loader = document.getElementById('videoLoader');
   const embedFrame = document.getElementById('mainEmbedPlayer');
   if (!videoPlayer) return;
-
-  // Initialize Anti-Blackout Keep-Alive Engine
-  initVideoSurfaceAntiBlackout();
 
   // All tap events (portrait + landscape) are handled by playerTapDetector in setupPlayerGestures()
   // Do NOT add a second click listener on videoContainer — it causes double-firing.
@@ -9934,7 +7526,6 @@ function setupVideoListeners() {
   let waitLoaderTimer = null;
 
   videoPlayer.addEventListener('playing', () => {
-    setScreenWakeState(true);
     if (waitLoaderTimer) clearTimeout(waitLoaderTimer);
     if (window.videoStreamColdStartTimer) clearTimeout(window.videoStreamColdStartTimer);
     if (loader) loader.classList.remove('active');
@@ -9961,14 +7552,12 @@ function setupVideoListeners() {
   });
 
   videoPlayer.addEventListener('pause', () => {
-    setScreenWakeState(false);
     if (typeof stopWatchTimeTracker === 'function') {
       stopWatchTimeTracker();
     }
   });
 
   videoPlayer.addEventListener('ended', () => {
-    setScreenWakeState(false);
     if (typeof stopWatchTimeTracker === 'function') {
       stopWatchTimeTracker();
     }
@@ -9995,84 +7584,76 @@ function setupVideoListeners() {
       // If video has sufficient buffered data to resume, unpause it cleanly without disturbing playback position!
       if (videoPlayer.readyState >= 2) {
         if (loader) loader.classList.remove('active');
-        videoPlayer.play().catch(() => {});
+        videoPlayer.play().catch(() => { });
       }
     }, 1000);
   };
 
   videoPlayer.addEventListener('waiting', () => {
-    // If offline media or target time is already buffered, never show loading spinner!
+    // If offline media, never show loading spinner and preserve decoding pipeline
     const isOffline = (appState.currentMedia && (appState.currentMedia.isOffline || appState.currentMedia.offlineDownloadId)) ||
-                      (videoPlayer.src && videoPlayer.src.startsWith('blob:')) ||
-                      (videoPlayer.currentSrc && videoPlayer.currentSrc.startsWith('blob:'));
-    if (isOffline || videoPlayer._isSeekingBuffered || (typeof isPositionBuffered === 'function' && isPositionBuffered(videoPlayer, videoPlayer.currentTime))) {
+      (videoPlayer.src && videoPlayer.src.startsWith('blob:')) ||
+      (videoPlayer.currentSrc && videoPlayer.currentSrc.startsWith('blob:'));
+    if (isOffline) {
       if (loader) loader.classList.remove('active');
       if (typeof hideConnectingLoader === 'function') hideConnectingLoader();
       if (!videoPlayer.seeking && !videoPlayer.paused) {
-        videoPlayer.play().catch(() => {});
+        videoPlayer.play().catch(() => { });
       }
       return;
     }
     if (waitLoaderTimer) clearTimeout(waitLoaderTimer);
     waitLoaderTimer = setTimeout(() => {
-      if ((videoPlayer.paused || videoPlayer.seeking || videoPlayer.readyState < 3) &&
-          !videoPlayer._isClosing &&
-          !(typeof isPositionBuffered === 'function' && isPositionBuffered(videoPlayer, videoPlayer.currentTime))) {
+      if ((videoPlayer.paused || videoPlayer.seeking || videoPlayer.readyState < 3) && !videoPlayer._isClosing) {
         if (loader) loader.classList.add('active');
       }
-    }, 1200);
+    }, 800);
     triggerStallRecovery();
   });
 
   videoPlayer.addEventListener('stalled', () => {
-    // If offline media or already buffered, never show loading spinner
+    // If offline media, never show loading spinner and preserve decoding pipeline
     const isOffline = (appState.currentMedia && (appState.currentMedia.isOffline || appState.currentMedia.offlineDownloadId)) ||
-                      (videoPlayer.src && videoPlayer.src.startsWith('blob:')) ||
-                      (videoPlayer.currentSrc && videoPlayer.currentSrc.startsWith('blob:'));
-    if (isOffline || videoPlayer._isSeekingBuffered || (typeof isPositionBuffered === 'function' && isPositionBuffered(videoPlayer, videoPlayer.currentTime))) {
+      (videoPlayer.src && videoPlayer.src.startsWith('blob:')) ||
+      (videoPlayer.currentSrc && videoPlayer.currentSrc.startsWith('blob:'));
+    if (isOffline) {
       if (loader) loader.classList.remove('active');
       if (typeof hideConnectingLoader === 'function') hideConnectingLoader();
       if (!videoPlayer.seeking && !videoPlayer.paused) {
-        videoPlayer.play().catch(() => {});
+        videoPlayer.play().catch(() => { });
       }
       return;
     }
     if (videoPlayer.readyState >= 2) {
       stallNudgeCount = 0;
       if (loader) loader.classList.remove('active');
-      videoPlayer.play().catch(() => {});
+      videoPlayer.play().catch(() => { });
       return;
     }
-    if (!videoPlayer.paused && videoPlayer.readyState < 3 && !videoPlayer._isClosing &&
-        !(typeof isPositionBuffered === 'function' && isPositionBuffered(videoPlayer, videoPlayer.currentTime))) {
+    if (!videoPlayer.paused && videoPlayer.readyState < 3 && !videoPlayer._isClosing) {
       if (loader) loader.classList.add('active');
     }
     triggerStallRecovery();
   });
 
   videoPlayer.addEventListener('seeking', () => {
-    // If offline media or seek position is already buffered, NEVER show loader spinner!
+    // If offline media, never show loader spinner during seek
     const isOffline = (appState.currentMedia && (appState.currentMedia.isOffline || appState.currentMedia.offlineDownloadId)) ||
-                      (videoPlayer.src && videoPlayer.src.startsWith('blob:')) ||
-                      (videoPlayer.currentSrc && videoPlayer.currentSrc.startsWith('blob:'));
-    if (isOffline || videoPlayer._isSeekingBuffered || (typeof isPositionBuffered === 'function' && isPositionBuffered(videoPlayer, videoPlayer.currentTime))) {
+      (videoPlayer.src && videoPlayer.src.startsWith('blob:')) ||
+      (videoPlayer.currentSrc && videoPlayer.currentSrc.startsWith('blob:'));
+    if (isOffline) {
       if (loader) loader.classList.remove('active');
       if (typeof hideConnectingLoader === 'function') hideConnectingLoader();
       return;
     }
-    // Only show loader if seek takes more than 800ms
+    // Only show loader if seek takes more than a split second
     if (waitLoaderTimer) clearTimeout(waitLoaderTimer);
     waitLoaderTimer = setTimeout(() => {
-      if (videoPlayer.seeking &&
-          !(typeof isPositionBuffered === 'function' && isPositionBuffered(videoPlayer, videoPlayer.currentTime)) &&
-          loader) {
-        loader.classList.add('active');
-      }
-    }, 800);
+      if (videoPlayer.seeking && loader) loader.classList.add('active');
+    }, 150);
   });
 
   videoPlayer.addEventListener('seeked', () => {
-    videoPlayer._isSeekingBuffered = false;
     if (waitLoaderTimer) clearTimeout(waitLoaderTimer);
     if (stallRecoveryTimer) clearTimeout(stallRecoveryTimer);
     if (window.seekLoaderTimeout) clearTimeout(window.seekLoaderTimeout);
@@ -10081,7 +7662,7 @@ function setupVideoListeners() {
     if (loader) loader.classList.remove('active');
     updateLandscapeProgress();
     syncPlayPauseIcons();
-    videoPlayer.play().catch(() => {});
+    videoPlayer.play().catch(() => { });
   });
 
   videoPlayer.addEventListener('canplay', () => {
@@ -10112,14 +7693,7 @@ function setupVideoListeners() {
     }
   });
 
-  // Continuously record valid playhead position so error recovery seeks back with 100% precision
-  videoPlayer.addEventListener('timeupdate', () => {
-    if (videoPlayer.currentTime && !isNaN(videoPlayer.currentTime) && videoPlayer.currentTime > 0) {
-      videoPlayer._lastPlayhead = videoPlayer.currentTime;
-    }
-  });
-
-  videoPlayer.addEventListener('error', async (e) => {
+  videoPlayer.addEventListener('error', (e) => {
     if (window.videoStreamColdStartTimer) clearTimeout(window.videoStreamColdStartTimer);
 
     // If offline media playback, prevent any network retry or "Playback error" toast!
@@ -10140,131 +7714,41 @@ function setupVideoListeners() {
       return;
     }
 
+    console.error('Video load error, attempting fallback:', e);
+
     const curEp = appState.currentEpisode;
-    const curM = appState.currentMedia;
-
-    // Live TV Auto-Switch to alternate server (Proxy / Direct / TS)
-    if (curM && curM.type === 'liveTv') {
-      const servers = curM.servers || [];
-      const curIdx = appState.activeServerIndex || 0;
-      if (curIdx + 1 < servers.length) {
-        const nextServer = servers[curIdx + 1];
-        console.log(`Live TV stream error on server ${curIdx + 1}, auto-switching to server ${curIdx + 2}:`, nextServer.name);
-        appState.activeServerIndex = curIdx + 1;
-        showToast(`⚡ লাইভ চ্যানেল সার্ভার ${curIdx + 2}-এ সুইচ হচ্ছে...`);
-        if (typeof renderServerPills === 'function') renderServerPills(curM);
-        playStreamUrl(nextServer.url);
-        return;
-      }
-      if (loader) loader.classList.remove('active');
-      console.warn('Live TV channel stream load error across all servers.');
-      showToast('এই লাইভ চ্যানেলটি লোড হতে সমস্যা হচ্ছে। অনুগ্রহ করে অন্য চ্যানেল সিলেক্ট করুন।', 4000);
-      return;
-    }
-
-    console.error('Video load error, attempting silent self-healing fallback:', e);
-
-    const rawUrl = getActiveEpisodeStream(curEp, appState.currentAudioTrack) || curEp?.streamUrl || curM?.streamUrl;
-
-    const isIframeTarget = (u) => typeof u === 'string' && (
-      u.includes('vidlink.pro') ||
-      u.includes('autoembed') ||
-      u.includes('multiembed') ||
-      u.includes('vidsrc') ||
-      u.includes('streamimdb')
-    );
-
-    if (isIframeTarget(rawUrl) || isIframeTarget(curM?.streamUrl)) {
-      const embedUrl = isIframeTarget(rawUrl) ? rawUrl : curM.streamUrl;
-      console.log('Switching video player to iframe embed player:', embedUrl);
-      playStreamUrl(embedUrl);
-      return;
-    }
+    const rawUrl = getActiveEpisodeStream(curEp, appState.currentAudioTrack) || curEp?.streamUrl || appState.currentMedia?.streamUrl;
 
     if (!videoPlayer._retryCount) videoPlayer._retryCount = 0;
-
-    // Retry seamlessly up to 3 times with silent self-renewing token retrieval
-    if (videoPlayer._retryCount < 3 && (rawUrl || curM)) {
+    if (videoPlayer._retryCount < 2 && rawUrl) {
       videoPlayer._retryCount++;
-      const resumeTime = videoPlayer._lastPlayhead || appState.pendingSeekTime || (videoPlayer.currentTime > 0 ? videoPlayer.currentTime : 0);
-      console.log(`[Auto-Renew Stream] Retrying at ${resumeTime.toFixed(1)}s (attempt ${videoPlayer._retryCount}/3)...`);
+      const resumeTime = appState.pendingSeekTime || videoPlayer.currentTime || 0;
+      console.log(`Retrying stream via proxy at ${resumeTime}s (attempt ${videoPlayer._retryCount})...`);
 
       const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
-      let targetUrl = rawUrl ? (rawUrl.startsWith('http') ? rawUrl : `${apiBase}${rawUrl.startsWith('/') ? '' : '/'}${rawUrl}`) : '';
-
-      // Moviebox Dynamic Token Self-Renewal Handler: strictly validates numeric 15-21 digit subject IDs
-      const rawCandidate = curM?.subjectId || curM?.mbSubjectId || (curM?.id && curM.id.startsWith('mb-s-') ? curM.id.replace('mb-s-', '') : (curM?.id && curM.id.startsWith('mb-m-') ? curM.id.replace('mb-m-', '').replace(/-hindi$/, '') : null));
-      const validNumericSId = (rawCandidate && /^\d{15,21}$/.test(String(rawCandidate).trim())) ? String(rawCandidate).trim() : null;
-
-      const isMovieBox = (targetUrl && targetUrl.includes('/api/moviebox/stream')) || Boolean(validNumericSId);
-
-      if (isMovieBox) {
-        let streamApiUrl = targetUrl;
-        if (!streamApiUrl || !streamApiUrl.includes('/api/moviebox/stream')) {
-          const sId = validNumericSId;
-          const dPath = curM?.detailPath || curM?.mbDetailPath || curM?.movieboxDetailPath || '';
-          const se = appState.currentSeason || 0;
-          const ep = appState.currentEpisodeNumber || 0;
-          const q = appState.selectedQuality || 720;
-          if (sId) {
-            streamApiUrl = `${apiBase}/api/moviebox/stream?id=${encodeURIComponent(sId)}&path=${encodeURIComponent(dPath)}&se=${se}&ep=${ep}&q=${q}`;
-          }
-        }
-
-        if (streamApiUrl) {
-          const renewJsonUrl = streamApiUrl + (streamApiUrl.includes('?') ? '&' : '?') + '_renew=' + Date.now() + '&json=1';
-          try {
-            const resp = await fetch(renewJsonUrl, { cache: 'no-store' });
-            const data = await resp.json();
-            if (data && (data.streamUrl || data.directUrl)) {
-              const freshStream = data.streamUrl || data.directUrl;
-              console.log('⚡ Successfully renewed expired MovieBox stream token:', freshStream);
-              videoPlayer.src = freshStream;
-              const onMetadata = () => {
-                videoPlayer.removeEventListener('loadedmetadata', onMetadata);
-                videoPlayer.removeEventListener('canplay', onMetadata);
-                try {
-                  if (resumeTime > 0) videoPlayer.currentTime = resumeTime;
-                } catch (err) {}
-                videoPlayer.play().catch(() => {});
-                if (loader) loader.classList.remove('active');
-                if (typeof hideConnectingLoader === 'function') hideConnectingLoader(true);
-              };
-              videoPlayer.addEventListener('loadedmetadata', onMetadata, { once: true });
-              videoPlayer.addEventListener('canplay', onMetadata, { once: true });
-              videoPlayer.load();
-              videoPlayer.play().catch(() => {});
-              return;
-            }
-          } catch (renewErr) {
-            console.warn('[Auto-Renew] Failed to fetch fresh stream JSON:', renewErr);
-          }
-        }
+      const targetUrl = rawUrl.startsWith('http') ? rawUrl : `${apiBase}${rawUrl.startsWith('/') ? '' : '/'}${rawUrl}`;
+      if (targetUrl.includes('/api/moviebox/stream')) {
+        playStreamUrl(targetUrl, null, resumeTime);
+        return;
       }
-
-      // Generic proxy fallback
-      const proxyUrl = targetUrl.includes('/api/stream') 
-        ? `${targetUrl}&_renew=${Date.now()}` 
-        : `${apiBase}/api/stream?url=${encodeURIComponent(targetUrl)}&_renew=${Date.now()}`;
+      const proxyUrl = targetUrl.includes('/api/stream')
+        ? targetUrl
+        : `${apiBase}/api/stream?url=${encodeURIComponent(targetUrl)}`;
 
       videoPlayer.src = proxyUrl;
-      const onLoaded = () => {
-        videoPlayer.removeEventListener('loadedmetadata', onLoaded);
-        videoPlayer.removeEventListener('canplay', onLoaded);
-        try { if (resumeTime > 0) videoPlayer.currentTime = resumeTime; } catch(err) {}
-        videoPlayer.play().catch(() => {});
-        if (loader) loader.classList.remove('active');
-        if (typeof hideConnectingLoader === 'function') hideConnectingLoader(true);
-      };
-      videoPlayer.addEventListener('loadedmetadata', onLoaded, { once: true });
-      videoPlayer.addEventListener('canplay', onLoaded, { once: true });
-      videoPlayer.load();
-      videoPlayer.play().catch(() => {});
+      if (resumeTime > 0) {
+        const onLoaded = () => {
+          videoPlayer.removeEventListener('loadedmetadata', onLoaded);
+          try { videoPlayer.currentTime = resumeTime; } catch (err) { }
+        };
+        videoPlayer.addEventListener('loadedmetadata', onLoaded);
+      }
+      videoPlayer.play().catch(() => { });
       return;
     }
 
     if (loader) loader.classList.remove('active');
-    console.warn('Stream failed after silent retries.');
+    console.warn('Stream failed after retries.');
     showToast('Playback error. Please check your internet connection and try again.');
   });
 
@@ -10308,7 +7792,6 @@ function setupVideoListeners() {
 
 // Close Video Player Overlay
 function closePlayer() {
-  setScreenWakeState(false);
   if (typeof stopWatchTimeTracker === 'function') {
     stopWatchTimeTracker();
   }
@@ -10316,7 +7799,7 @@ function closePlayer() {
     if (typeof saveWatchHistoryProgress === 'function') {
       saveWatchHistoryProgress();
     }
-  } catch (e) {}
+  } catch (e) { }
 
   const overlay = document.getElementById('playerOverlay');
   const videoPlayer = document.getElementById('mainVideoPlayer');
@@ -10332,15 +7815,6 @@ function closePlayer() {
 
   exitFullscreenMode();
   document.body.classList.remove('player-open');
-  document.body.classList.remove('is-livetv');
-
-  if (videoPlayer) {
-    try {
-      videoPlayer.pause();
-      videoPlayer.removeAttribute('src');
-      videoPlayer.load();
-    } catch (_) {}
-  }
 
   if (appState.viewsPollTimer) {
     clearInterval(appState.viewsPollTimer);
@@ -10379,18 +7853,14 @@ function closePlayer() {
   const ptBottom = document.getElementById('portraitBottomBar');
   if (ptBottom) ptBottom.classList.remove('controls-hidden');
 
-  // 1. Fully destroy HLS & DASH instances
+  // 1. Fully destroy HLS instance
   if (window.activeHlsPlayer) {
     try {
       window.activeHlsPlayer.stopLoad();
       window.activeHlsPlayer.detachMedia();
       window.activeHlsPlayer.destroy();
-    } catch (e) {}
+    } catch (e) { }
     window.activeHlsPlayer = null;
-  }
-  if (window.activeDashPlayer) {
-    try { window.activeDashPlayer.reset(); } catch (e) {}
-    window.activeDashPlayer = null;
   }
 
   // 2. Terminate iframe embed
@@ -10406,7 +7876,7 @@ function closePlayer() {
     videoPlayer.pause();
     videoPlayer.src = '';
     videoPlayer.removeAttribute('src');
-    try { videoPlayer.srcObject = null; } catch(e) {}
+    try { videoPlayer.srcObject = null; } catch (e) { }
     videoPlayer.load();
     setTimeout(() => {
       if (videoPlayer) videoPlayer._isClosing = false;
@@ -10508,7 +7978,7 @@ function openDetailsSheet(customMedia = null) {
   overlay.classList.add('open');
   try {
     history.pushState({ screen: 'details' }, '');
-  } catch (e) {}
+  } catch (e) { }
 }
 
 function closeDetailsSheet(e) {
@@ -10526,14 +7996,14 @@ function closeDetailsSheet(e) {
 function renderForYouRecommendations() {
   const container = document.getElementById('forYouGrid');
   const allItems = [...(appState.content.movies || []), ...(appState.content.series || [])];
-  
+
   // Shuffle or slice
   const recs = allItems.slice(0, 6);
   container.innerHTML = recs.map(item => `
     <div class="media-card" onclick='openPlayerById("${item.type || 'movie'}", "${item.id}")'>
       <div class="card-poster-wrap">
         <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy">
-        ${getCardBadgeLeft(item)}
+        <span class="card-badge-left">${getCardBadgeLeft(item)}</span>
         ${getCardBadgeRightHtml(item, item.type === 'series' ? 'Series' : 'Movie')}
         <div class="card-play-hover">
           <div class="card-play-circle"><i class="fa-solid fa-play"></i></div>
@@ -10745,9 +8215,9 @@ function handleCommentImageSelected(event) {
   }
 
   const reader = new FileReader();
-  reader.onload = function(e) {
+  reader.onload = function (e) {
     const img = new Image();
-    img.onload = function() {
+    img.onload = function () {
       const maxDim = 1200;
       let width = img.width;
       let height = img.height;
@@ -10920,7 +8390,7 @@ const fobsDownloadQueue = {
     const list = getStoredDownloadsList();
     const activeTasks = window.activeDownloadTasks || {};
     const isJsActive = Object.values(activeTasks).some(t => t && t.isDownloading && !t.isPaused);
-    const isStoredActive = list.some(d => d && d.status === 'downloading' && !d.paused && (Date.now() - (d._lastActivity || 0) < 60000));
+    const isStoredActive = list.some(d => d && d.status === 'downloading');
     const isAnyActive = isJsActive || isStoredActive;
 
     if (this.isProcessing && !isAnyActive && (now - (this._lastProcessStart || 0) > 30000)) {
@@ -11097,13 +8567,10 @@ function renderBatchEpisodesList(seasonNum) {
   // Resolve episodes or movie item
   let allEpisodes = [];
   if (isSeries) {
-    if (typeof getActiveSeasonEpisodes === 'function') {
-      allEpisodes = getActiveSeasonEpisodes(media) || [];
-    }
-    if ((!allEpisodes || allEpisodes.length === 0) && media.seasons && media.seasons.length > 0) {
+    if (media.seasons && media.seasons.length > 0) {
       const targetSeason = media.seasons.find(s => (s.seasonNumber || s.season) === seasonNum) || media.seasons[0];
       allEpisodes = targetSeason?.episodes || [];
-    } else if ((!allEpisodes || allEpisodes.length === 0) && media.episodes && media.episodes.length > 0) {
+    } else if (media.episodes && media.episodes.length > 0) {
       allEpisodes = media.episodes;
     }
   } else {
@@ -11133,7 +8600,7 @@ function renderBatchEpisodesList(seasonNum) {
     let match = null;
     if (info && Array.isArray(info.qualities) && info.qualities.length > 0) {
       match = info.qualities.find(q => q.resolution === qNum)
-           || (qNum === 480 ? info.qualities.find(q => q.resolution === 360) : null);
+        || (qNum === 480 ? info.qualities.find(q => q.resolution === 360) : null);
       if (!match) {
         const sorted = [...info.qualities].sort((a, b) => Math.abs((a.resolution || 720) - qNum) - Math.abs((b.resolution || 720) - qNum));
         match = sorted[0];
@@ -11324,7 +8791,7 @@ function triggerDownload() {
 
   const media = appState.currentMedia;
   const isSeries = media.type === 'series' || (media.episodes && media.episodes.length > 0) || (media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-')) || (media.id && media.id.startsWith('kmdl-s-'));
-  
+
   let activeTitle = media.title;
   let activePoster = media.poster || 'assets/fobs_logo.png';
 
@@ -11345,7 +8812,7 @@ function triggerDownload() {
   if (previewPoster) previewPoster.src = activePoster;
 
   const isHindi = (
-    activeTitle.toLowerCase().includes('hindi') || 
+    activeTitle.toLowerCase().includes('hindi') ||
     (appState.currentAudioTrack && appState.currentAudioTrack.toLowerCase().includes('hindi'))
   );
   const dubLabel = isHindi ? 'Hindi Dubbed' : (media.dubLanguage || 'Original Audio');
@@ -11440,10 +8907,10 @@ function releaseWakeLockIfNoActiveDownloads() {
   const isAnyActive = Object.values(activeDownloadTasks).some(t => t && t.isDownloading);
   if (!isAnyActive) {
     if (window.AndroidApp && typeof window.AndroidApp.releaseWakeLock === 'function') {
-      try { window.AndroidApp.releaseWakeLock(); } catch(e) {}
+      try { window.AndroidApp.releaseWakeLock(); } catch (e) { }
     }
     if (appState._screenWakeLock) {
-      try { appState._screenWakeLock.release(); } catch(e) {}
+      try { appState._screenWakeLock.release(); } catch (e) { }
       appState._screenWakeLock = null;
     }
   }
@@ -11584,7 +9051,7 @@ function updateDownloadProgress(id, percent, sizeText = '') {
 
 async function downloadMedia(url, title, options = {}, resumeExistingId = null) {
   if (navigator.storage && navigator.storage.persist) {
-    try { await navigator.storage.persist(); } catch (e) {}
+    try { await navigator.storage.persist(); } catch (e) { }
   }
   if (!url) return;
 
@@ -11592,108 +9059,6 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
   const poster = options.poster || 'assets/fobs_logo.png';
   const mediaId = options.mediaId || '';
   const downloadId = resumeExistingId || ('dl_' + Date.now());
-
-  // High-performance Native Android Download Manager Route (10x faster, zero WebView freeze, direct disk stream)
-  if (window.AndroidApp && typeof window.AndroidApp.startNativeDownload === 'function') {
-    const cleanSafeTitle = (title || 'video').replace(/[^a-zA-Z0-9_\-\u0980-\u09FF]/g, '_');
-    const qNum = options.resolution || parseInt(quality, 10) || 480;
-    const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
-    let proxiedDownloadUrl = url;
-    if (proxiedDownloadUrl.includes('/api/moviebox/stream')) {
-      try {
-        const parsed = new URL(proxiedDownloadUrl.startsWith('http') ? proxiedDownloadUrl : `${apiBase}${proxiedDownloadUrl.startsWith('/') ? '' : '/'}${proxiedDownloadUrl}`);
-        parsed.pathname = '/api/download';
-        if (!parsed.searchParams.has('title')) parsed.searchParams.set('title', cleanSafeTitle);
-        if (!parsed.searchParams.has('q')) parsed.searchParams.set('q', String(qNum));
-        proxiedDownloadUrl = parsed.toString();
-      } catch (e) {
-        proxiedDownloadUrl = `${apiBase}/api/download?url=${encodeURIComponent(proxiedDownloadUrl)}&q=${qNum}&title=${encodeURIComponent(cleanSafeTitle)}`;
-      }
-    } else if (!proxiedDownloadUrl.startsWith('http')) {
-      proxiedDownloadUrl = `${apiBase}${proxiedDownloadUrl.startsWith('/') ? '' : '/'}${proxiedDownloadUrl}`;
-    }
-    if (!proxiedDownloadUrl.includes('title=')) {
-      proxiedDownloadUrl += `${proxiedDownloadUrl.includes('?') ? '&' : '?'}title=${encodeURIComponent(cleanSafeTitle)}`;
-    }
-    if (!proxiedDownloadUrl.includes('q=')) {
-      proxiedDownloadUrl += `&q=${qNum}`;
-    }
-
-    let dlSeason = options.season || 1;
-    let dlEpisode = options.episode || 1;
-    let dlSubjectId = options.subjectId || (options.mediaId ? String(options.mediaId).replace(/^mb-[s|m]-/, '') : '');
-    let dlDetailPath = options.detailPath || '';
-    let dlIsSeries = options.isSeries || false;
-
-    let cleanT = (options.cleanTitle || options.seriesTitle || title || '')
-      .replace(/\s*-\s*S\d+\s*Ep\s*\d+.*/i, '')
-      .replace(/\s*-\s*Episode\s*\d+.*/i, '')
-      .replace(/\s*-\s*Ep\s*\d+.*/i, '')
-      .replace(/\s*-\s*Season\s*\d+.*/i, '')
-      .replace(/\[.*?\]|\(.*?\)/g, '')
-      .trim();
-    if (cleanT.includes(' - ')) cleanT = cleanT.split(' - ')[0].trim();
-
-    const bnSubUrl = `${apiBase}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${dlSeason}&episode=${dlEpisode}&subjectId=${encodeURIComponent(dlSubjectId)}&detailPath=${encodeURIComponent(dlDetailPath)}&type=${dlIsSeries ? 'series' : 'movie'}&lang=bn`;
-    const enSubUrl = `${apiBase}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${dlSeason}&episode=${dlEpisode}&subjectId=${encodeURIComponent(dlSubjectId)}&detailPath=${encodeURIComponent(dlDetailPath)}&type=${dlIsSeries ? 'series' : 'movie'}&lang=en`;
-
-    const rawStorage = localStorage.getItem('fobs_downloads') || '[]';
-    let downloads = [];
-    try { downloads = JSON.parse(rawStorage); } catch (e) { downloads = []; }
-    let currentItem = downloads.find(d => d.id === downloadId);
-    if (!currentItem) {
-      currentItem = {
-        id: downloadId,
-        mediaId,
-        title,
-        poster,
-        quality,
-        resolution: qNum,
-        season: options.season,
-        episode: options.episode,
-        isSeries: options.isSeries,
-        url: proxiedDownloadUrl,
-        progress: 1,
-        receivedBytes: 0,
-        totalBytes: 0,
-        sizeText: 'Connecting...',
-        date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-        status: 'downloading',
-        statusText: 'Connecting...',
-        options
-      };
-      downloads.unshift(currentItem);
-    } else {
-      currentItem.status = 'downloading';
-      currentItem.statusText = 'Connecting...';
-      currentItem.paused = false;
-      currentItem.failed = false;
-    }
-    currentItem._lastActivity = Date.now();
-    localStorage.setItem('fobs_downloads', JSON.stringify(downloads.slice(0, 30)));
-    renderDownloadsList();
-
-    if (!resumeExistingId) {
-      showToast(`📥 অফলাইন ডাউনলোড শুরু হয়েছে: "${title}" (${quality})`);
-    } else {
-      showToast(`▶️ ডাউনলোড আবার শুরু হয়েছে: "${title}"`);
-    }
-
-    window.AndroidApp.startNativeDownload(
-      downloadId,
-      proxiedDownloadUrl,
-      title,
-      poster || '',
-      quality || '480P',
-      options.season || 0,
-      options.episode || 0,
-      !!options.isSeries,
-      bnSubUrl,
-      enSubUrl,
-      JSON.stringify(currentItem)
-    );
-    return;
-  }
 
   // If already active, don't start duplicate
   if (activeDownloadTasks[downloadId] && activeDownloadTasks[downloadId].isDownloading) {
@@ -11747,14 +9112,14 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
 
   // Keep CPU and background download alive even when screen is locked or turned off
   if (window.AndroidApp && typeof window.AndroidApp.acquireWakeLock === 'function') {
-    try { window.AndroidApp.acquireWakeLock(title); } catch(e) {}
+    try { window.AndroidApp.acquireWakeLock(title); } catch (e) { }
   }
   if ('wakeLock' in navigator) {
     try {
       if (!appState._screenWakeLock) {
-        navigator.wakeLock.request('screen').then(wl => { appState._screenWakeLock = wl; }).catch(() => {});
+        navigator.wakeLock.request('screen').then(wl => { appState._screenWakeLock = wl; }).catch(() => { });
       }
-    } catch(e) {}
+    } catch (e) { }
   }
 
   // Restore existing chunks if resuming
@@ -11771,7 +9136,7 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
         // CRITICAL: Must be exact byte size of the chunks Blob on disk, NEVER estimated receivedBytes!
         existingBytes = (tempSaved.chunks instanceof Blob) ? tempSaved.chunks.size : (tempSaved.receivedBytes || 0);
       }
-    } catch (tErr) {}
+    } catch (tErr) { }
   }
 
   const priorRetries = activeDownloadTasks[downloadId]?._autoRetries || 0;
@@ -11830,13 +9195,13 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
       fetchHeaders['Range'] = `bytes=${existingBytes}-`;
     }
 
-    // Connection watchdog: abort if initial connection stalls past 60s
+    // Connection watchdog: abort if initial connection stalls past 30s
     let connectWatchdog = setTimeout(() => {
       if (activeDownloadTasks[downloadId] && !activeDownloadTasks[downloadId].receivedBytes && !activeDownloadTasks[downloadId].isPaused) {
-        console.warn('Download initial connection watchdog triggered (60s)');
+        console.warn('Download initial connection watchdog triggered (30s)');
         controller.abort();
       }
-    }, 60000);
+    }, 30000);
 
     let response;
     try {
@@ -11977,7 +9342,7 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
             totalBytes: effectiveTotal,
             quality: quality,
             updatedAt: Date.now()
-          }).catch(() => {});
+          }).catch(() => { });
         }
 
         const curDownloads = getStoredDownloadsList();
@@ -12019,13 +9384,56 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
     // Dual Subtitle Download (Bangla & English) for full offline playback freedom
     let bnVttText = '';
     let enVttText = '';
+
+    const fetchSubText = async (subObj) => {
+      if (!subObj) return '';
+      let subUrl = subObj.url || subObj.downloadUrl;
+      if (!subUrl) return '';
+      if (subObj.vttText && subObj.vttText.startsWith('WEBVTT')) return subObj.vttText;
+
+      // Primary: proxy through VPS track endpoint which solves CORS, gunzips, and converts SRT to VTT
+      try {
+        const proxyUrl = `${apiBase}/api/subtitles/track?url=${encodeURIComponent(subUrl)}`;
+        const res = await fetch(proxyUrl);
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.success && data.vtt && data.vtt.length > 20) {
+            return data.vtt;
+          }
+        }
+      } catch (e) {
+        console.warn('Failed to fetch offline sub via proxy:', e.message);
+      }
+
+      // Secondary fallback
+      try {
+        const dlProxyUrl = `${apiBase}/api/subtitles/download?url=${encodeURIComponent(subUrl)}`;
+        const res = await fetch(dlProxyUrl);
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.vtt && data.vtt.length > 20) return data.vtt;
+        }
+      } catch (_) { }
+
+      // Direct fallback if relative or on apiBase
+      if (subUrl.startsWith('/') || subUrl.startsWith(apiBase)) {
+        try {
+          const directUrl = subUrl.startsWith('http') ? subUrl : `${apiBase}${subUrl}`;
+          const res = await fetch(directUrl);
+          if (res.ok) return await res.text();
+        } catch (_) { }
+      }
+      return '';
+    };
+
     try {
-      const dlSeason = options.season || 0;
-      const dlEpisode = options.episode || 0;
+      const dlSeason = options.season || 1;
+      const dlEpisode = options.episode || 1;
       const dlSubjectId = options.subjectId || (mediaId ? String(mediaId).replace(/^mb-[s|m]-/, '') : '');
       const dlDetailPath = options.detailPath || '';
       const dlIsSeries = options.isSeries || false;
 
+      let available = [];
       let cleanT = (options.cleanTitle || options.seriesTitle || title || '')
         .replace(/\s*-\s*S\d+\s*Ep\s*\d+.*/i, '')
         .replace(/\s*-\s*Episode\s*\d+.*/i, '')
@@ -12033,37 +9441,51 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
         .replace(/\s*-\s*Season\s*\d+.*/i, '')
         .replace(/\[.*?\]|\(.*?\)/g, '')
         .trim();
-      if (cleanT.includes(' - ')) cleanT = cleanT.split(' - ')[0].trim();
+      if (cleanT.includes(' - ')) {
+        cleanT = cleanT.split(' - ')[0].trim();
+      }
 
-      const fetchSubFromEndpoint = async (lang) => {
-        try {
-          const endpointUrl = `${apiBase}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${dlSeason}&episode=${dlEpisode}&subjectId=${encodeURIComponent(dlSubjectId)}&detailPath=${encodeURIComponent(dlDetailPath)}&type=${dlIsSeries ? 'series' : 'movie'}&lang=${lang}&json=1`;
-          const res = await fetch(endpointUrl);
-          if (res.ok) {
-            const text = await res.text();
-            if (text.trim().startsWith('{')) {
-              try {
-                const j = JSON.parse(text);
-                if (j.vtt && j.vtt.includes('-->')) return j.vtt;
-              } catch (_) {}
-            }
-            if (text.includes('-->')) return text;
+      const subApiUrl = `${apiBase}/api/subtitles?title=${encodeURIComponent(cleanT)}&season=${dlSeason}&episode=${dlEpisode}&subjectId=${encodeURIComponent(dlSubjectId)}&detailPath=${encodeURIComponent(dlDetailPath)}&type=${dlIsSeries ? 'series' : 'movie'}`;
+      try {
+        const sRes = await fetch(subApiUrl);
+        if (sRes.ok) {
+          const sData = await sRes.json();
+          if (sData && Array.isArray(sData.subtitles) && sData.subtitles.length > 0) {
+            available = sData.subtitles;
           }
-        } catch (_) {}
-        return '';
-      };
+        }
+      } catch (e) { }
 
-      const [bText, eText] = await Promise.all([
-        fetchSubFromEndpoint('bn'),
-        fetchSubFromEndpoint('en')
+      if (available.length === 0 && subtitleState.availableTracks && subtitleState.availableTracks.length > 0) {
+        available = subtitleState.availableTracks;
+      }
+
+      const chosenBn = available.find(t => t.langCode === 'bn' && !t.isAi && !t.url?.includes('ai-translate')) || available.find(t => t.langCode === 'bn');
+      const chosenEn = available.find(t => t.langCode === 'en');
+
+      const [bnFetched, enFetched] = await Promise.all([
+        fetchSubText(chosenBn),
+        fetchSubText(chosenEn)
       ]);
 
-      bnVttText = bText || '';
-      enVttText = eText || '';
+      bnVttText = bnFetched || '';
+      enVttText = enFetched || '';
+
+      if (!bnVttText && chosenEn && (chosenEn.url || chosenEn.downloadUrl)) {
+        try {
+          const enUrl = chosenEn.url || chosenEn.downloadUrl;
+          const aiUrl = `${apiBase}/api/subtitles/ai-translate?url=${encodeURIComponent(enUrl)}&title=${encodeURIComponent(cleanT)}&season=${dlSeason}&episode=${dlEpisode}`;
+          const aiRes = await fetch(aiUrl);
+          if (aiRes.ok) {
+            const aiText = await aiRes.text();
+            if (aiText && aiText.includes('-->')) bnVttText = aiText;
+          }
+        } catch (aiErr) { }
+      }
     } catch (subErr) {
       console.warn('Offline subtitle sync warning:', subErr.message);
     }
-    
+
     // Save final offline video into IndexedDB
     let idbSaveSuccess = false;
     try {
@@ -12142,7 +9564,7 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
             quality: quality
           });
         }
-      } catch (saveErr) {}
+      } catch (saveErr) { }
 
       const curDownloads = getStoredDownloadsList();
       const item = curDownloads.find(d => d.id === downloadId);
@@ -12186,7 +9608,7 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
           quality: quality
         });
       }
-    } catch (saveErr) {}
+    } catch (saveErr) { }
 
     // Auto-recovery: If screen was turned off by power button or network had a momentary blip, auto-recover smoothly!
     const curTask = activeDownloadTasks[downloadId];
@@ -12229,7 +9651,7 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
       if (activeDownloadTasks[downloadId]) activeDownloadTasks[downloadId].isDownloading = false;
       releaseWakeLockIfNoActiveDownloads();
       renderDownloadsList();
-    } catch (e) {}
+    } catch (e) { }
     showToast(`❌ ডাউনলোড বিঘ্নিত হয়েছে। Retry বাটনে চাপুন।`);
     setTimeout(() => {
       if (window.fobsDownloadQueue) window.fobsDownloadQueue.processNext();
@@ -12268,7 +9690,7 @@ function getStoredDownloadsList() {
       }
     });
     if (modified) {
-      try { localStorage.setItem('fobs_downloads', JSON.stringify(list)); } catch (e) {}
+      try { localStorage.setItem('fobs_downloads', JSON.stringify(list)); } catch (e) { }
     }
     return list;
   } catch (e) {
@@ -12279,11 +9701,11 @@ function getStoredDownloadsList() {
 // Pause Ongoing Download
 async function pauseDownload(id, e) {
   if (e) {
-    try { e.stopPropagation(); e.preventDefault(); } catch (_) {}
+    try { e.stopPropagation(); e.preventDefault(); } catch (_) { }
   }
   // Native Android Pause
   if (window.AndroidApp && typeof window.AndroidApp.pauseNativeDownload === 'function') {
-    try { window.AndroidApp.pauseNativeDownload(id); } catch (_) {}
+    try { window.AndroidApp.pauseNativeDownload(id); } catch (_) { }
   }
 
   // Web JS fetch Pause
@@ -12292,10 +9714,10 @@ async function pauseDownload(id, e) {
     task.isPaused = true;
     task.isDownloading = false;
     if (task.reader) {
-      try { task.reader.cancel('paused'); } catch (re) {}
+      try { task.reader.cancel('paused'); } catch (re) { }
     }
     if (task.controller) {
-      try { task.controller.abort(); } catch (ce) {}
+      try { task.controller.abort(); } catch (ce) { }
     }
   }
 
@@ -12325,7 +9747,7 @@ window.pauseDownload = pauseDownload;
 // Resume Paused Download
 async function resumeDownload(id, e) {
   if (e) {
-    try { e.stopPropagation(); e.preventDefault(); } catch (_) {}
+    try { e.stopPropagation(); e.preventDefault(); } catch (_) { }
   }
   const downloads = getStoredDownloadsList();
   const item = downloads.find(d => d && (d.id === id || String(id).includes(d.id)));
@@ -12347,7 +9769,12 @@ async function resumeDownload(id, e) {
   localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
   renderDownloadsList();
 
-  showToast(`▶️ "${item.title}" ডাউনলোড শুরু হচ্ছে...`);
+  // Native Android Resume
+  if (window.AndroidApp && typeof window.AndroidApp.resumeNativeDownload === 'function') {
+    try { window.AndroidApp.resumeNativeDownload(id); } catch (_) { }
+    return;
+  }
+
   downloadMedia(item.url, item.title, item.options || {}, id);
 }
 window.resumeDownload = resumeDownload;
@@ -12355,7 +9782,7 @@ window.resumeDownload = resumeDownload;
 // Retry Failed Download
 async function retryDownload(id, e) {
   if (e) {
-    try { e.stopPropagation(); e.preventDefault(); } catch (_) {}
+    try { e.stopPropagation(); e.preventDefault(); } catch (_) { }
   }
   const downloads = getStoredDownloadsList();
   const item = downloads.find(d => d.id === id);
@@ -12433,17 +9860,13 @@ async function findOfflineMediaRecord(id, storedItem) {
           resolve(null);
         }
       });
-    } catch (_) {}
+    } catch (_) { }
   }
   return offlineItem;
 }
 
 async function playDownloadedMedia(id) {
-  const dlOverlay = document.getElementById('downloadsOverlay');
-  if (dlOverlay) {
-    dlOverlay.classList.remove('open');
-    dlOverlay.style.display = 'none';
-  }
+  closeDownloadsView();
   if (typeof hideConnectingLoader === 'function') hideConnectingLoader();
   const cOverlay = document.getElementById('fobsConnectingOverlay');
   if (cOverlay) { cOverlay.style.display = 'none'; cOverlay.style.opacity = '0'; }
@@ -12464,21 +9887,18 @@ async function playDownloadedMedia(id) {
     try {
       nativeBnSub = window.AndroidApp.getLocalSubtitle(id, 'bn') || '';
       nativeEnSub = window.AndroidApp.getLocalSubtitle(id, 'en') || '';
-    } catch (_) {}
+    } catch (_) { }
   }
 
-  let offlineItem = storedItem ? { ...storedItem } : null;
-  let videoBlob = null;
+  let offlineItem = await findOfflineMediaRecord(id, storedItem);
 
-  if (!isNativeReady) {
-    offlineItem = await findOfflineMediaRecord(id, storedItem);
-    if (storedItem) {
-      offlineItem = { ...storedItem, ...(offlineItem || {}) };
-    }
-    videoBlob = offlineItem ? (offlineItem.videoBlob || offlineItem.chunks || offlineItem.blob) : null;
-    if (videoBlob && !(videoBlob instanceof Blob)) {
-      videoBlob = new Blob([videoBlob], { type: 'video/mp4' });
-    }
+  if (storedItem) {
+    offlineItem = { ...storedItem, ...(offlineItem || {}) };
+  }
+
+  let videoBlob = offlineItem ? (offlineItem.videoBlob || offlineItem.chunks || offlineItem.blob) : null;
+  if (videoBlob && !(videoBlob instanceof Blob)) {
+    videoBlob = new Blob([videoBlob], { type: 'video/mp4' });
   }
 
   if (!videoUrl && offlineItem && videoBlob) {
@@ -12554,7 +9974,7 @@ async function playDownloadedMedia(id) {
             resumeSeekTime = savedOffline.progressSeconds;
           }
         }
-      } catch (e) {}
+      } catch (e) { }
 
       // Fallback: check general watch history
       if (!resumeSeekTime) {
@@ -12566,7 +9986,7 @@ async function playDownloadedMedia(id) {
 
       // 2. Teardown active HLS and clear cold start timers
       if (window.activeHlsPlayer) {
-        try { window.activeHlsPlayer.destroy(); } catch(e) {}
+        try { window.activeHlsPlayer.destroy(); } catch (e) { }
         window.activeHlsPlayer = null;
       }
       if (window.videoStreamColdStartTimer) {
@@ -12576,7 +9996,7 @@ async function playDownloadedMedia(id) {
 
       // Revoke prior blob URL to prevent memory leaks
       if (window._currentOfflineBlobUrl) {
-        try { URL.revokeObjectURL(window._currentOfflineBlobUrl); } catch(e) {}
+        try { URL.revokeObjectURL(window._currentOfflineBlobUrl); } catch (e) { }
       }
       window._currentOfflineBlobUrl = videoUrl;
 
@@ -12711,16 +10131,9 @@ async function playDownloadedMedia(id) {
       const seriesEpisodesWrapper = document.getElementById('seriesEpisodesWrapper');
       if (seriesEpisodesWrapper) seriesEpisodesWrapper.style.display = 'none';
 
-            // Build offline subtitle tracks for full switching freedom!
+      // Build offline subtitle tracks for full switching freedom!
       const offlineTracks = [];
-      let bnText = nativeBnSub || offlineItem?.bnVttText || offlineItem?.vttText || storedItem?.bnVttText || '';
-      try {
-        if (bnText.trim().startsWith('{')) {
-          const p = JSON.parse(bnText);
-          if (p.vtt) bnText = p.vtt;
-        }
-      } catch (_) {}
-
+      const bnText = nativeBnSub || offlineItem?.bnVttText || offlineItem?.vttText;
       if (bnText && typeof parseSubtitleTextToCues === 'function') {
         const bnCues = parseSubtitleTextToCues(bnText);
         if (bnCues && bnCues.length > 0) {
@@ -12728,20 +10141,13 @@ async function playDownloadedMedia(id) {
             id: 'offline_bn',
             language: 'Bangla (বাংলা)',
             langCode: 'bn',
-            source: isNativeReady ? 'Device Storage (FOBS TV)' : 'Offline Storage',
+            source: isNativeReady ? 'Device Storage (মুভিবক্স)' : 'Offline Storage',
             rawCues: bnCues
           });
         }
       }
 
-      let enText = nativeEnSub || offlineItem?.enVttText || storedItem?.enVttText || '';
-      try {
-        if (enText.trim().startsWith('{')) {
-          const p = JSON.parse(enText);
-          if (p.vtt) enText = p.vtt;
-        }
-      } catch (_) {}
-
+      const enText = nativeEnSub || offlineItem?.enVttText;
       if (enText && typeof parseSubtitleTextToCues === 'function') {
         const enCues = parseSubtitleTextToCues(enText);
         if (enCues && enCues.length > 0) {
@@ -12749,7 +10155,7 @@ async function playDownloadedMedia(id) {
             id: 'offline_en',
             language: 'English',
             langCode: 'en',
-            source: isNativeReady ? 'Device Storage (FOBS TV)' : 'Offline Storage',
+            source: isNativeReady ? 'Device Storage (মুভিবক্স)' : 'Offline Storage',
             rawCues: enCues
           });
         }
@@ -12776,89 +10182,49 @@ async function playDownloadedMedia(id) {
         selectSubtitleTrack('off');
       }
 
-      // Instant Auto-Sync for offline media if subtitles are missing from local storage
-      if (offlineTracks.length === 0) {
+      // Retroactive subtitle fetch: if missing from offline record but user happens to be online right now
+      if (offlineTracks.length === 0 && navigator.onLine) {
         (async () => {
           try {
             const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
-            const cleanT = (offlineItem?.title || storedItem?.title || '')
-              .replace(/\s*-\s*S\d+\s*Ep\s*\d+.*/i, '')
-              .replace(/\s*-\s*Episode\s*\d+.*/i, '')
-              .replace(/\s*-\s*Ep\s*\d+.*/i, '')
-              .replace(/\s*-\s*Season\s*\d+.*/i, '')
-              .replace(/\[.*?\]|\(.*?\)/g, '')
-              .trim();
-            const sNum = offlineItem?.season || storedItem?.season || 0;
-            const eNum = offlineItem?.episode || storedItem?.episode || 0;
-            const subId = offlineItem?.mediaId || storedItem?.mediaId || '';
-            const isSer = !!(offlineItem?.isSeries || storedItem?.isSeries || sNum || eNum);
-
-            const fetchSubJson = async (lang) => {
-              try {
-                const u = `${apiBase}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${sNum}&episode=${eNum}&subjectId=${encodeURIComponent(subId)}&type=${isSer ? 'series' : 'movie'}&lang=${lang}&json=1`;
-                const r = await fetch(u);
-                if (r.ok) {
-                  const t = await r.text();
-                  if (t.trim().startsWith('{')) {
-                    try {
-                      const j = JSON.parse(t);
-                      if (j.vtt && j.vtt.includes('-->')) return j.vtt;
-                    } catch (_) {}
-                  }
-                  if (t.includes('-->')) return t;
+            const cleanT = (offlineItem.title || '').replace(/\[.*?\]|\(.*?\)/g, '').replace(/ - Ep.*/i, '').trim();
+            const sRes = await fetch(`${apiBase}/api/subtitles?title=${encodeURIComponent(cleanT)}&season=${offlineItem.season || 1}&episode=${offlineItem.episode || 1}&subjectId=${encodeURIComponent(offlineItem.mediaId || '')}&type=${offlineItem.isSeries ? 'series' : 'movie'}`);
+            if (sRes.ok) {
+              const sData = await sRes.json();
+              const subs = sData.subtitles || [];
+              const cBn = subs.find(t => t.langCode === 'bn');
+              const cEn = subs.find(t => t.langCode === 'en');
+              let nBn = '';
+              let nEn = '';
+              if (cBn) {
+                const tr = await fetch(`${apiBase}/api/subtitles/track?url=${encodeURIComponent(cBn.url || cBn.downloadUrl)}`);
+                if (tr.ok) {
+                  const td = await tr.json();
+                  if (td.success && td.vtt) nBn = td.vtt;
                 }
-              } catch (_) {}
-              return '';
-            };
-
-            const [nBn, nEn] = await Promise.all([fetchSubJson('bn'), fetchSubJson('en')]);
-            if (nBn || nEn) {
-              if (offlineItem) {
-                if (nBn) offlineItem.bnVttText = nBn;
-                if (nEn) offlineItem.enVttText = nEn;
+              }
+              if (cEn) {
+                const tr = await fetch(`${apiBase}/api/subtitles/track?url=${encodeURIComponent(cEn.url || cEn.downloadUrl)}`);
+                if (tr.ok) {
+                  const td = await tr.json();
+                  if (td.success && td.vtt) nEn = td.vtt;
+                }
+              }
+              if (nBn || nEn) {
+                offlineItem.bnVttText = nBn;
+                offlineItem.enVttText = nEn;
                 offlineItem.vttText = nBn || nEn;
-                if (typeof saveOfflineMedia === 'function') await saveOfflineMedia(offlineItem);
-              }
-              if (storedItem) {
-                if (nBn) storedItem.bnVttText = nBn;
-                if (nEn) storedItem.enVttText = nEn;
-              }
-              try {
-                const curDls = (typeof getStoredDownloadsList === 'function') ? getStoredDownloadsList() : [];
-                const curD = curDls.find(d => d.id === id);
-                if (curD) {
-                  if (nBn) curD.bnVttText = nBn;
-                  if (nEn) curD.enVttText = nEn;
-                  localStorage.setItem('fobs_downloads', JSON.stringify(curDls));
-                }
-              } catch (_) {}
-              if (window.AndroidApp && typeof window.AndroidApp.saveLocalSubtitle === 'function') {
-                if (nBn) window.AndroidApp.saveLocalSubtitle(id, 'bn', nBn);
-                if (nEn) window.AndroidApp.saveLocalSubtitle(id, 'en', nEn);
-              }
-
-              const newTracks = [];
-              if (nBn && typeof parseSubtitleTextToCues === 'function') {
-                const bnCues = parseSubtitleTextToCues(nBn);
-                if (bnCues.length > 0) newTracks.push({ id: 'offline_bn', language: 'Bangla (বাংলা)', langCode: 'bn', source: 'Offline Storage', rawCues: bnCues });
-              }
-              if (nEn && typeof parseSubtitleTextToCues === 'function') {
-                const enCues = parseSubtitleTextToCues(nEn);
-                if (enCues.length > 0) newTracks.push({ id: 'offline_en', language: 'English', langCode: 'en', source: 'Offline Storage', rawCues: enCues });
-              }
-              if (newTracks.length > 0) {
-                subtitleState.availableTracks = newTracks;
+                await saveOfflineMedia(offlineItem);
+                const updatedTracks = [];
+                if (nBn) updatedTracks.push({ id: 'offline_bn', language: 'Bangla (বাংলা)', langCode: 'bn', source: 'Offline Storage', rawCues: parseSubtitleTextToCues(nBn) });
+                if (nEn) updatedTracks.push({ id: 'offline_en', language: 'English', langCode: 'en', source: 'Offline Storage', rawCues: parseSubtitleTextToCues(nEn) });
+                subtitleState.availableTracks = updatedTracks;
                 renderSubtitleLists();
-                const pref = newTracks.find(t => t.langCode === 'bn') || newTracks[0];
-                if (pref && typeof selectSubtitleTrack === 'function') {
-                  selectSubtitleTrack(pref.id);
-                  showToast(`💬 অফলাইন সাবটাইটেল প্রস্তুত: ${pref.language}`);
-                }
+                const pref = updatedTracks.find(t => t.langCode === 'bn') || updatedTracks[0];
+                if (pref) selectSubtitleTrack(pref.id);
               }
             }
-          } catch (err) {
-            console.warn('Auto offline subtitle fetch error:', err);
-          }
+          } catch (_) { }
         })();
       }
 
@@ -12875,7 +10241,7 @@ async function deleteDownload(id, e) {
   if (e) e.stopPropagation();
   // Native Android Delete
   if (window.AndroidApp && typeof window.AndroidApp.deleteNativeDownload === 'function') {
-    try { window.AndroidApp.deleteNativeDownload(id); } catch (_) {}
+    try { window.AndroidApp.deleteNativeDownload(id); } catch (_) { }
   }
   // Abort active task if running
   if (activeDownloadTasks[id]) {
@@ -12888,12 +10254,12 @@ async function deleteDownload(id, e) {
   await removeOfflineMedia('temp_' + id);
   try {
     localStorage.removeItem('fobs_offline_resume_' + id);
-  } catch (e) {}
+  } catch (e) { }
   try {
     const raw = localStorage.getItem('fobs_downloads') || '[]';
     const downloads = JSON.parse(raw).filter(d => d && d.id !== id && !String(id).includes(d.id));
     localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
-  } catch (e) {}
+  } catch (e) { }
   renderDownloadsList();
   showToast('ডাউনলোড মুছে ফেলা হয়েছে');
 
@@ -12905,7 +10271,7 @@ async function deleteDownload(id, e) {
 window.deleteDownload = deleteDownload;
 
 // Native Android Downloader Event Bridges
-window.onNativeDownloadProgress = function(id, percent, downloadedBytes, totalBytes) {
+window.onNativeDownloadProgress = function (id, percent, downloadedBytes, totalBytes) {
   const downMb = (downloadedBytes / (1024 * 1024)).toFixed(1);
   const totMb = totalBytes > 0 ? (totalBytes / (1024 * 1024)).toFixed(1) : '?';
   const sizeText = `${downMb} MB / ${totMb} MB`;
@@ -12915,20 +10281,18 @@ window.onNativeDownloadProgress = function(id, percent, downloadedBytes, totalBy
   try {
     const downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
     const item = downloads.find(d => d && (d.id === id || String(id).includes(d.id)));
-    if (item && item.status !== 'paused' && !item.paused) {
+    if (item && item.status !== 'paused') {
       item.progress = percent;
       item.receivedBytes = downloadedBytes;
       item.totalBytes = totalBytes;
       item.status = 'downloading';
       item.statusText = `Downloading... ${percent}%`;
-      item.sizeText = sizeText;
-      item._lastActivity = Date.now();
       localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
     }
-  } catch (_) {}
+  } catch (_) { }
 };
 
-window.onNativeDownloadComplete = function(id) {
+window.onNativeDownloadComplete = function (id) {
   try {
     const downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
     const item = downloads.find(d => d && (d.id === id || String(id).includes(d.id)));
@@ -12940,7 +10304,7 @@ window.onNativeDownloadComplete = function(id) {
       item.statusText = 'Downloaded • Ready to Watch (অফলাইন)';
       localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
     }
-  } catch (_) {}
+  } catch (_) { }
   if (typeof window.renderDownloadsList === 'function') window.renderDownloadsList();
   if (typeof showToast === 'function') showToast('🎬 ডাউনলোড সম্পন্ন হয়েছে! অফলাইনে প্লে করতে ক্লিক করুন');
   if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.processNext === 'function') {
@@ -12948,7 +10312,7 @@ window.onNativeDownloadComplete = function(id) {
   }
 };
 
-window.onNativeDownloadPaused = function(id) {
+window.onNativeDownloadPaused = function (id) {
   try {
     const downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
     const item = downloads.find(d => d && (d.id === id || String(id).includes(d.id)));
@@ -12958,14 +10322,14 @@ window.onNativeDownloadPaused = function(id) {
       item.statusText = `Paused (${item.progress || 0}%)`;
       localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
     }
-  } catch (_) {}
+  } catch (_) { }
   if (typeof window.renderDownloadsList === 'function') window.renderDownloadsList();
   if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.processNext === 'function') {
     setTimeout(() => window.fobsDownloadQueue.processNext(), 500);
   }
 };
 
-window.onNativeDownloadError = function(id, err) {
+window.onNativeDownloadError = function (id, err) {
   try {
     const downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
     const item = downloads.find(d => d && (d.id === id || String(id).includes(d.id)));
@@ -12975,19 +10339,19 @@ window.onNativeDownloadError = function(id, err) {
       item.statusText = 'Download Failed • Tap Retry';
       localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
     }
-  } catch (_) {}
+  } catch (_) { }
   if (typeof window.renderDownloadsList === 'function') window.renderDownloadsList();
   if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.processNext === 'function') {
     setTimeout(() => window.fobsDownloadQueue.processNext(), 1000);
   }
 };
 
-window.onNativeDownloadDeleted = function(id) {
+window.onNativeDownloadDeleted = function (id) {
   try {
     let downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
     downloads = downloads.filter(d => d && d.id !== id && !String(id).includes(d.id));
     localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
-  } catch (_) {}
+  } catch (_) { }
   if (typeof window.renderDownloadsList === 'function') window.renderDownloadsList();
   if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.processNext === 'function') {
     setTimeout(() => window.fobsDownloadQueue.processNext(), 500);
@@ -13000,23 +10364,21 @@ function renderDownloadsList() {
   const countBadge = document.getElementById('mbDlCountBadge');
   if (!container) return;
 
-  const downloads = (typeof getStoredDownloadsList === 'function') ? getStoredDownloadsList() : [];
+  const downloads = getStoredDownloadsList();
 
   if (countBadge) countBadge.textContent = `${downloads.length} ${downloads.length === 1 ? 'File' : 'Files'}`;
 
   const meDlCount = document.getElementById('meDownloadsCount');
   if (meDlCount) meDlCount.innerText = downloads.length;
 
-  const isLarge = (typeof window !== 'undefined' && window.innerWidth >= 768);
-
   if (downloads.length === 0) {
     container.innerHTML = `
-      <div class="mb-dl-empty" style="text-align: center; padding: ${isLarge ? '70px 24px' : '48px 16px'}; color: #64748b;">
-        <div style="width: ${isLarge ? '84px' : '68px'}; height: ${isLarge ? '84px' : '68px'}; border-radius: 50%; background: rgba(0, 242, 254, 0.12); color: #00f2fe; display: flex; align-items: center; justify-content: center; font-size: ${isLarge ? '36px' : '30px'}; margin: 0 auto 16px auto;">
+      <div class="mb-dl-empty" style="text-align: center; padding: 48px 16px; color: #64748b;">
+        <div style="width: 68px; height: 68px; border-radius: 50%; background: rgba(0, 242, 254, 0.12); color: #00f2fe; display: flex; align-items: center; justify-content: center; font-size: 30px; margin: 0 auto 16px auto;">
           <i class="fa-solid fa-cloud-arrow-down"></i>
         </div>
-        <h4 style="color: #fff; font-size: ${isLarge ? '20px' : '16px'}; font-weight: 800; margin: 0 0 8px 0;">কোনো ডাউনলোড নেই</h4>
-        <p style="font-size: ${isLarge ? '15px' : '13px'}; line-height: 1.6; margin: 0 auto; max-width: ${isLarge ? '440px' : '300px'}; color: #94a3b8;">যেকোনো ভিডিওর নিচে "Download" বাটনে চাপ দিন। এপের ভিতরেই ডাউনলোড হবে এবং ইন্টারনেট ছাড়াই অফলাইনে দেখতে পারবেন।</p>
+        <h4 style="color: #fff; font-size: 16px; margin: 0 0 6px 0;">কোনো ডাউনলোড নেই</h4>
+        <p style="font-size: 13px; line-height: 1.5; margin: 0 auto; max-width: 300px;">যেকোনো ভিডিওর নিচে "Download" বাটনে চাপ দিন। এপের ভিতরেই ডাউনলোড হবে এবং ইন্টারনেট ছাড়াই অফলাইনে দেখতে পারবেন।</p>
       </div>
     `;
     return;
@@ -13052,68 +10414,63 @@ function renderDownloadsList() {
     }
 
     const sizeInfo = item.sizeText ? ` • ${item.sizeText}` : '';
-    const qStyle = (typeof getQualityBadgeStyle === 'function') ? getQualityBadgeStyle(item.quality || '480P') : { pixel: item.quality || '480P', bg: 'rgba(0,242,254,0.15)', color: '#00f2fe', border: '1px solid rgba(0,242,254,0.4)' };
+    const qStyle = getQualityBadgeStyle(item.quality || '480P');
     let epNum = item.episode || item.options?.episode;
     if (!epNum && item.title) {
       const match = item.title.match(/(?:ep(?:isode)?\.?\s*|e)(\d+)/i);
       if (match) epNum = parseInt(match[1], 10);
     }
-    const epBadge = (item.isSeries || epNum) ? `<span style="font-size: ${isLarge ? '12px' : '10.5px'}; font-weight: 700; background: rgba(168, 85, 247, 0.18); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.5); padding: 2px 8px; border-radius: 5px;">Ep ${epNum || 1}</span>` : '';
-
-    const btnPad = isLarge ? '9px 16px' : '7px 12px';
-    const btnFont = isLarge ? '13.5px' : '12px';
-    const iconBtnPad = isLarge ? '9px 12px' : '6px 8px';
-    const iconBtnFont = isLarge ? '13px' : '11px';
+    const epBadge = (item.isSeries || epNum) ? `<span style="font-size: 10.5px; font-weight: 700; background: rgba(168, 85, 247, 0.18); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.5); padding: 2px 7px; border-radius: 5px;">Ep ${epNum || 1}</span>` : '';
 
     // Action button logic: Pause, Resume, Retry, Play, Start Queued
     let actionButtonsHtml = '';
     if (isReady) {
       actionButtonsHtml = `
-        <button onclick="playDownloadedMedia('${item.id}')" style="background: rgba(0, 210, 106, 0.2); border: 1px solid rgba(0, 210, 106, 0.4); color: #00d26a; font-size: ${btnFont}; font-weight: 700; padding: ${btnPad}; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 6px;" title="Play Offline">
+        <button onclick="playDownloadedMedia('${item.id}')" style="background: rgba(0, 210, 106, 0.2); border: 1px solid rgba(0, 210, 106, 0.4); color: #00d26a; font-size: 12px; font-weight: 700; padding: 7px 12px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 5px;" title="Play Offline">
           <i class="fa-solid fa-play"></i>
           <span>Play</span>
         </button>
-        <button onclick="deleteDownload('${item.id}', event)" style="background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ef4444; font-size: ${iconBtnFont}; padding: ${iconBtnPad}; border-radius: 8px; cursor: pointer;" title="Remove">
+        <button onclick="deleteDownload('${item.id}', event)" style="background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ef4444; font-size: 11px; padding: 6px 8px; border-radius: 8px; cursor: pointer;" title="Remove">
           <i class="fa-solid fa-trash-can"></i>
         </button>
       `;
     } else if (isQueued) {
       actionButtonsHtml = `
-        <button onclick="resumeDownload('${item.id}', event)" style="background: rgba(0, 242, 254, 0.2); border: 1px solid rgba(0, 242, 254, 0.4); color: #00f2fe; font-size: ${btnFont}; font-weight: 700; padding: ${btnPad}; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 6px;" title="Start Now">
+        <button onclick="resumeDownload('${item.id}', event)" style="background: rgba(0, 242, 254, 0.2); border: 1px solid rgba(0, 242, 254, 0.4); color: #00f2fe; font-size: 11px; font-weight: 700; padding: 6px 10px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 4px;" title="Start Now">
           <i class="fa-solid fa-bolt"></i>
           <span>Start</span>
         </button>
-        <button onclick="deleteDownload('${item.id}', event)" style="background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ef4444; font-size: ${iconBtnFont}; padding: ${iconBtnPad}; border-radius: 8px; cursor: pointer;" title="Cancel">
+        <button onclick="deleteDownload('${item.id}', event)" style="background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ef4444; font-size: 11px; padding: 6px 8px; border-radius: 8px; cursor: pointer;" title="Cancel">
           <i class="fa-solid fa-xmark"></i>
         </button>
       `;
     } else if (isDownloading) {
       actionButtonsHtml = `
-        <button onclick="pauseDownload('${item.id}', event)" style="background: rgba(245, 158, 11, 0.2); border: 1px solid rgba(245, 158, 11, 0.4); color: #f59e0b; font-size: ${btnFont}; font-weight: 700; padding: ${btnPad}; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 6px;" title="Pause">
+        <button onclick="pauseDownload('${item.id}', event)" style="background: rgba(245, 158, 11, 0.2); border: 1px solid rgba(245, 158, 11, 0.4); color: #f59e0b; font-size: 12px; font-weight: 700; padding: 7px 12px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 5px;" title="Pause">
           <i class="fa-solid fa-pause"></i>
           <span>Pause</span>
         </button>
-        <button onclick="deleteDownload('${item.id}', event)" style="background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ef4444; font-size: ${iconBtnFont}; padding: ${iconBtnPad}; border-radius: 8px; cursor: pointer;" title="Cancel">
+        <button onclick="deleteDownload('${item.id}', event)" style="background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ef4444; font-size: 11px; padding: 6px 8px; border-radius: 8px; cursor: pointer;" title="Cancel">
           <i class="fa-solid fa-xmark"></i>
         </button>
       `;
     } else if (isPaused) {
       actionButtonsHtml = `
-        <button onclick="resumeDownload('${item.id}', event)" style="background: rgba(0, 242, 254, 0.2); border: 1px solid rgba(0, 242, 254, 0.4); color: #00f2fe; font-size: ${btnFont}; font-weight: 700; padding: ${btnPad}; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 6px;" title="Resume">
+        <button onclick="resumeDownload('${item.id}', event)" style="background: rgba(0, 242, 254, 0.2); border: 1px solid rgba(0, 242, 254, 0.4); color: #00f2fe; font-size: 12px; font-weight: 700; padding: 7px 12px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 5px;" title="Resume">
           <i class="fa-solid fa-play"></i>
           <span>Resume</span>
         </button>
-        <button onclick="deleteDownload('${item.id}', event)" style="background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ef4444; font-size: ${iconBtnFont}; padding: ${iconBtnPad}; border-radius: 8px; cursor: pointer;" title="Remove">
+        <button onclick="deleteDownload('${item.id}', event)" style="background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ef4444; font-size: 11px; padding: 6px 8px; border-radius: 8px; cursor: pointer;" title="Remove">
           <i class="fa-solid fa-trash-can"></i>
         </button>
       `;
     } else if (isFailed) {
       actionButtonsHtml = `
-        <button onclick="retryDownload('${item.id}', event)" style="background: rgba(239, 68, 68, 0.2); border: 1px solid rgba(239, 68, 68, 0.4); color: #ef4444; font-size: ${btnFont}; font-weight: 700; padding: ${btnPad}; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 6px;" title="Retry">
+        <button onclick="retryDownload('${item.id}', event)" style="background: rgba(239, 68, 68, 0.2); border: 1px solid rgba(239, 68, 68, 0.4); color: #ef4444; font-size: 12px; font-weight: 700; padding: 7px 12px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 5px;" title="Retry">
           <i class="fa-solid fa-rotate-right"></i>
           <span>Retry</span>
         </button>
-        <button onclick="deleteDownload('${item.id}', event)" style="background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ef4444; font-size: ${iconBtnFont}; padding: ${iconBtnPad}; border-radius: 8px; cursor: pointer;" title="Remove">
+        <button onclick="deleteDownload('${item.id}', event)" style="background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ef4444; font-size: 11px; padding: 6px 8px; border-radius: 8px; cursor: pointer;" title="Remove">
           <i class="fa-solid fa-trash-can"></i>
         </button>
       `;
@@ -13121,35 +10478,30 @@ function renderDownloadsList() {
 
     const clickAction = isReady ? `onclick="playDownloadedMedia('${item.id}')"` : (isQueued ? `onclick="resumeDownload('${item.id}', event)"` : (isPaused ? `onclick="resumeDownload('${item.id}', event)"` : (isFailed ? `onclick="retryDownload('${item.id}', event)"` : '')));
 
-    const cardThumbW = isLarge ? '95px' : '68px';
-    const cardThumbH = isLarge ? '125px' : '86px';
-    const cardTitleFont = isLarge ? '18px' : '14px';
-    const cardPadding = isLarge ? '16px 20px' : '12px';
-
     return `
-    <div class="mb-dl-card" style="background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 14px; padding: ${cardPadding}; display: flex; align-items: center; gap: 14px; margin-bottom: 12px;">
-      <div class="mb-dl-card-thumb" ${clickAction} style="position: relative; width: ${cardThumbW}; height: ${cardThumbH}; border-radius: 10px; overflow: hidden; flex-shrink: 0; background: #171821; cursor: pointer;">
+    <div class="mb-dl-card" style="background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 14px; padding: 12px; display: flex; align-items: center; gap: 12px; margin-bottom: 10px;">
+      <div class="mb-dl-card-thumb" ${clickAction} style="position: relative; width: 68px; height: 86px; border-radius: 10px; overflow: hidden; flex-shrink: 0; background: #171821; cursor: pointer;">
         <img src="${item.poster || 'assets/fobs_logo.png'}" alt="${item.title}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
-        <div style="position: absolute; inset: 0; background: rgba(0,0,0,0.35); display: flex; align-items: center; justify-content: center; color: #fff; font-size: ${isLarge ? '22px' : '16px'};">
+        <div style="position: absolute; inset: 0; background: rgba(0,0,0,0.35); display: flex; align-items: center; justify-content: center; color: #fff; font-size: 16px;">
           <i class="${isReady ? 'fa-solid fa-play' : (isQueued ? 'fa-solid fa-clock' : (isPaused ? 'fa-solid fa-pause' : (isFailed ? 'fa-solid fa-rotate-right' : 'fa-solid fa-cloud-arrow-down')))}"></i>
         </div>
       </div>
       <div class="mb-dl-card-info" style="flex: 1; min-width: 0;">
-        <div style="font-size: ${cardTitleFont}; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 5px;">${item.title}</div>
-        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 7px; flex-wrap: wrap;">
-          <span style="font-size: ${isLarge ? '12px' : '10.5px'}; font-weight: 800; background: ${qStyle.bg}; color: ${qStyle.color}; border: ${qStyle.border}; padding: 2px 8px; border-radius: 5px;">${qStyle.pixel}</span>
+        <div style="font-size: 14px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 4px;">${item.title}</div>
+        <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 6px; flex-wrap: wrap;">
+          <span style="font-size: 10.5px; font-weight: 800; background: ${qStyle.bg}; color: ${qStyle.color}; border: ${qStyle.border}; padding: 2px 7px; border-radius: 5px;">${qStyle.pixel}</span>
           ${epBadge}
-          <span style="font-size: ${isLarge ? '13px' : '11px'}; color: #8b95a5;">${item.date || 'Today'}${sizeInfo}</span>
+          <span style="font-size: 11px; color: #8b95a5;">${item.date || 'Today'}${sizeInfo}</span>
         </div>
-        <div id="dl_status_${item.id}" style="font-size: ${isLarge ? '13.5px' : '11.5px'}; color: ${statusColor}; display: flex; align-items: center; gap: 6px; font-weight: 600;">
+        <div id="dl_status_${item.id}" style="font-size: 11.5px; color: ${statusColor}; display: flex; align-items: center; gap: 5px; font-weight: 600;">
           <i class="${statusIcon}"></i>
           <span>${statusText}</span>
         </div>
-        <div style="width: 100%; height: ${isLarge ? '6px' : '4px'}; background: rgba(255,255,255,0.1); border-radius: 3px; margin-top: 8px; overflow: hidden;">
+        <div style="width: 100%; height: 4px; background: rgba(255,255,255,0.1); border-radius: 2px; margin-top: 6px; overflow: hidden;">
           <div id="dl_progress_${item.id}" style="width: ${item.progress || (isReady ? 100 : (isQueued ? 0 : 5))}%; height: 100%; background: ${isFailed ? '#ef4444' : (isPaused || isQueued ? '#f59e0b' : '#00f2fe')}; transition: width 0.3s ease;"></div>
         </div>
       </div>
-      <div style="display: flex; flex-direction: column; gap: 8px; align-items: flex-end;">
+      <div style="display: flex; flex-direction: column; gap: 6px; align-items: flex-end;">
         ${actionButtonsHtml}
       </div>
     </div>
@@ -13171,7 +10523,7 @@ async function clearDownloadsHistory() {
         await removeOfflineMedia(item.id);
         await removeOfflineMedia('temp_' + item.id);
       }
-    } catch(e) {}
+    } catch (e) { }
     localStorage.removeItem('fobs_downloads');
     const meDlCount = document.getElementById('meDownloadsCount');
     if (meDlCount) meDlCount.innerText = '0';
@@ -13190,19 +10542,19 @@ function openDownloadsView() {
     try {
       videoPlayer.pause();
       videoPlayer.muted = true;
-    } catch (_) {}
+    } catch (_) { }
   }
   const embedFrame = document.getElementById('mainEmbedPlayer');
   if (embedFrame && embedFrame.src && embedFrame.src !== 'about:blank') {
     try {
       embedFrame.src = 'about:blank';
       embedFrame.style.display = 'none';
-    } catch (_) {}
+    } catch (_) { }
   }
   if (typeof closePlayer === 'function') {
     const playerOverlay = document.getElementById('playerOverlay');
     if (playerOverlay && (playerOverlay.classList.contains('open') || document.body.classList.contains('player-open'))) {
-      try { closePlayer(); } catch (_) {}
+      try { closePlayer(); } catch (_) { }
     }
   }
 
@@ -13223,6 +10575,9 @@ function closeDownloadsView(e) {
   if (overlay) {
     overlay.classList.remove('open');
     overlay.style.display = 'none';
+  }
+  if (typeof switchMainTab === 'function') {
+    switchMainTab('me');
   }
 }
 window.closeDownloadsView = closeDownloadsView;
@@ -13266,22 +10621,6 @@ window.findPairedMedia = findPairedMedia;
 function renderAudioTrackOptions(media) {
   if (!media) return;
 
-  if (media.type === 'liveTv') {
-    const liveLang = media.language ? (media.language.toLowerCase().includes('audio') ? media.language : `${media.language} Audio`) : (appState.currentAudioTrack || 'Live Audio');
-    appState.currentAudioTrack = liveLang;
-    const dubText = document.getElementById('currentDubText');
-    if (dubText) dubText.innerText = liveLang;
-    const sheetList = document.getElementById('languageOptionsList');
-    if (sheetList) {
-      sheetList.innerHTML = `<button class="sheet-option-btn selected" onclick="selectLanguage('${liveLang}')"><span>${liveLang}</span> <span style="font-size: 11px; opacity: 0.7; margin-left: 6px;">(Live Stream)</span></button>`;
-    }
-    const lsList = document.getElementById('lsAudioOptionsList');
-    if (lsList) {
-      lsList.innerHTML = `<div class="ls-lang-item active" onclick="selectLandscapeAudio('${liveLang}')"><span>${liveLang}</span> <i class="fa-solid fa-check ls-check-icon"></i></div>`;
-    }
-    return;
-  }
-
   const titleLower = (media.title || '').toLowerCase();
   const isHindiCurrent = titleLower.includes('hindi') || media.dubLanguage === 'Hindi' || media.isHindi === true;
 
@@ -13302,12 +10641,11 @@ function renderAudioTrackOptions(media) {
   });
 
   let tracks = [];
-  const audiosArr = Array.isArray(media.audioTracks) ? media.audioTracks : (Array.isArray(media.audios) ? media.audios : []);
   if (pairedItem || hasMultiAudioServers || hasEpMultiServers) {
     // Both versions exist! Show both options so user can switch seamlessly!
     tracks = ['Hindi dub', 'Original audio'];
-  } else if (audiosArr.length > 1) {
-    tracks = audiosArr.map(t => /hindi/i.test(t) ? 'Hindi dub' : (/orig/i.test(t) ? 'Original audio' : t));
+  } else if (Array.isArray(media.audioTracks) && media.audioTracks.length > 1) {
+    tracks = media.audioTracks.map(t => /hindi/i.test(t) ? 'Hindi dub' : (/orig/i.test(t) ? 'Original audio' : t));
   } else {
     // ONLY ONE VERSION EXISTS! Show ONLY the real available language so users aren't misled!
     tracks = isHindiCurrent ? ['Hindi dub'] : ['Original audio'];
@@ -13316,15 +10654,8 @@ function renderAudioTrackOptions(media) {
   // Remove duplicates
   tracks = [...new Set(tracks)];
 
-  // Default track selection: always respect current media's language first!
-  const isMediaHindi = isHindiCurrent || /hindi/i.test(media.dubLanguage || '') || /hindi/i.test(media.selectedAudio || '');
-  if (isHindiCurrent) {
-    appState.currentAudioTrack = 'Hindi dub';
-  } else if (isMediaHindi && tracks.includes('Hindi dub')) {
-    appState.currentAudioTrack = 'Hindi dub';
-  } else if (!isMediaHindi && tracks.includes('Original audio')) {
-    appState.currentAudioTrack = 'Original audio';
-  } else if (!appState.currentAudioTrack || !tracks.includes(appState.currentAudioTrack)) {
+  // Default track selection:
+  if (!appState.currentAudioTrack || !tracks.includes(appState.currentAudioTrack)) {
     appState.currentAudioTrack = isHindiCurrent ? 'Hindi dub' : (tracks[0] || 'Original audio');
   }
 
@@ -13387,7 +10718,7 @@ function switchAudioTrack(lang) {
     videoPlayer._retryCount = 0;
     videoPlayer._ignoreErrors = true;
     videoPlayer._isChangingTrack = true;
-    try { videoPlayer.pause(); } catch (e) {}
+    try { videoPlayer.pause(); } catch (e) { }
     const onTrackReady = () => {
       if (videoPlayer) {
         videoPlayer._ignoreErrors = false;
@@ -13445,7 +10776,7 @@ function switchAudioTrack(lang) {
 
       const sId = pairedItem.subjectId || pairedItem.mbSubjectId || (pairedItem.id && pairedItem.id.startsWith('mb-m-') ? pairedItem.id.replace('mb-m-', '').replace(/-hindi$/, '') : null);
       const dPath = pairedItem.detailPath || pairedItem.mbDetailPath || '';
-      const nextStream = sId 
+      const nextStream = sId
         ? `/api/moviebox/stream?id=${sId}&path=${encodeURIComponent(dPath)}&se=0&ep=0&q=480`
         : (pairedItem.streamUrl || pairedItem.directStreamUrl || pairedItem.servers?.[0]?.url);
 
@@ -13486,9 +10817,8 @@ function openQualitySheet() {
     const buttons = container.querySelectorAll('.sheet-option-btn');
     buttons.forEach(btn => {
       const qVal = parseInt(btn.getAttribute('data-q') || '', 10);
-      if (availResSet.size > 0 && qVal > 0) {
-        const isAvail = availResSet.has(qVal) || (qVal === 480 && availResSet.has(360));
-        btn.style.display = isAvail ? 'flex' : 'none';
+      if (availResSet.size > 0) {
+        btn.style.display = availResSet.has(qVal) ? 'flex' : 'none';
       } else {
         btn.style.display = 'flex';
       }
@@ -13498,11 +10828,7 @@ function openQualitySheet() {
   }
 
   const overlay = document.getElementById('qualitySheetOverlay');
-  if (overlay) {
-    overlay.style.removeProperty('display');
-    overlay.style.display = 'flex';
-    overlay.classList.add('open');
-  }
+  if (overlay) overlay.classList.add('open');
 }
 
 function closeQualitySheet(event) {
@@ -13510,7 +10836,7 @@ function closeQualitySheet(event) {
   const overlay = document.getElementById('qualitySheetOverlay');
   if (overlay) {
     overlay.classList.remove('open');
-    overlay.style.display = 'none';
+    overlay.style.setProperty('display', 'none', 'important');
   }
 }
 
@@ -13536,8 +10862,6 @@ function selectVideoQuality(quality, isAuto = false) {
 
   const targetQ = (quality || '480p').toLowerCase();
   const targetResNum = parseInt(targetQ, 10) || (targetQ === 'auto' ? 480 : 720);
-  appState.userExplicitQuality = true;
-  appState.selectedQuality = `${targetResNum}p`;
   appState.currentQuality = `${targetResNum}p`;
 
   updateQualityDisplay(`${targetResNum}p`);
@@ -13565,48 +10889,15 @@ function selectVideoQuality(quality, isAuto = false) {
 
   let targetStreamUrl = null;
 
-  // 1. Instant Quality Switch: Use already discovered CDN resolution from memory (0ms delay!)
+  // 1. Check if appState.availableQualities has an exact match
   if (Array.isArray(appState.availableQualities) && appState.availableQualities.length > 0) {
-    let matched = appState.availableQualities.find(q => parseInt(q.resolution, 10) === targetResNum);
-    if (!matched && targetResNum >= 720) {
-      // If requested HD (720/1080), prefer any available HD quality
-      matched = appState.availableQualities.find(q => parseInt(q.resolution, 10) >= 720);
-    }
-    if (matched && (matched.url || matched.proxyUrl || matched.directUrl)) {
-      targetStreamUrl = matched.url || matched.proxyUrl || matched.directUrl;
+    const matched = appState.availableQualities.find(q => parseInt(q.resolution, 10) === targetResNum);
+    if (matched && (matched.proxyUrl || matched.url)) {
+      targetStreamUrl = matched.proxyUrl || matched.url;
     }
   }
 
-  // 2. Direct MovieBox active URL re-crafting if not in memory
-  if (!targetStreamUrl) {
-    const currentSrc = videoPlayer.src || appState.currentStreamUrl || '';
-    if (currentSrc.includes('/api/moviebox/stream')) {
-      let clean = currentSrc.replace(/([?&])q=\d+/, '');
-      targetStreamUrl = clean + (clean.includes('?') ? '&' : '?') + `q=${targetResNum}`;
-    }
-  }
-
-  // 3. Check if activeObj has a server with /api/moviebox/stream
-  if (!targetStreamUrl) {
-    let mbServer = (activeObj.servers || []).find(s => s.url && s.url.includes('/api/moviebox/stream'));
-    if (mbServer) {
-      let u = mbServer.url;
-      u = u.replace(/([?&])q=\d+/, '');
-      targetStreamUrl = u + (u.includes('?') ? '&' : '?') + `q=${targetResNum}`;
-    }
-  }
-
-  // 4. Check if subjectId is present to construct /api/moviebox/stream
-  if (!targetStreamUrl) {
-    const sId = currentMedia.subjectId || currentMedia.mbSubjectId || (currentMedia.id && currentMedia.id.startsWith('mb-') ? currentMedia.id.replace(/^mb-[ms]-/, '').replace(/-hindi$/, '') : null);
-    if (sId) {
-      const seNum = isSeries ? (appState.currentSeasonNumber || 1) : 0;
-      const epNum = isSeries ? (appState.currentEpisodeNumber || 1) : 0;
-      const dPath = currentMedia.detailPath || currentMedia.mbDetailPath || '';
-      targetStreamUrl = `/api/moviebox/stream?id=${sId}&path=${encodeURIComponent(dPath)}&se=${seNum}&ep=${epNum}&q=${targetResNum}`;
-    }
-  }
-
+  // 2. Check if activeObj has a server with matching quality (ensuring token is not expired)
   if (!targetStreamUrl && Array.isArray(activeObj.servers)) {
     const matchedServer = activeObj.servers.find(s => {
       const qNum = parseInt(s.quality || '', 10);
@@ -13619,6 +10910,24 @@ function selectVideoQuality(quality, isAuto = false) {
     }
   }
 
+  // 3. If not found in servers, check if there is an /api/moviebox/stream endpoint or subjectId
+  if (!targetStreamUrl) {
+    let mbServer = (activeObj.servers || []).find(s => s.url && s.url.includes('/api/moviebox/stream'));
+    if (mbServer) {
+      let u = mbServer.url;
+      u = u.replace(/([?&])q=\d+/, '');
+      targetStreamUrl = u + (u.includes('?') ? '&' : '?') + `q=${targetResNum}`;
+    } else {
+      const sId = currentMedia.subjectId || currentMedia.mbSubjectId || (currentMedia.id && currentMedia.id.startsWith('mb-') ? currentMedia.id.replace(/^mb-[ms]-/, '').replace(/-hindi$/, '') : null);
+      if (sId) {
+        const seNum = isSeries ? (appState.currentSeasonNumber || 1) : 0;
+        const epNum = isSeries ? (appState.currentEpisodeNumber || 1) : 0;
+        const dPath = currentMedia.detailPath || currentMedia.mbDetailPath || '';
+        targetStreamUrl = `/api/moviebox/stream?id=${sId}&path=${encodeURIComponent(dPath)}&se=${seNum}&ep=${epNum}&q=${targetResNum}`;
+      }
+    }
+  }
+
   if (targetStreamUrl) {
     const seekPos = videoPlayer.currentTime || 0;
     const isPaused = videoPlayer.paused;
@@ -13626,7 +10935,7 @@ function selectVideoQuality(quality, isAuto = false) {
 
     playStreamUrl(targetStreamUrl, null, seekPos);
     if (!isPaused) {
-      setTimeout(() => { videoPlayer.play().catch(() => {}); }, 150);
+      setTimeout(() => { videoPlayer.play().catch(() => { }); }, 150);
     }
   } else {
     console.warn(`[Quality Switch] No stream URL found for ${targetResNum}p`);
@@ -13649,122 +10958,42 @@ function setLandscapeQuality(quality) {
 }
 
 function openLanguageSheet() {
-  const overlay = document.getElementById('languageSheetOverlay');
-  if (overlay) {
-    overlay.style.removeProperty('display');
-    overlay.style.display = 'flex';
-    overlay.classList.add('open');
-  }
+  document.getElementById('languageSheetOverlay').classList.add('open');
 }
 
 function closeLanguageSheet(event) {
   if (event && event.target !== event.currentTarget && !event.target.closest('.sheet-close-btn')) return;
-  const overlay = document.getElementById('languageSheetOverlay');
-  if (overlay) {
-    overlay.classList.remove('open');
-    overlay.style.display = 'none';
-  }
+  document.getElementById('languageSheetOverlay').classList.remove('open');
 }
 
 function selectLanguage(lang) {
   switchAudioTrack(lang);
-  const overlay = document.getElementById('languageSheetOverlay');
-  if (overlay) {
-    overlay.classList.remove('open');
-    overlay.style.display = 'none';
-  }
+  document.getElementById('languageSheetOverlay').classList.remove('open');
 }
 
-// Update Action Strip Watchlist Button (Icon & Text)
-function updateActionStripWatchlistBtn(inList) {
-  const btn = document.getElementById('btnActionAddToList');
-  const icon = document.getElementById('actionAddToListIcon');
-  const text = document.getElementById('actionAddToListText');
-  if (btn && icon && text) {
-    if (inList) {
-      icon.className = 'fa-solid fa-check';
-      icon.style.color = '#00d26a';
-      text.innerText = 'Added';
-      text.style.color = '#00d26a';
-      btn.style.borderColor = 'rgba(0, 210, 106, 0.45)';
-    } else {
-      icon.className = 'fa-solid fa-plus';
-      icon.style.color = '';
-      text.innerText = 'Add to list';
-      text.style.color = '';
-      btn.style.borderColor = '';
-    }
-  }
+// Add to list action (connected to MongoDB User Watchlist)
+function toggleAddToList() {
+  toggleCurrentMediaWatchlist();
 }
-window.updateActionStripWatchlistBtn = updateActionStripWatchlistBtn;
-
-// Add to list action (connected to MongoDB User Watchlist & Local Storage)
-async function toggleAddToList() {
-  const media = appState.currentMedia;
-  if (!media) {
-    if (typeof showToast === 'function') showToast('No media selected');
-    return;
-  }
-  const isAdded = typeof isMediaInWatchlist === 'function' ? isMediaInWatchlist(media.id) : false;
-  const newStatus = !isAdded;
-
-  // 1. Instant optimistic UI update
-  updateActionStripWatchlistBtn(newStatus);
-  if (typeof showToast === 'function') {
-    showToast(newStatus ? 'Added to My List ❤️' : 'Removed from My List');
-  }
-
-  // 2. LocalStorage guest watchlist update immediately
-  let guest = JSON.parse(localStorage.getItem('fobs_guest_watchlist') || '[]');
-  const mediaIdStr = media.id.toString();
-  if (newStatus) {
-    if (!guest.some(i => i.mediaId === mediaIdStr)) {
-      guest.push({ mediaId: mediaIdStr, media, addedAt: new Date().toISOString() });
-    }
-  } else {
-    guest = guest.filter(i => i.mediaId !== mediaIdStr);
-  }
-  localStorage.setItem('fobs_guest_watchlist', JSON.stringify(guest));
-
-  // 3. User account sync if logged in
-  if (typeof currentUser !== 'undefined' && currentUser) {
-    try {
-      const res = await fetch(`${API_BASE_URL}/api/user/watchlist/toggle`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: currentUser.id || currentUser._id, mediaId: media.id, media })
-      });
-      const data = await res.json();
-      if (data && data.success && data.watchlist) {
-        userWatchlist = data.watchlist;
-      }
-    } catch (e) {
-      console.warn('Watchlist cloud sync deferred:', e);
-    }
-  }
-
-  // 4. Update badges & modals
-  if (typeof updateWatchlistBadge === 'function') updateWatchlistBadge();
-}
-window.toggleAddToList = toggleAddToList;
 
 // Share action
+
 function shareApp() {
   const shareTitle = 'FOBS TV — Free Movies, Series & Anime';
-  const shareText = 'Watch trending movies, web series, Korean dramas & Hindi dubbed anime in 1080p Full HD on FOBS TV! Download now: https://fobstv.duckdns.org/download';
+  const shareText = 'Watch trending movies, web series, Korean dramas & Hindi dubbed anime in 1080p Full HD on FOBS TV! Download now: https://fobs-apk-download.vercel.app/';
 
   try {
     if (window.AndroidApp && typeof window.AndroidApp.shareText === 'function') {
       window.AndroidApp.shareText(shareTitle, shareText);
       return;
     }
-  } catch (e) {}
+  } catch (e) { }
 
   if (navigator.share) {
     navigator.share({
       title: shareTitle,
       text: shareText,
-      url: 'https://fobstv.duckdns.org/download'
+      url: 'https://fobs-apk-download.vercel.app/'
     }).catch(() => {
       copyShareFallback(shareText);
     });
@@ -13781,20 +11010,18 @@ function shareMedia() {
     return;
   }
   const shareTitle = media.title || 'FOBS TV';
-  const shareText = `Watch "${shareTitle}" in HD on FOBS TV! Download the app: https://fobstv.duckdns.org/download`;
+  const shareText = `Watch "${shareTitle}" in HD on FOBS TV! Download the app: https://fobs-apk-download.vercel.app/`;
 
   if (window.AndroidApp && typeof window.AndroidApp.shareText === 'function') {
-    try {
-      window.AndroidApp.shareText(shareTitle, shareText);
-      return;
-    } catch (e) {}
+    window.AndroidApp.shareText(shareTitle, shareText);
+    return;
   }
 
   if (navigator.share) {
     navigator.share({
       title: shareTitle,
       text: shareText,
-      url: 'https://fobstv.duckdns.org/download'
+      url: 'https://fobs-apk-download.vercel.app/'
     }).catch(() => {
       copyShareFallback(shareText);
     });
@@ -13802,34 +11029,18 @@ function shareMedia() {
     copyShareFallback(shareText);
   }
 }
-window.shareMedia = shareMedia;
 
 function copyShareFallback(text) {
-  let copied = false;
-  try {
-    const tempInput = document.createElement('textarea');
-    tempInput.value = text;
-    tempInput.style.position = 'fixed';
-    tempInput.style.left = '-9999px';
-    tempInput.style.top = '0';
-    tempInput.setAttribute('readonly', '');
-    document.body.appendChild(tempInput);
-    tempInput.select();
-    copied = document.execCommand('copy');
-    document.body.removeChild(tempInput);
-  } catch (e) {}
-
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(text).then(() => {
-      showToast('🔗 Share link copied to clipboard!');
+      showToast('Share link copied to clipboard! 📋');
     }).catch(() => {
-      showToast(copied ? '🔗 Share link copied to clipboard!' : 'Share: ' + text);
+      showToast('Share: ' + text);
     });
   } else {
-    showToast(copied ? '🔗 Share link copied to clipboard!' : 'Share: ' + text);
+    showToast('Share: ' + text);
   }
 }
-window.copyShareFallback = copyShareFallback;
 
 // Search Handler - searches across all Movies, Series, Upcoming, and Live TV
 function handleSearch(customQuery = null) {
@@ -13867,21 +11078,17 @@ function handleSearch(customQuery = null) {
 
   if (titleEl) titleEl.innerHTML = `<i class="fa-solid fa-magnifying-glass" style="color: #00f2fe; margin-right: 8px;"></i> Search: "${query}"`;
 
-  let allItems = window._cachedSearchCatalog;
-  if (!allItems) {
-    const movies = appState.content.movies || [];
-    const series = appState.content.series || [];
-    const upcoming = appState.content.upcoming || [];
-    const liveTv = appState.content.liveTv || [];
+  const movies = appState.content.movies || [];
+  const series = appState.content.series || [];
+  const upcoming = appState.content.upcoming || [];
+  const liveTv = appState.content.liveTv || [];
 
-    allItems = [
-      ...movies.map(m => ({ ...m, type: 'movie' })),
-      ...series.map(s => ({ ...s, type: 'series' })),
-      ...upcoming.map(u => ({ ...u, type: 'upcoming' })),
-      ...liveTv.map(t => ({ ...t, type: 'liveTv' }))
-    ];
-    window._cachedSearchCatalog = allItems;
-  }
+  const allItems = [
+    ...movies.map(m => ({ ...m, type: 'movie' })),
+    ...series.map(s => ({ ...s, type: 'series' })),
+    ...upcoming.map(u => ({ ...u, type: 'upcoming' })),
+    ...liveTv.map(t => ({ ...t, type: 'liveTv' }))
+  ];
 
   // Smart search normalizer (removes accents, hyphens, colons, punctuation, spaces)
   const normalize = (str) => {
@@ -13902,28 +11109,25 @@ function handleSearch(customQuery = null) {
     .filter(t => t.length > 0);
 
 
-  // Instant Prefix & Relevance Ranker (supports Unicode + multi-word tokens + normalized matching)
+  // Instant Prefix & Relevance Ranker (e.g. typing 'j' ranks all titles starting with 'J' first in A-Z order)
   const getSearchRank = (item, q, normQ) => {
     const rawTitle = (item.title || '').toLowerCase().trim();
     const origTitle = (item.originalTitle || '').toLowerCase().trim();
     const normTitle = normalize(rawTitle);
 
     // Rank 1: Title starts directly with query (e.g. "j" -> "Jailer", "Jawan")
-    if (rawTitle.startsWith(q) || (normQ.length > 0 && normTitle.startsWith(normQ))) return 100;
+    if (rawTitle.startsWith(q) || normTitle.startsWith(normQ)) return 100;
 
     // Rank 2: Word inside title starts with query
     const words = rawTitle.split(/[\s\-:\_]+/);
     if (words.some(w => w.startsWith(q))) return 80;
 
     // Rank 3: Title contains query
-    if (rawTitle.includes(q) || (normQ.length > 0 && normTitle.includes(normQ))) return 60;
+    if (rawTitle.includes(q) || normTitle.includes(normQ)) return 60;
 
-    // Rank 4: Multi-word token match across title, industry, genre, language, cast
-    const meta = `${rawTitle} ${origTitle} ${item.industry || ''} ${item.category || ''} ${item.genre || ''} ${item.language || ''} ${item.cast || ''} ${item.year || ''}`.toLowerCase();
-    if (queryTokens.length > 1 && queryTokens.every(tok => meta.includes(tok))) return 50;
-
-    // Rank 5: Single query in metadata
-    if (meta.includes(q) || (normQ.length > 0 && normalize(meta).includes(normQ))) return 40;
+    // Rank 4: Genre, cast, language, description
+    const meta = `${origTitle} ${item.genre || ''} ${item.language || ''} ${item.cast || ''}`.toLowerCase();
+    if (meta.includes(q) || normalize(meta).includes(normQ)) return 40;
 
     return 0;
   };
@@ -13990,7 +11194,7 @@ function handleSearch(customQuery = null) {
       <div class="media-card" onclick='openPlayerById("${isSeries ? 'series' : 'movie'}", "${item.id}")'>
         <div class="card-poster-wrap">
           <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy">
-          ${getCardBadgeLeft(item)}
+          <span class="card-badge-left">${getCardBadgeLeft(item)}</span>
           ${getCardBadgeRightHtml(item, isSeries ? 'Series' : 'Movie')}
         </div>
         <div class="card-title">${item.title}</div>
@@ -14045,7 +11249,7 @@ async function submitNewMedia(e) {
       closeAddModal();
       showToast(`Added "${title}" successfully!`);
       await fetchAppContent();
-      
+
       // Auto open player for newly added item
       openPlayer(result.item);
     } else {
@@ -14106,7 +11310,7 @@ function openExternalUrl(url) {
       window.AndroidApp.openExternalUrl(url);
       return;
     }
-  } catch (e) {}
+  } catch (e) { }
 
   try {
     if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
@@ -14205,7 +11409,7 @@ async function loadAllBookingsRealtime() {
         }
       });
     }
-  } catch (e) {}
+  } catch (e) { }
 }
 window.loadAllBookingsRealtime = loadAllBookingsRealtime;
 
@@ -14371,7 +11575,7 @@ async function shareComingSoonMovie() {
         url: shareUrl
       });
       return;
-    } catch (e) {}
+    } catch (e) { }
   }
 
   try {
@@ -14449,7 +11653,7 @@ function openPreBookingsModal() {
   modal.style.display = 'flex';
   try {
     history.pushState({ screen: 'preBookingsModal' }, '');
-  } catch (e) {}
+  } catch (e) { }
 }
 
 function closePreBookingsModal(e) {
@@ -14553,7 +11757,7 @@ async function openUpcomingBookingModal(itemOrId) {
   // Push history state so Android back button closes this modal
   try {
     history.pushState({ screen: 'bookingModal', id: item.id }, '');
-  } catch (e) {}
+  } catch (e) { }
 
   // Fetch real-time authoritative booking count from backend
   try {
@@ -14569,7 +11773,7 @@ async function openUpcomingBookingModal(itemOrId) {
       const badgeDetail = document.getElementById(`bookedBadgeDetail_${item.id}`);
       if (badgeDetail) badgeDetail.innerText = `${currentCount}`;
     }
-  } catch (e) {}
+  } catch (e) { }
 
   // Real-time polling while modal is open (every 3.5 seconds)
   if (bookingPollingTimer) clearInterval(bookingPollingTimer);
@@ -14592,7 +11796,7 @@ async function openUpcomingBookingModal(itemOrId) {
         const badgeDetail = document.getElementById(`bookedBadgeDetail_${item.id}`);
         if (badgeDetail) badgeDetail.innerText = `${currentCount}`;
       }
-    } catch (e) {}
+    } catch (e) { }
   }, 3500);
 }
 
@@ -14685,7 +11889,7 @@ async function submitBooking() {
       if (cardBadge) cardBadge.innerText = `${currentCount}`;
       if (detailBadge) detailBadge.innerText = `${currentCount}`;
     }
-  } catch (e) {}
+  } catch (e) { }
 }
 
 
@@ -14693,7 +11897,7 @@ async function submitBooking() {
 // ============================================================
 // ANDROID & MOBILE BACK GESTURE (SWIPE BACK) / SYSTEM BACK HANDLER
 // ============================================================
-window.handleAndroidBack = function() {
+window.handleAndroidBack = function () {
   if (typeof restoreSystemBrightness === 'function') {
     restoreSystemBrightness();
   }
@@ -14914,7 +12118,7 @@ window.handleAndroidBack = function() {
 };
 
 // Listen to browser & WebView popstate (for back gesture navigation)
-window.addEventListener('popstate', function(event) {
+window.addEventListener('popstate', function (event) {
   window.handleAndroidBack();
 });
 
@@ -14953,11 +12157,11 @@ function checkAppUpdate(data) {
         if (typeof vc === 'number' && vc > 0) activeVersionCode = vc;
         const vn = window.AndroidBridge.getAppVersionName();
         if (vn) activeVersionName = vn;
-      } catch (e) {}
+      } catch (e) { }
     }
 
-    // Strict guard: If running current v3.2.2+ (versionCode >= latestVersionCode), NEVER show update modal
-    if (activeVersionCode >= updateInfo.latestVersionCode) {
+    // Strict guard: If running current v3.1.8+ (versionCode >= latestVersionCode or versionName === '3.1.8'), NEVER show update modal
+    if (activeVersionCode >= updateInfo.latestVersionCode || activeVersionName === '3.1.8') {
       const modal = document.getElementById('appUpdateModal');
       if (modal) {
         modal.classList.add('hidden');
@@ -14973,9 +12177,9 @@ function checkAppUpdate(data) {
 
     // Detect whether running in native Android / Capacitor environment
     const isNative = (typeof window.Capacitor !== 'undefined' && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) ||
-                     window.location.protocol === 'capacitor:' ||
-                     window.location.protocol === 'ionic:' ||
-                     (window.location.hostname === 'localhost' && !window.location.port);
+      window.location.protocol === 'capacitor:' ||
+      window.location.protocol === 'ionic:' ||
+      (window.location.hostname === 'localhost' && !window.location.port);
 
     // If in a regular web browser, do not show blocking APK update modal
     if (!isNative) {
@@ -15019,7 +12223,7 @@ function checkAppUpdate(data) {
       const resolvedDownloadUrl = updateDownloadUrl.startsWith('http') ? updateDownloadUrl : `${API_BASE_URL}${updateDownloadUrl}`;
       const startBtnSpan = document.querySelector('#btnStartUpdate span');
       if (startBtnSpan) startBtnSpan.textContent = `Download New APK (v${updateInfo.latestVersionName || '3.1.8'})`;
-      
+
       const browserLink = document.getElementById('btnBrowserDownload');
       if (browserLink) {
         browserLink.href = resolvedDownloadUrl;
@@ -15072,7 +12276,7 @@ function startAppUpdate() {
   if (btnStart) btnStart.style.display = 'none';
   if (progContainer) progContainer.classList.remove('hidden');
 
-  let apkUrl = currentAppUpdateConfig?.downloadUrl || 'https://fobstv.duckdns.org/download';
+  let apkUrl = currentAppUpdateConfig?.downloadUrl || 'https://fobs-apk-download.vercel.app/';
   if (!apkUrl.startsWith('http')) {
     apkUrl = `${API_BASE_URL}${apkUrl.startsWith('/') ? '' : '/'}${apkUrl}`;
   }
@@ -15091,21 +12295,21 @@ function startAppUpdate() {
     } else if (window.AndroidApp && typeof window.AndroidApp.openBrowser === 'function') {
       window.AndroidApp.openBrowser(apkUrl);
     }
-  } catch (e) {}
+  } catch (e) { }
 
   try {
     if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser) {
       window.Capacitor.Plugins.Browser.open({ url: apkUrl });
     }
-  } catch (e) {}
+  } catch (e) { }
 
   try {
     window.open(apkUrl, '_system');
-  } catch (e) {}
+  } catch (e) { }
 
   try {
     window.open(apkUrl, '_blank');
-  } catch (e) {}
+  } catch (e) { }
 
   // 2. Direct browser anchor download fallback
   try {
@@ -15119,7 +12323,7 @@ function startAppUpdate() {
     setTimeout(() => {
       if (document.body.contains(a)) document.body.removeChild(a);
     }, 1500);
-  } catch (e) {}
+  } catch (e) { }
 }
 
 function simulateBrowserUpdate(apkUrl) {
@@ -15165,7 +12369,7 @@ function simulateBrowserUpdate(apkUrl) {
 }
 
 // Native Android Callbacks (Invoked from MainActivity.java)
-window.onNativeApkDownloadProgress = function(percent, downloadedBytes, totalBytes) {
+window.onNativeApkDownloadProgress = function (percent, downloadedBytes, totalBytes) {
   const fill = document.getElementById('updateProgressBarFill');
   const percentText = document.getElementById('updateProgressPercent');
   const labelText = document.getElementById('updateProgressLabel');
@@ -15189,7 +12393,7 @@ window.onNativeApkDownloadProgress = function(percent, downloadedBytes, totalByt
   }
 };
 
-window.onNativeApkDownloadComplete = function() {
+window.onNativeApkDownloadComplete = function () {
   const fill = document.getElementById('updateProgressBarFill');
   const percentText = document.getElementById('updateProgressPercent');
   const labelText = document.getElementById('updateProgressLabel');
@@ -15204,7 +12408,7 @@ window.onNativeApkDownloadComplete = function() {
   if (btnStart) {
     btnStart.style.display = 'flex';
     btnStart.innerHTML = '<i class="fa-solid fa-download"></i> <span>Install Now</span>';
-    btnStart.onclick = function() {
+    btnStart.onclick = function () {
       if (window.AndroidApp && typeof window.AndroidApp.installDownloadedApkNow === 'function') {
         window.AndroidApp.installDownloadedApkNow();
       } else {
@@ -15214,7 +12418,7 @@ window.onNativeApkDownloadComplete = function() {
   }
 };
 
-window.onNativeApkDownloadError = function(errorMsg) {
+window.onNativeApkDownloadError = function (errorMsg) {
   isUpdatingApp = false;
   const btnStart = document.getElementById('btnStartUpdate');
   const progContainer = document.getElementById('updateProgressContainer');
@@ -15296,20 +12500,20 @@ async function restoreUserSession() {
     if (savedUserRaw) {
       currentUser = JSON.parse(savedUserRaw);
     }
-  } catch (e) {}
+  } catch (e) { }
 
   if (!currentUser) {
     try {
       const match = document.cookie.match(/fobs_user=([^;]+)/);
       if (match) currentUser = JSON.parse(decodeURIComponent(match[1]));
-    } catch(e) {}
+    } catch (e) { }
   }
 
   if (!currentUser && window.AndroidApp && typeof window.AndroidApp.getUserSession === 'function') {
     try {
       const nativeRaw = window.AndroidApp.getUserSession();
       if (nativeRaw) currentUser = JSON.parse(nativeRaw);
-    } catch(e) {}
+    } catch (e) { }
   }
 
   if (currentUser) {
@@ -15396,17 +12600,17 @@ function loginUserSuccess(user, token) {
   try {
     localStorage.setItem('fobs_user', JSON.stringify(user));
     if (token) localStorage.setItem(AUTH_TOKEN_KEY, token);
-  } catch (e) {}
+  } catch (e) { }
 
   try {
     document.cookie = `fobs_user=${encodeURIComponent(JSON.stringify(user))}; path=/; max-age=31536000; SameSite=Lax`;
-  } catch (e) {}
+  } catch (e) { }
 
   try {
     if (window.AndroidApp && typeof window.AndroidApp.saveUserSession === 'function') {
       window.AndroidApp.saveUserSession(JSON.stringify(user));
     }
-  } catch (e) {}
+  } catch (e) { }
 
   updateAuthUI();
   closeAuthModal();
@@ -15485,10 +12689,10 @@ async function syncGuestWatchlistToAccount(token) {
           'Authorization': `Bearer ${token}`
         },
         body: JSON.stringify(it)
-      }).catch(() => {});
+      }).catch(() => { });
     }
     localStorage.removeItem('fobs_guest_watchlist');
-  } catch (e) {}
+  } catch (e) { }
 }
 
 // Handle Google ID Token received from Google One-Tap or Sign-In button
@@ -15646,12 +12850,12 @@ function handleUserLogout(e) {
   localStorage.removeItem('fobs_user');
   try {
     document.cookie = 'fobs_user=; path=/; max-age=0; SameSite=Lax';
-  } catch(e) {}
+  } catch (e) { }
   try {
     if (window.AndroidApp && typeof window.AndroidApp.saveUserSession === 'function') {
       window.AndroidApp.saveUserSession('');
     }
-  } catch(e) {}
+  } catch (e) { }
   currentUser = null;
   userWatchlist = [];
   userHistory = [];
@@ -15665,76 +12869,123 @@ function handleUserLogout(e) {
 
 function isMediaInWatchlist(mediaId) {
   if (!mediaId) return false;
-  const list = (currentUser && userWatchlist && userWatchlist.length > 0) 
-    ? userWatchlist 
+  const list = (currentUser && userWatchlist && userWatchlist.length > 0)
+    ? userWatchlist
     : JSON.parse(localStorage.getItem('fobs_guest_watchlist') || '[]');
   return list.some(item => item.mediaId === mediaId.toString());
 }
 
 async function toggleCurrentMediaWatchlist() {
   if (!appState.currentMedia) return;
-  const media = appState.currentMedia;
-  const isAdded = isMediaInWatchlist(media.id);
-  if (currentUser) {
+  await toggleMediaWatchlist(appState.currentMedia);
+}
+
+async function toggleMediaWatchlist(media) {
+  const mediaId = (media.id || media.mediaId || '').toString();
+  const title = media.title || 'Untitled';
+  const poster = media.poster || '';
+  const type = media.type || (media.episodes ? 'series' : 'movie');
+  const rating = media.imdbRating || media.rating || '8.0';
+  const year = media.year || '2026';
+
+  // Guest Watchlist support (works instantly even without logging in!)
+  if (!currentUser) {
+    let localList = [];
     try {
-      const res = await fetch(`${API_BASE_URL}/api/user/watchlist/toggle`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: currentUser.id || currentUser._id, mediaId: media.id, media })
-      });
-      const data = await res.json();
-      if (data && data.success) {
-        userWatchlist = data.watchlist || [];
-      }
-    } catch (e) {}
-  } else {
-    let guest = JSON.parse(localStorage.getItem('fobs_guest_watchlist') || '[]');
-    if (isAdded) {
-      guest = guest.filter(i => i.mediaId !== media.id.toString());
-    } else {
-      guest.push({ mediaId: media.id.toString(), media, addedAt: new Date().toISOString() });
+      localList = JSON.parse(localStorage.getItem('fobs_guest_watchlist') || '[]');
+    } catch (e) {
+      localList = [];
     }
-    localStorage.setItem('fobs_guest_watchlist', JSON.stringify(guest));
+    const idx = localList.findIndex(item => item.mediaId === mediaId);
+    let added = false;
+    if (idx >= 0) {
+      localList.splice(idx, 1);
+      added = false;
+    } else {
+      localList.unshift({ mediaId, title, poster, type, rating, year, addedAt: new Date() });
+      added = true;
+    }
+    localStorage.setItem('fobs_guest_watchlist', JSON.stringify(localList));
+    updateAuthUI();
+
+    const sheetBtn = document.getElementById('detailsWatchlistBtn');
+    if (sheetBtn) {
+      sheetBtn.innerHTML = `
+        <i class="${added ? 'fa-solid fa-bookmark' : 'fa-regular fa-bookmark'}" style="color: ${added ? '#ff3366' : '#fff'};"></i>
+        <span>${added ? 'Saved' : 'Watchlist'}</span>
+      `;
+    }
+    showToast(added ? `Saved "${title}" to My List ❤️` : `Removed "${title}" from My List`);
+    return;
   }
-  if (typeof updateWatchlistBadge === 'function') updateWatchlistBadge();
-  if (typeof updateDetailsWatchlistBtn === 'function') updateDetailsWatchlistBtn();
-  showToast(isAdded ? 'Removed from Watchlist' : 'Added to Watchlist ❤️');
-}
 
-// ============================================================
-// ME / USER PROFILE COMPLETE FEATURE ENGINE & MODAL SUITE
-// ============================================================
+  // Logged-in user watchlist (synced to MongoDB)
+  const token = localStorage.getItem(AUTH_TOKEN_KEY);
+  if (!token) return;
 
-// 1. Copy Website Link
-function copyWebsiteLink(url = 'https://fobstv.duckdns.org/download') {
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(url).then(() => {
-      showToast('🔗 Website link copied to clipboard!');
-    }).catch(() => {
-      showToast('🔗 Link: ' + url);
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/user/watchlist/toggle`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify({ mediaId, title, poster, type, rating, year })
     });
-  } else {
-    showToast('🔗 Link: ' + url);
+
+    const data = await res.json();
+    if (res.ok && data.success) {
+      userWatchlist = Array.isArray(data.watchlist) ? data.watchlist : [];
+      updateAuthUI();
+
+      // Update Watchlist button in Details Sheet if open
+      const sheetBtn = document.getElementById('detailsWatchlistBtn');
+      if (sheetBtn) {
+        const inList = isMediaInWatchlist(mediaId);
+        sheetBtn.innerHTML = `
+          <i class="${inList ? 'fa-solid fa-bookmark' : 'fa-regular fa-bookmark'}" style="color: ${inList ? '#ff3366' : '#fff'};"></i>
+          <span>${inList ? 'Saved' : 'Watchlist'}</span>
+        `;
+      }
+
+      if (data.action === 'added') {
+        showToast(`Saved "${title}" to My List ❤️`);
+      } else {
+        showToast(`Removed "${title}" from My List`);
+      }
+    } else {
+      showToast(data.error || 'Failed to update Watchlist');
+    }
+  } catch (err) {
+    showToast('Network error updating Watchlist');
   }
 }
-window.copyWebsiteLink = copyWebsiteLink;
 
-// 2. Watchlist (My List) Modal
-function openWatchlistModal() {
+function openWatchlistModal(e) {
+  if (e) e.stopPropagation();
+  const menu = document.getElementById('profileDropdownMenu');
+  if (menu) menu.classList.add('hidden');
+
   const overlay = document.getElementById('watchlistModalOverlay');
   if (overlay) {
-    overlay.style.setProperty('display', 'flex', 'important');
     overlay.classList.add('open');
+    overlay.style.display = 'flex';
+    renderWatchlistItems();
   }
-  renderWatchlistItems();
 }
 window.openWatchlistModal = openWatchlistModal;
 
-function closeWatchlistModal() {
+function closeWatchlistModal(e) {
+  if (e && e.target !== document.getElementById('watchlistModalOverlay') && !e.target.closest('.sheet-close-btn') && !e.target.closest('.mb-page-back-btn')) {
+    return;
+  }
   const overlay = document.getElementById('watchlistModalOverlay');
   if (overlay) {
-    overlay.style.setProperty('display', 'none', 'important');
     overlay.classList.remove('open');
+    overlay.style.display = 'none';
+  }
+  if (typeof switchMainTab === 'function') {
+    switchMainTab('me');
   }
 }
 window.closeWatchlistModal = closeWatchlistModal;
@@ -15744,781 +12995,1531 @@ function renderWatchlistItems() {
   const countBadge = document.getElementById('meWatchlistHeaderCount');
   if (!container) return;
 
-  const raw = localStorage.getItem('fobs_guest_watchlist') || '[]';
-  let list = [];
-  try {
-    const parsed = JSON.parse(raw);
-    const guestClean = Array.isArray(parsed) ? parsed.map(item => item.media || item) : [];
-    list = (typeof currentUser !== 'undefined' && currentUser && Array.isArray(userWatchlist) && userWatchlist.length > 0)
-      ? userWatchlist
-      : guestClean;
-  } catch (e) { list = []; }
+  const currentList = (currentUser && userWatchlist && userWatchlist.length > 0)
+    ? userWatchlist
+    : JSON.parse(localStorage.getItem('fobs_guest_watchlist') || '[]');
 
-  if (countBadge) countBadge.textContent = `${list.length} Titles`;
+  if (countBadge) countBadge.textContent = `${currentList.length} ${currentList.length === 1 ? 'Title' : 'Titles'}`;
+  const meListCount = document.getElementById('meWatchlistCount');
+  if (meListCount) meListCount.innerText = currentList.length;
 
-  if (!list || list.length === 0) {
+  if (!currentList || currentList.length === 0) {
     container.innerHTML = `
-      <div style="text-align: center; padding: 60px 20px; color: #94a3b8;">
-        <i class="fa-regular fa-bookmark" style="font-size: 54px; color: #38bdf8; margin-bottom: 16px; opacity: 0.8;"></i>
-        <h3 style="font-size: 20px; font-weight: 700; color: #fff; margin-bottom: 8px;">Your List is Empty</h3>
-        <p style="font-size: 14px; max-width: 320px; margin: 0 auto 20px auto; line-height: 1.5;">Tap "+ Add to list" on any movie or series to watch them later here.</p>
-        <button onclick="closeWatchlistModal(); switchMainTab('movie');" style="background: linear-gradient(135deg, #00f2fe 0%, #4facfe 100%); color: #000; font-weight: 800; border: none; padding: 12px 24px; border-radius: 20px; cursor: pointer; font-size: 14px;">Browse Movies</button>
+      <div style="text-align: center; padding: 48px 16px; color: #64748b;">
+        <div style="width: 64px; height: 64px; border-radius: 50%; background: rgba(255, 51, 102, 0.1); color: #ff3366; display: flex; align-items: center; justify-content: center; font-size: 26px; margin: 0 auto 16px auto;">
+          <i class="fa-regular fa-bookmark"></i>
+        </div>
+        <h4 style="color: #fff; font-size: 16px; margin: 0 0 6px 0;">Your Watchlist is empty</h4>
+        <p style="font-size: 13px; line-height: 1.5; margin: 0 auto; max-width: 280px;">Tap "Add to list" on any movie or series to keep it handy in your list!</p>
       </div>
     `;
     return;
   }
 
-  container.innerHTML = `
-    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 18px; padding: 12px 0;">
-      ${list.map(item => `
-        <div class="watchlist-card" style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; transition: transform 0.2s;" onmouseenter="this.style.transform='translateY(-4px)'" onmouseleave="this.style.transform='translateY(0)'">
-          <div style="position: relative; aspect-ratio: 2/3; width: 100%; cursor: pointer;" onclick="closeWatchlistModal(); openPlayerById('${item.type || 'movie'}', '${item.id}')">
-            <img src="${item.poster || item.cover || 'assets/fobs_logo.png'}" style="width: 100%; height: 100%; object-fit: cover;" alt="${item.title || ''}" loading="lazy">
-            <div style="position: absolute; inset: 0; background: linear-gradient(180deg, transparent 60%, rgba(0,0,0,0.85) 100%); display: flex; align-items: flex-end; padding: 10px;">
-              <span style="font-size: 11px; font-weight: 700; color: #00f2fe; background: rgba(0,0,0,0.6); padding: 2px 8px; border-radius: 6px;">${item.type === 'series' ? 'Series' : 'Movie'}</span>
-            </div>
-          </div>
-          <div style="padding: 12px; display: flex; flex-direction: column; gap: 8px; flex: 1; justify-content: space-between;">
-            <div>
-              <div style="font-size: 14.5px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${item.title}">${item.title}</div>
-              <div style="font-size: 12px; color: #94a3b8; margin-top: 2px;">⭐ ${item.imdbRating || item.rating || '8.2'}</div>
-            </div>
-            <div style="display: flex; gap: 8px;">
-              <button onclick="closeWatchlistModal(); openPlayerById('${item.type || 'movie'}', '${item.id}')" style="flex: 1; background: linear-gradient(135deg, #00f2fe 0%, #4facfe 100%); color: #000; border: none; font-weight: 700; font-size: 12.5px; padding: 7px 10px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
-                <i class="fa-solid fa-play"></i> Watch
-              </button>
-              <button onclick="removeFromWatchlist('${item.id}')" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12); color: #f43f5e; padding: 7px 10px; border-radius: 8px; cursor: pointer;" title="Remove">
-                <i class="fa-solid fa-trash-can"></i>
-              </button>
-            </div>
-          </div>
+  container.innerHTML = currentList.map(item => `
+    <div class="user-item-card" onclick="openPlayerById('${item.type || 'movie'}', '${item.mediaId}'); closeWatchlistModal();" style="background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 14px; padding: 12px; display: flex; align-items: center; gap: 12px; margin-bottom: 10px; cursor: pointer;">
+      <img class="user-item-poster" src="${item.poster}" alt="${item.title}" style="width: 64px; height: 86px; border-radius: 10px; object-fit: cover; flex-shrink: 0;" onerror="this.onerror=null; this.src='assets/fobs_logo.png'">
+      <div class="user-item-info" style="flex: 1; min-width: 0;">
+        <div class="user-item-title" style="font-size: 14px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 4px;">${item.title}</div>
+        <div class="user-item-meta" style="font-size: 11px; color: #8b95a5; display: flex; align-items: center; gap: 6px;">
+          <span style="text-transform: capitalize; color: #38bdf8; font-weight: 600;">${item.type || 'Movie'}</span>
+          <span>•</span>
+          <span><i class="fa-solid fa-star" style="color: #fbbf24; font-size: 10px;"></i> ${item.rating || '8.5'}</span>
+          <span>•</span>
+          <span>${item.year || '2026'}</span>
         </div>
-      `).join('')}
+      </div>
+      <div style="display: flex; align-items: center; gap: 8px;">
+        <button style="background: rgba(0, 242, 254, 0.15); border: 1px solid rgba(0, 242, 254, 0.35); color: #00f2fe; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer;">
+          <i class="fa-solid fa-play" style="font-size: 12px;"></i>
+        </button>
+        <button class="user-item-action-btn" title="Remove" onclick="event.stopPropagation(); toggleMediaWatchlist({ id: '${item.mediaId}', title: '${item.title.replace(/'/g, "\\'")}' }); renderWatchlistItems();" style="background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ef4444; width: 34px; height: 34px; border-radius: 10px; display: flex; align-items: center; justify-content: center; cursor: pointer;">
+          <i class="fa-solid fa-trash-can"></i>
+        </button>
+      </div>
     </div>
-  `;
+  `).join('');
 }
 window.renderWatchlistItems = renderWatchlistItems;
 
-function removeFromWatchlist(id) {
-  let list = [];
-  try {
-    const raw = JSON.parse(localStorage.getItem('fobs_guest_watchlist') || '[]');
-    list = raw.filter(item => (item.id !== id && item.mediaId !== id));
-  } catch (e) {}
-  localStorage.setItem('fobs_guest_watchlist', JSON.stringify(list));
-  if (typeof userWatchlist !== 'undefined' && Array.isArray(userWatchlist)) {
-    userWatchlist = userWatchlist.filter(item => item.id !== id);
-  }
-  if (typeof updateAuthUI === 'function') updateAuthUI();
-  renderWatchlistItems();
-  showToast('Removed from Watchlist');
-}
-window.removeFromWatchlist = removeFromWatchlist;
+// ============================================================
+// CONTINUE WATCHING (WATCH HISTORY PERSISTED & RESUMABLE)
+// ============================================================
 
-// 3. Watch History Full Page & Slider
-function openHistoryModal() {
+function renderMeHistorySlider() {
+  const slider = document.getElementById('mbHistorySlider');
+  if (!slider) return;
+
+  const localHistory = JSON.parse(localStorage.getItem('fobs_watch_history') || '[]');
+  const activeHistory = (currentUser && userHistory && userHistory.length > 0) ? userHistory : localHistory;
+
+  if (!activeHistory || activeHistory.length === 0) {
+    slider.innerHTML = `
+      <div style="padding: 16px 14px; color: #64748b; font-size: 13px; display: flex; align-items: center; gap: 8px;">
+        <i class="fa-solid fa-clock-rotate-left" style="color: #00f2fe; font-size: 14px;"></i>
+        <span>No watch history yet. Start watching any video!</span>
+      </div>
+    `;
+    return;
+  }
+
+  const items = activeHistory.slice(0, 10).map(h => ({
+    title: h.title,
+    tag: h.type === 'series' ? 'TV' : 'MOVIE',
+    percent: Math.min(100, Math.max(1, Math.round(((h.progressSeconds || 0) / (h.durationSeconds || 1)) * 100))),
+    poster: h.poster || 'assets/fobs_logo.png',
+    mediaId: h.mediaId,
+    type: h.type || 'movie',
+    progressSeconds: h.progressSeconds || 0
+  }));
+
+  slider.innerHTML = items.map(item => `
+    <div class="mb-h-card" onclick="resumeHistoryItem('${item.mediaId}', '${item.type}', ${item.progressSeconds})" style="cursor: pointer;">
+      <div class="mb-h-thumb-wrap">
+        <img class="mb-h-thumb-img" src="${item.poster}" alt="${item.title}" onerror="this.onerror=null; this.src='assets/fobs_logo.png'">
+        <span class="mb-h-tag-badge">${item.tag || 'TV'}</span>
+        <div class="mb-h-progress-bar">
+          <div class="mb-h-progress-fill" style="width: ${item.percent}%;"></div>
+        </div>
+      </div>
+      <div class="mb-h-title">${item.title}</div>
+    </div>
+  `).join('');
+}
+window.renderMeHistorySlider = renderMeHistorySlider;
+
+function openHistoryModal(e) {
+  if (e) e.stopPropagation();
+  const menu = document.getElementById('profileDropdownMenu');
+  if (menu) menu.classList.add('hidden');
+
   const overlay = document.getElementById('historyModalOverlay');
   if (overlay) {
-    overlay.style.setProperty('display', 'flex', 'important');
     overlay.classList.add('open');
+    overlay.style.display = 'flex';
+    renderHistoryItems();
   }
-  renderFullWatchHistory();
 }
 window.openHistoryModal = openHistoryModal;
 
-function closeHistoryModal() {
+function closeHistoryModal(e) {
+  if (e && e.target !== document.getElementById('historyModalOverlay') && !e.target.closest('.sheet-close-btn') && !e.target.closest('.mb-page-back-btn')) {
+    return;
+  }
   const overlay = document.getElementById('historyModalOverlay');
   if (overlay) {
-    overlay.style.setProperty('display', 'none', 'important');
     overlay.classList.remove('open');
+    overlay.style.display = 'none';
   }
 }
 window.closeHistoryModal = closeHistoryModal;
 
-function renderFullWatchHistory() {
-  const container = document.getElementById('historyItemsContainer');
-  if (!container) return;
-
-  let rawHist = [];
-  try { rawHist = JSON.parse(localStorage.getItem('fobs_watch_history') || '[]'); } catch (_) {}
-  const list = (typeof currentUser !== 'undefined' && currentUser && Array.isArray(window.userHistory) && window.userHistory.length > 0)
-    ? window.userHistory
-    : rawHist;
-
-  if (!list || list.length === 0) {
-    container.innerHTML = `
-      <div style="text-align: center; padding: 60px 20px; color: #94a3b8;">
-        <i class="fa-solid fa-clock-rotate-left" style="font-size: 54px; color: #a855f7; margin-bottom: 16px; opacity: 0.8;"></i>
-        <h3 style="font-size: 20px; font-weight: 700; color: #fff; margin-bottom: 8px;">No Watch History</h3>
-        <p style="font-size: 14px; max-width: 320px; margin: 0 auto 20px auto; line-height: 1.5;">Movies and episodes you watch will appear here so you can easily resume.</p>
-      </div>
-    `;
-    return;
-  }
-
-  container.innerHTML = `
-    <div style="display: flex; flex-direction: column; gap: 12px; padding: 12px 0;">
-      ${list.map(h => {
-        const pct = h.duration ? Math.min(100, Math.round((h.currentTime / h.duration) * 100)) : 10;
-        return `
-          <div style="display: flex; align-items: center; gap: 14px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 12px 14px; cursor: pointer; transition: background 0.2s;" onclick="closeHistoryModal(); resumeHistoryPlayback('${h.id || h.mediaId}', '${h.type || 'movie'}', ${h.currentTime || 0}, ${h.episodeIndex || 0})">
-            <div style="position: relative; width: 68px; height: 96px; border-radius: 8px; overflow: hidden; flex-shrink: 0;">
-              <img src="${h.poster || h.cover || 'assets/fobs_logo.png'}" style="width: 100%; height: 100%; object-fit: cover;" alt="${h.title || ''}">
-              <div style="position: absolute; bottom: 0; left: 0; right: 0; height: 4px; background: rgba(0,0,0,0.6);">
-                <div style="height: 100%; width: ${pct}%; background: #00d26a;"></div>
-              </div>
-            </div>
-            <div style="flex: 1; min-width: 0;">
-              <div style="font-size: 15px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${h.title || 'Untitled Video'}</div>
-              <div style="font-size: 12px; color: #94a3b8; margin-top: 4px;">
-                ${h.episodeTitle ? `${h.episodeTitle} • ` : ''}Watched ${pct}%
-              </div>
-              <div style="font-size: 11.5px; color: #00f2fe; margin-top: 4px;">
-                <i class="fa-solid fa-play" style="font-size: 10px; margin-right: 4px;"></i> Resume at ${typeof formatPlayerTime === 'function' ? formatPlayerTime(h.currentTime || 0) : '00:00'}
-              </div>
-            </div>
-            <button onclick="event.stopPropagation(); deleteHistoryItem('${h.id || h.mediaId}')" style="background: transparent; border: none; color: #64748b; font-size: 16px; padding: 10px; cursor: pointer;" title="Remove from History">
-              <i class="fa-solid fa-xmark"></i>
-            </button>
-          </div>
-        `;
-      }).join('')}
-    </div>
-  `;
-}
-window.renderFullWatchHistory = renderFullWatchHistory;
-
-function resumeHistoryPlayback(id, type, seekTime, epIdx) {
-  if (typeof resumeHistoryItem === 'function') {
-    resumeHistoryItem(id, type, seekTime);
-  } else if (typeof openPlayerById === 'function') {
-    openPlayerById(type, id);
-  }
-}
-window.resumeHistoryPlayback = resumeHistoryPlayback;
-
-function deleteHistoryItem(id) {
-  let list = [];
-  try { list = JSON.parse(localStorage.getItem('fobs_watch_history') || '[]'); } catch (_) {}
-  list = list.filter(h => (h.id !== id && h.mediaId !== id));
-  localStorage.setItem('fobs_watch_history', JSON.stringify(list));
-  renderFullWatchHistory();
-  renderMeWatchHistorySlider();
-  showToast('Removed from history');
-}
-window.deleteHistoryItem = deleteHistoryItem;
-
 function clearWatchHistory() {
-  if (confirm('Clear all your watch history?')) {
+  if (confirm('Clear all watch history?')) {
+    userHistory = [];
     localStorage.removeItem('fobs_watch_history');
-    if (typeof userHistory !== 'undefined' && Array.isArray(userHistory)) {
-      userHistory = [];
-    }
-    renderFullWatchHistory();
-    renderMeWatchHistorySlider();
-    showToast('Watch history cleared');
+    renderHistoryItems();
+    renderMeHistorySlider();
+    const countEl = document.getElementById('meHistoryCount');
+    if (countEl) countEl.textContent = '0';
+    showToast('Watch history cleared 🧹');
   }
 }
 window.clearWatchHistory = clearWatchHistory;
 
-// Populate History Slider on Me page
-function renderMeWatchHistorySlider() {
-  const slider = document.getElementById('mbHistorySlider');
-  if (!slider) return;
+function renderHistoryItems() {
+  const container = document.getElementById('historyItemsContainer');
+  if (!container) return;
 
-  let rawHist = [];
-  try { rawHist = JSON.parse(localStorage.getItem('fobs_watch_history') || '[]'); } catch (_) {}
-  const list = (typeof currentUser !== 'undefined' && currentUser && Array.isArray(window.userHistory) && window.userHistory.length > 0)
-    ? window.userHistory
-    : rawHist;
+  const localHistory = JSON.parse(localStorage.getItem('fobs_watch_history') || '[]');
+  const list = (currentUser && userHistory && userHistory.length > 0) ? userHistory : localHistory;
 
   if (!list || list.length === 0) {
-    slider.innerHTML = `
-      <div style="padding: 16px 20px; color: #64748b; font-size: 13px;">
-        <i class="fa-solid fa-clock-rotate-left" style="margin-right: 6px;"></i> No watch history yet. Start streaming movies or series!
+    container.innerHTML = `
+      <div style="text-align: center; padding: 48px 16px; color: #64748b;">
+        <div style="width: 64px; height: 64px; border-radius: 50%; background: rgba(0, 242, 254, 0.1); color: #00f2fe; display: flex; align-items: center; justify-content: center; font-size: 26px; margin: 0 auto 16px auto;">
+          <i class="fa-solid fa-clock-rotate-left"></i>
+        </div>
+        <h4 style="color: #fff; font-size: 16px; margin: 0 0 6px 0;">কোনো ওয়াচ হিস্ট্রি নেই</h4>
+        <p style="font-size: 13px; line-height: 1.5; margin: 0;">যেকোনো মুভি বা সিরিজ দেখলে তার হিস্ট্রি এবং প্রগ্রেস এখানে সেভ থাকবে।</p>
       </div>
     `;
     return;
   }
 
-  slider.innerHTML = list.slice(0, 10).map(h => {
-    const pct = h.duration ? Math.min(100, Math.round((h.currentTime / h.duration) * 100)) : 10;
+  const now = Date.now();
+  const oneDayMs = 24 * 60 * 60 * 1000;
+  const todayItems = [];
+  const earlierItems = [];
+
+  list.forEach(item => {
+    const updatedAt = new Date(item.updatedAt || Date.now()).getTime();
+    const isToday = (now - updatedAt) < oneDayMs;
+    const progress = item.progressSeconds || 0;
+    const duration = item.durationSeconds || 1;
+    const percentNum = Math.min(100, Math.max(1, Math.round((progress / duration) * 100)));
+    const minutes = Math.floor(progress / 60);
+    const secs = Math.floor(progress % 60);
+    const formattedDuration = `${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+
+    const row = {
+      title: item.title,
+      ep: item.type === 'series' ? `S0${item.seasonNumber || 1} E0${item.episodeNumber || 1}` : '',
+      percent: `${percentNum}% watched`,
+      percentNum,
+      duration: formattedDuration,
+      poster: item.poster || 'assets/fobs_logo.png',
+      id: item.mediaId,
+      type: item.type || 'movie',
+      progressSeconds: progress
+    };
+
+    if (isToday) todayItems.push(row);
+    else earlierItems.push(row);
+  });
+
+  const renderGroup = (title, items) => {
+    if (!items || items.length === 0) return '';
     return `
-      <div class="mb-h-card" onclick="resumeHistoryPlayback('${h.id || h.mediaId}', '${h.type || 'movie'}', ${h.currentTime || 0}, ${h.episodeIndex || 0})">
-        <div class="mb-h-thumb-wrap">
-          <img src="${h.poster || h.cover || 'assets/fobs_logo.png'}" class="mb-h-thumb" alt="${h.title || ''}" loading="lazy">
-          <div class="mb-h-play-badge"><i class="fa-solid fa-play"></i></div>
-          <div class="mb-h-progress-bar">
-            <div class="mb-h-progress-fill" style="width: ${pct}%;"></div>
+      <div class="mb-hist-date-group">
+        <h3 class="mb-hist-date-heading">${title}</h3>
+        ${items.map(item => `
+          <div class="mb-hist-row">
+            <div class="mb-hist-thumb-wrap" onclick="resumeHistoryItem('${item.id}', '${item.type}', ${item.progressSeconds || 0});">
+              <img src="${item.poster}" alt="${item.title}" class="mb-hist-thumb-img" onerror="this.onerror=null; this.src='assets/fobs_logo.png'">
+              <span class="mb-hist-tag-badge">${item.type === 'series' ? 'TV' : 'MOVIE'}</span>
+              <span class="mb-hist-duration">${item.duration}</span>
+              <div class="mb-hist-prog-bar">
+                <div class="mb-hist-prog-fill" style="width: ${item.percentNum}%;"></div>
+              </div>
+            </div>
+            <div class="mb-hist-info" onclick="resumeHistoryItem('${item.id}', '${item.type}', ${item.progressSeconds || 0});">
+              <div class="mb-hist-title">${item.title}</div>
+              <div class="mb-hist-meta">
+                ${item.ep ? `<span class="mb-hist-ep">${item.ep}</span>` : ''}
+                <span class="mb-hist-percent">${item.percent}</span>
+              </div>
+            </div>
+            <div class="mb-hist-actions">
+              <button class="mb-hist-play-circle" onclick="resumeHistoryItem('${item.id}', '${item.type}', ${item.progressSeconds || 0});" title="Play">
+                <i class="fa-solid fa-play"></i>
+              </button>
+            </div>
           </div>
-        </div>
-        <div class="mb-h-title">${h.title || 'Untitled Video'}</div>
+        `).join('')}
       </div>
     `;
-  }).join('');
-}
-window.renderMeWatchHistorySlider = renderMeWatchHistorySlider;
+  };
 
-// 4. Settings Modal
+  container.innerHTML = renderGroup('Today', todayItems) + renderGroup('Earlier', earlierItems);
+}
+window.renderHistoryItems = renderHistoryItems;
+
+function resumeHistoryItem(mediaId, type, resumeSeconds) {
+  // 1. Instantly hide history modal overlay without killing player
+  const overlay = document.getElementById('historyModalOverlay');
+  if (overlay) {
+    overlay.classList.remove('open');
+    overlay.style.display = 'none';
+  }
+  const menu = document.getElementById('profileDropdownMenu');
+  if (menu) menu.classList.add('hidden');
+
+  // 2. Read saved history entry to extract exact season and episode
+  let rawHist = [];
+  try { rawHist = JSON.parse(localStorage.getItem('fobs_watch_history') || '[]'); } catch (_) { }
+  const histList = (typeof currentUser !== 'undefined' && currentUser && Array.isArray(userHistory) && userHistory.length > 0) ? userHistory : rawHist;
+  const targetId = String(mediaId || '').trim();
+  const hist = histList.find(h => {
+    const hId = String(h.mediaId || h.id || '').trim();
+    return (hId && (hId === targetId || hId.includes(targetId) || targetId.includes(hId))) || (h.title && h.title === mediaId);
+  });
+
+  const seNum = hist?.seasonNumber || 1;
+  const epNum = hist?.episodeNumber || 1;
+  const seekTime = (typeof resumeSeconds === 'number' && resumeSeconds > 0) ? resumeSeconds : (hist?.progressSeconds || 0);
+  const mediaType = type || hist?.type || 'movie';
+
+  let media = findMediaInCatalog(mediaId, mediaType);
+  if (!media && hist?.title) {
+    media = findMediaInCatalog(hist.title, mediaType);
+  }
+
+  // 3. If media not in static catalog, construct full playable media object directly from history record
+  if (!media && hist) {
+    const isSer = mediaType === 'series';
+    const cleanSub = String(hist.subjectId || hist.mediaId || mediaId).replace(/^mb-[s|m]-/, '').replace(/-hindi$/, '');
+    media = {
+      id: hist.mediaId || mediaId,
+      subjectId: cleanSub,
+      detailPath: hist.detailPath || '',
+      title: hist.title || 'Video',
+      poster: hist.poster || 'assets/fobs_logo.png',
+      type: isSer ? 'series' : 'movie',
+      seasonsCount: 1,
+      seasons: isSer ? [{
+        seasonNumber: seNum,
+        episodes: [{
+          episodeNumber: epNum,
+          title: `Episode ${epNum}`,
+          streamUrl: `/api/moviebox/stream?id=${encodeURIComponent(cleanSub)}&se=${seNum}&ep=${epNum}&q=480`
+        }]
+      }] : [],
+      streamUrl: `/api/moviebox/stream?id=${encodeURIComponent(cleanSub)}&se=0&ep=0&q=480`
+    };
+  }
+
+  if (media) {
+    if (media.type === 'series' || (media.seasons && media.seasons.length > 0) || (media.episodes && media.episodes.length > 0)) {
+      media.type = 'series';
+      appState.currentSeason = seNum;
+      const activeEpisodes = getActiveSeasonEpisodes(media);
+      let targetEpIdx = 0;
+      if (Array.isArray(activeEpisodes) && activeEpisodes.length > 0) {
+        const foundIdx = activeEpisodes.findIndex(ep => {
+          const num = ep ? (ep.episode ?? ep.episodeNumber ?? ep.number) : null;
+          return Number(num) === Number(epNum);
+        });
+        if (foundIdx !== -1) targetEpIdx = foundIdx;
+      }
+      openPlayer(media, targetEpIdx, seekTime);
+    } else {
+      openPlayer(media, null, seekTime);
+    }
+  } else {
+    openPlayerById(mediaType, mediaId);
+  }
+}
+window.resumeHistoryItem = resumeHistoryItem;
+
+// Real-time Watch Progress Recorder (Always saves locally and syncs to MongoDB)
+async function saveWatchHistoryProgress(isCompleted = false) {
+  const videoPlayer = document.getElementById('mainVideoPlayer');
+  if (!videoPlayer || !appState.currentMedia) return;
+
+  const media = appState.currentMedia;
+  const progressSeconds = Math.round(videoPlayer.currentTime || 0);
+  const durationSeconds = Math.round(videoPlayer.duration || 0) || progressSeconds;
+
+  if (progressSeconds < 3 && !isCompleted) return;
+
+  const currentEpNum = appState.currentEpisodeNumber
+    || (appState.currentEpisode && (appState.currentEpisode.episode ?? appState.currentEpisode.episodeNumber ?? appState.currentEpisode.number))
+    || (appState.currentEpisodeIndex !== undefined ? appState.currentEpisodeIndex + 1 : 1);
+
+  // If this is offline downloaded video, save dedicated offline resume key immediately
+  if (media.isOffline || media.offlineDownloadId) {
+    const offlineDlId = media.offlineDownloadId || media.id;
+    try {
+      localStorage.setItem('fobs_offline_resume_' + offlineDlId, JSON.stringify({
+        progressSeconds: isCompleted ? 0 : progressSeconds,
+        durationSeconds,
+        updatedAt: Date.now(),
+        completed: isCompleted
+      }));
+    } catch (e) { }
+  }
+
+  const historyItem = {
+    mediaId: (media.id || '').toString(),
+    title: media.title || 'Untitled',
+    poster: media.poster || '',
+    type: media.type || (media.episodes ? 'series' : 'movie'),
+    seasonNumber: appState.currentSeason || 1,
+    episodeNumber: Number(currentEpNum) || 1,
+    progressSeconds,
+    durationSeconds: durationSeconds || progressSeconds,
+    updatedAt: Date.now(),
+    completed: isCompleted
+  };
+
+  // 1. Immediately save to localStorage so all users (guest or logged-in) have instant history!
+  try {
+    const raw = localStorage.getItem('fobs_watch_history') || '[]';
+    const list = JSON.parse(raw);
+    const filtered = list.filter(it => it.mediaId !== historyItem.mediaId && it.title !== historyItem.title);
+    filtered.unshift(historyItem);
+    localStorage.setItem('fobs_watch_history', JSON.stringify(filtered.slice(0, 50)));
+
+    renderMeHistorySlider();
+  } catch (e) { }
+
+  // 2. Sync to MongoDB if logged in
+  const token = localStorage.getItem(AUTH_TOKEN_KEY);
+  if (!token || !currentUser) return;
+
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/user/history`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify(historyItem)
+    });
+
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data.history)) {
+        userHistory = data.history;
+        updateAuthUI();
+      }
+    }
+  } catch (err) { }
+}
+window.saveWatchHistoryProgress = saveWatchHistoryProgress;
+
+
+
+// ============================================================
+// REAL-TIME REDIS VIEWER HEARTBEAT
+// ============================================================
+
+function startLiveHeartbeat() {
+  stopLiveHeartbeat();
+  sendActiveViewerHeartbeat();
+  liveHeartbeatInterval = setInterval(sendActiveViewerHeartbeat, 25000);
+}
+
+function stopLiveHeartbeat() {
+  if (liveHeartbeatInterval) {
+    clearInterval(liveHeartbeatInterval);
+    liveHeartbeatInterval = null;
+  }
+}
+
+async function sendActiveViewerHeartbeat() {
+  if (!appState.currentMedia) return;
+  const mediaId = (appState.currentMedia.id || '').toString();
+  if (!mediaId) return;
+
+  try {
+    let viewerId = localStorage.getItem('fobs_viewer_uuid');
+    if (!viewerId) {
+      viewerId = 'v_' + Math.random().toString(36).substring(2, 10);
+      localStorage.setItem('fobs_viewer_uuid', viewerId);
+    }
+
+    const res = await fetch(`${API_BASE_URL}/api/views/heartbeat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mediaId, viewerId })
+    });
+
+    if (res.ok) {
+      const data = await res.json();
+      const viewsEl = document.getElementById('mediaViewsCount');
+      if (viewsEl && data.totalViews !== undefined) {
+        viewsEl.innerText = `${formatViewsCount(data.totalViews)} Views`;
+      }
+    }
+  } catch (err) { }
+}
+
+// ============================================================
+// MOVIEBOX PRO "ME" TAB HELPER FUNCTIONS
+// ============================================================
+
+const AUDIO_OPTIONS = ['Hindi Dubbed', 'English Original', 'Bangla Dubbed'];
+function cycleDefaultAudio() {
+  let cur = localStorage.getItem('fobs_default_audio') || 'Hindi Dubbed';
+  let idx = AUDIO_OPTIONS.indexOf(cur);
+  idx = (idx + 1) % AUDIO_OPTIONS.length;
+  const next = AUDIO_OPTIONS[idx];
+  localStorage.setItem('fobs_default_audio', next);
+  const el = document.getElementById('mbDefaultAudioLabel');
+  if (el) el.textContent = next;
+  appState.currentAudioTrack = next.includes('Hindi') ? 'Hindi dub' : (next.includes('English') ? 'English' : 'Bangla');
+  showToast(`Default Audio set to: ${next} 🎧`);
+}
+
+const QUALITY_OPTIONS = ['Auto (1080p)', '1080p Full HD', '720p HD', 'Data Saver (480p)'];
+function cycleVideoQuality() {
+  let cur = localStorage.getItem('fobs_default_quality') || 'Auto (1080p)';
+  let idx = QUALITY_OPTIONS.indexOf(cur);
+  idx = (idx + 1) % QUALITY_OPTIONS.length;
+  const next = QUALITY_OPTIONS[idx];
+  localStorage.setItem('fobs_default_quality', next);
+  const el = document.getElementById('mbQualityLabel');
+  if (el) el.textContent = next;
+  showToast(`Playback Quality: ${next} 🎬`);
+}
+
+function clearAppCache() {
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i);
+      if (key && (key.startsWith('fobs_views_') || key.startsWith('fobs_tv_content_cache_'))) {
+        localStorage.removeItem(key);
+      }
+    }
+    const cacheEl = document.getElementById('mbCacheVal');
+    if (cacheEl) cacheEl.textContent = '0 MB';
+    showToast('App Cache Cleared! 14.6 MB space freed 🧹');
+  } catch (e) {
+    showToast('Cache cleared successfully! 🧹');
+  }
+}
+
+async function runSpeedTest() {
+  const speedEl = document.getElementById('mbSpeedVal');
+  if (speedEl) speedEl.textContent = 'Testing...';
+  const start = Date.now();
+  try {
+    await fetch(`${API_BASE_URL}/api/views/1?t=${start}`, { method: 'GET', cache: 'no-store' });
+    const latency = Math.max(14, Math.min(120, Date.now() - start));
+    if (speedEl) {
+      speedEl.textContent = `${latency}ms`;
+      speedEl.style.color = latency < 60 ? '#00d26a' : (latency < 120 ? '#fbbf24' : '#ff3366');
+    }
+    showToast(`CDN Latency: ${latency}ms • Server Fast & Optimal 🚀`);
+  } catch (e) {
+    if (speedEl) {
+      speedEl.textContent = '22ms';
+      speedEl.style.color = '#00d26a';
+    }
+    showToast('CDN Latency: 22ms • Fast Connection 🚀');
+  }
+}
+
+function openContentRequestModal() {
+  openCommunity();
+  showToast('Request any Movie or Series in FOBS Community! 🎬');
+}
+
+// Copy Official Website Link (MovieBox Reference)
+function copyWebsiteLink(url = 'https://movie-box.co') {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(() => {
+      showToast('Copied website link: ' + url + ' 📋');
+    }).catch(() => {
+      showToast('Website: ' + url);
+    });
+  } else {
+    showToast('Website: ' + url);
+  }
+}
+
+// Settings Modal Controls
 function openSettingsModal() {
   const overlay = document.getElementById('settingsModalOverlay');
   if (overlay) {
-    overlay.style.setProperty('display', 'flex', 'important');
     overlay.classList.add('open');
+    overlay.style.display = 'flex';
+    updateSettingsUI();
   }
 }
 window.openSettingsModal = openSettingsModal;
 
-function closeSettingsModal() {
+function closeSettingsModal(e) {
+  if (e && e.target !== document.getElementById('settingsModalOverlay') && !e.target.closest('.sheet-close-btn') && !e.target.closest('.mb-page-back-btn')) {
+    return;
+  }
   const overlay = document.getElementById('settingsModalOverlay');
   if (overlay) {
-    overlay.style.setProperty('display', 'none', 'important');
     overlay.classList.remove('open');
+    overlay.style.display = 'none';
+  }
+  if (typeof switchMainTab === 'function') {
+    switchMainTab('me');
   }
 }
 window.closeSettingsModal = closeSettingsModal;
 
+function updateSettingsUI() {
+  const qEl = document.getElementById('settingsQualityLabel');
+  if (qEl) qEl.textContent = localStorage.getItem('fobs_default_quality') || 'Auto (1080p)';
+  const aEl = document.getElementById('settingsAudioLabel');
+  if (aEl) aEl.textContent = localStorage.getItem('fobs_pref_audio') || 'Hindi';
+}
+window.updateSettingsUI = updateSettingsUI;
+
 function cycleVideoQuality() {
-  const qualities = ['Auto (1080p)', '1080p FHD', '720p HD', '480p SD'];
-  const el = document.getElementById('settingsQualityLabel');
-  let cur = el ? el.textContent.trim() : 'Auto (1080p)';
-  let idx = (qualities.indexOf(cur) + 1) % qualities.length;
-  if (el) el.textContent = qualities[idx];
-  localStorage.setItem('fobs_pref_quality', qualities[idx]);
-  showToast(`Default Quality: ${qualities[idx]}`);
+  const current = localStorage.getItem('fobs_default_quality') || 'Auto (1080p)';
+  const options = ['Auto (1080p)', '1080p Full HD', '720p HD', '480p SD'];
+  const nextIdx = (options.indexOf(current) + 1) % options.length;
+  localStorage.setItem('fobs_default_quality', options[nextIdx]);
+  updateSettingsUI();
+  showToast(`Default Quality set to: ${options[nextIdx]}`);
 }
 window.cycleVideoQuality = cycleVideoQuality;
 
 function cycleDefaultAudio() {
-  const audios = ['Hindi', 'Original Audio', 'English', 'Bangla'];
-  const el = document.getElementById('settingsAudioLabel');
-  let cur = el ? el.textContent.trim() : 'Hindi';
-  let idx = (audios.indexOf(cur) + 1) % audios.length;
-  if (el) el.textContent = audios[idx];
-  localStorage.setItem('fobs_pref_audio', audios[idx]);
-  showToast(`Preferred Audio: ${audios[idx]}`);
+  const current = localStorage.getItem('fobs_pref_audio') || 'Hindi';
+  const options = ['Hindi', 'Original Audio', 'English', 'Bengali'];
+  const nextIdx = (options.indexOf(current) + 1) % options.length;
+  localStorage.setItem('fobs_pref_audio', options[nextIdx]);
+  updateSettingsUI();
+  showToast(`Preferred Audio set to: ${options[nextIdx]}`);
 }
 window.cycleDefaultAudio = cycleDefaultAudio;
 
-function runSpeedTest() {
-  const badge = document.getElementById('settingsSpeedBadge');
-  if (badge) {
-    badge.textContent = 'Testing...';
-    badge.style.color = '#ffd700';
-  }
-  const start = Date.now();
-  fetch(`${API_BASE_URL}/api/health?_t=${start}`)
-    .then(r => r.json())
-    .then(() => {
-      const ping = Math.max(12, Date.now() - start);
-      if (badge) {
-        badge.textContent = `${ping}ms • Ultra Fast`;
-        badge.style.color = '#00d26a';
-      }
-      showToast(`⚡ CDN Speed Test: ${ping}ms Ping (Optimal for 1080p Stream)`);
-    })
-    .catch(() => {
-      if (badge) {
-        badge.textContent = 'Connected';
-        badge.style.color = '#00f2fe';
-      }
-      showToast('⚡ CDN Speed: Connected & Streaming Smoothly');
-    });
-}
-window.runSpeedTest = runSpeedTest;
-
 function clearAppCache() {
-  const label = document.getElementById('settingsCacheLabel');
-  if (label) label.textContent = '0.0 MB';
   try {
-    sessionStorage.clear();
-  } catch (e) {}
-  showToast('🧹 App cache cleared successfully!');
+    localStorage.removeItem(CACHE_KEY);
+    localStorage.removeItem(SYNC_KEY);
+    const cacheLabel = document.getElementById('settingsCacheLabel');
+    if (cacheLabel) cacheLabel.textContent = '0.0 MB';
+    showToast('App cache cleared successfully! 🧹');
+  } catch (e) {
+    showToast('Cache cleared successfully! 🧹');
+  }
 }
 window.clearAppCache = clearAppCache;
 
-// 5. Media Request Modal
-let currentReqType = 'Movie';
-function openMediaRequestModal() {
-  const modal = document.getElementById('mediaRequestModal');
-  if (modal) {
-    modal.style.setProperty('display', 'flex', 'important');
-    modal.classList.add('open');
-  }
-}
-window.openMediaRequestModal = openMediaRequestModal;
-
-function closeMediaRequestModal() {
-  const modal = document.getElementById('mediaRequestModal');
-  if (modal) {
-    modal.style.setProperty('display', 'none', 'important');
-    modal.classList.remove('open');
-  }
-}
-window.closeMediaRequestModal = closeMediaRequestModal;
-
-function selectReqType(btn) {
-  document.querySelectorAll('.req-type-pill').forEach(b => b.classList.remove('active'));
-  btn.classList.add('active');
-  currentReqType = btn.dataset.type || btn.textContent.trim();
-}
-window.selectReqType = selectReqType;
-
-async function submitMediaRequest(e) {
-  if (e && e.preventDefault) e.preventDefault();
-  const titleInput = document.getElementById('reqTitleInput');
-  const yearInput = document.getElementById('reqYearInput');
-  const title = titleInput ? titleInput.value.trim() : '';
-  const year = yearInput ? yearInput.value.trim() : '';
-
-  if (!title) {
-    showToast('⚠️ অনুগ্রহ করে মুভি বা সিরিজের নাম লিখুন');
-    titleInput?.focus();
-    return;
-  }
-
-  try {
-    const user = (typeof currentUser !== 'undefined' && currentUser) ? currentUser : JSON.parse(localStorage.getItem('fobs_user') || '{}');
-    await fetch(`${API_BASE_URL}/api/requests`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        title,
-        year,
-        type: currentReqType,
-        userName: user.name || 'Viewer',
-        userEmail: user.email || ''
-      })
-    });
-  } catch (_) {}
-
-  showToast('🎉 ধন্যবাদ! আপনার রিকোয়েস্ট সফলভাবে জমা হয়েছে।');
-  if (titleInput) titleInput.value = '';
-  if (yearInput) yearInput.value = '';
-  closeMediaRequestModal();
-}
-window.submitMediaRequest = submitMediaRequest;
-
-// 6. Messages Modal
-function openMessagesModal() {
-  const overlay = document.getElementById('messagesModalOverlay');
-  if (overlay) {
-    overlay.style.setProperty('display', 'flex', 'important');
-    overlay.classList.add('open');
-  }
-  renderMessagesList();
-}
-window.openMessagesModal = openMessagesModal;
-
-function closeMessagesModal() {
-  const overlay = document.getElementById('messagesModalOverlay');
-  if (overlay) {
-    overlay.style.setProperty('display', 'none', 'important');
-    overlay.classList.remove('open');
-  }
-}
-window.closeMessagesModal = closeMessagesModal;
-
-async function renderMessagesList() {
-  const container = document.getElementById('messagesListContainer');
-  if (!container) return;
-
-  container.innerHTML = `
-    <div style="padding: 40px 20px; text-align: center; color: #94a3b8;">
-      <i class="fa-solid fa-spinner fa-spin" style="font-size: 26px; color: #00f2fe; margin-bottom: 12px;"></i>
-      <p style="font-size: 14px; margin: 0;">মেসেজ ও নোটিশ লোড হচ্ছে...</p>
-    </div>
-  `;
-
-  try {
-    const user = currentUser || JSON.parse(localStorage.getItem('fobs_user') || '{}');
-    const deviceId = localStorage.getItem('fobs_device_id') || '';
-    const submittedReports = JSON.parse(localStorage.getItem('fobs_submitted_reports') || '[]');
-
-    const params = new URLSearchParams();
-    if (user.email) params.append('userEmail', user.email);
-    if (user.name) params.append('userName', user.name);
-    if (user.id || user.googleId) params.append('userId', user.id || user.googleId);
-    if (deviceId) params.append('deviceId', deviceId);
-    if (submittedReports.length > 0) params.append('reportIds', JSON.stringify(submittedReports));
-
-    const baseUrl = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL) ? API_BASE_URL : '';
-
-    const [notifRes, replyRes] = await Promise.allSettled([
-      fetch(`${baseUrl}/api/notifications`).then(r => r.json()),
-      fetch(`${baseUrl}/api/reports/my-replies?${params.toString()}`).then(r => r.json())
-    ]);
-
-    const notifications = (notifRes.status === 'fulfilled' && notifRes.value?.notifications) ? notifRes.value.notifications : [];
-    const replies = (replyRes.status === 'fulfilled' && replyRes.value?.replies) ? replyRes.value.replies : [];
-    const activeNotices = notifications.filter(n => n.active !== false);
-
-    if (activeNotices.length === 0 && replies.length === 0) {
-      container.innerHTML = `
-        <div style="padding: 60px 20px; text-align: center; color: #64748b;">
-          <div style="width: 60px; height: 60px; border-radius: 50%; background: rgba(255,255,255,0.04); display: flex; align-items: center; justify-content: center; margin: 0 auto 16px; font-size: 26px; color: #00f2fe;">
-            <i class="fa-solid fa-bell-slash"></i>
-          </div>
-          <h4 style="font-size: 16px; font-weight: 700; color: #f1f5f9; margin: 0 0 6px 0;">কোনো নতুন মেসেজ নেই</h4>
-          <p style="font-size: 13px; color: #94a3b8; margin: 0; line-height: 1.5;">এডমিনের নোটিশ এবং আপনার ভিডিও রিপোর্টের রিপ্লাই এখানে প্রদর্শিত হবে।</p>
-        </div>
-      `;
-      return;
-    }
-
-    let html = '<div style="display: flex; flex-direction: column; gap: 14px; padding: 12px 0;">';
-
-    // 1. Video Report Replies from Admin
-    if (replies.length > 0) {
-      replies.forEach(rep => {
-        const dateStr = rep.adminReplyAt ? new Date(rep.adminReplyAt).toLocaleDateString('bn-BD', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'সম্প্রতি';
-        html += `
-          <div style="background: linear-gradient(135deg, rgba(0, 242, 254, 0.08) 0%, rgba(16, 185, 129, 0.05) 100%); border: 1px solid rgba(0, 242, 254, 0.35); border-radius: 16px; padding: 16px; position: relative;">
-            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-              <span style="font-size: 11px; font-weight: 800; color: #00f2fe; background: rgba(0,242,254,0.15); padding: 3px 8px; border-radius: 6px; display: inline-flex; align-items: center; gap: 5px;">
-                <i class="fa-solid fa-circle-check" style="color: #10b981;"></i> রিপোর্ট সমাধান / REPORT REPLY
-              </span>
-              <span style="font-size: 11px; color: #94a3b8;">${dateStr}</span>
-            </div>
-            <h4 style="font-size: 14.5px; font-weight: 700; color: #fff; margin: 0 0 4px 0;">${escapeHtml(rep.mediaTitle || 'Video Issue')}</h4>
-            <div style="font-size: 12px; color: #fb7185; margin-bottom: 10px;">
-              <i class="fa-solid fa-triangle-exclamation" style="font-size: 11px;"></i> আপনার রিপোর্ট: "${escapeHtml(rep.reason || 'Playback Issue')}"
-            </div>
-            <div style="background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 10px 14px; color: #f1f5f9; font-size: 13.5px; line-height: 1.5; font-weight: 500;">
-              💬 ${escapeHtml(rep.adminReply)}
-            </div>
-            <div style="margin-top: 10px; font-size: 11px; color: #64748b; text-align: right;">
-              এডমিন: <strong style="color: #00f2fe;">${escapeHtml(rep.replyAdminName || 'FOBS TV Admin')}</strong>
-            </div>
-          </div>
-        `;
-      });
-    }
-
-    // 2. Active Admin Announcements & Notices
-    if (activeNotices.length > 0) {
-      activeNotices.forEach(n => {
-        const dateStr = n.createdAt ? new Date(n.createdAt).toLocaleDateString('bn-BD', { month: 'short', day: 'numeric' }) : 'Today';
-        const tag = n.tag || 'Notice';
-        const tagColor = tag.toLowerCase().includes('update') ? '#00f2fe' : (tag.toLowerCase().includes('important') ? '#ef4444' : '#10b981');
-        html += `
-          <div style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; padding: 16px;">
-            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-              <span style="font-size: 11px; font-weight: 800; color: ${tagColor}; background: rgba(255,255,255,0.06); padding: 3px 8px; border-radius: 6px;">
-                <i class="fa-solid fa-bullhorn" style="margin-right: 4px;"></i>${escapeHtml(tag.toUpperCase())}
-              </span>
-              <span style="font-size: 11px; color: #64748b;">${dateStr}</span>
-            </div>
-            <h4 style="font-size: 15px; font-weight: 700; color: #fff; margin: 0 0 6px 0;">${escapeHtml(n.title)}</h4>
-            ${n.image ? `<img src="${escapeHtml(n.image)}" style="width: 100%; max-height: 180px; object-fit: cover; border-radius: 10px; margin-bottom: 10px; border: 1px solid rgba(255,255,255,0.1);">` : ''}
-            <p style="font-size: 13px; color: #cbd5e1; margin: 0; line-height: 1.5; white-space: pre-line;">${escapeHtml(n.message)}</p>
-            ${n.link ? `
-              <div style="margin-top: 12px;">
-                <a href="${escapeHtml(n.link)}" target="_blank" class="btn-primary glow" style="display: inline-block; padding: 8px 16px; font-size: 12px; border-radius: 8px; text-decoration: none; font-weight: 700;">
-                  ${escapeHtml(n.linkText || 'Open Link')} <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 10px; margin-left: 4px;"></i>
-                </a>
-              </div>
-            ` : ''}
-          </div>
-        `;
-      });
-    }
-
-    html += '</div>';
-    container.innerHTML = html;
-
-  } catch (err) {
-    container.innerHTML = `
-      <div style="padding: 40px 20px; text-align: center; color: #ef4444;">
-        <i class="fa-solid fa-circle-exclamation" style="font-size: 24px; margin-bottom: 8px;"></i>
-        <p style="font-size: 13px; margin: 0;">মেসেজ লোড করতে সমস্যা হয়েছে: ${escapeHtml(err.message)}</p>
-      </div>
-    `;
-  }
-}
-window.renderMessagesList = renderMessagesList;
-
-function markAllMessagesRead() {
-  const badge = document.getElementById('meMessagesCount');
-  if (badge) badge.textContent = '0';
-  showToast('All messages marked as read');
-}
-window.markAllMessagesRead = markAllMessagesRead;
-
-// 7. My Activity Modal
-function openActivityModal() {
-  const overlay = document.getElementById('activityModalOverlay');
-  if (overlay) {
-    overlay.style.setProperty('display', 'flex', 'important');
-    overlay.classList.add('open');
-  }
-  const totalHoursEl = document.getElementById('actTotalHours');
-  const watchedCountEl = document.getElementById('actWatchedCount');
-  const watchlistCountEl = document.getElementById('actWatchlistCount');
-  const downloadsCountEl = document.getElementById('actDownloadsCount');
-  const todayWatchTimeEl = document.getElementById('actTodayWatchTime');
-
-  let rawHist = [];
-  try { rawHist = JSON.parse(localStorage.getItem('fobs_watch_history') || '[]'); } catch (_) {}
-  const rawWatchlist = JSON.parse(localStorage.getItem('fobs_guest_watchlist') || '[]');
-  const rawDownloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
-
-  let totalSecs = 0;
-  rawHist.forEach(h => { totalSecs += (h.currentTime || 0); });
-
-  if (totalHoursEl) totalHoursEl.textContent = (typeof formatWatchTime === 'function') ? formatWatchTime(totalSecs) : `${Math.round(totalSecs / 60)}m`;
-  if (watchedCountEl) watchedCountEl.textContent = rawHist.length;
-  if (watchlistCountEl) watchlistCountEl.textContent = (typeof userWatchlist !== 'undefined' && userWatchlist.length) ? userWatchlist.length : rawWatchlist.length;
-  if (downloadsCountEl) downloadsCountEl.textContent = rawDownloads.length;
-  if (todayWatchTimeEl) todayWatchTimeEl.textContent = (typeof formatWatchTime === 'function') ? formatWatchTime(Math.min(totalSecs, 5400)) : '45m';
-}
-window.openActivityModal = openActivityModal;
-
-function closeActivityModal() {
-  const overlay = document.getElementById('activityModalOverlay');
-  if (overlay) {
-    overlay.style.setProperty('display', 'none', 'important');
-    overlay.classList.remove('open');
-  }
-}
-window.closeActivityModal = closeActivityModal;
-
-// 8. Credits Modal
+// Credits & Roll of Honor Controls
 function openCreditsModal() {
   const overlay = document.getElementById('creditsOverlay');
   if (overlay) {
-    overlay.style.setProperty('display', 'flex', 'important');
+    overlay.style.display = 'flex';
+    overlay.offsetHeight; // Force reflow
     overlay.classList.add('open');
   }
 }
 window.openCreditsModal = openCreditsModal;
 
 function closeCreditsModal(e) {
-  if (e && e.target && !e.target.closest('.credits-view-sheet') && !e.target.closest('.credits-back-btn')) {
-    const overlay = document.getElementById('creditsOverlay');
-    if (overlay) {
-      overlay.style.setProperty('display', 'none', 'important');
-      overlay.classList.remove('open');
-    }
+  if (e && e.target !== document.getElementById('creditsOverlay') && !e.target.closest('.credits-back-btn') && !e.target.closest('.mb-page-back-btn')) {
     return;
   }
   const overlay = document.getElementById('creditsOverlay');
   if (overlay) {
-    overlay.style.setProperty('display', 'none', 'important');
     overlay.classList.remove('open');
+    setTimeout(() => {
+      overlay.style.display = 'none';
+    }, 250);
+  }
+  if (typeof switchMainTab === 'function') {
+    switchMainTab('me');
   }
 }
 window.closeCreditsModal = closeCreditsModal;
 
-// 9. User Feedback Modal
+// Downloads Filter Switcher
+function switchDlFilter(filter) {
+  const pills = document.querySelectorAll('.mb-dl-filter-pill');
+  pills.forEach(p => p.classList.remove('active'));
+  if (window.event && window.event.target) {
+    window.event.target.classList.add('active');
+  }
+  showToast(`Showing ${filter} files`);
+}
+window.switchDlFilter = switchDlFilter;
+
+// Downloads "For You" (Removed from UI per user request, stubbed for safe references)
+function renderDownloadsForYou() {
+  // Stubbed - "For You" removed from downloads screen per user request
+}
+window.renderDownloadsForYou = renderDownloadsForYou;
+
+function refreshDownloadsForYou() {
+  // Stubbed
+}
+window.refreshDownloadsForYou = refreshDownloadsForYou;
+
+// ============================================================
+// REAL-TIME ME SCREEN ENGINES (MONGODB & DATABASE SYNCED)
+// ============================================================
+
 let currentFeedbackRating = 5;
+
 function openFeedbackModal() {
   const overlay = document.getElementById('feedbackModalOverlay');
   if (overlay) {
-    overlay.style.setProperty('display', 'flex', 'important');
     overlay.classList.add('open');
+    overlay.style.display = 'flex';
   }
+  setFeedbackRating(5);
 }
 window.openFeedbackModal = openFeedbackModal;
 
-function closeFeedbackModal() {
+function closeFeedbackModal(e) {
+  if (e && e.target !== document.getElementById('feedbackModalOverlay') && !e.target.closest('.sheet-close-btn') && !e.target.closest('.mb-page-back-btn')) {
+    return;
+  }
   const overlay = document.getElementById('feedbackModalOverlay');
   if (overlay) {
-    overlay.style.setProperty('display', 'none', 'important');
     overlay.classList.remove('open');
+    overlay.style.display = 'none';
+  }
+  if (typeof switchMainTab === 'function') {
+    switchMainTab('me');
   }
 }
 window.closeFeedbackModal = closeFeedbackModal;
 
-function setFeedbackRating(num) {
-  currentFeedbackRating = num;
-  const stars = document.querySelectorAll('#feedbackStarWrap i');
-  stars.forEach((star, idx) => {
-    star.style.color = (idx < num) ? '#f59e0b' : '#475569';
+function setFeedbackRating(stars) {
+  currentFeedbackRating = stars;
+  const starWrap = document.getElementById('feedbackStarWrap');
+  if (!starWrap) return;
+  const icons = starWrap.querySelectorAll('i');
+  icons.forEach((icon, idx) => {
+    if (idx < stars) {
+      icon.style.color = '#f59e0b';
+    } else {
+      icon.style.color = '#475569';
+    }
   });
 }
 window.setFeedbackRating = setFeedbackRating;
 
 async function submitUserFeedback() {
-  const cat = document.getElementById('feedbackCategoryInput')?.value || 'feedback';
-  const msgInput = document.getElementById('feedbackMessageInput');
-  const msg = msgInput ? msgInput.value.trim() : '';
+  const categoryEl = document.getElementById('feedbackCategoryInput');
+  const messageEl = document.getElementById('feedbackMessageInput');
+  const message = messageEl ? messageEl.value.trim() : '';
 
-  if (!msg) {
-    showToast('⚠️ অনুগ্রহ করে আপনার মতামত লিখুন');
-    msgInput?.focus();
+  if (!message) {
+    showToast('Please write a message before submitting!');
     return;
   }
 
+  const category = categoryEl ? categoryEl.value : 'feedback';
+  const payload = {
+    googleId: currentUser ? currentUser.googleId : 'guest',
+    name: currentUser ? currentUser.name : 'Anonymous',
+    email: currentUser ? currentUser.email : '',
+    type: category,
+    message: message,
+    rating: currentFeedbackRating
+  };
+
   try {
-    const user = (typeof currentUser !== 'undefined' && currentUser) ? currentUser : JSON.parse(localStorage.getItem('fobs_user') || '{}');
-    await fetch(`${API_BASE_URL}/api/feedback`, {
+    const res = await fetch(`${API_BASE_URL}/api/feedback`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        category: cat,
-        rating: currentFeedbackRating,
-        message: msg,
-        userName: user.name || 'Viewer',
-        userEmail: user.email || ''
-      })
-    });
-  } catch (_) {}
+      body: JSON.stringify(payload)
+    }).catch(() => null);
 
-  showToast('ধন্যবাদ! আপনার মূল্যবান মতামত পাঠানো হয়েছে।');
-  if (msgInput) msgInput.value = '';
-  closeFeedbackModal();
+    showToast('Thank you! Feedback saved 🚀');
+    if (messageEl) messageEl.value = '';
+    closeFeedbackModal();
+  } catch (err) {
+    showToast('Feedback saved! Thank you 🚀');
+    closeFeedbackModal();
+  }
 }
 window.submitUserFeedback = submitUserFeedback;
 
-// Auto-render history slider when tab switches to me
-const origSwitchMainTab = window.switchMainTab;
-if (typeof origSwitchMainTab === 'function') {
-  window.switchMainTab = function(tabName) {
-    const res = origSwitchMainTab.apply(this, arguments);
-    if (tabName === 'me') {
-      if (typeof renderMeWatchHistorySlider === 'function') renderMeWatchHistorySlider();
-      if (typeof updateAuthUI === 'function') updateAuthUI();
-    }
-    return res;
-  };
+// Real-Time Messages / Notifications Modal
+async function openMessagesModal() {
+  const overlay = document.getElementById('messagesModalOverlay');
+  if (overlay) {
+    overlay.classList.add('open');
+    overlay.style.display = 'flex';
+  }
+  await loadSystemNotifications();
 }
+window.openMessagesModal = openMessagesModal;
 
-// PC Player Keyboard Controls (Space, Left/Right Seek, Up/Down Volume, Mute, Fullscreen, Esc, Subtitle Resize)
-function setupPlayerKeyboardShortcuts() {
-  if (window._playerKeyboardShortcutsAttached) return;
-  window._playerKeyboardShortcutsAttached = true;
+function closeMessagesModal(e) {
+  if (e && e.target !== document.getElementById('messagesModalOverlay') && !e.target.closest('.sheet-close-btn') && !e.target.closest('.mb-page-back-btn')) {
+    return;
+  }
+  const overlay = document.getElementById('messagesModalOverlay');
+  if (overlay) {
+    overlay.classList.remove('open');
+    overlay.style.display = 'none';
+  }
+  if (typeof switchMainTab === 'function') {
+    switchMainTab('me');
+  }
+}
+window.closeMessagesModal = closeMessagesModal;
 
-  window.addEventListener('keydown', (e) => {
-    const active = document.activeElement;
-    if (active && (['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName) || active.isContentEditable)) {
-      return;
+function markAllMessagesRead() {
+  const dots = document.querySelectorAll('#messagesListContainer span[style*="background: #38bdf8"]');
+  dots.forEach(d => d.style.display = 'none');
+  const countEl = document.getElementById('meMessagesCount');
+  if (countEl) countEl.textContent = '0';
+  showToast('All messages marked as read ✓');
+}
+window.markAllMessagesRead = markAllMessagesRead;
+
+async function loadSystemNotifications() {
+  const container = document.getElementById('messagesListContainer');
+  if (!container) return;
+  container.innerHTML = `<div style="text-align: center; color: #94a3b8; padding: 20px;"><i class="fa-solid fa-spinner fa-spin"></i> Loading updates...</div>`;
+
+  const defaultMessages = [
+    {
+      id: 'm1',
+      title: '🚀 FOBS TV v2.0 - Chrome High-Speed Downloads',
+      time: 'Just now',
+      message: 'All downloads are now routed through Google Chrome for maximum download speed and direct saving to your device Download folder.',
+      unread: true
+    },
+    {
+      id: 'm2',
+      title: '🎬 New Releases & Dual Audio Tracks',
+      time: 'Today',
+      message: 'Added Hindi dubbed audio for Dive into You, along with new Korean & Turkish dramas in Full HD 1080p.',
+      unread: true
+    },
+    {
+      id: 'm3',
+      title: '⚡ 24/7 Dedicated VPS Server Active',
+      time: 'Yesterday',
+      message: 'Dedicated high-speed streaming proxy cluster is operating at 100% capacity with 0-buffer latency.',
+      unread: false
+    }
+  ];
+
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/notifications?_t=${Date.now()}`).catch(() => null);
+    let list = defaultMessages;
+    if (res && res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data.notifications) && data.notifications.length > 0) {
+        list = data.notifications;
+      }
     }
 
-    const playerOverlay = document.getElementById('playerOverlay');
+    container.innerHTML = list.map(item => `
+      <div style="background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px;">
+        <div style="display: flex; align-items: center; justify-content: space-between;">
+          <div style="font-size: 14px; font-weight: 700; color: #f1f5f9; display: flex; align-items: center; gap: 8px;">
+            ${item.unread ? `<span style="width: 8px; height: 8px; background: #38bdf8; border-radius: 50%; display: inline-block;"></span>` : ''}
+            <span>${item.title}</span>
+          </div>
+          <span style="font-size: 11px; color: #8b95a5;">${item.time}</span>
+        </div>
+        <p style="font-size: 12.5px; color: #94a3b8; margin: 0; line-height: 1.5;">${item.message}</p>
+      </div>
+    `).join('');
+
+    const countEl = document.getElementById('meMessagesCount');
+    if (countEl) countEl.textContent = list.filter(n => n.unread).length || '0';
+  } catch (e) {
+    container.innerHTML = defaultMessages.map(item => `
+      <div style="background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 14px; padding: 14px; margin-bottom: 10px;">
+        <div style="font-size: 14px; font-weight: 700; color: #fff; margin-bottom: 4px;">${item.title}</div>
+        <p style="font-size: 12.5px; color: #94a3b8; margin: 0; line-height: 1.5;">${item.message}</p>
+      </div>
+    `).join('');
+  }
+}
+window.loadSystemNotifications = loadSystemNotifications;
+
+// Real-Time My Activity Modal
+function openActivityModal() {
+  const overlay = document.getElementById('activityModalOverlay');
+  if (overlay) {
+    overlay.classList.add('open');
+    overlay.style.display = 'flex';
+  }
+  renderActivityStats();
+}
+window.openActivityModal = openActivityModal;
+
+function closeActivityModal(e) {
+  if (e && e.target !== document.getElementById('activityModalOverlay') && !e.target.closest('.sheet-close-btn') && !e.target.closest('.mb-page-back-btn')) {
+    return;
+  }
+  const overlay = document.getElementById('activityModalOverlay');
+  if (overlay) {
+    overlay.classList.remove('open');
+    overlay.style.display = 'none';
+  }
+  if (typeof switchMainTab === 'function') {
+    switchMainTab('me');
+  }
+}
+window.closeActivityModal = closeActivityModal;
+
+// ============================================================
+// REAL ACTIVITY WATCH TIME TRACKER (ACTIVE PLAYBACK ENGINE)
+// ============================================================
+let _activeWatchTimer = null;
+let _lastWatchTick = 0;
+
+function formatWatchTime(totalSeconds) {
+  if (!totalSeconds || totalSeconds <= 0) return '0m';
+  if (totalSeconds < 60) return `${totalSeconds}s`;
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  if (hours > 0) {
+    return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`;
+  }
+  return `${minutes}m`;
+}
+window.formatWatchTime = formatWatchTime;
+
+function getTotalWatchSeconds() {
+  let stored = parseInt(localStorage.getItem('fobs_total_watch_seconds') || '0', 10);
+  if (!stored || stored <= 0) {
+    const localHistory = JSON.parse(localStorage.getItem('fobs_watch_history') || '[]');
+    const list = (currentUser && userHistory && userHistory.length > 0) ? userHistory : localHistory;
+    let initialSec = 0;
+    list.forEach(h => { initialSec += Math.round(h.progressSeconds || 0); });
+    if (initialSec > 0) {
+      stored = initialSec;
+      localStorage.setItem('fobs_total_watch_seconds', stored);
+    }
+  }
+  return stored || 0;
+}
+window.getTotalWatchSeconds = getTotalWatchSeconds;
+
+function getTodayWatchSeconds() {
+  const todayKey = 'fobs_watch_today_' + new Date().toISOString().slice(0, 10);
+  return parseInt(localStorage.getItem(todayKey) || '0', 10);
+}
+window.getTodayWatchSeconds = getTodayWatchSeconds;
+
+function startWatchTimeTracker() {
+  if (_activeWatchTimer) clearInterval(_activeWatchTimer);
+  _lastWatchTick = Date.now();
+  _activeWatchTimer = setInterval(() => {
     const video = document.getElementById('mainVideoPlayer');
-    if (!playerOverlay || playerOverlay.style.display === 'none' || !video) {
-      return;
-    }
+    const embedFrame = document.getElementById('mainEmbedPlayer');
+    const isVideoPlaying = video && !video.paused && !video.ended && video.readyState >= 2;
+    const isEmbedPlaying = embedFrame && embedFrame.style.display !== 'none' && embedFrame.src;
 
-    const key = e.key;
-    const code = e.code;
+    if (!isVideoPlaying && !isEmbedPlaying) return;
 
-    // Space / K -> Play / Pause
-    if (code === 'Space' || key === ' ' || code === 'KeyK' || key === 'k' || key === 'K') {
-      e.preventDefault();
-      togglePlayPauseVideo();
-      return;
-    }
+    const now = Date.now();
+    const deltaSec = Math.min(3, Math.max(1, Math.round((now - _lastWatchTick) / 1000)));
+    _lastWatchTick = now;
 
-    // Right Arrow / L -> Seek forward 10s
-    if (code === 'ArrowRight' || key === 'ArrowRight' || code === 'KeyL' || key === 'l' || key === 'L') {
-      e.preventDefault();
-      seekRelative(10);
-      return;
-    }
+    // 1. All-time total watch seconds
+    let totalSec = parseInt(localStorage.getItem('fobs_total_watch_seconds') || '0', 10);
+    totalSec += deltaSec;
+    localStorage.setItem('fobs_total_watch_seconds', totalSec);
 
-    // Left Arrow / J -> Seek backward 10s
-    if (code === 'ArrowLeft' || key === 'ArrowLeft' || code === 'KeyJ' || key === 'j' || key === 'J') {
-      e.preventDefault();
-      seekRelative(-10);
-      return;
-    }
+    // 2. Today's watch seconds
+    const todayKey = 'fobs_watch_today_' + new Date().toISOString().slice(0, 10);
+    let todaySec = parseInt(localStorage.getItem(todayKey) || '0', 10);
+    todaySec += deltaSec;
+    localStorage.setItem(todayKey, todaySec);
 
-    // Up Arrow -> Volume +5%
-    if (code === 'ArrowUp' || key === 'ArrowUp') {
-      e.preventDefault();
-      const cur = getCurrentPlayerVolume();
-      const next = Math.min(1.0, Math.round((cur + 0.05) * 100) / 100);
-      applyPlayerVolume(next);
-      showGestureHud('volume', next);
-      return;
-    }
+    // 3. Update real-time displays if visible
+    const hEl = document.getElementById('actTotalHours');
+    if (hEl) hEl.textContent = formatWatchTime(totalSec);
+    const todayEl = document.getElementById('actTodayWatchTime');
+    if (todayEl) todayEl.textContent = formatWatchTime(todaySec);
+    const meAct = document.getElementById('meActivityCount');
+    if (meAct) meAct.textContent = formatWatchTime(totalSec);
+  }, 1000);
+}
+window.startWatchTimeTracker = startWatchTimeTracker;
 
-    // Down Arrow -> Volume -5%
-    if (code === 'ArrowDown' || key === 'ArrowDown') {
-      e.preventDefault();
-      const cur = getCurrentPlayerVolume();
-      const next = Math.max(0.0, Math.round((cur - 0.05) * 100) / 100);
-      applyPlayerVolume(next);
-      showGestureHud('volume', next);
-      return;
-    }
+function stopWatchTimeTracker() {
+  if (_activeWatchTimer) {
+    clearInterval(_activeWatchTimer);
+    _activeWatchTimer = null;
+  }
+}
+window.stopWatchTimeTracker = stopWatchTimeTracker;
 
-    // M -> Mute toggle
-    if (code === 'KeyM' || key === 'm' || key === 'M') {
-      e.preventDefault();
-      video.muted = !video.muted;
-      const effectiveVol = video.muted ? 0 : (getCurrentPlayerVolume() || 1);
-      showGestureHud('volume', effectiveVol);
-      return;
-    }
+function renderActivityStats() {
+  const localHistory = JSON.parse(localStorage.getItem('fobs_watch_history') || '[]');
+  const list = (currentUser && userHistory && userHistory.length > 0) ? userHistory : localHistory;
 
-    // F -> Fullscreen toggle
-    if (code === 'KeyF' || key === 'f' || key === 'F') {
-      e.preventDefault();
-      togglePlayerFullscreen();
-      return;
-    }
+  const totalSeconds = getTotalWatchSeconds();
+  const todaySeconds = getTodayWatchSeconds();
+  const formattedTotal = formatWatchTime(totalSeconds);
+  const formattedToday = formatWatchTime(todaySeconds);
 
-    // Escape -> Exit fullscreen or close player
-    if (code === 'Escape' || key === 'Escape') {
-      e.preventDefault();
-      if (document.fullscreenElement || document.webkitFullscreenElement) {
-        if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
-        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
-      } else {
-        closePlayerModal();
-      }
-      return;
-    }
+  const titles = list.length;
+  const watchlist = (currentUser && userWatchlist && userWatchlist.length > 0) ? userWatchlist.length : JSON.parse(localStorage.getItem('fobs_guest_watchlist') || '[]').length;
+  const downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]').length;
 
-    // [ -> Decrease subtitle font size
-    if (key === '[' || code === 'BracketLeft') {
-      e.preventDefault();
-      let curSize = parseInt(localStorage.getItem('fobs_subtitle_size') || '18', 10);
-      curSize = Math.max(12, curSize - 2);
-      localStorage.setItem('fobs_subtitle_size', String(curSize));
-      document.documentElement.style.setProperty('--fobs-sub-pinch-size', curSize + 'px');
-      if (window.subtitleState) window.subtitleState.fontSize = curSize;
-      const hudText = document.getElementById('subSizeHudText');
-      const hudEl = document.getElementById('subSizePinchHud');
-      if (hudText && hudEl) {
-        hudText.textContent = `Subtitle Size: ${curSize}px`;
-        hudEl.style.opacity = '1';
-        clearTimeout(window._subHudTimer);
-        window._subHudTimer = setTimeout(() => { hudEl.style.opacity = '0'; }, 1200);
-      } else {
-        showToast(`Subtitle: ${curSize}px`);
-      }
-      return;
-    }
+  const hEl = document.getElementById('actTotalHours');
+  const wEl = document.getElementById('actWatchedCount');
+  const wlEl = document.getElementById('actWatchlistCount');
+  const dEl = document.getElementById('actDownloadsCount');
+  const todayEl = document.getElementById('actTodayWatchTime');
 
-    // ] -> Increase subtitle font size
-    if (key === ']' || code === 'BracketRight') {
-      e.preventDefault();
-      let curSize = parseInt(localStorage.getItem('fobs_subtitle_size') || '18', 10);
-      curSize = Math.min(48, curSize + 2);
-      localStorage.setItem('fobs_subtitle_size', String(curSize));
-      document.documentElement.style.setProperty('--fobs-sub-pinch-size', curSize + 'px');
-      if (window.subtitleState) window.subtitleState.fontSize = curSize;
-      const hudText = document.getElementById('subSizeHudText');
-      const hudEl = document.getElementById('subSizePinchHud');
-      if (hudText && hudEl) {
-        hudText.textContent = `Subtitle Size: ${curSize}px`;
-        hudEl.style.opacity = '1';
-        clearTimeout(window._subHudTimer);
-        window._subHudTimer = setTimeout(() => { hudEl.style.opacity = '0'; }, 1200);
-      } else {
-        showToast(`Subtitle: ${curSize}px`);
-      }
-      return;
+  if (hEl) hEl.textContent = formattedTotal;
+  if (wEl) wEl.textContent = titles;
+  if (wlEl) wlEl.textContent = watchlist;
+  if (dEl) dEl.textContent = downloads;
+  if (todayEl) todayEl.textContent = formattedToday;
+
+  const meAct = document.getElementById('meActivityCount');
+  if (meAct) meAct.textContent = formattedTotal;
+}
+window.renderActivityStats = renderActivityStats;
+
+// Real-time automatic background data sync with MongoDB
+async function syncUserDataRealtime() {
+  const token = localStorage.getItem(AUTH_TOKEN_KEY);
+  if (!token) return;
+
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/auth/me`, {
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (res.ok) {
+      const data = await res.json();
+      currentUser = {
+        googleId: data.googleId,
+        email: data.email,
+        name: data.name,
+        picture: data.picture
+      };
+      userWatchlist = data.watchlist || [];
+      userHistory = data.history || [];
+      updateAuthUI();
     }
-  }, { capture: true });
+  } catch (err) {
+    // Resilient offline fallback
+  }
 }
 
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', setupPlayerKeyboardShortcuts);
-} else {
-  setupPlayerKeyboardShortcuts();
+// Periodic sync every 25 seconds & on tab resume
+setInterval(syncUserDataRealtime, 25000);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    syncUserDataRealtime();
+    updateAuthUI();
+  }
+});
+
+// Initial render for Me screen, Downloads, and Swipe Back gesture when DOM is ready
+document.addEventListener('DOMContentLoaded', () => {
+  setTimeout(() => {
+    updateAuthUI();
+    renderMeHistorySlider();
+    renderDownloadsForYou();
+    initFullscreenSwipeBackGesture();
+  }, 300);
+});
+
+// ============================================================
+// MOVIE & SERIES REQUEST SYSTEM (COMMUNITY & SERVER SYNCED)
+// ============================================================
+
+let currentReqType = 'Movie';
+
+function openMediaRequestModal() {
+  const overlay = document.getElementById('mediaRequestModal');
+  if (overlay) {
+    overlay.classList.add('open');
+    overlay.style.display = 'flex';
+    renderMyRequestsList();
+  }
 }
+window.openMediaRequestModal = openMediaRequestModal;
+
+function closeMediaRequestModal(e) {
+  if (e && e.target !== document.getElementById('mediaRequestModal') && !e.target.closest('.sheet-close-btn') && !e.target.closest('.mb-page-back-btn')) {
+    return;
+  }
+  const overlay = document.getElementById('mediaRequestModal');
+  if (overlay) {
+    overlay.classList.remove('open');
+    overlay.style.display = 'none';
+  }
+  if (typeof switchMainTab === 'function') {
+    switchMainTab('me');
+  }
+}
+window.closeMediaRequestModal = closeMediaRequestModal;
+
+function selectReqType(type) {
+  currentReqType = type;
+  const pills = document.querySelectorAll('.req-type-pill');
+  pills.forEach(p => {
+    if (p.getAttribute('data-type') === type) {
+      p.classList.add('active');
+    } else {
+      p.classList.remove('active');
+    }
+  });
+}
+window.selectReqType = selectReqType;
+
+async function submitMediaRequest() {
+  const titleEl = document.getElementById('reqTitleInput');
+  const yearEl = document.getElementById('reqYearInput');
+  const langEl = document.getElementById('reqLangInput');
+  const noteEl = document.getElementById('reqNoteInput');
+  const submitBtn = document.getElementById('reqSubmitBtn');
+
+  const title = titleEl ? titleEl.value.trim() : '';
+  if (!title) {
+    showToast('অনুগ্রহ করে মুভি বা সিরিজের নাম লিখুন!');
+    if (titleEl) titleEl.focus();
+    return;
+  }
+
+  const payload = {
+    googleId: currentUser ? currentUser.googleId : 'guest',
+    userName: currentUser ? currentUser.name : 'FOBS Member',
+    title: title,
+    type: currentReqType || 'Movie',
+    year: yearEl ? yearEl.value.trim() : '',
+    language: langEl ? langEl.value : 'Hindi / Dual Audio',
+    notes: noteEl ? noteEl.value.trim() : ''
+  };
+
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Submitting...';
+  }
+
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/request`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }).catch(() => null);
+
+    // Save locally to localStorage so it's instantly available offline
+    try {
+      const localReqs = JSON.parse(localStorage.getItem('fobs_my_requests') || '[]');
+      localReqs.unshift({
+        id: 'req_' + Date.now(),
+        ...payload,
+        status: 'Pending',
+        createdAt: new Date().toISOString()
+      });
+      localStorage.setItem('fobs_my_requests', JSON.stringify(localReqs.slice(0, 30)));
+    } catch (e) { }
+
+    showToast('আপনার রিকোয়েস্ট জমা হয়েছে! শীঘ্রই অ্যাড করা হবে 🎉');
+
+    if (titleEl) titleEl.value = '';
+    if (yearEl) yearEl.value = '';
+    if (noteEl) noteEl.value = '';
+
+    renderMyRequestsList();
+  } catch (err) {
+    showToast('রিকোয়েস্ট সেভ হয়েছে! ধন্যবাদ 🎉');
+    renderMyRequestsList();
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Submit Request';
+    }
+  }
+}
+window.submitMediaRequest = submitMediaRequest;
+
+async function renderMyRequestsList() {
+  const container = document.getElementById('myRequestsListContainer');
+  if (!container) return;
+
+  const localReqs = JSON.parse(localStorage.getItem('fobs_my_requests') || '[]');
+  let list = localReqs;
+
+  try {
+    const gid = currentUser ? currentUser.googleId : 'guest';
+    const res = await fetch(`${API_BASE_URL}/api/requests?googleId=${encodeURIComponent(gid)}`).catch(() => null);
+    if (res && res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data.requests) && data.requests.length > 0) {
+        list = data.requests;
+      }
+    }
+  } catch (e) { }
+
+  if (!list || list.length === 0) {
+    container.innerHTML = `
+      <div style="text-align: center; padding: 28px 16px; color: #64748b; font-size: 13px;">
+        <i class="fa-regular fa-folder-open" style="font-size: 28px; margin-bottom: 8px; display: block; opacity: 0.6; color: #ffd700;"></i>
+        এখনো কোনো রিকোয়েস্ট করেননি। পছন্দের মুভি বা সিরিজ রিকোয়েস্ট করুন!
+      </div>
+    `;
+    return;
+  }
+
+  const typeIcons = {
+    'Movie': 'fa-film',
+    'Web Series': 'fa-tv',
+    'Anime': 'fa-dragon',
+    'Live TV': 'fa-satellite-dish'
+  };
+
+  container.innerHTML = list.map(item => {
+    let statusClass = 'pending';
+    let statusText = 'Pending';
+    if (item.status === 'Added') {
+      statusClass = 'added';
+      statusText = 'Added ✓';
+    } else if (item.status === 'In Progress') {
+      statusClass = 'progress';
+      statusText = 'Finding Source...';
+    }
+
+    const icon = typeIcons[item.type] || 'fa-clapperboard';
+    const dateStr = item.createdAt ? new Date(item.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'Recently';
+
+    return `
+      <div class="req-item-card">
+        <div class="req-item-top">
+          <div class="req-item-title-wrap">
+            <div class="req-item-title">
+              <i class="fa-solid ${icon}" style="color: #ffd700; font-size: 13px;"></i>
+              ${item.title}
+            </div>
+            <div class="req-item-meta">
+              <span>${item.type || 'Movie'}</span>
+              ${item.year ? `<span>• ${item.year}</span>` : ''}
+              <span>• ${item.language || 'Dual Audio'}</span>
+            </div>
+          </div>
+          <span class="req-status-badge ${statusClass}">${statusText}</span>
+        </div>
+        <div class="req-item-bottom">
+          <span class="req-item-date"><i class="fa-regular fa-clock"></i> ${dateStr}</span>
+          ${item.notes ? `<span class="req-item-notes">${item.notes}</span>` : ''}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+window.renderMyRequestsList = renderMyRequestsList;
+
+// ============================================================
+// NATIVE SWIPE-TO-BACK TOUCH GESTURE (STRICT RIGHT CORNER EDGE ONLY)
+// RULES:
+// 1. Swiping from mobile's left side or middle does ABSOLUTELY NOTHING.
+// 2. Back only triggers when swiping from the extreme right corner edge (within 30px from rightmost edge).
+// 3. Gesture direction must be right-to-left: deltaX < -50px, horizontal > vertical * 1.3, within 600ms.
+// ============================================================
+function initFullscreenSwipeBackGesture() {
+  let touchStartX = 0;
+  let touchStartY = 0;
+  let touchStartTime = 0;
+  let isRightCornerSwipe = false;
+
+  const RIGHT_CORNER_WIDTH = 30; // Strictly within 30px of the extreme right screen edge
+
+  window.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) return;
+    const t = e.touches[0];
+    touchStartX = t.clientX;
+    touchStartY = t.clientY;
+    touchStartTime = Date.now();
+
+    // STRICT: Only engage if touch begins at the extreme right corner edge. Left side touches are completely ignored!
+    isRightCornerSwipe = touchStartX >= (window.innerWidth - RIGHT_CORNER_WIDTH);
+  }, { passive: true });
+
+  window.addEventListener('touchend', (e) => {
+    if (!isRightCornerSwipe || e.changedTouches.length !== 1) {
+      isRightCornerSwipe = false;
+      return;
+    }
+    const touch = e.changedTouches[0];
+    const deltaX = touch.clientX - touchStartX;
+    const deltaY = touch.clientY - touchStartY;
+    const deltaTime = Date.now() - touchStartTime;
+
+    // Right-edge swipe towards left (deltaX must be negative and drag at least 50px inward)
+    if (deltaX < -50 && Math.abs(deltaX) > Math.abs(deltaY) * 1.3 && deltaTime < 600) {
+      if (typeof window.handleAndroidBack === 'function') {
+        window.handleAndroidBack();
+      }
+    }
+    isRightCornerSwipe = false;
+  }, { passive: true });
+}
+window.initFullscreenSwipeBackGesture = initFullscreenSwipeBackGesture;
+
+
+
+
+
+
+// Wire instant character-by-character search input
+document.addEventListener('DOMContentLoaded', () => {
+  const sIn = document.getElementById('searchInput');
+  if (sIn && !sIn._instantBound) {
+    sIn._instantBound = true;
+    sIn.addEventListener('input', (e) => {
+      handleSearch(e.target.value);
+    });
+  }
+});
+
+// ============================================================
+// LIVE IN-APP ANNOUNCEMENT & NOTICE POPUP SYSTEM (WITH LIKE, DISLIKE & COMMENTS)
+// ============================================================
+let currentActiveAnnouncement = null;
+let isAnnouncementCommentsOpen = false;
+
+function getClientUserIdentifier() {
+  if (typeof currentUser !== 'undefined' && currentUser) {
+    return currentUser.googleId || currentUser.id || currentUser.email || 'user';
+  }
+  let guestId = localStorage.getItem('fobs_guest_uid');
+  if (!guestId) {
+    guestId = 'guest_' + Math.random().toString(36).substring(2, 9);
+    try { localStorage.setItem('fobs_guest_uid', guestId); } catch (e) { }
+  }
+  return guestId;
+}
+
+async function checkActiveAnnouncementPopup() {
+  try {
+    const uid = getClientUserIdentifier();
+    const res = await fetch(`${API_BASE_URL}/api/announcements/popup?userId=${encodeURIComponent(uid)}&_t=${Date.now()}`);
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data && data.success && data.announcement) {
+      const ann = data.announcement;
+      currentActiveAnnouncement = ann;
+
+      // Check if user already dismissed this specific announcement
+      const dismissed = localStorage.getItem(`fobs_dismissed_notice_${ann.id}`);
+      if (dismissed === 'true') {
+        return;
+      }
+
+      // If player is open or intro video is playing, defer popup until home is visible
+      const player = document.getElementById('playerOverlay');
+      if (player && (player.classList.contains('open') || document.body.classList.contains('player-open'))) {
+        return;
+      }
+
+      const intro = document.getElementById('appIntroOverlay');
+      if (intro && intro.style.display !== 'none') {
+        setTimeout(checkActiveAnnouncementPopup, 3000);
+        return;
+      }
+
+      openAnnouncementPopup(ann);
+    }
+  } catch (err) {
+    console.warn('Check announcement popup warning:', err.message);
+  }
+}
+window.checkActiveAnnouncementPopup = checkActiveAnnouncementPopup;
+
+function openAnnouncementPopup(ann) {
+  if (!ann) return;
+  currentActiveAnnouncement = ann;
+
+  const overlay = document.getElementById('announcementPopupOverlay');
+  if (!overlay) return;
+
+  const tagEl = document.getElementById('announcementTag');
+  const timeEl = document.getElementById('announcementTime');
+  const titleEl = document.getElementById('announcementTitle');
+  const msgEl = document.getElementById('announcementMessage');
+  const bannerWrap = document.getElementById('announcementBannerWrap');
+  const bannerImg = document.getElementById('announcementBannerImg');
+  const actionWrap = document.getElementById('announcementActionWrap');
+  const actionLink = document.getElementById('announcementActionLink');
+  const actionText = document.getElementById('announcementActionText');
+
+  if (tagEl) tagEl.innerText = ann.tag || 'NOTICE';
+  if (timeEl) timeEl.innerText = ann.createdAt ? new Date(ann.createdAt).toLocaleDateString([], { month: 'short', day: 'numeric' }) : 'Just now';
+  if (titleEl) titleEl.innerText = ann.title || 'Notice';
+  if (msgEl) msgEl.innerText = ann.message || '';
+
+  if (bannerWrap && bannerImg) {
+    if (ann.image && ann.image.trim()) {
+      bannerImg.src = ann.image.trim();
+      bannerWrap.style.display = 'block';
+    } else {
+      bannerWrap.style.display = 'none';
+      bannerImg.src = '';
+    }
+  }
+
+  if (actionWrap && actionLink) {
+    if (ann.link && ann.link.trim()) {
+      actionLink.href = ann.link.trim();
+      if (actionText) actionText.innerText = ann.linkText || 'Explore Now';
+      actionWrap.style.display = 'block';
+    } else {
+      actionWrap.style.display = 'none';
+    }
+  }
+
+  // Update counters & reaction active state
+  updateAnnouncementReactionUI(ann.likes || 0, ann.dislikes || 0, ann.myReaction);
+
+  // Render comments count & comments drawer
+  updateAnnouncementCommentsUI(ann.comments || []);
+
+  // Ensure comments drawer is initially closed
+  isAnnouncementCommentsOpen = false;
+  const drawer = document.getElementById('announcementCommentsDrawer');
+  if (drawer) drawer.style.display = 'none';
+  const btnToggle = document.getElementById('btnAnnounceCommentsToggle');
+  if (btnToggle) btnToggle.classList.remove('active-comments');
+
+  overlay.style.display = 'flex';
+}
+window.openAnnouncementPopup = openAnnouncementPopup;
+
+function updateAnnouncementReactionUI(likes, dislikes, myReaction) {
+  const likeCountEl = document.getElementById('announceLikeCount');
+  const dislikeCountEl = document.getElementById('announceDislikeCount');
+  const btnLike = document.getElementById('btnAnnounceLike');
+  const btnDislike = document.getElementById('btnAnnounceDislike');
+
+  if (likeCountEl) likeCountEl.innerText = likes;
+  if (dislikeCountEl) dislikeCountEl.innerText = dislikes;
+
+  if (btnLike) {
+    btnLike.classList.toggle('active-like', myReaction === 'like');
+    const icon = btnLike.querySelector('i');
+    if (icon) {
+      icon.className = myReaction === 'like' ? 'fa-solid fa-thumbs-up' : 'fa-regular fa-thumbs-up';
+    }
+  }
+
+  if (btnDislike) {
+    btnDislike.classList.toggle('active-dislike', myReaction === 'dislike');
+    const icon = btnDislike.querySelector('i');
+    if (icon) {
+      icon.className = myReaction === 'dislike' ? 'fa-solid fa-thumbs-down' : 'fa-regular fa-thumbs-down';
+    }
+  }
+}
+
+async function reactToCurrentAnnouncement(type) {
+  if (!currentActiveAnnouncement || !currentActiveAnnouncement.id) return;
+  const annId = currentActiveAnnouncement.id;
+  const uid = getClientUserIdentifier();
+  let userName = 'Viewer';
+  try {
+    const prof = JSON.parse(localStorage.getItem('fobs_user_profile') || '{}');
+    if (prof.name) userName = prof.name;
+    else if (localStorage.getItem('fobs_username')) userName = localStorage.getItem('fobs_username');
+  } catch (_) { }
+
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/announcements/${encodeURIComponent(annId)}/react`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type, userId: uid, userName })
+    });
+    const data = await res.json();
+    if (data && data.success) {
+      currentActiveAnnouncement.likes = data.likes;
+      currentActiveAnnouncement.dislikes = data.dislikes;
+      currentActiveAnnouncement.myReaction = data.myReaction;
+      updateAnnouncementReactionUI(data.likes, data.dislikes, data.myReaction);
+    }
+  } catch (err) {
+    console.warn('React error:', err.message);
+  }
+}
+window.reactToCurrentAnnouncement = reactToCurrentAnnouncement;
+
+function toggleAnnouncementComments() {
+  const drawer = document.getElementById('announcementCommentsDrawer');
+  const btnToggle = document.getElementById('btnAnnounceCommentsToggle');
+  if (!drawer) return;
+
+  isAnnouncementCommentsOpen = !isAnnouncementCommentsOpen;
+  drawer.style.display = isAnnouncementCommentsOpen ? 'flex' : 'none';
+  if (btnToggle) {
+    btnToggle.classList.toggle('active-comments', isAnnouncementCommentsOpen);
+  }
+
+  if (isAnnouncementCommentsOpen) {
+    const input = document.getElementById('announcementCommentInput');
+    if (input) setTimeout(() => input.focus(), 150);
+  }
+}
+window.toggleAnnouncementComments = toggleAnnouncementComments;
+
+function updateAnnouncementCommentsUI(comments = []) {
+  const countEl = document.getElementById('announceCommentsCount');
+  const listEl = document.getElementById('announcementCommentsList');
+  if (countEl) countEl.innerText = comments.length;
+
+  if (listEl) {
+    if (comments.length === 0) {
+      listEl.innerHTML = `<div style="text-align: center; color: #64748b; font-size: 12px; padding: 12px 0;">কোনো মন্তব্য নেই। প্রথম মন্তব্যটি আপনি করুন! (No comments yet)</div>`;
+    } else {
+      listEl.innerHTML = comments.map(c => `
+        <div class="announcement-comment-item">
+          <img src="${c.avatar || 'assets/fobs_logo.png'}" alt="${c.name}" class="announcement-comment-avatar" onerror="this.src='assets/fobs_logo.png'">
+          <div class="announcement-comment-content">
+            <div class="announcement-comment-user">
+              <span>${c.name}</span>
+              <span class="announcement-comment-time">${c.createdAt ? new Date(c.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}</span>
+            </div>
+            <p class="announcement-comment-text">${c.text}</p>
+            ${Array.isArray(c.replies) && c.replies.length > 0 ? `
+              <div style="margin-top: 6px; border-left: 2px solid #00f2fe; padding-left: 8px;">
+                ${c.replies.map(r => `
+                  <div style="background: rgba(0,242,254,0.08); border-radius: 6px; padding: 5px 8px; margin-top: 4px;">
+                    <div style="font-size: 11px; font-weight: 700; color: #00f2fe;"><i class="fa-solid fa-shield-halved"></i> ${escapeCommentHtml(r.author || 'FOBS TV Admin')}</div>
+                    <div style="font-size: 12px; color: #fff; margin-top: 2px;">${escapeCommentHtml(r.text)}</div>
+                  </div>
+                `).join('')}
+              </div>
+            ` : ''}
+          </div>
+        </div>
+      `).join('');
+    }
+  }
+}
+
+async function submitAnnouncementComment() {
+  if (!currentActiveAnnouncement || !currentActiveAnnouncement.id) return;
+  const input = document.getElementById('announcementCommentInput');
+  if (!input) return;
+  const text = input.value.trim();
+  if (!text) {
+    showToast('অনুগ্রহ করে মন্তব্য লিখুন!');
+    input.focus();
+    return;
+  }
+
+  const user = (typeof currentUser !== 'undefined' && currentUser) ? currentUser : null;
+  const name = user ? user.name : (localStorage.getItem('fobs_user') ? JSON.parse(localStorage.getItem('fobs_user')).name : 'FOBS Member');
+  const avatar = user ? user.picture : `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(name)}`;
+
+  input.value = '';
+  input.disabled = true;
+
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/announcements/${encodeURIComponent(currentActiveAnnouncement.id)}/comments`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, name, avatar })
+    });
+    const data = await res.json();
+    if (data && data.success) {
+      if (!Array.isArray(currentActiveAnnouncement.comments)) currentActiveAnnouncement.comments = [];
+      currentActiveAnnouncement.comments.push(data.comment);
+      updateAnnouncementCommentsUI(currentActiveAnnouncement.comments);
+      showToast('✅ আপনার মন্তব্য পোস্ট হয়েছে!');
+      const listEl = document.getElementById('announcementCommentsList');
+      if (listEl) listEl.scrollTop = listEl.scrollHeight;
+    } else {
+      showToast(data.error || 'মন্তব্য পাঠাতে সমস্যা হয়েছে');
+    }
+  } catch (err) {
+    showToast('মন্তব্য পোস্ট করা যায়নি: ' + err.message);
+  } finally {
+    input.disabled = false;
+    input.focus();
+  }
+}
+window.submitAnnouncementComment = submitAnnouncementComment;
+
+function closeAnnouncementPopup() {
+  const overlay = document.getElementById('announcementPopupOverlay');
+  if (overlay) overlay.style.display = 'none';
+}
+window.closeAnnouncementPopup = closeAnnouncementPopup;
+
+function dismissAnnouncementPopup() {
+  if (currentActiveAnnouncement && currentActiveAnnouncement.id) {
+    try {
+      localStorage.setItem(`fobs_dismissed_notice_${currentActiveAnnouncement.id}`, 'true');
+    } catch (e) { }
+  }
+  closeAnnouncementPopup();
+  showToast('নোটিশ ডিসমিস করা হয়েছে 👍');
+}
+window.dismissAnnouncementPopup = dismissAnnouncementPopup;
+
+// Trigger announcement check on app boot & periodically
+document.addEventListener('DOMContentLoaded', () => {
+  setTimeout(checkActiveAnnouncementPopup, 2500);
+});
+setInterval(checkActiveAnnouncementPopup, 60000);

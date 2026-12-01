@@ -3,7 +3,6 @@ package com.fobsmedia.tv;
 import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.graphics.Color;
-import android.graphics.Bitmap;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
 import android.os.Bundle;
@@ -31,7 +30,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.media.AudioManager;
-import android.media.audiofx.LoudnessEnhancer;
 import android.net.Uri;
 import android.os.Environment;
 import android.os.PowerManager;
@@ -67,7 +65,6 @@ public class MainActivity extends BridgeActivity {
 
     private LocalStreamServer localStreamServer;
     private NativeDownloadManager nativeDownloadManager;
-    private LoudnessEnhancer loudnessEnhancer = null;
 
     private void showDownloadNotification(String title) {
         try {
@@ -203,12 +200,6 @@ public class MainActivity extends BridgeActivity {
         }
 
         @Override
-        public Bitmap getDefaultVideoPoster() {
-            // Return transparent 1x1 bitmap to eliminate Android's default black oval play button
-            return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
-        }
-
-        @Override
         public void onShowCustomView(View view, CustomViewCallback callback) {
             WebView webView = getBridge() != null ? getBridge().getWebView() : null;
             if (webView != null) {
@@ -225,6 +216,10 @@ public class MainActivity extends BridgeActivity {
                             runOnUiThread(() -> {
                                 setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
                                 hideSystemUI();
+                                webView.evaluateJavascript(
+                                    "(function() { if (typeof window.enterFullscreenMode === 'function') window.enterFullscreenMode({ skipRotate: true }); })();",
+                                    null
+                                );
                             });
                         }
                     }
@@ -406,36 +401,8 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
-        public void setKeepScreenOn(boolean keepOn) {
-            runOnUiThread(() -> {
-                try {
-                    if (keepOn) {
-                        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                    } else {
-                        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                    }
-                    WebView wv = getBridge() != null ? getBridge().getWebView() : null;
-                    if (wv != null) wv.setKeepScreenOn(keepOn);
-                } catch (Exception ignored) {}
-            });
-        }
-
-        @JavascriptInterface
         public void setAudioBoost(int boostPercent) {
-            runOnUiThread(() -> {
-                try {
-                    AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-                    if (am != null) {
-                        int maxVol = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
-                        int safePercent = Math.max(0, Math.min(100, boostPercent));
-                        int vol = Math.max(0, Math.min(maxVol, Math.round((safePercent / 100.0f) * maxVol)));
-                        am.setStreamVolume(AudioManager.STREAM_MUSIC, vol, 0);
-                        if (loudnessEnhancer != null) {
-                            try { loudnessEnhancer.setEnabled(false); } catch (Exception ignored) {}
-                        }
-                    }
-                } catch (Exception ignored) {}
-            });
+            // Handled cleanly via HTML5 video volume to avoid hardware audio conflicts
         }
 
         @JavascriptInterface
@@ -685,42 +652,6 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
-        public String fetchDirectUrl(String urlStr) {
-            if (urlStr == null || urlStr.trim().isEmpty()) return "";
-            try {
-                java.net.URL u = new java.net.URL(urlStr);
-                java.net.HttpURLConnection conn = (java.net.HttpURLConnection) u.openConnection();
-                conn.setConnectTimeout(8000);
-                conn.setReadTimeout(12000);
-                conn.setRequestProperty("User-Agent", "TemporaryUserAgent");
-                conn.setRequestProperty("Accept", "*/*");
-                conn.connect();
-                int code = conn.getResponseCode();
-                if (code >= 200 && code < 300) {
-                    java.io.InputStream is = conn.getInputStream();
-                    byte[] header = new byte[2];
-                    java.io.PushbackInputStream pis = new java.io.PushbackInputStream(is, 2);
-                    int r = pis.read(header);
-                    if (r > 0) pis.unread(header, 0, r);
-                    java.io.InputStream streamToRead = pis;
-                    if (r >= 2 && (header[0] == (byte) 0x1f && header[1] == (byte) 0x8b)) {
-                        streamToRead = new java.util.zip.GZIPInputStream(pis);
-                    }
-                    java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
-                    byte[] buf = new byte[4096];
-                    int len;
-                    while ((len = streamToRead.read(buf)) != -1) {
-                        baos.write(buf, 0, len);
-                    }
-                    return baos.toString("UTF-8");
-                }
-            } catch (Exception e) {
-                android.util.Log.w("MainActivity", "fetchDirectUrl error: " + e.getMessage());
-            }
-            return "";
-        }
-
-        @JavascriptInterface
         public boolean saveLocalSubtitle(String id, String lang, String vttText) {
             if (nativeDownloadManager != null) {
                 return nativeDownloadManager.saveSubtitle(id, lang, vttText);
@@ -891,7 +822,6 @@ public class MainActivity extends BridgeActivity {
         }
 
         super.onCreate(savedInstanceState);
-        setVolumeControlStream(AudioManager.STREAM_MUSIC);
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         
         // Match status and navigation bar color with intro video background seamlessly (#020C1C)
@@ -908,7 +838,6 @@ public class MainActivity extends BridgeActivity {
             WebView webView = getBridge() != null ? getBridge().getWebView() : null;
             if (webView != null) {
                 webView.setBackgroundColor(Color.parseColor("#020C1C"));
-                webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
                 WebSettings settings = webView.getSettings();
                 settings.setMediaPlaybackRequiresUserGesture(false);
             }
@@ -1010,8 +939,6 @@ public class MainActivity extends BridgeActivity {
             WebView webView = getBridge().getWebView();
             if (webView == null) return;
 
-            webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
-
             // Maintain direct hardware compositor without offscreen buffering
             WebSettings settings = webView.getSettings();
             settings.setMediaPlaybackRequiresUserGesture(false);
@@ -1036,11 +963,6 @@ public class MainActivity extends BridgeActivity {
 
             webView.addJavascriptInterface(new WebAppInterface(), "AndroidApp");
             webView.addJavascriptInterface(new WebAppInterface(), "AndroidBridge");
-
-            if (customChromeClient == null) {
-                customChromeClient = new FullscreenWebChromeClient(getBridge());
-            }
-            webView.setWebChromeClient(customChromeClient);
 
             if (nativeDownloadManager != null) {
                 nativeDownloadManager.bindWebView(webView);
@@ -1074,12 +996,6 @@ public class MainActivity extends BridgeActivity {
             localStreamServer.stop();
             localStreamServer = null;
         }
-        try {
-            if (loudnessEnhancer != null) {
-                loudnessEnhancer.release();
-                loudnessEnhancer = null;
-            }
-        } catch (Exception ignored) {}
         super.onDestroy();
     }
 }

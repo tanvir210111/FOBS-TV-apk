@@ -2,34 +2,11 @@
 <html lang="en">
 
 <head>
-  <script>
-    (function() {
-      // Allow ONLY genuine official PC app (Electron), Smart TV, or Android APK
-      var ua = navigator.userAgent || '';
-      var isRealApp = Boolean(window.AndroidApp || window.AndroidBridge || window.Capacitor) ||
-                      Boolean(window.process && window.process.type) ||
-                      ua.indexOf('FOBS-TV-PC') !== -1 ||
-                      ua.indexOf('Electron') !== -1 ||
-                      /Android TV|GoogleTV|Leanback|SmartTV|Tizen|Web0S|BRAVIA|AFT|AppleTV/i.test(ua) ||
-                      location.search.indexOf('app=1') !== -1 ||
-                      location.search.indexOf('app=dev') !== -1;
-
-      if (!isRealApp && location.pathname !== '/download' && !location.pathname.startsWith('/admin')) {
-        try {
-          localStorage.removeItem('fobs_app');
-          document.cookie = 'fobs_app=; Path=/; Expires=Thu, 01 Jan 1970 00:00:01 GMT;';
-        } catch(_) {}
-        // Standard external web browser detected: redirect immediately to official download portal
-        window.location.replace('/download');
-      }
-    })();
-  </script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#020c1c" id="themeColorMeta">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="referrer" content="no-referrer-when-downgrade">
-  <meta name="clckd" content="1dcc164a90983ee8b0793038e072cdc2" />
   <title>FOBS TV - Live Streaming & Download App</title>
   <style>
     /* Critical First-Paint CSS: Eliminate white flash & preserve butter-smooth scrolling */
@@ -102,177 +79,6 @@
       pointer-events: none !important;
       display: none !important;
     }
-
-    /* RED RUNNING NOTICE MARQUEE TICKER (BREAKING NEWS STYLE) */
-    .running-notice-bar {
-      display: flex;
-      align-items: center;
-      background: linear-gradient(90deg, #991b1b 0%, #dc2626 40%, #ef4444 100%);
-      color: #ffffff;
-      height: 38px;
-      overflow: hidden;
-      cursor: pointer;
-      z-index: 99;
-      position: relative;
-      box-shadow: 0 2px 10px rgba(220, 38, 38, 0.45);
-      user-select: none;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.15);
-    }
-    .running-notice-badge {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      background: #7f1d1d;
-      color: #ffffff;
-      font-size: 11px;
-      font-weight: 800;
-      letter-spacing: 0.8px;
-      text-transform: uppercase;
-      padding: 0 12px;
-      height: 100%;
-      white-space: nowrap;
-      flex-shrink: 0;
-      box-shadow: 2px 0 8px rgba(0, 0, 0, 0.35);
-      z-index: 2;
-    }
-    .running-notice-badge .rn-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: #22c55e;
-      box-shadow: 0 0 8px #22c55e;
-      animation: rnPulse 1.2s infinite;
-    }
-    @keyframes rnPulse {
-      0% { transform: scale(0.9); opacity: 0.8; }
-      50% { transform: scale(1.3); opacity: 1; }
-      100% { transform: scale(0.9); opacity: 0.8; }
-    }
-    .running-notice-track {
-      flex: 1;
-      overflow: hidden;
-      white-space: nowrap;
-      position: relative;
-      display: flex;
-      align-items: center;
-      height: 100%;
-    }
-    .running-notice-text {
-      display: inline-block;
-      white-space: nowrap;
-      font-size: 13px;
-      font-weight: 600;
-      padding-left: 100%;
-      animation: tickerMarquee 26s linear infinite;
-    }
-    .running-notice-bar:hover .running-notice-text,
-    .running-notice-bar:active .running-notice-text {
-      animation-play-state: paused;
-    }
-    @keyframes tickerMarquee {
-      0% { transform: translate3d(0, 0, 0); }
-      100% { transform: translate3d(-100%, 0, 0); }
-    }
-    .running-notice-arrow {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      padding: 0 12px;
-      background: rgba(0, 0, 0, 0.2);
-      height: 100%;
-      font-size: 11px;
-      font-weight: 700;
-      flex-shrink: 0;
-      color: rgba(255, 255, 255, 0.9);
-      letter-spacing: 0.3px;
-    }
-    /* Running Notice Detail Modal */
-    .running-notice-modal-card {
-      background: #0f172a;
-      border: 1px solid rgba(239, 68, 68, 0.4);
-      border-radius: 18px;
-      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.8), 0 0 25px rgba(220, 38, 38, 0.25);
-      max-width: 480px;
-      width: 90%;
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-    }
-    .rn-modal-header {
-      background: linear-gradient(90deg, #991b1b, #dc2626);
-      padding: 14px 18px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-    .rn-modal-badge {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      color: #fff;
-      font-weight: 800;
-      font-size: 14px;
-    }
-    .rn-modal-close {
-      background: rgba(0, 0, 0, 0.25);
-      border: none;
-      color: #fff;
-      font-size: 22px;
-      line-height: 1;
-      width: 32px;
-      height: 32px;
-      border-radius: 50%;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .rn-modal-body {
-      padding: 20px 22px;
-      color: #f1f5f9;
-      max-height: 60vh;
-      overflow-y: auto;
-    }
-    .rn-modal-title {
-      font-size: 18px;
-      font-weight: 800;
-      margin: 0 0 8px 0;
-      color: #ffffff;
-      line-height: 1.4;
-    }
-    .rn-modal-meta {
-      font-size: 12px;
-      color: #94a3b8;
-      margin-bottom: 16px;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-      padding-bottom: 10px;
-    }
-    .rn-modal-content {
-      font-size: 14px;
-      line-height: 1.7;
-      color: #cbd5e1;
-      white-space: pre-wrap;
-    }
-    .rn-modal-footer {
-      padding: 14px 22px 18px;
-      background: rgba(0, 0, 0, 0.2);
-      border-top: 1px solid rgba(255, 255, 255, 0.06);
-      display: flex;
-      justify-content: flex-end;
-    }
-    .rn-modal-btn {
-      padding: 10px 22px;
-      background: linear-gradient(135deg, #dc2626, #b91c1c);
-      border: none;
-      border-radius: 10px;
-      color: #fff;
-      font-weight: 700;
-      font-size: 13.5px;
-      cursor: pointer;
-    }
   </style>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -282,7 +88,7 @@
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="apple-touch-icon" href="assets/fobs_logo.png">
   <link rel="stylesheet" href="style.css">
-  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest" defer></script>
 </head>
 
 <body>
@@ -307,71 +113,26 @@
     </div>
   </div>
 
-  <script>
-    // Fail-safe: Only triggers after 14 seconds if hardware completely fails to decode video
-    window._introInlineFailsafe = setTimeout(function() {
-      try {
-        var ov = document.getElementById('appIntroOverlay');
-        if (ov && !window._introFinished) {
-          if (typeof window.finishIntroAndShowApp === 'function') {
-            window.finishIntroAndShowApp();
-          } else {
-            ov.classList.add('fade-out');
-            ov.style.setProperty('display', 'none', 'important');
-            document.body.classList.remove('intro-active');
-            if (ov.parentNode) ov.parentNode.removeChild(ov);
-          }
-        }
-      } catch(e) {}
-    }, 14000);
-  </script>
-
   <!-- Mobile Frame Container -->
   <div class="app-container">
 
     <!-- Top Status Bar & App Header -->
     <header class="app-header">
       <div class="header-top-row">
-        <div class="brand-logo" onclick="switchMainTab('home')" style="cursor: pointer;" title="FOBS TV Home">
+        <div class="brand-logo" onclick="switchMainTab('home')">
           <img src="assets/fobs_logo_full.png" alt="FOBS TV" class="brand-logo-img">
         </div>
 
-        <!-- Desktop & TV Navigation Menu (Visible on PC & TV Widescreen) -->
-        <nav class="desktop-nav-menu">
-          <button class="nav-tab-pill active" data-tab="home" onclick="switchMainTab('home')">
-            <i class="fa-solid fa-house"></i> <span>Home</span>
-          </button>
-          <button class="nav-tab-pill" data-tab="movie" onclick="switchMainTab('movie')">
-            <i class="fa-solid fa-film"></i> <span>Movies</span>
-          </button>
-          <button class="nav-tab-pill" data-tab="series" onclick="switchMainTab('series')">
-            <i class="fa-solid fa-tv"></i> <span>Series</span>
-          </button>
-          <button class="nav-tab-pill" data-tab="livetv" onclick="switchMainTab('livetv')">
-            <i class="fa-solid fa-satellite-dish"></i> <span>Live TV</span>
-          </button>
-          <button class="nav-tab-pill" data-tab="anime" onclick="switchMainTab('anime')">
-            <i class="fa-solid fa-wand-magic-sparkles"></i> <span>Anime</span>
-          </button>
-        </nav>
-
-        <div class="header-right-actions">
-          <div class="search-bar-wrapper">
-            <i class="fa-solid fa-magnifying-glass search-icon"></i>
-            <input type="text" id="searchInput" placeholder="Search movies, series, anime..." autocomplete="off">
-            <button class="search-btn" onclick="handleSearch()">Search</button>
-          </div>
-
-          <button class="nav-me-btn tv-nav-item" id="desktopMeBtn" data-tab="me" onclick="switchMainTab('me')" title="My Profile & Settings">
-            <div class="nav-me-avatar"><i class="fa-solid fa-user"></i></div>
-            <span class="nav-me-label">Me</span>
-          </button>
-
-          <button id="headerUpdateBtn" class="header-update-btn hidden" onclick="openUpdateModal()" title="App Update Available">
-            <i class="fa-solid fa-cloud-arrow-down"></i>
-            <span class="update-pulse-badge"></span>
-          </button>
+        <div class="search-bar-wrapper">
+          <i class="fa-solid fa-magnifying-glass search-icon"></i>
+          <input type="text" id="searchInput" placeholder="Search movies, series, anime..." autocomplete="off">
+          <button class="search-btn" onclick="handleSearch()">Search</button>
         </div>
+
+        <button id="headerUpdateBtn" class="header-update-btn hidden" onclick="openUpdateModal()" title="App Update Available">
+          <i class="fa-solid fa-cloud-arrow-down"></i>
+          <span class="update-pulse-badge"></span>
+        </button>
       </div>
     </header>
 
@@ -383,17 +144,6 @@
       <button id="serverRetryBtn" class="status-retry-pill hidden" onclick="triggerManualSync()">Retry</button>
     </div>
 
-    <!-- Red Running Notice Bar (Notice Style Marquee Ticker) -->
-    <div id="runningNoticeBar" class="running-notice-bar" style="display: none;" onclick="openRunningNoticeDetail()">
-      <div class="running-notice-badge">
-        <span class="rn-dot"></span>
-        <span class="rn-label">📢 নোটিশ</span>
-      </div>
-      <div class="running-notice-track">
-        <div class="running-notice-text" id="runningNoticeTickerText"></div>
-      </div>
-    </div>
-
     <!-- Main Content Area -->
     <main class="main-content" id="mainContent">
 
@@ -403,9 +153,6 @@
         <div class="hero-slider-container" id="heroSliderContainer">
           <div class="hero-backdrop-track" id="heroBackdropTrack" onclick="handleActiveHeroClick('home')"></div>
           <div class="hero-gradient-overlay" onclick="handleActiveHeroClick('home')"></div>
-
-          <!-- Cinematic Widescreen Hero Spotlight Details (Option 1 Netflix Style) -->
-          <div class="hero-spotlight-details" id="heroSpotlightDetails"></div>
 
           <!-- Bottom 75% Active + 25% Next Peek Slider Track -->
           <div class="hero-bottom-slider">
@@ -433,40 +180,6 @@
                 class="fa-solid fa-chevron-right"></i></span>
           </div>
           <div class="horizontal-scroll" id="latestList">
-            <!-- Populated via JS -->
-          </div>
-        </div>
-
-        <!-- Section: Ongoing Series & Movies -->
-        <div class="content-section" id="ongoingSection">
-          <div class="section-header">
-            <h2 class="section-title"><i class="fa-solid fa-clock-rotate-left" style="color: #00f2fe; margin-right: 6px;"></i> Ongoing</h2>
-            <span class="section-more" onclick="openSectionDetail('ongoing', 'Ongoing')">All <i
-                class="fa-solid fa-chevron-right"></i></span>
-          </div>
-          <div class="horizontal-scroll" id="ongoingList">
-            <!-- Populated via JS -->
-          </div>
-        </div>
-
-        <!-- Section: Bangla Subtitle -->
-        <div class="content-section" id="homeBanglaSubSection" style="display: none;">
-          <div class="section-header">
-            <h2 class="section-title"><i class="fa-solid fa-closed-captioning" style="color: #22c55e; margin-right: 6px;"></i> Bangla Subtitle</h2>
-            <span class="section-more" onclick="openSectionDetail('bangla-subtitle', 'Bangla Subtitle')">All <i class="fa-solid fa-chevron-right"></i></span>
-          </div>
-          <div class="horizontal-scroll" id="homeBanglaSubList">
-            <!-- Populated via JS -->
-          </div>
-        </div>
-
-        <!-- Section: FOBS Team Special -->
-        <div class="content-section" id="homeFobsSpecialSection" style="display: none;">
-          <div class="section-header">
-            <h2 class="section-title"><i class="fa-solid fa-gem" style="color: #f59e0b; margin-right: 6px;"></i> FOBS Team Special</h2>
-            <span class="section-more" onclick="openSectionDetail('fobs-special', 'FOBS Team Special')">All <i class="fa-solid fa-chevron-right"></i></span>
-          </div>
-          <div class="horizontal-scroll" id="homeFobsSpecialList">
             <!-- Populated via JS -->
           </div>
         </div>
@@ -566,9 +279,6 @@
           <div class="hero-backdrop-track" id="movieHeroBackdropTrack" onclick="handleActiveHeroClick('movie')"></div>
           <div class="hero-gradient-overlay" onclick="handleActiveHeroClick('movie')"></div>
 
-          <!-- Cinematic Widescreen Hero Spotlight Details -->
-          <div class="hero-spotlight-details" id="movieHeroSpotlightDetails"></div>
-
           <!-- Bottom 75% Active + 25% Next Peek Slider Track -->
           <div class="hero-bottom-slider">
             <div class="hero-cards-track" id="movieHeroCardsTrack"></div>
@@ -586,6 +296,7 @@
           </div>
         </div>
 
+
         <!-- Section: Recently Added -->
         <div class="content-section">
           <div class="section-header">
@@ -593,28 +304,6 @@
             <span class="section-more" onclick="openSectionDetail('movie-recent', 'Recently Added Movies')">All <i class="fa-solid fa-chevron-right"></i></span>
           </div>
           <div class="horizontal-scroll" id="movieRecentList">
-            <!-- Populated via JS -->
-          </div>
-        </div>
-
-        <!-- Section: Bangla Subtitle (Movies) -->
-        <div class="content-section" id="movieBanglaSubSection" style="display: none;">
-          <div class="section-header">
-            <h2 class="section-title"><i class="fa-solid fa-closed-captioning" style="color: #22c55e; margin-right: 6px;"></i> Bangla Subtitle</h2>
-            <span class="section-more" onclick="openSectionDetail('movie-bangla-sub', 'Bangla Subtitle Movies')">All <i class="fa-solid fa-chevron-right"></i></span>
-          </div>
-          <div class="horizontal-scroll" id="movieBanglaSubList">
-            <!-- Populated via JS -->
-          </div>
-        </div>
-
-        <!-- Section: FOBS Team Special (Movies) -->
-        <div class="content-section" id="movieFobsSpecialSection" style="display: none;">
-          <div class="section-header">
-            <h2 class="section-title"><i class="fa-solid fa-gem" style="color: #f59e0b; margin-right: 6px;"></i> FOBS Team Special</h2>
-            <span class="section-more" onclick="openSectionDetail('movie-fobs-special', 'FOBS Team Special Movies')">All <i class="fa-solid fa-chevron-right"></i></span>
-          </div>
-          <div class="horizontal-scroll" id="movieFobsSpecialList">
             <!-- Populated via JS -->
           </div>
         </div>
@@ -707,9 +396,6 @@
           </div>
         </div>
 
-        <!-- Dynamic Auto-Created Movie Sections (e.g. Qatar, Thai, Hong Kong, etc.) -->
-        <div id="dynamicMovieSections"></div>
-
         <!-- Section: Others Movies -->
         <div class="content-section">
           <div class="section-header">
@@ -746,9 +432,6 @@
           <div class="hero-backdrop-track" id="seriesHeroBackdropTrack" onclick="handleActiveHeroClick('series')"></div>
           <div class="hero-gradient-overlay" onclick="handleActiveHeroClick('series')"></div>
 
-          <!-- Cinematic Widescreen Hero Spotlight Details -->
-          <div class="hero-spotlight-details" id="seriesHeroSpotlightDetails"></div>
-
           <!-- Bottom 75% Active + 25% Next Peek Slider Track -->
           <div class="hero-bottom-slider">
             <div class="hero-cards-track" id="seriesHeroCardsTrack"></div>
@@ -773,28 +456,6 @@
             <span class="section-more" onclick="openSectionDetail('series-recent', 'Recently Added Series')">All <i class="fa-solid fa-chevron-right"></i></span>
           </div>
           <div class="horizontal-scroll" id="seriesRecentList">
-            <!-- Populated via JS -->
-          </div>
-        </div>
-
-        <!-- Section: Bangla Subtitle (Series) -->
-        <div class="content-section" id="seriesBanglaSubSection" style="display: none;">
-          <div class="section-header">
-            <h2 class="section-title"><i class="fa-solid fa-closed-captioning" style="color: #22c55e; margin-right: 6px;"></i> Bangla Subtitle</h2>
-            <span class="section-more" onclick="openSectionDetail('series-bangla-sub', 'Bangla Subtitle Series')">All <i class="fa-solid fa-chevron-right"></i></span>
-          </div>
-          <div class="horizontal-scroll" id="seriesBanglaSubList">
-            <!-- Populated via JS -->
-          </div>
-        </div>
-
-        <!-- Section: FOBS Team Special (Series) -->
-        <div class="content-section" id="seriesFobsSpecialSection" style="display: none;">
-          <div class="section-header">
-            <h2 class="section-title"><i class="fa-solid fa-gem" style="color: #f59e0b; margin-right: 6px;"></i> FOBS Team Special</h2>
-            <span class="section-more" onclick="openSectionDetail('series-fobs-special', 'FOBS Team Special Series')">All <i class="fa-solid fa-chevron-right"></i></span>
-          </div>
-          <div class="horizontal-scroll" id="seriesFobsSpecialList">
             <!-- Populated via JS -->
           </div>
         </div>
@@ -887,9 +548,6 @@
           </div>
         </div>
 
-        <!-- Dynamic Auto-Created Series Sections (e.g. Qatar, Thai, Hong Kong, etc.) -->
-        <div id="dynamicSeriesSections"></div>
-
         <!-- Section: Others Series -->
         <div class="content-section">
           <div class="section-header">
@@ -926,96 +584,18 @@
           <span class="count-badge live-pulse-badge" id="liveTvCountBadge"><span class="pulse-dot"></span> 24/7 LIVE</span>
         </div>
 
-        <!-- Live TV Search & Filter -->
-        <div class="livetv-search-box" style="margin: 6px 16px 12px 16px; position: relative;">
-          <i class="fa-solid fa-magnifying-glass" style="position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: rgba(255,255,255,0.4); font-size: 13px; pointer-events: none;"></i>
-          <input type="text" id="liveTvSearchInput" placeholder="Search 13,000+ live channels by name..." oninput="handleLiveTvSearch(this.value)" style="width: 100%; box-sizing: border-box; padding: 10px 14px 10px 38px; border-radius: 20px; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12); color: #fff; font-size: 13px; outline: none;">
-        </div>
-
         <!-- Live TV Category Pills Filter -->
         <div class="livetv-category-bar" id="liveTvCategoryBar">
           <button class="livetv-cat-pill active" onclick="filterLiveTvCategory('All')">All</button>
           <button class="livetv-cat-pill" onclick="filterLiveTvCategory('Bangladesh')">🇧🇩 Bangladesh</button>
           <button class="livetv-cat-pill" onclick="filterLiveTvCategory('Sports')">⚽ Sports</button>
-          <button class="livetv-cat-pill" onclick="filterLiveTvCategory('Entertainment')">🎬 Entertainment</button>
           <button class="livetv-cat-pill" onclick="filterLiveTvCategory('News')">📰 News</button>
-          <button class="livetv-cat-pill" onclick="filterLiveTvCategory('India')">🇮🇳 India</button>
-          <button class="livetv-cat-pill" onclick="filterLiveTvCategory('Kids')">👶 Kids</button>
+          <button class="livetv-cat-pill" onclick="filterLiveTvCategory('Entertainment')">🎬 Entertainment</button>
           <button class="livetv-cat-pill" onclick="filterLiveTvCategory('Music')">🎵 Music</button>
-          <button class="livetv-cat-pill" onclick="filterLiveTvCategory('Islamic')">🕌 Islamic</button>
-          <button class="livetv-cat-pill" onclick="filterLiveTvCategory('USA')">🇺🇸 USA</button>
-          <button class="livetv-cat-pill" onclick="filterLiveTvCategory('UK')">🇬🇧 UK</button>
         </div>
 
         <div class="live-tv-grid" id="liveTvGrid">
           <!-- Populated via JS -->
-        </div>
-
-        <!-- FOBS Community Banner Strip -->
-        <div class="home-community-banner" onclick="openCommunity()">
-          <div class="home-community-left">
-            <div class="home-comm-icon-wrap">
-              <i class="fa-solid fa-users"></i>
-            </div>
-            <div class="home-comm-text">
-              <div class="home-comm-title">Join FOBS Community</div>
-              <div class="home-comm-desc">Telegram • WhatsApp • Facebook • Official Website</div>
-            </div>
-          </div>
-          <div class="home-comm-btn">
-            <span>Join Now</span>
-            <i class="fa-solid fa-arrow-right"></i>
-          </div>
-        </div>
-      </section>
-
-      <!-- ANIME TAB VIEW (Dedicated PC & TV Anime Hub) -->
-      <section id="animeView" class="tab-view">
-        <!-- Hero Spotlight Banner for Anime -->
-        <div class="hero-slider-container" id="animeHeroSliderContainer">
-          <div class="hero-backdrop-track" id="animeHeroBackdropTrack" onclick="handleActiveHeroClick('anime')"></div>
-          <div class="hero-gradient-overlay" onclick="handleActiveHeroClick('anime')"></div>
-
-          <!-- Cinematic Widescreen Hero Spotlight Details -->
-          <div class="hero-spotlight-details" id="animeHeroSpotlightDetails"></div>
-
-          <!-- Bottom 75% Active + 25% Next Peek Slider Track -->
-          <div class="hero-bottom-slider">
-            <div class="hero-cards-track" id="animeHeroCardsTrack"></div>
-          </div>
-        </div>
-
-        <!-- Section: Trending Anime -->
-        <div class="content-section">
-          <div class="section-header">
-            <h2 class="section-title"><i class="fa-solid fa-wand-magic-sparkles" style="color: #00f2fe; margin-right: 6px;"></i> Trending Anime</h2>
-            <span class="section-more" onclick="openSectionDetail('anime', 'Trending Anime')">All <i class="fa-solid fa-chevron-right"></i></span>
-          </div>
-          <div class="horizontal-scroll" id="animeTrendingList">
-            <!-- Populated via JS -->
-          </div>
-        </div>
-
-        <!-- Section: Anime Series -->
-        <div class="content-section">
-          <div class="section-header">
-            <h2 class="section-title"><i class="fa-solid fa-tv" style="color: #ff9f43; margin-right: 6px;"></i> Anime Series</h2>
-            <span class="section-more" onclick="openSectionDetail('series-anime', 'Anime Series')">All <i class="fa-solid fa-chevron-right"></i></span>
-          </div>
-          <div class="horizontal-scroll" id="animeSeriesList">
-            <!-- Populated via JS -->
-          </div>
-        </div>
-
-        <!-- Section: Anime Movies -->
-        <div class="content-section">
-          <div class="section-header">
-            <h2 class="section-title"><i class="fa-solid fa-film" style="color: #ff6b81; margin-right: 6px;"></i> Anime Movies</h2>
-            <span class="section-more" onclick="openSectionDetail('movie-anime', 'Anime Movies')">All <i class="fa-solid fa-chevron-right"></i></span>
-          </div>
-          <div class="horizontal-scroll" id="animeMoviesList">
-            <!-- Populated via JS -->
-          </div>
         </div>
 
         <!-- FOBS Community Banner Strip -->
@@ -1079,10 +659,10 @@
         </div>
 
         <!-- Official Website Notice Strip -->
-        <div class="mb-official-strip" onclick="copyWebsiteLink('https://fobstv.duckdns.org/download')">
+        <div class="mb-official-strip" onclick="copyWebsiteLink('https://fobs-apk-download.vercel.app/')">
           <div class="mb-strip-left">
             <i class="fa-solid fa-bullhorn"></i>
-            <span>Official app: fobstv.duckdns.org/download</span>
+            <span>Official app: fobs-apk-download.vercel.app</span>
           </div>
           <i class="fa-solid fa-chevron-right mb-strip-arrow"></i>
         </div>
@@ -1221,8 +801,8 @@
         </div>
 
         <!-- Bottom Website Footer -->
-        <div class="mb-official-footer" onclick="copyWebsiteLink('https://fobstv.duckdns.org/download')">
-          <span>Official app: fobstv.duckdns.org/download</span>
+        <div class="mb-official-footer" onclick="copyWebsiteLink('https://fobs-apk-download.vercel.app/')">
+          <span>Official app: fobs-apk-download.vercel.app</span>
           <span class="mb-copy-pill">Copy link</span>
         </div>
 
@@ -1265,7 +845,7 @@
     <div class="player-view-overlay" id="playerOverlay" style="display: none !important;">
       <!-- Embedded Video Player -->
       <div class="video-container" id="videoContainer">
-        <video id="mainVideoPlayer" playsinline webkit-playsinline x5-playsinline preload="auto" poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video>
+        <video id="mainVideoPlayer" playsinline webkit-playsinline x5-playsinline preload="auto"></video>
         <iframe id="mainEmbedPlayer" style="display:none; width:100%; height:100%; border:none; position:absolute; top:0; left:0; z-index:5; background:#000;" allowfullscreen allow="autoplay; encrypted-media; fullscreen; picture-in-picture" referrerpolicy="origin"></iframe>
         <div class="video-loader" id="videoLoader">
           <div class="spinner"></div>
@@ -1438,7 +1018,7 @@
             </button>
           </div>
 
-          <!-- Center Controls: MovieBox Signature 5-button layout (-10s, Prev Ep, Play/Pause, Next Ep, +10s) -->
+          <!-- Center Controls: MovieBox Signature 3-button layout (-10s, Play/Pause, +10s) -->
           <div class="ls-center-controls" id="lsCenterControls">
             <button class="ls-center-btn ls-seek-btn" onclick="seekRelative(-10)" title="Rewind 10s">
               <svg class="ls-10s-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -1446,9 +1026,6 @@
                 <path d="M3 3v5h5"/>
                 <text x="12" y="15.5" font-size="8.5" font-family="Plus Jakarta Sans, sans-serif" font-weight="700" fill="currentColor" text-anchor="middle" stroke="none">10</text>
               </svg>
-            </button>
-            <button class="ls-center-btn ls-prev-ep-btn" id="lsCenterPrevEpBtn" onclick="playPreviousEpisode()" title="Previous Episode" style="display: none;">
-              <i class="fa-solid fa-backward-step"></i>
             </button>
             <button class="ls-center-btn ls-play-pause-btn" id="lsCenterPlayPauseBtn" onclick="togglePlayPauseVideo()" title="Play / Pause">
               <i class="fa-solid fa-pause" id="lsCenterPlayIcon"></i>
@@ -1509,14 +1086,6 @@
                 </button>
 
                 <button class="ls-action-pill ls-quality-pill" id="lsQualityBadge" onclick="toggleLandscapeDrawer('quality')" title="Quality Selection">1080P</button>
-
-                <button class="ls-action-pill ls-portrait-pill" id="lsPortraitToggleBtn" onclick="exitFullscreenMode()" title="Exit Fullscreen / Portrait Mode">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
-                    <line x1="12" y1="18" x2="12.01" y2="18"></line>
-                  </svg>
-                  <span>Portrait</span>
-                </button>
               </div>
             </div>
           </div>
@@ -1789,25 +1358,21 @@
 
         <!-- Quick Action Buttons -->
         <div class="action-buttons-strip">
-          <button class="action-strip-btn" id="btnActionAddToList" onclick="toggleAddToList()" title="Add to My List">
-            <i class="fa-solid fa-plus" id="actionAddToListIcon"></i>
-            <span id="actionAddToListText">Add to list</span>
+          <button class="action-strip-btn" onclick="toggleAddToList()">
+            <i class="fa-solid fa-plus"></i>
+            <span>Add to list</span>
           </button>
-          <button class="action-strip-btn" id="btnActionShare" onclick="shareMedia()" title="Share with Friends">
+          <button class="action-strip-btn" onclick="shareMedia()">
             <i class="fa-solid fa-share-nodes"></i>
             <span>Share</span>
           </button>
-          <button class="action-strip-btn" id="btnActionDownload" onclick="triggerDownload()">
+          <button class="action-strip-btn" onclick="triggerDownload()">
             <i class="fa-solid fa-download"></i>
             <span>Download</span>
           </button>
-          <button class="action-strip-btn" id="btnActionSubtitles" onclick="openSubtitleModal()" title="Subtitles (English & Bangla)">
+          <button class="action-strip-btn" onclick="openSubtitleModal()" title="Subtitles (English & Bangla)">
             <i class="fa-solid fa-closed-captioning" id="actionSubIcon"></i>
             <span id="playerSubtitleBtnLabel">Subtitles</span>
-          </button>
-          <button class="action-strip-btn auto-sync-btn" id="btnSubAutoSync" onclick="autoSyncSubtitlesToVideo()" title="Auto Sync Subtitles to Video Runtime" style="background: rgba(0, 242, 254, 0.08); border-color: rgba(0, 242, 254, 0.25);">
-            <i class="fa-solid fa-bolt" style="color: #00f2fe;"></i>
-            <span style="color: #00f2fe; font-weight: 600;">Auto Sync</span>
           </button>
           <button class="action-strip-btn report-btn" id="btnReportIssue" onclick="openReportModal()" title="Report problem with video">
             <i class="fa-solid fa-triangle-exclamation" style="color: #ff4757;"></i>
@@ -2616,13 +2181,13 @@
                 <span class="mb-sub-val">v2.8.5 (Build 8)</span>
               </div>
             </div>
-            <div class="mb-menu-row" onclick="copyWebsiteLink('https://fobstv.duckdns.org/download')">
+            <div class="mb-menu-row" onclick="copyWebsiteLink('https://fobs-apk-download.vercel.app/')">
               <div class="mb-m-left">
                 <i class="fa-solid fa-globe" style="color: #ffd700;"></i>
                 <span>Official App Portal</span>
               </div>
               <div class="mb-m-right">
-                <span class="mb-sub-val">fobstv.duckdns.org</span>
+                <span class="mb-sub-val">fobs-apk-download</span>
                 <i class="fa-solid fa-arrow-up-right-from-square"></i>
               </div>
             </div>
@@ -3346,10 +2911,10 @@
             <i class="fa-solid fa-cloud-arrow-down update-cloud-icon"></i>
             <div class="update-pulse-ring"></div>
           </div>
-          <span class="update-badge-pill" id="updateBadgePill">v3.2.1 Ready</span>
+          <span class="update-badge-pill" id="updateBadgePill">v3.1.8 Ready</span>
         </div>
 
-        <h2 class="update-modal-title" id="updateModalTitle">জরুরি আপডেট: FOBS TV (v3.2.1)</h2>
+        <h2 class="update-modal-title" id="updateModalTitle">জরুরি আপডেট: FOBS TV (v3.1.8)</h2>
         
         <!-- Mandatory Uninstall Warning Box -->
         <div class="update-uninstall-alert" style="background: rgba(239, 68, 68, 0.16); border: 1.5px solid rgba(239, 68, 68, 0.65); border-radius: 12px; padding: 12px 14px; margin: 12px 0 14px; text-align: left; display: flex; align-items: flex-start; gap: 10px;">
@@ -3365,8 +2930,8 @@
         </p>
 
         <div class="update-file-info">
-          <span class="file-size-tag"><i class="fa-solid fa-file-zipper"></i> <span id="updateFileSize">10.9 MB</span></span>
-          <span class="version-tag-info">Current: <span id="currentVersionTag">Older</span> &rarr; Latest: <span id="latestVersionTag">v3.2.1</span></span>
+          <span class="file-size-tag"><i class="fa-solid fa-file-zipper"></i> <span id="updateFileSize">7.75 MB</span></span>
+          <span class="version-tag-info">Current: <span id="currentVersionTag">Older</span> &rarr; Latest: <span id="latestVersionTag">v3.1.8</span></span>
         </div>
 
         <!-- Download Progress Container (Shown when updating) -->
@@ -3390,7 +2955,7 @@
             <i class="fa-solid fa-circle-arrow-down"></i>
             <span>Download New APK (v3.1.8)</span>
           </button>
-          <a href="https://fobstv.duckdns.org/download" class="btn-update-browser" id="btnBrowserDownload" target="_blank" rel="noopener">
+          <a href="https://fobs-apk-download.vercel.app/" class="btn-update-browser" id="btnBrowserDownload" target="_blank" rel="noopener">
             <i class="fa-solid fa-arrow-up-right-from-square"></i> Download v3.1.8
           </a>
         </div>
@@ -3474,7 +3039,7 @@
             </div>
             <button class="sub-upload-action-btn" type="button"><i class="fa-solid fa-folder-open"></i> Browse</button>
           </div>
-          <input type="file" id="customSrtFileInput" accept="*/*" style="display: none;" onchange="handleManualSrtUpload(event)">
+          <input type="file" id="customSrtFileInput" accept=".srt,.vtt,.txt,text/plain" style="display: none;" onchange="handleManualSrtUpload(event)">
 
           <div class="sub-panel-title">Choose Subtitle Track</div>
           <div class="sub-tracks-list" id="subModalTracksList">
@@ -3644,16 +3209,8 @@
               <span style="font-size: 13.5px; color: #f1f5f9;">💬 সাবটাইটেল সমস্যা / সাবটাইটেল নেই</span>
             </label>
             <label class="report-option-item" style="display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.04); padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); cursor: pointer;">
-              <input type="radio" name="reportReason" value="Subtitle Auto-Sync Issue / সাবটাইটেল অটো সিঙ্ক মিলছে না" style="accent-color: #ff4757;">
-              <span style="font-size: 13.5px; color: #f1f5f9;">⚡ অটো সিঙ্ক করার পরও সাবটাইটেল মিলছে না</span>
-            </label>
-            <label class="report-option-item" style="display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.04); padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); cursor: pointer;">
               <input type="radio" name="reportReason" value="Extreme Buffering / Slow loading" style="accent-color: #ff4757;">
               <span style="font-size: 13.5px; color: #f1f5f9;">⏳ অতিরিক্ত বাফারিং / লোড হতে দেরি</span>
-            </label>
-            <label class="report-option-item" style="display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.04); padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); cursor: pointer;">
-              <input type="radio" name="reportReason" value="Mismatch Video / Wrong Video / ভুল ভিডিও" style="accent-color: #ff4757;">
-              <span style="font-size: 13.5px; color: #f1f5f9;">🔀 ভুল ভিডিও / Mismatch Video (ভিন্ন মুভি চলছে)</span>
             </label>
             <label class="report-option-item" style="display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.04); padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); cursor: pointer;">
               <input type="radio" name="reportReason" value="Other" style="accent-color: #ff4757;">
@@ -3665,65 +3222,6 @@
           </div>
           <button class="btn-primary" id="btnSubmitReport" onclick="submitVideoReport()" style="width: 100%; padding: 13px; background: linear-gradient(135deg, #ff4757 0%, #ff6b81 100%); border: none; border-radius: 12px; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer;">
             <i class="fa-solid fa-paper-plane" style="margin-right: 6px;"></i> রিপোর্ট জমা দিন
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- ============================================== -->
-    <!-- RUNNING NOTICE DETAIL MODAL                    -->
-    <!-- ============================================== -->
-    <div class="mb-fullscreen-page-overlay" id="runningNoticeDetailModal" style="display: none; z-index: 99999998 !important; position: fixed !important; inset: 0 !important; background: rgba(0,0,0,0.85); backdrop-filter: blur(8px); justify-content: center; align-items: center;" onclick="if(event.target === this) closeRunningNoticeDetail()">
-      <div class="running-notice-modal-card" onclick="event.stopPropagation()">
-        <div class="rn-modal-header">
-          <div class="rn-modal-badge">
-            <i class="fa-solid fa-bullhorn"></i> <span>অফিশিয়াল নোটিশ</span>
-          </div>
-          <button class="rn-modal-close" onclick="closeRunningNoticeDetail()">&times;</button>
-        </div>
-        <div class="rn-modal-body">
-          <h3 id="rnModalTitle" class="rn-modal-title">নোটিশ শিরোনাম</h3>
-          <div class="rn-modal-meta">
-            <span id="rnModalDate"><i class="fa-regular fa-clock"></i> </span>
-          </div>
-          <div id="rnModalContent" class="rn-modal-content"></div>
-        </div>
-
-        <!-- REACTION ACTIONS: LIKE, DISLIKE, COMMENTS -->
-        <div class="announcement-reactions-bar">
-          <button class="announcement-react-btn" id="btnNoticeLike" onclick="reactToCurrentRunningNotice('like')">
-            <i class="fa-regular fa-thumbs-up"></i>
-            <span>Like</span>
-            <span class="react-count" id="noticeLikeCount">0</span>
-          </button>
-          <button class="announcement-react-btn" id="btnNoticeDislike" onclick="reactToCurrentRunningNotice('dislike')">
-            <i class="fa-regular fa-thumbs-down"></i>
-            <span>Dislike</span>
-            <span class="react-count" id="noticeDislikeCount">0</span>
-          </button>
-          <button class="announcement-react-btn" id="btnNoticeCommentsToggle" onclick="toggleRunningNoticeComments()">
-            <i class="fa-regular fa-comment-dots"></i>
-            <span>Comments</span>
-            <span class="react-count" id="noticeCommentsCount">0</span>
-          </button>
-        </div>
-
-        <!-- COMMENTS DRAWER (EXPANDABLE) -->
-        <div class="announcement-comments-drawer" id="noticeCommentsDrawer" style="display: none;">
-          <div class="announcement-comments-list" id="noticeCommentsList">
-            <!-- Dynamically populated comments -->
-          </div>
-          <div class="announcement-comment-form">
-            <input type="text" id="noticeCommentInput" placeholder="আপনার মন্তব্য লিখুন (Write comment)..." maxlength="300" onkeydown="if(event.key==='Enter') submitRunningNoticeComment()">
-            <button class="announcement-comment-send" onclick="submitRunningNoticeComment()" title="Send Comment">
-              <i class="fa-solid fa-paper-plane"></i>
-            </button>
-          </div>
-        </div>
-
-        <div class="announcement-footer">
-          <button class="announcement-dismiss-btn" onclick="closeRunningNoticeDetail()">
-            <i class="fa-solid fa-check"></i> ঠিক আছে, বুঝেছি (Dismiss)
           </button>
         </div>
       </div>
@@ -3761,8 +3259,7 @@
       </div>
     </div>
 
-  <script src="app.js?v=4.0.5"></script>
-  <script src="tv-nav.js" defer></script>
+  <script src="app.js"></script>
 </body>
 
 </html>
