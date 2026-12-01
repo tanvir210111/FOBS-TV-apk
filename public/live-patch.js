@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.9.10 (Fix Android Landscape Crash & Pause + Lite Catalog)
+// FOBS TV Live OTA Patch Bundle v2.9.11 (Fix Rotate Top/Bottom Viewport Alignment + Landscape Crash & Pause)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.9.10 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.9.10';
+  console.log('⚡ FOBS TV Live Patch v2.9.11 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.9.11';
 
   // Purge any legacy cached style rules that aggressively hid Auto-Sync button
   try {
@@ -1298,11 +1298,87 @@
         if (typeof origOrient === 'function') {
           window.onOrientationChanged = function () {
             lastFsActionAt = Date.now();
-            return origOrient.apply(this, arguments);
+            const r = origOrient.apply(this, arguments);
+            if (typeof window._fobsSyncViewport === 'function') window._fobsSyncViewport();
+            return r;
           };
         }
       }
     } catch (e) { console.warn('Android FS patch notice:', e?.message || e); }
+
+    // Fix Rotate Top/Bottom Viewport Misalignment ("উপরে বা নীচে কম বেশি হয়ে যায়"):
+    // Replace lagging 100vh/100vw with exact fixed inset:0 (100% / 100%) and reset scroll offsets on rotate
+    try {
+      if (!document.getElementById('fobsRotateViewportFixStyle')) {
+        const st = document.createElement('style');
+        st.id = 'fobsRotateViewportFixStyle';
+        st.textContent = `
+          body.is-fullscreen,
+          body.is-fullscreen .app-container {
+            width: 100% !important;
+            height: 100% !important;
+            min-height: 100% !important;
+            max-width: 100% !important;
+            overflow: hidden !important;
+          }
+          body.is-fullscreen .player-view-overlay,
+          .player-view-overlay.is-fullscreen,
+          body.is-fullscreen .video-container,
+          .player-view-overlay.is-fullscreen .video-container,
+          body.is-fullscreen #landscapePlayerUI {
+            position: fixed !important;
+            inset: 0 !important;
+            top: 0 !important;
+            left: 0 !important;
+            right: 0 !important;
+            bottom: 0 !important;
+            width: 100% !important;
+            height: 100% !important;
+            max-width: 100% !important;
+            max-height: 100% !important;
+            margin: 0 !important;
+            padding: 0 !important;
+          }
+          body:not(.is-fullscreen) .player-view-overlay.open {
+            position: fixed !important;
+            inset: 0 !important;
+            width: 100% !important;
+            height: 100% !important;
+            max-width: 100% !important;
+            max-height: 100% !important;
+          }
+        `;
+        document.head.appendChild(st);
+      }
+
+      function syncViewportAfterRotate() {
+        const fix = () => {
+          try {
+            window.scrollTo(0, 0);
+            const po = document.getElementById('playerOverlay');
+            if (po && document.body.classList.contains('is-fullscreen')) po.scrollTop = 0;
+            const vc = document.getElementById('videoContainer');
+            if (vc && document.body.classList.contains('is-fullscreen')) {
+              vc.style.top = '0px';
+              vc.style.left = '0px';
+              vc.style.width = '100%';
+              vc.style.height = '100%';
+            } else if (vc) {
+              vc.style.removeProperty('top');
+              vc.style.removeProperty('left');
+              vc.style.removeProperty('width');
+              vc.style.removeProperty('height');
+            }
+          } catch (_) {}
+        };
+        fix();
+        setTimeout(fix, 120);
+        setTimeout(fix, 380);
+      }
+      window._fobsSyncViewport = syncViewportAfterRotate;
+      window.addEventListener('resize', syncViewportAfterRotate);
+      window.addEventListener('orientationchange', syncViewportAfterRotate);
+    } catch (_) {}
   })();
 
   window.getActiveEpisodeStream = function (ep, audioTrack) {
