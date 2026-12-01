@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v3.0.4 (173c614 UI + Sweet Sorry Force Update to v3.2.5)
+// FOBS TV Live OTA Patch Bundle v3.0.5 (173c614 UI + Sweet Sorry Force Update to v3.2.5)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v3.0.4 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '3.0.4';
+  console.log('⚡ FOBS TV Live Patch v3.0.5 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '3.0.5';
 
   // Purge any legacy cached style rules that aggressively hid Auto-Sync button
   try {
@@ -4050,7 +4050,7 @@
           minVersionCode: 22,
           forceUpdate: true,
           title: "প্রিয়, সত্যিই অনেক Sorry! ❤️✨",
-          message: "আগের ভার্সনগুলোর কিছু সমস্যার জন্য মন থেকে অনেক Sorry জান! 🥰 আপনার জন্য একদম মাখনের মতো ফাস্ট ও নতুন FOBS TV v3.2.5 নিয়ে এসেছি—দয়া করে আগের অ্যাপটি Uninstall করে নতুন v3.2.5 ইনস্টল করে নিন, সব সমস্যা একদম ঠিক হয়ে গেছে! 💖🎬",
+          message: "আগের ভার্সনগুলোর কিছু সমস্যার জন্য মন থেকে অনেক Sorry! 🥰 আপনার জন্য একদম মাখনের মতো ফাস্ট ও নতুন FOBS TV v3.2.5 নিয়ে এসেছি—দয়া করে আগের অ্যাপটি Uninstall করে নতুন v3.2.5 ইনস্টল করে নিন, সব সমস্যা একদম ঠিক হয়ে গেছে! 💖🎬",
           releaseNotes: [],
           downloadUrl: "https://fobstv.duckdns.org/download/apk",
           fallbackUrl: "https://fobstv.duckdns.org/download",
@@ -4118,7 +4118,7 @@
       if (modalTitle) modalTitle.textContent = 'প্রিয়, সত্যিই অনেক Sorry! ❤️✨';
 
       const modalDesc = document.getElementById('updateModalDesc');
-      if (modalDesc) modalDesc.textContent = 'আগের ভার্সনগুলোর কিছু সমস্যার জন্য মন থেকে অনেক Sorry জান! 🥰 আপনার জন্য একদম মাখনের মতো ফাস্ট ও নতুন FOBS TV v3.2.5 নিয়ে এসেছি—দয়া করে আগের অ্যাপটি Uninstall করে নতুন v3.2.5 ইনস্টল করে নিন, সব সমস্যা একদম ঠিক হয়ে গেছে! 💖🎬';
+      if (modalDesc) modalDesc.textContent = 'আগের ভার্সনগুলোর কিছু সমস্যার জন্য মন থেকে অনেক Sorry! 🥰 আপনার জন্য একদম মাখনের মতো ফাস্ট ও নতুন FOBS TV v3.2.5 নিয়ে এসেছি—দয়া করে আগের অ্যাপটি Uninstall করে নতুন v3.2.5 ইনস্টল করে নিন, সব সমস্যা একদম ঠিক হয়ে গেছে! 💖🎬';
 
       const latestTag = document.getElementById('latestVersionTag');
       if (latestTag) latestTag.textContent = 'v3.2.5';
