@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.9.2 (Cloud Watch History Sync, Bilibili MP4 & Force Update v3.2.1)
+// FOBS TV Live OTA Patch Bundle v2.9.3 (Cloud Watch History Sync, SpeedoStream Study Group & Force Update v3.2.1)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.9.2 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.9.2';
+  console.log('⚡ FOBS TV Live Patch v2.9.3 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.9.3';
 
   // Purge any legacy cached style rules that aggressively hid Auto-Sync button
   try {
@@ -877,19 +877,14 @@
   window.prefetchStream = prefetchStream;
 
   // Universal Instant Stream Resolver: Ensures 480p SD default & auto-renewing stream endpoints
-  const BILI_STUDY_GROUP_AIDS = [
-    '4801585145060352', '4801585156856320', '4801585163803648', '4801585178090496', '4801585186348032',
-    '4801585193556480', '4801585219901952', '4801585323448832', '4801585360018432', '4801585368538112'
-  ];
   window.getActiveEpisodeStream = function (ep, audioTrack) {
     if (!ep) return '';
+    const m = getActiveMedia();
+    if (m && (m.id === 'bili-study-group-2025' || m.id === 'speedo-study-group-2025')) {
+      return getAbsoluteApiUrl('/api/speedo/zijuxaqp7s9c.m3u8');
+    }
     if (ep.videoUrl && ep.videoUrl.startsWith('bili://')) return ep.videoUrl;
     if (ep.streamUrl && ep.streamUrl.startsWith('bili://')) return ep.streamUrl;
-    const m = getActiveMedia();
-    if (m && m.id === 'bili-study-group-2025') {
-      const epIdx = Math.max(0, (parseInt(ep?.episode ?? ep?.episodeNumber ?? ep?.number ?? 1, 10) || 1) - 1);
-      if (BILI_STUDY_GROUP_AIDS[epIdx]) return 'bili://' + BILI_STUDY_GROUP_AIDS[epIdx];
-    }
     const isMovie = m?.type === 'movie' || (!m?.seasons && !m?.episodes);
     const epNum = isMovie ? 0 : (ep?.episode ?? ep?.episodeNumber ?? parseInt(ep?.number, 10) ?? 1);
     const seNum = isMovie ? 0 : (ep?.season ?? window.appState?.currentSeason ?? 1);

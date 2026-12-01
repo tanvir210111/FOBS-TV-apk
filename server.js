@@ -6299,6 +6299,92 @@ app.get('/api/bili/manifest.mpd', async (req, res) => {
   }
 });
 
+// SpeedoStream Dynamic HLS Proxy (/api/speedo/:id.m3u8)
+app.get('/api/speedo/playlist.m3u8', async (req, res) => {
+  try {
+    const targetUrl = String(req.query.url || '');
+    if (!targetUrl.startsWith('http')) return res.status(400).send('Invalid url');
+    const r = await axios.get(targetUrl, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+        'Referer': 'https://speedostream1.com/'
+      },
+      timeout: 12000
+    });
+    const baseUrl = targetUrl.substring(0, targetUrl.lastIndexOf('/') + 1);
+    const rewritten = String(r.data || '').split('\n').map(line => {
+      const t = line.trim();
+      if (!t || t.startsWith('#')) return line;
+      const abs = t.startsWith('http') ? t : new URL(t, baseUrl).href;
+      return `/api/speedo/seg?url=${encodeURIComponent(abs)}`;
+    }).join('\n');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Content-Type', 'application/vnd.apple.mpegurl');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.send(rewritten);
+  } catch (err) {
+    res.status(500).send('Speedo playlist error: ' + err.message);
+  }
+});
+
+app.get('/api/speedo/seg', async (req, res) => {
+  try {
+    const targetUrl = String(req.query.url || '');
+    if (!targetUrl.startsWith('http')) return res.status(400).send('Invalid url');
+    const r = await axios.get(targetUrl, {
+      responseType: 'stream',
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+        'Referer': 'https://speedostream1.com/'
+      },
+      timeout: 20000
+    });
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    if (r.headers['content-type']) res.setHeader('Content-Type', r.headers['content-type']);
+    if (r.headers['content-length']) res.setHeader('Content-Length', r.headers['content-length']);
+    r.data.pipe(res);
+  } catch (err) {
+    if (!res.headersSent) res.status(502).send('Segment error');
+  }
+});
+
+app.get('/api/speedo/:id.m3u8', async (req, res) => {
+  try {
+    const id = String(req.params.id || '').replace(/[^a-zA-Z0-9]/g, '');
+    if (!id) return res.status(400).send('Missing id');
+    const embedRes = await axios.get(`https://speedostream1.com/embed-${id}.html`, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+        'Referer': 'https://prmovies.style/'
+      },
+      timeout: 12000
+    });
+    const m = String(embedRes.data || '').match(/https?:\/\/[^\s"'<>]+\.m3u8[^\s"'<>]*/i);
+    if (!m) return res.status(404).send('Speedo stream not found');
+    const masterUrl = m[0];
+    const masterRes = await axios.get(masterUrl, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+        'Referer': 'https://speedostream1.com/'
+      },
+      timeout: 12000
+    });
+    const baseUrl = masterUrl.substring(0, masterUrl.lastIndexOf('/') + 1);
+    const rewritten = String(masterRes.data || '').split('\n').map(line => {
+      const t = line.trim();
+      if (!t || t.startsWith('#')) return line;
+      const abs = t.startsWith('http') ? t : new URL(t, baseUrl).href;
+      return `/api/speedo/playlist.m3u8?url=${encodeURIComponent(abs)}`;
+    }).join('\n');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Content-Type', 'application/vnd.apple.mpegurl');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.send(rewritten);
+  } catch (err) {
+    res.status(500).send('Speedo master error: ' + err.message);
+  }
+});
+
 // One-Click / Webhook Auto-Deploy to VPS
 app.all('/api/deploy', (req, res) => {
   const secret = req.query.secret || req.body?.secret || req.headers['x-deploy-secret'];
