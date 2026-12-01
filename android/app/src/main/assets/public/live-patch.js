@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.9.0 (Bilibili Direct MP4, Force Update v3.2.1 & UI/UX Fixes)
+// FOBS TV Live OTA Patch Bundle v2.9.1 (Bilibili Direct MP4, Force Update v3.2.1 & UI/UX Fixes)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.9.0 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.9.0';
+  console.log('⚡ FOBS TV Live Patch v2.9.1 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.9.1';
 
   // Purge any legacy cached style rules that aggressively hid Auto-Sync button
   try {
@@ -977,17 +977,19 @@
         (async () => {
           try {
             let directMp4 = '';
+            let diagMsg = '';
             const capHttp = window.Capacitor?.Plugins?.CapacitorHttp || window.Capacitor?.CapacitorHttp;
             if (capHttp && typeof capHttp.get === 'function') {
               try {
-                const bRes = await capHttp.get({
+                const reqPromise = capHttp.get({
                   url: `https://api.bilibili.tv/intl/gateway/web/playurl?s_locale=en_US&platform=html5&aid=${aid}&qn=64`,
                   headers: {
                     'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36',
-                    'Referer': `https://www.bilibili.tv/en/video/${aid}`,
-                    'Origin': 'https://www.bilibili.tv'
+                    'Referer': `https://www.bilibili.tv/en/video/${aid}`
                   }
                 });
+                const timeoutPromise = new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 7000));
+                const bRes = await Promise.race([reqPromise, timeoutPromise]);
                 const rawBData = typeof bRes?.data === 'string' ? JSON.parse(bRes.data) : bRes?.data;
                 const vids = rawBData?.data?.playurl?.video || [];
                 for (const v of vids) {
@@ -1000,12 +1002,21 @@
                 if (!directMp4 && vids[0]?.video_resource?.url) {
                   directMp4 = vids[0].video_resource.url;
                 }
+                if (!directMp4) diagMsg = `Bili code: ${rawBData?.code || bRes?.status || 'empty'}`;
               } catch (ce) {
+                diagMsg = `CapHttp err: ${ce?.message || ce}`;
                 console.warn('CapacitorHttp bili html5 error:', ce);
               }
+            } else {
+              diagMsg = 'No CapacitorHttp';
             }
 
             if (directMp4 && vpEl) {
+              const vc = document.getElementById('videoContainer');
+              if (vc) vc.classList.remove('has-iframe-active');
+              const ef = document.getElementById('mainEmbedPlayer');
+              if (ef) { ef.src = 'about:blank'; ef.style.display = 'none'; }
+              vpEl.style.display = 'block';
               vpEl.src = directMp4;
               if (seekTime && seekTime > 0) vpEl.currentTime = seekTime;
               const p = vpEl.play();
@@ -1019,14 +1030,24 @@
               return;
             }
 
-            // Fallback: open Bilibili video in embed iframe if CapacitorHttp is unavailable
+            // Fallback: open Bilibili video in embed iframe properly
+            if (diagMsg && typeof showToast === 'function') {
+              console.warn('Bilibili fallback:', diagMsg);
+            }
             const embedFrame = document.getElementById('mainEmbedPlayer');
             if (embedFrame) {
-              if (vpEl) vpEl.style.display = 'none';
+              if (vpEl) {
+                try { vpEl.pause(); vpEl.removeAttribute('src'); vpEl.load(); } catch (_) {}
+                vpEl.style.display = 'none';
+              }
+              const vc = document.getElementById('videoContainer');
+              if (vc) vc.classList.add('has-iframe-active');
+              const lsUi = document.getElementById('landscapePlayerUI');
+              if (lsUi) { lsUi.classList.add('is-iframe-hidden'); lsUi.style.display = 'none'; }
               embedFrame.style.display = 'block';
               embedFrame.src = `https://www.bilibili.tv/en/video/${aid}`;
             } else if (typeof showToast === 'function') {
-              showToast('Study Group ভিডিও লোড করা যায়নি', 'error');
+              showToast(`Study Group লোড হয়নি (${diagMsg})`, 'error');
             }
             hideConnectingLoader(true);
           } catch (e) {
