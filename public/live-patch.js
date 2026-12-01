@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.9.4 (Cloud Watch History Sync, SpeedoStream Study Group Ep 1-10 & Force Update v3.2.1)
+// FOBS TV Live OTA Patch Bundle v2.9.5 (Study Group Ep 1-10 Horizontal + Live Search Recommendations)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.9.4 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.9.4';
+  console.log('⚡ FOBS TV Live Patch v2.9.5 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.9.5';
 
   // Purge any legacy cached style rules that aggressively hid Auto-Sync button
   try {
@@ -916,9 +916,11 @@
         const pills = row.querySelectorAll('.ep-pill:not(.ep-all)');
         if (pills.length > 0) {
           pills[0].textContent = 'Ep 1-10';
-          pills[0].style.width = 'auto';
-          pills[0].style.minWidth = 'auto';
-          pills[0].style.padding = '0 14px';
+          pills[0].style.setProperty('flex', '0 0 auto', 'important');
+          pills[0].style.setProperty('width', 'auto', 'important');
+          pills[0].style.setProperty('min-width', 'max-content', 'important');
+          pills[0].style.setProperty('padding', '0 14px', 'important');
+          pills[0].style.setProperty('white-space', 'nowrap', 'important');
           for (let i = 1; i < pills.length; i++) pills[i].style.display = 'none';
         }
       }
@@ -926,6 +928,160 @@
   }
   patchStudyGroupState();
   setInterval(patchStudyGroupState, 1200);
+
+  // Live Per-Word / Per-Character Search Recommendations Dropdown
+  function initLiveSearchRecommendations() {
+    const input = document.getElementById('searchInput');
+    if (!input || input.dataset.fobsRecommendInit) return;
+    input.dataset.fobsRecommendInit = '1';
+
+    const wrapper = input.closest('.search-bar-wrapper') || input.parentElement;
+    if (!wrapper) return;
+    wrapper.style.position = 'relative';
+    wrapper.style.overflow = 'visible';
+
+    let box = document.getElementById('fobsSearchRecommendBox');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'fobsSearchRecommendBox';
+      box.style.cssText = [
+        'position:absolute',
+        'top:calc(100% + 8px)',
+        'left:0',
+        'right:0',
+        'max-height:360px',
+        'overflow-y:auto',
+        'background:rgba(15,19,30,0.98)',
+        'backdrop-filter:blur(16px)',
+        '-webkit-backdrop-filter:blur(16px)',
+        'border:1px solid rgba(0,242,254,0.28)',
+        'border-radius:14px',
+        'box-shadow:0 14px 36px rgba(0,0,0,0.7)',
+        'z-index:99999',
+        'display:none',
+        'padding:6px'
+      ].join(';');
+      wrapper.appendChild(box);
+    }
+
+    const escHtml = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const normStr = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+
+    function getAllCatalogItems() {
+      const c = window.appState?.content || {};
+      return [
+        ...(c.movies || []).map(x => ({ ...x, _kind: 'Movie', _rawType: 'movie' })),
+        ...(c.series || []).map(x => ({ ...x, _kind: 'Series', _rawType: 'series' })),
+        ...(c.upcoming || []).map(x => ({ ...x, _kind: 'Upcoming', _rawType: 'upcoming' })),
+        ...(c.liveTv || []).map(x => ({ ...x, _kind: 'Live TV', _rawType: 'liveTv' }))
+      ];
+    }
+
+    function renderRecommendations(rawQuery) {
+      const q = String(rawQuery || '').trim();
+      if (!q) {
+        box.style.display = 'none';
+        box.innerHTML = '';
+        return;
+      }
+      const ql = q.toLowerCase();
+      const qn = normStr(q);
+      const tokens = ql.split(/\s+/).filter(Boolean);
+      const items = getAllCatalogItems();
+
+      const scored = [];
+      for (const item of items) {
+        const title = String(item.title || '');
+        if (!title) continue;
+        const tl = title.toLowerCase();
+        const tn = normStr(title);
+        const cat = String(item.category || item.genre || '').toLowerCase();
+        let score = 0;
+        if (tl.startsWith(ql)) score = 100;
+        else if (qn && tn.startsWith(qn)) score = 90;
+        else if (tl.includes(' ' + ql)) score = 80;
+        else if (tl.includes(ql)) score = 70;
+        else if (qn && tn.includes(qn)) score = 60;
+        else if (tokens.length > 1 && tokens.every(t => tl.includes(t) || cat.includes(t))) score = 50;
+        else if (cat.includes(ql)) score = 30;
+        if (score > 0) scored.push({ item, score });
+      }
+
+      scored.sort((a, b) => b.score - a.score || String(a.item.title).localeCompare(String(b.item.title)));
+      const top = scored.slice(0, 8);
+
+      if (top.length === 0) {
+        box.innerHTML = `<div style="padding:10px 12px;color:#94a3b8;font-size:12.5px;">No match for "${escHtml(q)}"</div>`;
+        box.style.display = 'block';
+        return;
+      }
+
+      box.innerHTML = top.map(({ item }, idx) => {
+        const poster = item.poster || item.cover || item.backdrop || '';
+        const meta = [item._kind, item.year, item.category || item.language].filter(Boolean).slice(0, 3).join(' • ');
+        const safeTitle = escHtml(item.title);
+        return `
+          <div class="fobs-rec-item" data-rec-idx="${idx}" style="display:flex;align-items:center;gap:10px;padding:7px 9px;border-radius:10px;cursor:pointer;transition:background 0.15s;">
+            ${poster ? `<img src="${escHtml(poster)}" alt="" style="width:34px;height:48px;object-fit:cover;border-radius:6px;flex-shrink:0;background:#1e293b;">` : `<div style="width:34px;height:48px;border-radius:6px;background:#1e293b;flex-shrink:0;display:flex;align-items:center;justify-content:center;color:#00f2fe;"><i class="fa-solid fa-film"></i></div>`}
+            <div style="min-width:0;flex:1;">
+              <div style="color:#f8fafc;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${safeTitle}</div>
+              <div style="color:#94a3b8;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">${escHtml(meta)}</div>
+            </div>
+            <i class="fa-solid fa-arrow-up-right-from-square" style="color:#475569;font-size:11px;flex-shrink:0;"></i>
+          </div>
+        `;
+      }).join('') + `
+        <div id="fobsRecSeeAll" style="margin-top:4px;padding:8px 10px;border-top:1px solid rgba(255,255,255,0.08);color:#00f2fe;font-size:12px;font-weight:600;text-align:center;cursor:pointer;">
+          <i class="fa-solid fa-magnifying-glass" style="margin-right:6px;"></i>See all results (${scored.length}) for "${escHtml(q)}"
+        </div>
+      `;
+      box.style.display = 'block';
+
+      box.querySelectorAll('.fobs-rec-item').forEach((el, idx) => {
+        el.addEventListener('mouseenter', () => { el.style.background = 'rgba(0,242,254,0.12)'; });
+        el.addEventListener('mouseleave', () => { el.style.background = 'transparent'; });
+        el.addEventListener('mousedown', (ev) => {
+          ev.preventDefault();
+          const chosen = top[idx]?.item;
+          box.style.display = 'none';
+          if (chosen) {
+            input.value = chosen.title || '';
+            if (typeof window.openPlayerById === 'function' && chosen.id) {
+              window.openPlayerById(chosen._rawType || chosen.type || 'movie', chosen.id);
+            } else if (typeof window.openPlayer === 'function') {
+              window.openPlayer(chosen, 0);
+            } else if (typeof window.handleSearch === 'function') {
+              window.handleSearch(chosen.title);
+            }
+          }
+        });
+      });
+
+      const seeAll = box.querySelector('#fobsRecSeeAll');
+      if (seeAll) {
+        seeAll.addEventListener('mousedown', (ev) => {
+          ev.preventDefault();
+          box.style.display = 'none';
+          if (typeof window.handleSearch === 'function') window.handleSearch(q);
+        });
+      }
+    }
+
+    input.addEventListener('input', () => renderRecommendations(input.value));
+    input.addEventListener('focus', () => { if (input.value.trim()) renderRecommendations(input.value); });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' || e.key === 'Enter') box.style.display = 'none';
+    });
+    document.addEventListener('click', (e) => {
+      if (!wrapper.contains(e.target)) box.style.display = 'none';
+    });
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initLiveSearchRecommendations);
+  } else {
+    initLiveSearchRecommendations();
+  }
+  setTimeout(initLiveSearchRecommendations, 800);
 
   window.getActiveEpisodeStream = function (ep, audioTrack) {
     if (!ep) return '';

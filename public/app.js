@@ -5636,9 +5636,9 @@ function renderEpisodePills(episodes, activeIndex) {
         : (typeof cleanNum === 'number'
           ? (cleanNum < 10 ? '0' + cleanNum : String(cleanNum))
           : String(cleanNum).replace(/^ep\s*/i, '').padStart(2, '0'));
-      const pillStyle = customLabel ? 'style="width:auto;min-width:auto;padding:0 12px;"' : '';
+      const pillClass = customLabel ? 'ep-wide' : '';
       return `
-        <button class="ep-pill ${idx === activeIndex ? 'active' : ''}" ${pillStyle} onclick="selectEpisode(${idx})">
+        <button class="ep-pill ${pillClass} ${idx === activeIndex ? 'active' : ''}" onclick="selectEpisode(${idx})">
           ${formatted}
         </button>
       `;

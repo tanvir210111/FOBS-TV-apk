@@ -1996,6 +1996,14 @@ body.is-livetv .action-buttons-strip .action-strip-btn {
   flex: 0 0 44px;
 }
 
+.ep-pill.ep-wide {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: max-content;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+
 .ep-pill.active {
   background: #00875a;
   border-color: var(--accent-green);
