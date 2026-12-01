@@ -723,8 +723,9 @@ class AdminService {
         (s.subjectId ? viewsMap[s.subjectId] : 0) ||
         (s.subjectId ? viewsMap[`mb-s-${s.subjectId}`] : 0) ||
         s.views || 0;
-      const seasonsCount = s.seasonsCount || (s.seasons ? s.seasons.length : 1);
-      const episodesCount = s.episodesCount || (s.seasons ? s.seasons.reduce((acc, x) => acc + (x.episodes?.length || 0), 0) : 0);
+      const seasonsArr = Array.isArray(s.seasons) ? s.seasons : [];
+      const seasonsCount = s.seasonsCount || (seasonsArr.length > 0 ? seasonsArr.length : 1);
+      const episodesCount = s.episodesCount || (seasonsArr.length > 0 ? seasonsArr.reduce((acc, x) => acc + (Array.isArray(x?.episodes) ? x.episodes.length : 0), 0) : (Array.isArray(s.episodes) ? s.episodes.length : 0));
 
       // Lightweight representation for fast table rendering (drops multi-megabyte episode arrays)
       if (options.summary !== false) {

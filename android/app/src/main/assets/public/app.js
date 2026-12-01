@@ -515,8 +515,8 @@ const CACHE_TTL_MS = 60 * 1000; // 1 minute TTL
 let isSyncing = false;
 
 // App Versioning & In-App Force Update Configuration
-const CURRENT_APP_VERSION_CODE = 17;
-const CURRENT_APP_VERSION_NAME = '3.2.0';
+const CURRENT_APP_VERSION_CODE = 19;
+const CURRENT_APP_VERSION_NAME = '3.2.2';
 window.CURRENT_APP_VERSION_CODE = CURRENT_APP_VERSION_CODE;
 window.CURRENT_APP_VERSION_NAME = CURRENT_APP_VERSION_NAME;
 let currentAppUpdateConfig = null;
@@ -1460,7 +1460,7 @@ async function syncContentWithBackend({ force = false, isBackground = false, isI
   }
 
   try {
-    const data = await fetchApiWithRetry(`/api/content?_t=${Date.now()}`, {}, {
+    const data = await fetchApiWithRetry(`/api/content?lite=1&_t=${Date.now()}`, {}, {
       timeout: 45000,
       maxRetries: 2,
       delay: 3000
@@ -14956,8 +14956,8 @@ function checkAppUpdate(data) {
       } catch (e) {}
     }
 
-    // Strict guard: If running current v3.2.1+ (versionCode >= latestVersionCode), NEVER show update modal
-    if (activeVersionCode >= updateInfo.latestVersionCode || activeVersionName === '3.2.1') {
+    // Strict guard: If running current v3.2.2+ (versionCode >= latestVersionCode), NEVER show update modal
+    if (activeVersionCode >= updateInfo.latestVersionCode) {
       const modal = document.getElementById('appUpdateModal');
       if (modal) {
         modal.classList.add('hidden');

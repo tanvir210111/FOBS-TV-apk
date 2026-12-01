@@ -12697,5 +12697,13 @@ body::-webkit-scrollbar-thumb {
   transform: scale(1) !important;
 }
 
+/* Mobile WebView 60 FPS Optimization: disable GPU-heavy real-time backdrop-filter blur */
+@media (max-width: 1024px) {
+  *, *::before, *::after {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+
 
 

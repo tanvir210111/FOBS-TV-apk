@@ -225,10 +225,6 @@ public class MainActivity extends BridgeActivity {
                             runOnUiThread(() -> {
                                 setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
                                 hideSystemUI();
-                                webView.evaluateJavascript(
-                                    "(function() { if (typeof window.enterFullscreenMode === 'function') window.enterFullscreenMode({ skipRotate: true }); })();",
-                                    null
-                                );
                             });
                         }
                     }
