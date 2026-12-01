@@ -39355,6 +39355,98 @@
   ],
   "series": [
     {
+      "id": "bili-study-group-2025",
+      "type": "series",
+      "title": "Study Group [Hindi]",
+      "poster": "https://image.tmdb.org/t/p/w600_and_h900_bestv2/mZfDO3QJYoW9cI8fFGHpE7vpeuv.jpg",
+      "backdrop": "https://image.tmdb.org/t/p/w1280/A32KgHacV0pCJNYIH4JrQb5djGu.jpg",
+      "year": "2025",
+      "releaseDate": "2025-01-23",
+      "imdbRating": "8.6",
+      "genre": "Action, Comedy, School, Drama",
+      "description": "Yoon Ga-min wants to excel academically at a notorious technical high school, so he forms a study group while secretly using his extraordinary martial arts skills to protect his friends.",
+      "country": "South Korea",
+      "category": "Korean (Dubbed) Series",
+      "industry": "Korean",
+      "dubLanguage": "Hindi",
+      "isHindi": true,
+      "badgeRight": "Hindi",
+      "seasonsCount": 1,
+      "episodes": [
+        {
+          "number": 1,
+          "season": 1,
+          "episodeNumber": 1,
+          "title": "Episode 1",
+          "videoUrl": "bili://4801585145060352"
+        },
+        {
+          "number": 2,
+          "season": 1,
+          "episodeNumber": 2,
+          "title": "Episode 2",
+          "videoUrl": "bili://4801585156856320"
+        },
+        {
+          "number": 3,
+          "season": 1,
+          "episodeNumber": 3,
+          "title": "Episode 3",
+          "videoUrl": "bili://4801585163803648"
+        },
+        {
+          "number": 4,
+          "season": 1,
+          "episodeNumber": 4,
+          "title": "Episode 4",
+          "videoUrl": "bili://4801585178090496"
+        },
+        {
+          "number": 5,
+          "season": 1,
+          "episodeNumber": 5,
+          "title": "Episode 5",
+          "videoUrl": "bili://4801585186348032"
+        },
+        {
+          "number": 6,
+          "season": 1,
+          "episodeNumber": 6,
+          "title": "Episode 6",
+          "videoUrl": "bili://4801585193556480"
+        },
+        {
+          "number": 7,
+          "season": 1,
+          "episodeNumber": 7,
+          "title": "Episode 7",
+          "videoUrl": "bili://4801585219901952"
+        },
+        {
+          "number": 8,
+          "season": 1,
+          "episodeNumber": 8,
+          "title": "Episode 8",
+          "videoUrl": "bili://4801585323448832"
+        },
+        {
+          "number": 9,
+          "season": 1,
+          "episodeNumber": 9,
+          "title": "Episode 9",
+          "videoUrl": "bili://4801585360018432"
+        },
+        {
+          "number": 10,
+          "season": 1,
+          "episodeNumber": 10,
+          "title": "Episode 10",
+          "videoUrl": "bili://4801585368538112"
+        }
+      ],
+      "addedAt": 1796099407298
+    },
+    {
       "id": "mb-s-263933759580522760",
       "subjectId": "263933759580522760",
       "detailPath": "ultimate-spider-man-hindi-8SBFuQNOuj",

@@ -6172,6 +6172,73 @@ app.post('/api/admin/deploy-vps', adminService.authenticate, async (req, res) =>
   }
 });
 
+// Bilibili.tv Dynamic MPEG-DASH MPD Manifest Resolver
+app.get('/api/bili/manifest.mpd', async (req, res) => {
+  try {
+    const aid = String(req.query.aid || '').replace(/[^0-9]/g, '');
+    if (!aid) return res.status(400).send('Missing aid');
+    const qn = String(req.query.qn || '64');
+    const apiUrl = `https://api.bilibili.tv/intl/gateway/web/playurl?s_locale=en_US&platform=web&aid=${aid}&qn=${qn}`;
+    const r = await axios.get(apiUrl, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+        'Referer': `https://www.bilibili.tv/en/video/${aid}`
+      },
+      timeout: 12000
+    });
+    const playurl = r.data?.data?.playurl;
+    if (!playurl || !Array.isArray(playurl.video) || playurl.video.length === 0) {
+      return res.status(404).send('Bilibili stream unavailable');
+    }
+    const durSec = ((playurl.duration || 2400000) / 1000).toFixed(3);
+    const escXml = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+    const videoReps = playurl.video
+      .filter(v => v.video_resource && v.video_resource.url && v.video_resource.segment_base)
+      .map((v, i) => {
+        const vr = v.video_resource;
+        const sb = vr.segment_base;
+        return `
+      <Representation id="v_${vr.quality || i}" mimeType="${escXml(vr.mime_type || 'video/mp4')}" codecs="${escXml(vr.codecs || 'avc1.640028')}" width="${vr.width || 1280}" height="${vr.height || 720}" bandwidth="${vr.bandwidth || 400000}" startWithSAP="${vr.start_with_sap || 1}">
+        <BaseURL>${escXml(vr.url)}</BaseURL>
+        <SegmentBase indexRange="${escXml(sb.index_range)}">
+          <Initialization range="${escXml(sb.range)}"/>
+        </SegmentBase>
+      </Representation>`;
+      }).join('');
+
+    const audioList = Array.isArray(playurl.audio_resource) ? playurl.audio_resource : [];
+    const bestAudio = audioList
+      .filter(a => a.url && a.segment_base)
+      .sort((a, b) => (b.bandwidth || 0) - (a.bandwidth || 0))[0];
+
+    const audioSet = bestAudio ? `
+    <AdaptationSet mimeType="${escXml(bestAudio.mime_type || 'audio/mp4')}" contentType="audio" segmentAlignment="true" subsegmentAlignment="true" subsegmentStartsWithSAP="1">
+      <Representation id="a_${bestAudio.quality || 0}" codecs="${escXml(bestAudio.codecs || 'mp4a.40.2')}" bandwidth="${bestAudio.bandwidth || 96000}" startWithSAP="${bestAudio.start_with_sap || 1}">
+        <BaseURL>${escXml(bestAudio.url)}</BaseURL>
+        <SegmentBase indexRange="${escXml(bestAudio.segment_base.index_range)}">
+          <Initialization range="${escXml(bestAudio.segment_base.range)}"/>
+        </SegmentBase>
+      </Representation>
+    </AdaptationSet>` : '';
+
+    const mpd = `<?xml version="1.0" encoding="UTF-8"?>
+<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT${durSec}S" minBufferTime="PT2.0S" profiles="urn:mpeg:dash:profile:isoff-on-demand:2011">
+  <Period duration="PT${durSec}S">
+    <AdaptationSet mimeType="video/mp4" contentType="video" segmentAlignment="true" subsegmentAlignment="true" subsegmentStartsWithSAP="1">${videoReps}
+    </AdaptationSet>${audioSet}
+  </Period>
+</MPD>`;
+
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Content-Type', 'application/dash+xml');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.send(mpd);
+  } catch (err) {
+    res.status(500).send('Bilibili MPD error: ' + err.message);
+  }
+});
+
 // One-Click / Webhook Auto-Deploy to VPS
 app.all('/api/deploy', (req, res) => {
   const secret = req.query.secret || req.body?.secret || req.headers['x-deploy-secret'];

@@ -5878,10 +5878,50 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
     ? audioIndex 
     : (appState.selectedAudioIndex !== undefined ? appState.selectedAudioIndex : (appState.currentAudioTrack?.toLowerCase().includes('english') ? 1 : 0));
 
-  // Cleanup any active HLS.js instance
+  // Cleanup any active HLS.js or DASH.js instance
   if (window.activeHlsPlayer) {
     try { window.activeHlsPlayer.destroy(); } catch (e) {}
     window.activeHlsPlayer = null;
+  }
+  if (window.activeDashPlayer) {
+    try { window.activeDashPlayer.reset(); } catch (e) {}
+    window.activeDashPlayer = null;
+  }
+
+  // Bilibili.tv DASH stream resolver (bili://<aid>)
+  if (playableUrl && playableUrl.startsWith('bili://')) {
+    const aid = playableUrl.replace('bili://', '').replace(/[^0-9]/g, '');
+    const apiBase = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL) ? API_BASE_URL : 'https://fobstv.duckdns.org';
+    const mpdUrl = `${apiBase}/api/bili/manifest.mpd?aid=${aid}`;
+    try {
+      if (!window.dashjs) {
+        await new Promise((resolve, reject) => {
+          const sc = document.createElement('script');
+          sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/dashjs/4.7.4/dash.all.min.js';
+          sc.onload = resolve;
+          sc.onerror = reject;
+          document.head.appendChild(sc);
+        });
+      }
+      if (window.dashjs) {
+        const dashPlayer = window.dashjs.MediaPlayer().create();
+        window.activeDashPlayer = dashPlayer;
+        dashPlayer.initialize(videoPlayer, mpdUrl, true);
+        dashPlayer.on(window.dashjs.MediaPlayer.events.CAN_PLAY, () => {
+          if (seekTime && seekTime > 0) {
+            try { dashPlayer.seek(seekTime); } catch (_) {}
+          }
+          if (loader) loader.classList.remove('active');
+          if (typeof hideConnectingLoader === 'function') hideConnectingLoader(true);
+        });
+        dashPlayer.on(window.dashjs.MediaPlayer.events.ERROR, () => {
+          if (loader) loader.classList.remove('active');
+        });
+        return;
+      }
+    } catch (e) {
+      console.warn('DASH.js load/play error:', e);
+    }
   }
 
   // Live TV & HLS playback engine (.m3u8) with automatic WebKit native fallback
@@ -10297,7 +10337,7 @@ function closePlayer() {
   const ptBottom = document.getElementById('portraitBottomBar');
   if (ptBottom) ptBottom.classList.remove('controls-hidden');
 
-  // 1. Fully destroy HLS instance
+  // 1. Fully destroy HLS & DASH instances
   if (window.activeHlsPlayer) {
     try {
       window.activeHlsPlayer.stopLoad();
@@ -10305,6 +10345,10 @@ function closePlayer() {
       window.activeHlsPlayer.destroy();
     } catch (e) {}
     window.activeHlsPlayer = null;
+  }
+  if (window.activeDashPlayer) {
+    try { window.activeDashPlayer.reset(); } catch (e) {}
+    window.activeDashPlayer = null;
   }
 
   // 2. Terminate iframe embed
