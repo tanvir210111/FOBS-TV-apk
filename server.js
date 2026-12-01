@@ -3546,10 +3546,11 @@ app.get('/api/live-patch/check', (req, res) => {
   } catch (e) { }
   const clientVer = req.query.v || '0';
   const hasUpdate = livePatchConfig.enabled && clientVer !== ver;
+  const bootExists = fs.existsSync(path.join(__dirname, 'public', 'live-patch-boot.js'));
   res.json({
     hasUpdate,
     version: ver,
-    scriptUrl: livePatchConfig.scriptUrl
+    scriptUrl: bootExists ? `/live-patch-boot.js?v=${encodeURIComponent(ver)}` : livePatchConfig.scriptUrl
   });
 });
 
