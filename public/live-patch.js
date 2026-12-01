@@ -964,40 +964,36 @@
         (async () => {
           try {
             let mpdUrl = getAbsoluteApiUrl(`/api/bili/manifest.mpd?aid=${aid}`);
-            let vpsOk = false;
-            try {
-              const chk = await fetch(mpdUrl, { method: 'GET' });
-              if (chk.ok) {
-                const txt = await chk.text();
-                if (txt && txt.includes('<MPD')) {
-                  mpdUrl = URL.createObjectURL(new Blob([txt], { type: 'application/dash+xml' }));
-                  vpsOk = true;
-                }
-              }
-            } catch (_) {}
+            let fallbackMp4 = '';
 
-            if (!vpsOk && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp) {
-              const bRes = await window.Capacitor.Plugins.CapacitorHttp.get({
-                url: `https://api.bilibili.tv/intl/gateway/web/playurl?s_locale=en_US&platform=web&aid=${aid}&qn=64`,
-                headers: {
-                  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-                  'Referer': `https://www.bilibili.tv/en/video/${aid}`,
-                  'Origin': 'https://www.bilibili.tv'
+            if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp) {
+              try {
+                const bRes = await window.Capacitor.Plugins.CapacitorHttp.get({
+                  url: `https://api.bilibili.tv/intl/gateway/web/playurl?s_locale=en_US&platform=web&aid=${aid}&qn=64`,
+                  headers: {
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+                    'Referer': `https://www.bilibili.tv/en/video/${aid}`,
+                    'Origin': 'https://www.bilibili.tv'
+                  }
+                });
+                const rawBData = typeof bRes?.data === 'string' ? JSON.parse(bRes.data) : bRes?.data;
+                const playurl = rawBData?.data?.playurl;
+                if (playurl && Array.isArray(playurl.video) && playurl.video.length > 0) {
+                  fallbackMp4 = playurl.video[0]?.video_resource?.url || '';
+                  const buildRes = await fetch(getAbsoluteApiUrl('/api/bili/build-mpd'), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ playurl })
+                  });
+                  if (buildRes.ok) {
+                    const buildJson = await buildRes.json();
+                    if (buildJson && buildJson.ok && buildJson.mpdPath) {
+                      mpdUrl = getAbsoluteApiUrl(buildJson.mpdPath);
+                    }
+                  }
                 }
-              });
-              const rawBData = typeof bRes?.data === 'string' ? JSON.parse(bRes.data) : bRes?.data;
-              const playurl = rawBData?.data?.playurl;
-              if (playurl && Array.isArray(playurl.video) && playurl.video.length > 0) {
-                const durSec = ((playurl.duration || 2400000) / 1000).toFixed(3);
-                const escXml = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-                const videoReps = playurl.video.filter(v => v.video_resource?.url && v.video_resource?.segment_base).map((v, i) => {
-                  const vr = v.video_resource;
-                  return `<Representation id="v_${vr.quality || i}" mimeType="${escXml(vr.mime_type || 'video/mp4')}" codecs="${escXml(vr.codecs || 'avc1.640028')}" width="${vr.width || 1280}" height="${vr.height || 720}" bandwidth="${vr.bandwidth || 400000}" startWithSAP="${vr.start_with_sap || 1}"><BaseURL>${escXml(vr.url)}</BaseURL><SegmentBase indexRange="${escXml(vr.segment_base.index_range)}"><Initialization range="${escXml(vr.segment_base.range)}"/></SegmentBase></Representation>`;
-                }).join('');
-                const bestAudio = (playurl.audio_resource || []).filter(a => a.url && a.segment_base).sort((a, b) => (b.bandwidth || 0) - (a.bandwidth || 0))[0];
-                const audioSet = bestAudio ? `<AdaptationSet mimeType="${escXml(bestAudio.mime_type || 'audio/mp4')}" contentType="audio" segmentAlignment="true" subsegmentAlignment="true" subsegmentStartsWithSAP="1"><Representation id="a_${bestAudio.quality || 0}" codecs="${escXml(bestAudio.codecs || 'mp4a.40.2')}" bandwidth="${bestAudio.bandwidth || 96000}" startWithSAP="${bestAudio.start_with_sap || 1}"><BaseURL>${escXml(bestAudio.url)}</BaseURL><SegmentBase indexRange="${escXml(bestAudio.segment_base.index_range)}"><Initialization range="${escXml(bestAudio.segment_base.range)}"/></SegmentBase></Representation></AdaptationSet>` : '';
-                const mpdXml = `<?xml version="1.0" encoding="UTF-8"?><MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT${durSec}S" minBufferTime="PT2.0S" profiles="urn:mpeg:dash:profile:isoff-on-demand:2011"><Period duration="PT${durSec}S"><AdaptationSet mimeType="video/mp4" contentType="video" segmentAlignment="true" subsegmentAlignment="true" subsegmentStartsWithSAP="1">${videoReps}</AdaptationSet>${audioSet}</Period></MPD>`;
-                mpdUrl = URL.createObjectURL(new Blob([mpdXml], { type: 'application/dash+xml' }));
+              } catch (ce) {
+                console.warn('CapacitorHttp bili error:', ce);
               }
             }
 
@@ -1016,11 +1012,21 @@
               dashPlayer.initialize(vpEl, mpdUrl, true);
               dashPlayer.on(window.dashjs.MediaPlayer.events.CAN_PLAY, () => {
                 if (seekTime && seekTime > 0) { try { dashPlayer.seek(seekTime); } catch (_) {} }
+                try { vpEl.play().catch(() => {}); } catch (_) {}
                 hideConnectingLoader(true);
               });
               dashPlayer.on(window.dashjs.MediaPlayer.events.ERROR, () => {
+                if (fallbackMp4 && vpEl) {
+                  try { dashPlayer.reset(); } catch (_) {}
+                  vpEl.src = fallbackMp4;
+                  vpEl.play().catch(() => {});
+                }
                 hideConnectingLoader(true);
               });
+            } else if (fallbackMp4 && vpEl) {
+              vpEl.src = fallbackMp4;
+              vpEl.play().catch(() => {});
+              hideConnectingLoader(true);
             } else {
               hideConnectingLoader(true);
             }
