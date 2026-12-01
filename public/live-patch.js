@@ -3841,8 +3841,8 @@
       activeVc = CURRENT_APP_VERSION_CODE;
     }
 
-    if (activeVc >= 16 || activeVn === '3.1.8') {
-      // Version 3.1.8 is the latest version: NEVER show popup
+    if (activeVc >= 18 || activeVn === '3.2.1') {
+      // Version 3.2.1 is the latest version: NEVER show popup
       const modal = document.getElementById('appUpdateModal');
       if (modal) {
         modal.classList.add('hidden');
@@ -3894,32 +3894,40 @@
         try { el.remove(); } catch (_) { el.style.setProperty('display', 'none', 'important'); }
       });
 
-      // 2. Fix 3.1.3 -> 3.1.8 on all buttons and labels
+      // 2. Enforce v3.2.1 on all buttons, labels, and hide skip/later buttons
       const startBtnSpan = document.querySelector('#btnStartUpdate span');
-      if (startBtnSpan) startBtnSpan.textContent = 'Download New APK (v3.1.8)';
+      if (startBtnSpan) startBtnSpan.textContent = 'Download New APK (v3.2.1)';
 
       const browserBtn = document.getElementById('btnBrowserDownload');
       if (browserBtn) {
-        browserBtn.innerHTML = '<i class="fa-solid fa-arrow-up-right-from-square"></i> Download v3.1.8';
+        browserBtn.innerHTML = '<i class="fa-solid fa-arrow-up-right-from-square"></i> Download v3.2.1';
         browserBtn.href = 'https://fobstv.duckdns.org/download/apk';
       }
 
       const badgePill = document.getElementById('updateBadgePill');
-      if (badgePill) badgePill.textContent = 'v3.1.8 Ready';
+      if (badgePill) badgePill.textContent = 'v3.2.1 Ready';
 
       const modalTitle = document.getElementById('updateModalTitle');
-      if (modalTitle) modalTitle.textContent = 'জরুরি আপডেট: FOBS TV (v3.1.8)';
+      if (modalTitle) modalTitle.textContent = 'জরুরি আপডেট: FOBS TV (v3.2.1)';
+
+      const modalDesc = document.getElementById('updateModalDesc');
+      if (modalDesc) modalDesc.textContent = 'নতুন v3.2.1 ভার্সন ডাউনলোড করে আপনার ফোনে থাকা আগের অ্যাপটি আনইনস্টল (Uninstall) করুন এবং তারপর নতুন v3.2.1 ইনস্টল করুন!';
 
       const latestTag = document.getElementById('latestVersionTag');
-      if (latestTag) latestTag.textContent = 'v3.1.8';
+      if (latestTag) latestTag.textContent = 'v3.2.1';
 
       const sizeTag = document.getElementById('updateFileSize');
-      if (sizeTag) sizeTag.textContent = '7.75 MB';
+      if (sizeTag) sizeTag.textContent = '10.9 MB';
 
-      // 3. Clean any residual 3.1.3 text occurrences inside update card
+      document.querySelectorAll('#btnLaterUpdate, #btnSkipUpdate, .update-close-btn, .btn-update-later').forEach(el => {
+        el.style.setProperty('display', 'none', 'important');
+      });
+
+      // 3. Clean any residual 3.1.3 / 3.1.8 text occurrences inside update card
       const card = document.querySelector('.update-modal-card');
-      if (card && card.innerHTML && card.innerHTML.includes('3.1.3')) {
-        card.innerHTML = card.innerHTML.split('3.1.3').join('3.1.8');
+      if (card && card.innerHTML) {
+        if (card.innerHTML.includes('3.1.3')) card.innerHTML = card.innerHTML.split('3.1.3').join('3.2.1');
+        if (card.innerHTML.includes('3.1.8')) card.innerHTML = card.innerHTML.split('3.1.8').join('3.2.1');
       }
     } catch (_) { }
   }
