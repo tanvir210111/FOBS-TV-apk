@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.9.9 (Ultra Lightning Fast Lite Catalog + Lazy Episode Loader)
+// FOBS TV Live OTA Patch Bundle v2.9.10 (Fix Android Landscape Crash & Pause + Lite Catalog)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.9.9 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.9.9';
+  console.log('⚡ FOBS TV Live Patch v2.9.10 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.9.10';
 
   // Purge any legacy cached style rules that aggressively hid Auto-Sync button
   try {
@@ -1214,11 +1214,6 @@
           if (typeof window.saveContentToCache === 'function') window.saveContentToCache(data);
           if (window._introFinished && typeof window.renderAllViews === 'function') {
             window.renderAllViews();
-          } else {
-            // Also re-render once intro finishes if it hasn't yet
-            setTimeout(() => {
-              if (typeof window.renderAllViews === 'function') window.renderAllViews();
-            }, 3500);
           }
           const bar = document.getElementById('serverStatusBar');
           if (bar) { bar.classList.add('hidden'); bar.style.display = 'none'; }
@@ -1227,6 +1222,87 @@
         console.warn('Intro background hard refresh notice:', err?.message || err);
       }
     }, 150);
+
+    // Fix Android WebView landscape crash & pause loop:
+    // Prevent videoContainer.requestFullscreen() from triggering MainActivity.onShowCustomView -> callback.onCustomViewHidden()
+    try {
+      const isAndroidApk = Boolean(window.AndroidApp || window.AndroidBridge);
+      if (isAndroidApk && !window._fobsAndroidFsPatched) {
+        window._fobsAndroidFsPatched = true;
+
+        const origReqFs = Element.prototype.requestFullscreen;
+        if (origReqFs) {
+          Element.prototype.requestFullscreen = function () {
+            if (this && this.id === 'videoContainer') return Promise.resolve();
+            return origReqFs.apply(this, arguments);
+          };
+        }
+        const origWebkitReqFs = Element.prototype.webkitRequestFullscreen;
+        if (origWebkitReqFs) {
+          Element.prototype.webkitRequestFullscreen = function () {
+            if (this && this.id === 'videoContainer') return;
+            return origWebkitReqFs.apply(this, arguments);
+          };
+        }
+
+        // Preserve playback across orientation changes so video never auto-pauses
+        let lastPlayingAt = 0;
+        let lastFsActionAt = 0;
+        const trackPlay = () => { lastPlayingAt = Date.now(); };
+        const attachPlayTracker = () => {
+          const vp = document.getElementById('mainVideoPlayer');
+          if (vp && !vp.dataset.fobsPlayTracked) {
+            vp.dataset.fobsPlayTracked = '1';
+            vp.addEventListener('playing', trackPlay);
+            vp.addEventListener('timeupdate', () => { if (!vp.paused) lastPlayingAt = Date.now(); });
+            vp.addEventListener('pause', () => {
+              if (Date.now() - lastFsActionAt < 1200 && Date.now() - lastPlayingAt < 2500) {
+                setTimeout(() => { try { vp.play().catch(() => {}); } catch (_) {} }, 120);
+              }
+            });
+          }
+        };
+        attachPlayTracker();
+        setInterval(attachPlayTracker, 2000);
+
+        const origEnterFs = window.enterFullscreenMode;
+        if (typeof origEnterFs === 'function') {
+          window.enterFullscreenMode = function (opts = {}) {
+            lastFsActionAt = Date.now();
+            const vp = document.getElementById('mainVideoPlayer');
+            const wasPlaying = vp && !vp.paused;
+            const res = origEnterFs.call(this, Object.assign({}, opts, { skipNativeFs: true }));
+            if (wasPlaying && vp) {
+              setTimeout(() => { try { if (vp.paused) vp.play().catch(() => {}); } catch (_) {} }, 180);
+              setTimeout(() => { try { if (vp.paused) vp.play().catch(() => {}); } catch (_) {} }, 500);
+            }
+            return res;
+          };
+        }
+
+        const origExitFs = window.exitFullscreenMode;
+        if (typeof origExitFs === 'function') {
+          window.exitFullscreenMode = function (opts = {}) {
+            lastFsActionAt = Date.now();
+            const vp = document.getElementById('mainVideoPlayer');
+            const wasPlaying = vp && !vp.paused;
+            const res = origExitFs.call(this, Object.assign({}, opts, { skipNativeFs: true }));
+            if (wasPlaying && vp) {
+              setTimeout(() => { try { if (vp.paused) vp.play().catch(() => {}); } catch (_) {} }, 180);
+            }
+            return res;
+          };
+        }
+
+        const origOrient = window.onOrientationChanged;
+        if (typeof origOrient === 'function') {
+          window.onOrientationChanged = function () {
+            lastFsActionAt = Date.now();
+            return origOrient.apply(this, arguments);
+          };
+        }
+      }
+    } catch (e) { console.warn('Android FS patch notice:', e?.message || e); }
   })();
 
   window.getActiveEpisodeStream = function (ep, audioTrack) {

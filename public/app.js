@@ -9043,8 +9043,9 @@ function enterFullscreenMode(options = {}) {
   if (playerOverlay) playerOverlay.classList.add('is-fullscreen');
   if (videoContainer) videoContainer.classList.add('is-fullscreen');
 
-  // Request native fullscreen on videoContainer so MovieBox controls and drawers are visible
-  if (!options.skipNativeFs && videoContainer) {
+  // Request native fullscreen on videoContainer ONLY on desktop browsers (Android APK uses CSS .is-fullscreen + AndroidBridge)
+  const isAndroidApk = Boolean(window.AndroidApp || window.AndroidBridge);
+  if (!options.skipNativeFs && !isAndroidApk && videoContainer) {
     if (videoContainer.requestFullscreen) {
       videoContainer.requestFullscreen().catch(() => {});
     } else if (videoContainer.webkitRequestFullscreen) {
