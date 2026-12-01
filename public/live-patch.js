@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.9.6 (Intro Background Hard Refresh & 3.2s Content Timeout Fix)
+// FOBS TV Live OTA Patch Bundle v2.9.7 (Fix Search Dropdown Z-Index Over Notice & Permanent Server Unavailable Fix)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.9.6 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.9.6';
+  console.log('⚡ FOBS TV Live Patch v2.9.7 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.9.7';
 
   // Purge any legacy cached style rules that aggressively hid Auto-Sync button
   try {
@@ -937,31 +937,36 @@
 
     const wrapper = input.closest('.search-bar-wrapper') || input.parentElement;
     if (!wrapper) return;
-    wrapper.style.position = 'relative';
-    wrapper.style.overflow = 'visible';
 
     let box = document.getElementById('fobsSearchRecommendBox');
     if (!box) {
       box = document.createElement('div');
       box.id = 'fobsSearchRecommendBox';
       box.style.cssText = [
-        'position:absolute',
-        'top:calc(100% + 8px)',
-        'left:0',
-        'right:0',
+        'position:fixed',
+        'top:64px',
+        'left:12px',
+        'width:300px',
         'max-height:360px',
         'overflow-y:auto',
         'background:rgba(15,19,30,0.98)',
         'backdrop-filter:blur(16px)',
         '-webkit-backdrop-filter:blur(16px)',
-        'border:1px solid rgba(0,242,254,0.28)',
+        'border:1px solid rgba(0,242,254,0.32)',
         'border-radius:14px',
-        'box-shadow:0 14px 36px rgba(0,0,0,0.7)',
-        'z-index:99999',
+        'box-shadow:0 16px 40px rgba(0,0,0,0.8)',
+        'z-index:2147483647',
         'display:none',
         'padding:6px'
       ].join(';');
-      wrapper.appendChild(box);
+      document.body.appendChild(box);
+    }
+
+    function positionRecommendBox() {
+      const rect = wrapper.getBoundingClientRect();
+      box.style.top = `${Math.round(rect.bottom + 8)}px`;
+      box.style.left = `${Math.max(8, Math.round(rect.left))}px`;
+      box.style.width = `${Math.min(window.innerWidth - 16, Math.max(240, Math.round(rect.width)))}px`;
     }
 
     const escHtml = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -1011,11 +1016,13 @@
       const top = scored.slice(0, 8);
 
       if (top.length === 0) {
+        positionRecommendBox();
         box.innerHTML = `<div style="padding:10px 12px;color:#94a3b8;font-size:12.5px;">No match for "${escHtml(q)}"</div>`;
         box.style.display = 'block';
         return;
       }
 
+      positionRecommendBox();
       box.innerHTML = top.map(({ item }, idx) => {
         const poster = item.poster || item.cover || item.backdrop || '';
         const meta = [item._kind, item.year, item.category || item.language].filter(Boolean).slice(0, 3).join(' • ');
@@ -1073,8 +1080,10 @@
       if (e.key === 'Escape' || e.key === 'Enter') box.style.display = 'none';
     });
     document.addEventListener('click', (e) => {
-      if (!wrapper.contains(e.target)) box.style.display = 'none';
+      if (!wrapper.contains(e.target) && !box.contains(e.target)) box.style.display = 'none';
     });
+    window.addEventListener('resize', () => { if (box.style.display === 'block') positionRecommendBox(); });
+    window.addEventListener('scroll', () => { if (box.style.display === 'block') positionRecommendBox(); }, true);
   }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initLiveSearchRecommendations);
@@ -1095,7 +1104,7 @@
             try {
               const xhr = new XMLHttpRequest();
               xhr.open('GET', urlStr, true);
-              xhr.timeout = 45000;
+              xhr.timeout = 60000;
               xhr.setRequestHeader('Accept', 'application/json');
               xhr.onload = function () {
                 if (xhr.status >= 200 && xhr.status < 300) {
@@ -1123,6 +1132,27 @@
         return prevFetch(input, init);
       };
     }
+
+    // Prevent sticky "Server unavailable" error bar on slow mobile data when online & retry cleanly
+    if (typeof window.updateServerStatus === 'function' && !window.updateServerStatus._fobsPatched) {
+      const origUpdateStatus = window.updateServerStatus;
+      window.updateServerStatus = function (text, state) {
+        if (navigator.onLine && text && String(text).toLowerCase().includes('server unavailable')) {
+          const bar = document.getElementById('serverStatusBar');
+          if (bar) { bar.classList.add('hidden'); bar.style.display = 'none'; }
+          return;
+        }
+        return origUpdateStatus.apply(this, arguments);
+      };
+      window.updateServerStatus._fobsPatched = true;
+    }
+    try {
+      const bar = document.getElementById('serverStatusBar');
+      if (bar && navigator.onLine && (bar.textContent || '').toLowerCase().includes('server unavailable')) {
+        bar.classList.add('hidden');
+        bar.style.display = 'none';
+      }
+    } catch (_) {}
 
     // Background hard refresh while intro is playing (or immediately on OTA load)
     setTimeout(async () => {

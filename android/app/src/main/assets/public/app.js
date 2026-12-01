@@ -477,7 +477,7 @@ window.getApiBaseUrl = function() {
       if (userSignal.aborted) controller.abort();
       else userSignal.addEventListener('abort', () => controller.abort(), { once: true });
     }
-    const timeoutMs = rawUrl.includes('/api/content') ? 35000 : (rawUrl.includes('/api/live-patch') ? 15000 : 12000);
+    const timeoutMs = rawUrl.includes('/api/content') ? 60000 : (rawUrl.includes('/api/live-patch') ? 15000 : 12000);
     const timer = setTimeout(() => controller.abort(), timeoutMs);
 
     try {

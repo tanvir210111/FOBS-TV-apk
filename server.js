@@ -6408,19 +6408,20 @@ app.all('/api/deploy', (req, res) => {
 
   const { exec } = require('child_process');
   console.log('🚀 Triggering automated git pull & PM2 restart...');
-  exec('git fetch origin main && git reset --hard origin/main && node scripts/restore_custom_catalog.js && cp -f data/content.json data/content.backup.json && cp -f data/content.json data/content.local.json && (pm2 reload all || pm2 restart all || true)', { cwd: __dirname }, (error, stdout, stderr) => {
+  exec('git fetch origin main && git reset --hard origin/main && node scripts/restore_custom_catalog.js && ([ -f data/content.local.json ] || cp -f data/content.json data/content.local.json) && cp -f data/content.json data/content.backup.json', { cwd: __dirname }, (error, stdout, stderr) => {
     if (error) {
       console.error('❌ Deploy execution error:', error.message);
       if (!res.headersSent) res.status(500).json({ success: false, error: error.message, stderr, stdout });
-      setTimeout(() => process.exit(0), 500);
       return;
     }
     console.log('✅ Deploy output:\n', stdout);
     try { movieboxService.invalidateCache(); subtitleService.cache.clear(); } catch (_) { }
     if (!res.headersSent) res.json({ success: true, message: 'Deploy completed successfully', stdout, stderr });
     setTimeout(() => {
-      process.exit(0);
-    }, 400);
+      exec('pm2 reload all || pm2 restart all || true', { cwd: __dirname }, () => {
+        setTimeout(() => process.exit(0), 400);
+      });
+    }, 800);
   });
 });
 

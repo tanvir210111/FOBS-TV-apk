@@ -503,6 +503,7 @@ function writeNotifications(list) {
   try {
     fs.writeFileSync(NOTIFICATIONS_FILE, JSON.stringify(list, null, 2), 'utf8');
     fs.writeFileSync(NOTIFICATIONS_LOCAL_FILE, JSON.stringify(list, null, 2), 'utf8');
+    if (typeof dbService.saveAppConfigMongo === 'function') dbService.saveAppConfigMongo('notifications', list).catch(() => {});
     return true;
   } catch (e) {
     console.error('Error writing notifications.json:', e);
@@ -529,6 +530,7 @@ function writeRunningNotices(list) {
   try {
     fs.writeFileSync(RUNNING_NOTICES_FILE, JSON.stringify(list, null, 2), 'utf8');
     fs.writeFileSync(RUNNING_NOTICES_LOCAL_FILE, JSON.stringify(list, null, 2), 'utf8');
+    if (typeof dbService.saveAppConfigMongo === 'function') dbService.saveAppConfigMongo('running_notices', list).catch(() => {});
     return true;
   } catch (e) {
     console.error('Error writing running_notices.json:', e);
@@ -555,6 +557,7 @@ function writeRequests(list) {
   try {
     fs.writeFileSync(REQUESTS_FILE, JSON.stringify(list, null, 2), 'utf8');
     fs.writeFileSync(REQUESTS_LOCAL_FILE, JSON.stringify(list, null, 2), 'utf8');
+    if (typeof dbService.saveAppConfigMongo === 'function') dbService.saveAppConfigMongo('requests', list).catch(() => {});
     return true;
   } catch (e) {
     console.error('Error writing requests.json:', e);
@@ -4526,13 +4529,15 @@ class AdminService {
     }
 
     const settingsFile = path.join(__dirname, '..', 'data', 'app_settings.local.json');
+    const settingsObj = {
+      appUpdate: content.appUpdate,
+      settings: content.settings,
+      updatedAt: new Date().toISOString()
+    };
     try {
-      atomicWriteFile(settingsFile, JSON.stringify({
-        appUpdate: content.appUpdate,
-        settings: content.settings,
-        updatedAt: new Date().toISOString()
-      }, null, 2));
+      atomicWriteFile(settingsFile, JSON.stringify(settingsObj, null, 2));
     } catch (_) { }
+    if (typeof dbService.saveAppConfigMongo === 'function') dbService.saveAppConfigMongo('app_settings', settingsObj).catch(() => {});
 
     writeContent(content);
     return { success: true, appUpdate: content.appUpdate, settings: content.settings };
@@ -4761,6 +4766,7 @@ class AdminService {
     const jsonStr = JSON.stringify(sanitized, null, 2);
     try { atomicWriteFile(localCuratorFile, jsonStr); } catch (_) { }
     fs.writeFileSync(curatorFile, jsonStr, 'utf8');
+    if (typeof dbService.saveAppConfigMongo === 'function') dbService.saveAppConfigMongo('curated_trending', sanitized).catch(() => {});
     return { success: true, rankings: sanitized, message: '🎉 Top 30 Trending rankings successfully saved!' };
   }
 
@@ -4865,8 +4871,11 @@ class AdminService {
     }).filter(Boolean);
 
     const ongoingBackup = path.join(__dirname, '..', 'data', 'ongoing.backup.json');
+    const ongoingLocal = path.join(__dirname, '..', 'data', 'ongoing.local.json');
     fs.writeFileSync(ongoingFile, JSON.stringify(sanitized, null, 2), 'utf8');
     try { fs.writeFileSync(ongoingBackup, JSON.stringify(sanitized, null, 2), 'utf8'); } catch (_) { }
+    try { atomicWriteFile(ongoingLocal, JSON.stringify(sanitized, null, 2)); } catch (_) { }
+    if (typeof dbService.saveAppConfigMongo === 'function') dbService.saveAppConfigMongo('ongoing', sanitized).catch(() => {});
 
     // Also mark isOngoing = true / false and update badges on content items & custom catalog
     try {
@@ -5489,6 +5498,7 @@ class AdminService {
     try {
       atomicWriteFile(layoutFile, JSON.stringify(sections, null, 2));
     } catch (_) { }
+    if (typeof dbService.saveAppConfigMongo === 'function') dbService.saveAppConfigMongo('home_layout', sections).catch(() => {});
     const content = readContent();
     content.homeSections = sections;
     writeContent(content);
@@ -5500,10 +5510,11 @@ class AdminService {
    */
   async triggerVpsDeploy() {
     try {
-      const resp = await axios.post('http://187.127.114.52/api/deploy', {
-        secret: 'fobs_deploy_2026'
+      const deployUrl = process.env.VPS_DEPLOY_URL || 'https://fobstv.duckdns.org/api/deploy';
+      const resp = await axios.post(deployUrl, {
+        secret: process.env.DEPLOY_SECRET || 'fobs_deploy_2026'
       }, {
-        headers: { 'x-deploy-secret': 'fobs_deploy_2026' },
+        headers: { 'x-deploy-secret': process.env.DEPLOY_SECRET || 'fobs_deploy_2026' },
         timeout: 45000
       });
       return { success: true, data: resp.data };

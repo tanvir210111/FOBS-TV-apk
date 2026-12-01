@@ -124,6 +124,7 @@ function toggleBlockUser(id, blocked = true, reason = 'Administrative action') {
   } else {
     blockedEntitiesSet.delete(targetId);
   }
+  saveAppConfigMongo('blocked_entities', Array.from(blockedEntitiesSet)).catch(() => {});
   return { success: true, id: targetId, blocked, reason };
 }
 
@@ -836,6 +837,12 @@ const SubtitleOffsetSchema = new mongoose.Schema({
 }, { strict: false, versionKey: false });
 SubtitleOffsetSchema.index({ mediaId: 1, season: 1, episode: 1 }, { unique: true });
 
+const AppConfigSchema = new mongoose.Schema({
+  key: { type: String, unique: true, index: true },
+  value: mongoose.Schema.Types.Mixed,
+  updatedAt: { type: Date, default: Date.now }
+}, { strict: false, versionKey: false });
+
 let User = null;
 let Feedback = null;
 let Booking = null;
@@ -844,7 +851,60 @@ let Movie = null;
 let Series = null;
 let SpecialSection = null;
 let SubtitleOffset = null;
+let AppConfig = null;
 const memoryFeedback = [];
+
+async function saveAppConfigMongo(key, value) {
+  if (!isMongoConnected || !AppConfig || !key) return null;
+  try {
+    return await AppConfig.findOneAndUpdate(
+      { key: String(key) },
+      { $set: { key: String(key), value, updatedAt: new Date() } },
+      { upsert: true, new: true, lean: true }
+    );
+  } catch (e) {
+    console.warn(`[dbService] saveAppConfigMongo(${key}) error:`, e.message);
+    return null;
+  }
+}
+
+async function getAppConfigMongo(key) {
+  if (!isMongoConnected || !AppConfig || !key) return null;
+  try {
+    const doc = await AppConfig.findOne({ key: String(key) }, { _id: 0 }).lean();
+    return doc ? doc.value : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function hydrateAppConfigsFromMongo() {
+  try {
+    const blocked = await getAppConfigMongo('blocked_entities');
+    if (Array.isArray(blocked)) {
+      blocked.forEach(id => { if (id) blockedEntitiesSet.add(String(id).trim()); });
+    }
+    const fileMap = {
+      notifications: path.join(__dirname, '..', 'data', 'notifications.local.json'),
+      running_notices: path.join(__dirname, '..', 'data', 'running_notices.local.json'),
+      requests: path.join(__dirname, '..', 'data', 'requests.local.json'),
+      curated_trending: path.join(__dirname, '..', 'data', 'curated_trending.local.json'),
+      ongoing: path.join(__dirname, '..', 'data', 'ongoing.local.json'),
+      home_layout: path.join(__dirname, '..', 'data', 'layout.local.json')
+    };
+    for (const [k, fPath] of Object.entries(fileMap)) {
+      const existsAndNonEmpty = fs.existsSync(fPath) && fs.statSync(fPath).size > 4;
+      if (!existsAndNonEmpty) {
+        const val = await getAppConfigMongo(k);
+        if (val !== null && val !== undefined) {
+          fs.writeFileSync(fPath, JSON.stringify(val, null, 2), 'utf8');
+        }
+      }
+    }
+  } catch (e) {
+    console.warn('[dbService] hydrateAppConfigsFromMongo warning:', e.message);
+  }
+}
 
 async function initMongoDB() {
   try {
@@ -861,7 +921,9 @@ async function initMongoDB() {
     Series = mongoose.models.Series || mongoose.model('Series', SeriesSchema);
     SpecialSection = mongoose.models.SpecialSection || mongoose.model('SpecialSection', SpecialSectionSchema);
     SubtitleOffset = mongoose.models.SubtitleOffset || mongoose.model('SubtitleOffset', SubtitleOffsetSchema);
+    AppConfig = mongoose.models.AppConfig || mongoose.model('AppConfig', AppConfigSchema);
     console.log('🍃 MongoDB connected successfully: fobstv database online');
+    hydrateAppConfigsFromMongo().catch(() => {});
   } catch (err) {
     console.warn(`⚠️ MongoDB connection warning (${err.message}). Using resilient fallback.`);
     isMongoConnected = false;
@@ -1344,6 +1406,7 @@ async function saveMediaRequest(data) {
   list.unshift(doc);
   if (list.length > 500) list.pop();
   writeRequestsFile(list);
+  saveAppConfigMongo('requests', list).catch(() => {});
 
   return doc;
 }
@@ -2496,6 +2559,8 @@ module.exports = {
   updateUserLastActive,
   saveSubtitleOffset,
   getSubtitleOffset,
+  saveAppConfigMongo,
+  getAppConfigMongo,
   presenceEmitter,
   userPresenceMap,
   isMongoConnected: () => isMongoConnected,
