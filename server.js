@@ -6182,13 +6182,15 @@ app.get('/api/bili/manifest.mpd', async (req, res) => {
     const r = await axios.get(apiUrl, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-        'Referer': `https://www.bilibili.tv/en/video/${aid}`
+        'Referer': `https://www.bilibili.tv/en/video/${aid}`,
+        'Origin': 'https://www.bilibili.tv',
+        'Accept': 'application/json, text/plain, */*'
       },
       timeout: 12000
     });
     const playurl = r.data?.data?.playurl;
     if (!playurl || !Array.isArray(playurl.video) || playurl.video.length === 0) {
-      return res.status(404).send('Bilibili stream unavailable');
+      return res.status(404).send(`Bilibili stream unavailable (${r.data?.code}: ${r.data?.message || 'empty'})`);
     }
     const durSec = ((playurl.duration || 2400000) / 1000).toFixed(3);
     const escXml = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
