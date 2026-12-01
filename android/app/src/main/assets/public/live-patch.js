@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v2.9.1 (Bilibili Direct MP4, Force Update v3.2.1 & UI/UX Fixes)
+// FOBS TV Live OTA Patch Bundle v2.9.2 (Cloud Watch History Sync, Bilibili MP4 & Force Update v3.2.1)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v2.9.1 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '2.9.1';
+  console.log('⚡ FOBS TV Live Patch v2.9.2 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '2.9.2';
 
   // Purge any legacy cached style rules that aggressively hid Auto-Sync button
   try {
@@ -12231,5 +12231,82 @@ window.renderDownloadsList = renderDownloadsList;;
     }
   })();
 
-  console.log('✅ FOBS TV Live Patch v2.8.9 active: Direct Live Streams, Purged Dead Channels & Ultra-Fast Playback.');
+  // ============================================================
+  // 39. CLOUD WATCH HISTORY & WATCHLIST RESTORE ON LOGIN / STARTUP
+  // ============================================================
+  (function initCloudHistoryRestore() {
+    function applyCloudHistory(historyList, watchlist) {
+      try {
+        if (Array.isArray(historyList) && historyList.length > 0) {
+          let localHist = [];
+          try { localHist = JSON.parse(localStorage.getItem('fobs_watch_history') || '[]'); } catch (_) {}
+          const merged = [...historyList];
+          localHist.forEach(lh => {
+            if (lh && !merged.some(mh => String(mh.mediaId || mh.id) === String(lh.mediaId || lh.id))) {
+              merged.push(lh);
+            }
+          });
+          const normalized = merged.slice(0, 50).map(h => ({
+            ...h,
+            id: h.id || h.mediaId,
+            mediaId: h.mediaId || h.id,
+            progress: h.progressSeconds || h.progress || 0,
+            duration: h.durationSeconds || h.duration || 0
+          }));
+          window.userHistory = normalized;
+          localStorage.setItem('fobs_watch_history', JSON.stringify(normalized));
+          if (typeof window.renderMeWatchHistorySlider === 'function') {
+            window.renderMeWatchHistorySlider();
+          }
+        }
+        if (Array.isArray(watchlist) && watchlist.length > 0) {
+          let localList = [];
+          try { localList = JSON.parse(localStorage.getItem('fobs_my_list') || '[]'); } catch (_) {}
+          const mergedList = [...watchlist];
+          localList.forEach(ll => {
+            if (ll && !mergedList.some(ml => String(ml.id || ml.mediaId) === String(ll.id || ll.mediaId))) {
+              mergedList.push(ll);
+            }
+          });
+          window.userWatchlist = mergedList;
+          localStorage.setItem('fobs_my_list', JSON.stringify(mergedList));
+        }
+      } catch (_) {}
+    }
+
+    if (typeof window.loginUserSuccess === 'function' && !window.loginUserSuccess._hasHistorySync) {
+      const origLoginSuccess = window.loginUserSuccess;
+      window.loginUserSuccess = function (user, token) {
+        const ret = origLoginSuccess.apply(this, arguments);
+        try {
+          if (user && (user.history || user.watchlist)) {
+            applyCloudHistory(user.history, user.watchlist);
+          } else if (user && (user.email || user.googleId)) {
+            const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+            fetch(`${apiBase}/api/user/sync?email=${encodeURIComponent(user.email || '')}&googleId=${encodeURIComponent(user.googleId || '')}`)
+              .then(r => r.json())
+              .then(d => { if (d && d.success) applyCloudHistory(d.history, d.watchlist); })
+              .catch(() => {});
+          }
+        } catch (_) {}
+        return ret;
+      };
+      window.loginUserSuccess._hasHistorySync = true;
+    }
+
+    setTimeout(() => {
+      try {
+        const u = JSON.parse(localStorage.getItem('fobs_user') || 'null');
+        if (u && (u.email || u.googleId)) {
+          const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+          fetch(`${apiBase}/api/user/sync?email=${encodeURIComponent(u.email || '')}&googleId=${encodeURIComponent(u.googleId || '')}`)
+            .then(r => r.json())
+            .then(d => { if (d && d.success) applyCloudHistory(d.history, d.watchlist); })
+            .catch(() => {});
+        }
+      } catch (_) {}
+    }, 2000);
+  })();
+
+  console.log('✅ FOBS TV Live Patch v2.9.2 active: Cloud Watch History, Bilibili MP4 & Force Update.');
 })();

@@ -4435,12 +4435,36 @@ app.post('/api/auth/simple-login', async (req, res) => {
         picture: user.picture,
         appVersion: user.appVersion || '3.1.1',
         watchlistCount: user.watchlist ? user.watchlist.length : 0,
-        historyCount: user.history ? user.history.length : 0
+        historyCount: user.history ? user.history.length : 0,
+        history: user.history || [],
+        watchlist: user.watchlist || []
       }
     });
   } catch (err) {
     console.error('Simple Login Error:', err.message);
     res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/user/sync', async (req, res) => {
+  try {
+    const email = String(req.query.email || '').trim().toLowerCase();
+    const googleId = String(req.query.googleId || '').trim() || (email ? 'usr_' + crypto.createHash('md5').update(email).digest('hex').substring(0, 16) : '');
+    if (!googleId && !email) return res.json({ success: false, history: [], watchlist: [] });
+    const user = await dbService.findOrCreateUser({
+      googleId,
+      email: email || `${googleId}@user.local`,
+      name: '',
+      picture: '',
+      appVersion: req.headers['x-app-version'] || '3.2.1'
+    });
+    res.json({
+      success: true,
+      history: user.history || [],
+      watchlist: user.watchlist || []
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
   }
 });
 
