@@ -532,7 +532,7 @@ class SubtitleService {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
           'Referer': 'https://subsource.net/'
         },
-        timeout: 6000
+        timeout: 12000
       });
       const resultsList = sRes.data?.results || [];
       if (resultsList.length > 0) {
@@ -568,8 +568,8 @@ class SubtitleService {
         if (match && match.link) {
           const slug = match.link.replace(/^\/(subtitles|series|movie)\//, '');
           const [bnRes, enRes] = await Promise.allSettled([
-            axios.get(`https://api.subsource.net/v1/subtitles/${slug}/bengali`, { family: 4, timeout: 6000 }),
-            axios.get(`https://api.subsource.net/v1/subtitles/${slug}/english`, { family: 4, timeout: 6000 })
+            axios.get(`https://api.subsource.net/v1/subtitles/${slug}/bengali`, { family: 4, timeout: 12000 }),
+            axios.get(`https://api.subsource.net/v1/subtitles/${slug}/english`, { family: 4, timeout: 12000 })
           ]);
 
           const filterForEp = (list) => {
@@ -640,7 +640,7 @@ class SubtitleService {
           headers: {
             'User-Agent': 'TemporaryUserAgent'
           },
-          timeout: 7000
+          timeout: 12000
         });
 
         if (Array.isArray(res.data)) {

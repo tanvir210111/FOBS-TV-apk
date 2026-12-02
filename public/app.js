@@ -12072,6 +12072,7 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
       };
       downloads.unshift(currentItem);
     } else {
+      currentItem.url = proxiedDownloadUrl;
       currentItem.status = 'downloading';
       currentItem.statusText = 'Connecting...';
       currentItem.paused = false;

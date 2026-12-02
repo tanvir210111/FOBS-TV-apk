@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.3.9 - Series Download Auto-Resume/Failover + 45s Subtitle Fetch Bypass + ISP Failover
+// FOBS TV Live OTA Patch v3.4.0 - Bulletproof Offline Subtitles + Full-URL Series Retry + 45s Sub Fetch
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.3.9';
+  window.FOBS_LIVE_PATCH_VERSION = '3.4.0';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -1121,8 +1121,8 @@
   }
 
   // 1l. Offline Subtitles Pre-Cache (on enqueue + background backfill) & Offline Playback Fix
-  if (window._fobsOfflineSubVer !== '3.3.6') {
-    window._fobsOfflineSubVer = '3.3.6';
+  if (window._fobsOfflineSubVer !== '3.4.0') {
+    window._fobsOfflineSubVer = '3.4.0';
     const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
 
     const cleanSubTitle = (rawTitle) => {
@@ -1135,6 +1135,35 @@
         .trim();
       if (t.includes(' - ')) t = t.split(' - ')[0].trim();
       return t;
+    };
+
+    const parseVttFallback = (rawText) => {
+      if (typeof window.parseSubtitleTextToCues === 'function') {
+        try {
+          const c = window.parseSubtitleTextToCues(rawText);
+          if (c && c.length > 0) return c;
+        } catch (_) {}
+      }
+      const cues = [];
+      const blocks = String(rawText || '').replace(/\r/g, '').split(/\n\s*\n/);
+      const toSec = (ts) => {
+        const p = ts.trim().replace(',', '.').split(':');
+        if (p.length === 3) return (+p[0]) * 3600 + (+p[1]) * 60 + parseFloat(p[2]);
+        if (p.length === 2) return (+p[0]) * 60 + parseFloat(p[1]);
+        return 0;
+      };
+      for (const b of blocks) {
+        const lines = b.split('\n').map(l => l.trim()).filter(Boolean);
+        const ti = lines.findIndex(l => l.includes('-->'));
+        if (ti === -1) continue;
+        const parts = lines[ti].split('-->');
+        if (parts.length < 2) continue;
+        const start = toSec(parts[0]);
+        const end = toSec(parts[1].split(/\s+/)[0]);
+        const text = lines.slice(ti + 1).join('\n').replace(/<[^>]+>/g, '').trim();
+        if (text && end > start) cues.push({ start, end, startTime: start, endTime: end, text });
+      }
+      return cues;
     };
 
     const saveSubOfflineEverywhere = (id, lang, vtt) => {
@@ -1189,7 +1218,7 @@
       }
     };
 
-    if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.enqueue === 'function' && !window.fobsDownloadQueue.enqueue._fobsSubPre) {
+    if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.enqueue === 'function' && !window.fobsDownloadQueue.enqueue._fobsSubPreV2) {
       const _origEnq = window.fobsDownloadQueue.enqueue.bind(window.fobsDownloadQueue);
       window.fobsDownloadQueue.enqueue = function (task) {
         if (task && task.id) {
@@ -1197,15 +1226,14 @@
         }
         return _origEnq(task);
       };
-      window.fobsDownloadQueue.enqueue._fobsSubPre = true;
+      window.fobsDownloadQueue.enqueue._fobsSubPreV2 = true;
     }
 
-    if (typeof window.playDownloadedMedia === 'function' && !window.playDownloadedMedia._fobsOffSubFix) {
+    if (typeof window.playDownloadedMedia === 'function' && !window.playDownloadedMedia._fobsOffSubFixV2) {
       const _origPlayDl = window.playDownloadedMedia;
       window.playDownloadedMedia = async function (id) {
         const res = await _origPlayDl.apply(this, arguments);
         try {
-          const tracks = [];
           const readLocal = (lang) => {
             let txt = '';
             try {
@@ -1222,29 +1250,57 @@
             return txt;
           };
 
-          const bnVtt = readLocal('bn');
-          const enVtt = readLocal('en');
-          if (bnVtt && bnVtt.includes('-->') && typeof window.parseSubtitleTextToCues === 'function') {
-            const cues = window.parseSubtitleTextToCues(bnVtt);
+          let bnVtt = readLocal('bn');
+          let enVtt = readLocal('en');
+
+          if ((!bnVtt || !bnVtt.includes('-->')) && (!enVtt || !enVtt.includes('-->')) && navigator.onLine) {
+            const dls = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+            const matched = (Array.isArray(dls) ? dls : []).find(d => d && d.id === id);
+            if (matched) {
+              await precacheSubtitlesForItem(matched);
+              bnVtt = readLocal('bn');
+              enVtt = readLocal('en');
+            }
+          }
+
+          const tracks = [];
+          if (bnVtt && bnVtt.includes('-->')) {
+            const cues = parseVttFallback(bnVtt);
             if (cues && cues.length > 0) tracks.push({ id: 'offline_bn', language: 'Bangla (বাংলা)', langCode: 'bn', source: 'Offline', rawCues: cues });
           }
-          if (enVtt && enVtt.includes('-->') && typeof window.parseSubtitleTextToCues === 'function') {
-            const cues = window.parseSubtitleTextToCues(enVtt);
+          if (enVtt && enVtt.includes('-->')) {
+            const cues = parseVttFallback(enVtt);
             if (cues && cues.length > 0) tracks.push({ id: 'offline_en', language: 'English', langCode: 'en', source: 'Offline', rawCues: cues });
           }
 
-          if (tracks.length > 0 && typeof window.subtitleState !== 'undefined') {
+          if (tracks.length > 0 && window.subtitleState) {
             window.subtitleState.availableTracks = tracks;
             if (typeof window.renderSubtitleLists === 'function') window.renderSubtitleLists();
             const pref = tracks.find(t => t.langCode === 'bn') || tracks[0];
-            if (pref && typeof window.selectSubtitleTrack === 'function') {
-              await window.selectSubtitleTrack(pref.id);
+            if (pref) {
+              window.subtitleState.enabled = true;
+              window.subtitleState.currentTrackId = pref.id;
+              window.subtitleState.cues = pref.rawCues;
+              if (typeof window.selectSubtitleTrack === 'function') {
+                await window.selectSubtitleTrack(pref.id);
+              }
+              const vp = document.getElementById('mainVideoPlayer');
+              if (vp && !vp._fobsOffCueLoop) {
+                vp._fobsOffCueLoop = true;
+                vp.addEventListener('timeupdate', () => {
+                  if (window.appState?.currentMedia?.isOffline && window.subtitleState?.enabled && window.subtitleState.cues?.length > 0) {
+                    if (typeof window.renderActiveSubtitleCue === 'function') {
+                      window.renderActiveSubtitleCue(vp.currentTime || 0);
+                    }
+                  }
+                });
+              }
             }
           }
         } catch (_) {}
         return res;
       };
-      window.playDownloadedMedia._fobsOffSubFix = true;
+      window.playDownloadedMedia._fobsOffSubFixV2 = true;
     }
 
     // Backfill subtitles for already-downloaded videos while online
@@ -1252,17 +1308,17 @@
       if (!navigator.onLine) return;
       try {
         const dls = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
-        const completed = (Array.isArray(dls) ? dls : []).filter(d => d && d.id && (d.status === 'completed' || d.downloaded));
+        const completed = (Array.isArray(dls) ? dls : []).filter(d => d && d.id && (d.status === 'completed' || d.downloaded || (d.progress >= 99) || (window.AndroidApp && typeof window.AndroidApp.isLocalFileReady === 'function' && window.AndroidApp.isLocalFileReady(d.id))));
         let count = 0;
         for (const d of completed) {
-          if (count >= 6) break;
+          if (count >= 15) break;
           if (!hasOfflineSub(d.id, 'bn') || !hasOfflineSub(d.id, 'en')) {
             count++;
             await precacheSubtitlesForItem(d);
           }
         }
       } catch (_) {}
-    }, 2500);
+    }, 2000);
   }
 
   // 1m. Redesigned Compact Credits Page (Remove Ibrahim, Add QA & Bug Bounty: Fatima Akter Mim)
@@ -1470,9 +1526,22 @@
   }
 
   // 1o. Auto-Resume & Multi-Domain Failover for Failed Series/Movie In-App Downloads
-  if (window._fobsDlAutoRetryVer !== '3.3.9') {
-    window._fobsDlAutoRetryVer = '3.3.9';
-    if (typeof window.onNativeDownloadError === 'function' && !window.onNativeDownloadError._fobsAutoRetry) {
+  if (window._fobsDlAutoRetryVer !== '3.4.0') {
+    window._fobsDlAutoRetryVer = '3.4.0';
+    const normalizeDlUrl = (rawUrl, hostBase, item) => {
+      let u = String(rawUrl || '').trim();
+      if (!u) return '';
+      if (u.startsWith('/')) u = hostBase + u;
+      if (u.includes('/api/moviebox/stream')) {
+        u = u.replace('/api/moviebox/stream', '/api/download');
+      }
+      u = u.replace(/https?:\/\/(fobstv\.duckdns\.org|fobstv\.mediascopeit\.tech|tv\.mediascopeit\.tech)/i, hostBase);
+      if (item && item.title && !u.includes('title=')) {
+        u += (u.includes('?') ? '&' : '?') + 'title=' + encodeURIComponent(item.title);
+      }
+      return u;
+    };
+    if (typeof window.onNativeDownloadError === 'function' && !window.onNativeDownloadError._fobsAutoRetryV2) {
       const _origDlErr = window.onNativeDownloadError;
       window.onNativeDownloadError = function (id, err) {
         try {
@@ -1483,30 +1552,34 @@
             const count = (window._fobsDlRetries[item.id] || 0) + 1;
             window._fobsDlRetries[item.id] = count;
             if (count <= 3) {
+              const hostBase = count === 1 ? 'https://fobstv.duckdns.org' : (count === 2 ? 'https://fobstv.mediascopeit.tech' : 'https://tv.mediascopeit.tech');
+              item.url = normalizeDlUrl(item.url, hostBase, item);
               item.status = 'downloading';
               item.failed = false;
               item.statusText = `Retrying (${count}/3)...`;
               item._lastActivity = Date.now();
-              if (count >= 2 && item.url && item.url.includes('fobstv.duckdns.org')) {
-                item.url = item.url.replace(/https?:\/\/fobstv\.duckdns\.org/i, count === 2 ? 'https://fobstv.mediascopeit.tech' : 'https://tv.mediascopeit.tech');
-              }
               localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
               if (typeof window.renderDownloadsList === 'function') window.renderDownloadsList();
               setTimeout(() => {
                 if (window.AndroidApp && typeof window.AndroidApp.startNativeDownload === 'function') {
                   const opt = item.options || {};
-                  const base = count >= 2 ? (count === 2 ? 'https://fobstv.mediascopeit.tech' : 'https://tv.mediascopeit.tech') : 'https://fobstv.duckdns.org';
-                  const bnSub = `${base}/api/subtitles/download?title=${encodeURIComponent(item.title || '')}&season=${item.season || 1}&episode=${item.episode || 1}&type=${item.isSeries ? 'series' : 'movie'}&lang=bn`;
-                  const enSub = `${base}/api/subtitles/download?title=${encodeURIComponent(item.title || '')}&season=${item.season || 1}&episode=${item.episode || 1}&type=${item.isSeries ? 'series' : 'movie'}&lang=en`;
+                  const subId = opt.subjectId || (item.mediaId ? String(item.mediaId).replace(/^mb-[sm]-/, '') : '');
+                  const dPath = opt.detailPath || '';
+                  const se = item.season || opt.season || 0;
+                  const ep = item.episode || opt.episode || 0;
+                  const isSer = !!(item.isSeries || opt.isSeries || se || ep);
+                  const cleanT = String(item.title || '').replace(/\s*-\s*S\d+\s*Ep\s*\d+.*/i, '').replace(/\[.*?\]|\(.*?\)/g, '').trim();
+                  const bnSub = `${hostBase}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${se}&episode=${ep}&subjectId=${encodeURIComponent(subId)}&detailPath=${encodeURIComponent(dPath)}&type=${isSer ? 'series' : 'movie'}&lang=bn`;
+                  const enSub = `${hostBase}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${se}&episode=${ep}&subjectId=${encodeURIComponent(subId)}&detailPath=${encodeURIComponent(dPath)}&type=${isSer ? 'series' : 'movie'}&lang=en`;
                   window.AndroidApp.startNativeDownload(
                     item.id,
                     item.url,
                     item.title || 'Video',
                     item.poster || '',
                     item.quality || '480P',
-                    item.season || opt.season || 0,
-                    item.episode || opt.episode || 0,
-                    !!(item.isSeries || opt.isSeries),
+                    se,
+                    ep,
+                    isSer,
                     bnSub,
                     enSub,
                     JSON.stringify(item)
@@ -1514,14 +1587,14 @@
                 } else if (typeof window.downloadMedia === 'function') {
                   window.downloadMedia(item.url, item.title, item.options || {}, item.id);
                 }
-              }, 2000);
+              }, 1800);
               return;
             }
           }
         } catch (_) {}
         return _origDlErr.apply(this, arguments);
       };
-      window.onNativeDownloadError._fobsAutoRetry = true;
+      window.onNativeDownloadError._fobsAutoRetryV2 = true;
     }
   }
 
