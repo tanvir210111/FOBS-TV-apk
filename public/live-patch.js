@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v3.0.14 (v3.2.5 Active + Fix Remarried Empress Recursion Stack Overflow)
+// FOBS TV Live OTA Patch Bundle v3.0.15 (v3.2.5 Active + Fix Closed #subtitleModal Blocking Bottom Controls)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v3.0.14 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '3.0.14';
+  console.log('⚡ FOBS TV Live Patch v3.0.15 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '3.0.15';
 
   function getAppStateSafe() {
     try {
@@ -1107,8 +1107,12 @@
           display: flex !important;
           z-index: 2147483600 !important;
         }
-        #subtitleModal .sub-track-item,
-        #subtitleModal .subtitle-option-btn {
+        #subtitleModal:not(.open),
+        #subtitleModal:not(.open) * {
+          pointer-events: none !important;
+        }
+        #subtitleModal.open .sub-track-item,
+        #subtitleModal.open .subtitle-option-btn {
           pointer-events: auto !important;
           cursor: pointer !important;
         }
