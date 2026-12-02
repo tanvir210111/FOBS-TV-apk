@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.3.8 - Anti-ISP-Block Multi-Domain Stream Failover (No VPN Needed) + Credits + Subtitles
+// FOBS TV Live OTA Patch v3.3.9 - Series Download Auto-Resume/Failover + 45s Subtitle Fetch Bypass + ISP Failover
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.3.8';
+  window.FOBS_LIVE_PATCH_VERSION = '3.3.9';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -1467,6 +1467,102 @@
         window.playMedia._fobsIspFailover = true;
       }
     }
+  }
+
+  // 1o. Auto-Resume & Multi-Domain Failover for Failed Series/Movie In-App Downloads
+  if (window._fobsDlAutoRetryVer !== '3.3.9') {
+    window._fobsDlAutoRetryVer = '3.3.9';
+    if (typeof window.onNativeDownloadError === 'function' && !window.onNativeDownloadError._fobsAutoRetry) {
+      const _origDlErr = window.onNativeDownloadError;
+      window.onNativeDownloadError = function (id, err) {
+        try {
+          const downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+          const item = downloads.find(d => d && (d.id === id || String(id).includes(d.id)));
+          if (item && item.status !== 'paused') {
+            window._fobsDlRetries = window._fobsDlRetries || {};
+            const count = (window._fobsDlRetries[item.id] || 0) + 1;
+            window._fobsDlRetries[item.id] = count;
+            if (count <= 3) {
+              item.status = 'downloading';
+              item.failed = false;
+              item.statusText = `Retrying (${count}/3)...`;
+              item._lastActivity = Date.now();
+              if (count >= 2 && item.url && item.url.includes('fobstv.duckdns.org')) {
+                item.url = item.url.replace(/https?:\/\/fobstv\.duckdns\.org/i, count === 2 ? 'https://fobstv.mediascopeit.tech' : 'https://tv.mediascopeit.tech');
+              }
+              localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
+              if (typeof window.renderDownloadsList === 'function') window.renderDownloadsList();
+              setTimeout(() => {
+                if (window.AndroidApp && typeof window.AndroidApp.startNativeDownload === 'function') {
+                  const opt = item.options || {};
+                  const base = count >= 2 ? (count === 2 ? 'https://fobstv.mediascopeit.tech' : 'https://tv.mediascopeit.tech') : 'https://fobstv.duckdns.org';
+                  const bnSub = `${base}/api/subtitles/download?title=${encodeURIComponent(item.title || '')}&season=${item.season || 1}&episode=${item.episode || 1}&type=${item.isSeries ? 'series' : 'movie'}&lang=bn`;
+                  const enSub = `${base}/api/subtitles/download?title=${encodeURIComponent(item.title || '')}&season=${item.season || 1}&episode=${item.episode || 1}&type=${item.isSeries ? 'series' : 'movie'}&lang=en`;
+                  window.AndroidApp.startNativeDownload(
+                    item.id,
+                    item.url,
+                    item.title || 'Video',
+                    item.poster || '',
+                    item.quality || '480P',
+                    item.season || opt.season || 0,
+                    item.episode || opt.episode || 0,
+                    !!(item.isSeries || opt.isSeries),
+                    bnSub,
+                    enSub,
+                    JSON.stringify(item)
+                  );
+                } else if (typeof window.downloadMedia === 'function') {
+                  window.downloadMedia(item.url, item.title, item.options || {}, item.id);
+                }
+              }, 2000);
+              return;
+            }
+          }
+        } catch (_) {}
+        return _origDlErr.apply(this, arguments);
+      };
+      window.onNativeDownloadError._fobsAutoRetry = true;
+    }
+  }
+
+  // 1p. Bypass 12s AbortController timeout for /api/subtitles/ + Multi-Domain Failover
+  if (window._fobsSubTimeoutBypassVer !== '3.3.9' && typeof window.fetch === 'function') {
+    window._fobsSubTimeoutBypassVer = '3.3.9';
+    const _prevSubFetch = window.fetch.bind(window);
+    const xhrSubGet = (url, timeoutMs) => new Promise((resolve, reject) => {
+      try {
+        const xhr = new XMLHttpRequest();
+        xhr.open('GET', url, true);
+        xhr.timeout = timeoutMs;
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 400) {
+            resolve(new Response(xhr.responseText, {
+              status: xhr.status,
+              statusText: 'OK',
+              headers: { 'Content-Type': xhr.getResponseHeader('Content-Type') || 'application/json; charset=utf-8' }
+            }));
+          } else {
+            reject(new Error('HTTP ' + xhr.status));
+          }
+        };
+        xhr.onerror = () => reject(new Error('Network error'));
+        xhr.ontimeout = () => reject(new Error('Timeout'));
+        xhr.send();
+      } catch (e) { reject(e); }
+    });
+
+    window.fetch = function (input, init) {
+      const u = typeof input === 'string' ? input : (input && input.url) || '';
+      if (u.includes('/api/subtitles/') && (!init || !init.method || init.method.toUpperCase() === 'GET')) {
+        return xhrSubGet(u, 45000).catch(() => {
+          if (u.includes('fobstv.duckdns.org')) {
+            return xhrSubGet(u.replace(/https?:\/\/fobstv\.duckdns\.org/i, 'https://fobstv.mediascopeit.tech'), 45000);
+          }
+          return _prevSubFetch(input, init);
+        });
+      }
+      return _prevSubFetch(input, init);
+    };
   }
 
   // 2. Legacy Force Update Popup ONLY for versions < 3.3.4
