@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.3.0 - Post-Intro Admin Popup + Working Like/Dislike/Comments + Cross/Dismiss
+// FOBS TV Live OTA Patch v3.3.1 - Cross = Session Close, Dismiss = Permanent + Intro Failsafe
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.3.0';
+  window.FOBS_LIVE_PATCH_VERSION = '3.3.1';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -409,7 +409,7 @@
 
       window.dismissAnnouncementPopup = function () {
         if (window._fobsCurrentAnnouncement && window._fobsCurrentAnnouncement.id) {
-          try { localStorage.setItem('fobs_dismissed_popup_' + window._fobsCurrentAnnouncement.id, '1'); } catch (_) {}
+          try { localStorage.setItem('fobs_dismissed_popup_v2_' + window._fobsCurrentAnnouncement.id, '1'); } catch (_) {}
         }
         window.closeAnnouncementPopup();
       };
@@ -508,7 +508,7 @@
           closeBtn.style.setProperty('z-index', '30', 'important');
           closeBtn.style.setProperty('width', '38px', 'important');
           closeBtn.style.setProperty('height', '38px', 'important');
-          closeBtn.onclick = (e) => { if (e) e.stopPropagation(); window.dismissAnnouncementPopup(); };
+          closeBtn.onclick = (e) => { if (e) e.stopPropagation(); window.closeAnnouncementPopup(); };
         }
 
         ov.style.setProperty('display', 'flex', 'important');
@@ -593,13 +593,13 @@
           const d = await r.json();
           const ann = d && (d.announcement || d.popup);
           if (ann && ann.id && ann.isPopup !== false) {
-            const dismissed = localStorage.getItem('fobs_dismissed_popup_' + ann.id);
+            const dismissed = localStorage.getItem('fobs_dismissed_popup_v2_' + ann.id);
             if (!dismissed) {
+              const startedAt = Date.now();
               const showWhenReady = () => {
                 const intro = document.getElementById('appIntroOverlay');
-                const introActive = !window._introFinished ||
-                  document.body.classList.contains('intro-active') ||
-                  (intro && intro.style.display !== 'none' && !intro.classList.contains('hidden') && getComputedStyle(intro).display !== 'none');
+                const introOverlayVisible = Boolean(intro && intro.style.display !== 'none' && !intro.classList.contains('hidden') && getComputedStyle(intro).display !== 'none');
+                const introActive = document.body.classList.contains('intro-active') || introOverlayVisible || (!window._introFinished && (Date.now() - startedAt < 7000));
                 if (introActive) {
                   setTimeout(showWhenReady, 400);
                   return;
