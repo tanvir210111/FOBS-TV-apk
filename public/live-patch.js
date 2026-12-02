@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.2.6 - Android IME Search Clear/Backspace Fix + Download Select-All Fix + Fast Play Prewarm
+// FOBS TV Live OTA Patch v3.2.7 - Fix 30-Item Download Disappear + First-Play Auto-Pause + IME Clear + Select-All
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.2.6';
+  window.FOBS_LIVE_PATCH_VERSION = '3.2.7';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -272,6 +272,105 @@
         return _prevPlay.apply(this, arguments);
       };
       window.playMedia._fobsPrewarmed = true;
+    }
+
+    // 1f. Fix 30-item fobs_downloads truncation (e.g. 16 newly queued episodes vanishing at 30 limit)
+    if (!window._fobsDlCapBypassBound) {
+      window._fobsDlCapBypassBound = true;
+      ['deleteDownloadItem', 'deleteDownload', 'removeDownloadItem', 'clearDownloadsHistory'].forEach(fnName => {
+        if (typeof window[fnName] === 'function' && !window[fnName]._fobsDelFlag) {
+          const origDel = window[fnName];
+          window[fnName] = function () {
+            window._fobsUserDeletingDl = true;
+            try { return origDel.apply(this, arguments); }
+            finally { setTimeout(() => { window._fobsUserDeletingDl = false; }, 200); }
+          };
+          window[fnName]._fobsDelFlag = true;
+        }
+      });
+
+      const _origSetItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, v) {
+        if (this === window.localStorage && k === 'fobs_downloads' && !window._fobsUserDeletingDl) {
+          try {
+            const prevRaw = _origGetItemFallback();
+            const prevArr = JSON.parse(prevRaw || '[]');
+            const nextArr = JSON.parse(v || '[]');
+            if (Array.isArray(prevArr) && Array.isArray(nextArr) && prevArr.length > 30 && nextArr.length === 30) {
+              const seen = new Set(nextArr.map(x => x && x.id));
+              const merged = [...nextArr];
+              for (const item of prevArr) {
+                if (item && item.id && !seen.has(item.id)) {
+                  merged.push(item);
+                  seen.add(item.id);
+                }
+              }
+              v = JSON.stringify(merged.slice(0, 300));
+            }
+          } catch (_) {}
+        }
+        return _origSetItem.call(this, k, v);
+      };
+      function _origGetItemFallback() {
+        try { return Storage.prototype.getItem.call(window.localStorage, 'fobs_downloads'); } catch (_) { return '[]'; }
+      }
+    }
+
+    // 1g. Fix fresh-install first-play auto-pause (stuck on play icon + "Connecting to stream server...")
+    const vpAuto = document.getElementById('mainVideoPlayer');
+    if (vpAuto && !vpAuto._fobsAutoResumeBound) {
+      vpAuto._fobsAutoResumeBound = true;
+      vpAuto._fobsUserPaused = false;
+
+      const markUserPause = () => {
+        if (!vpAuto.paused) vpAuto._fobsUserPaused = true;
+        else vpAuto._fobsUserPaused = false;
+      };
+      ['playPauseBtn', 'centerPlayBtn', 'lsPlayPauseBtn'].forEach(btnId => {
+        const b = document.getElementById(btnId);
+        if (b && !b._fobsPauseTrack) {
+          b._fobsPauseTrack = true;
+          b.addEventListener('click', markUserPause, true);
+        }
+      });
+
+      const tryAutoResumeIfStuck = () => {
+        const po = document.getElementById('playerOverlay');
+        if (!po || !po.classList.contains('open')) return;
+        if (!vpAuto.src && !vpAuto.currentSrc) return;
+        if (vpAuto._fobsUserPaused || vpAuto._isClosing) return;
+        if (vpAuto.paused && vpAuto.currentTime < 0.5) {
+          const p = vpAuto.play();
+          if (p && typeof p.catch === 'function') {
+            p.catch(() => {
+              vpAuto.muted = true;
+              vpAuto.play().then(() => {
+                setTimeout(() => { try { vpAuto.muted = false; } catch (_) {} }, 400);
+              }).catch(() => {});
+            });
+          }
+        }
+      };
+
+      vpAuto.addEventListener('loadedmetadata', tryAutoResumeIfStuck);
+      vpAuto.addEventListener('loadeddata', tryAutoResumeIfStuck);
+      vpAuto.addEventListener('canplay', tryAutoResumeIfStuck);
+      vpAuto.addEventListener('playing', () => {
+        vpAuto._fobsUserPaused = false;
+        const loader = document.getElementById('videoLoader');
+        if (loader) loader.classList.remove('active');
+      });
+
+      if (typeof window.playMedia === 'function' && !window.playMedia._fobsResetUserPause) {
+        const _pm = window.playMedia;
+        window.playMedia = function () {
+          vpAuto._fobsUserPaused = false;
+          setTimeout(tryAutoResumeIfStuck, 1200);
+          setTimeout(tryAutoResumeIfStuck, 2800);
+          return _pm.apply(this, arguments);
+        };
+        window.playMedia._fobsResetUserPause = true;
+      }
     }
   }
 

@@ -12078,7 +12078,7 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
       currentItem.failed = false;
     }
     currentItem._lastActivity = Date.now();
-    localStorage.setItem('fobs_downloads', JSON.stringify(downloads.slice(0, 30)));
+    localStorage.setItem('fobs_downloads', JSON.stringify(downloads.slice(0, 300)));
     renderDownloadsList();
 
     if (!resumeExistingId) {
@@ -12144,7 +12144,7 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
     currentItem.paused = false;
     if (options && Object.keys(options).length > 0) currentItem.options = options;
   }
-  localStorage.setItem('fobs_downloads', JSON.stringify(downloads.slice(0, 30)));
+  localStorage.setItem('fobs_downloads', JSON.stringify(downloads.slice(0, 300)));
   renderDownloadsList();
 
   if (!resumeExistingId) {
