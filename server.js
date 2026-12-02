@@ -4713,13 +4713,16 @@ app.get('/api/auth/me', authService.authenticateToken, async (req, res) => {
 });
 
 // 3. Watchlist Toggle (Add / Remove)
-app.post('/api/user/watchlist/toggle', authService.authenticateToken, async (req, res) => {
+app.post('/api/user/watchlist/toggle', authService.optionalAuthenticateToken, async (req, res) => {
   try {
-    const { mediaId, title, poster, type, rating, year } = req.body;
+    const { mediaId, title, poster, type, rating, year, googleId, userId, email, userEmail } = req.body;
     if (!mediaId) return res.status(400).json({ error: 'mediaId is required' });
 
-    const result = await dbService.toggleWatchlist(req.user.googleId, {
-      mediaId, title, poster, type, rating, year
+    const targetUser = req.user?.googleId || req.user?.id || googleId || userId || email || userEmail;
+    if (!targetUser) return res.status(401).json({ error: 'Authentication required' });
+
+    const result = await dbService.toggleWatchlist(targetUser, {
+      mediaId: String(mediaId), title, poster, type, rating, year
     });
     res.json({ success: true, ok: true, ...result });
   } catch (err) {

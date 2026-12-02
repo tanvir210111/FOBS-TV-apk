@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.3.4 - Watch History Engine + Old-Version Email Sync + Dynamic Me Tab
+// FOBS TV Live OTA Patch v3.3.5 - Dynamic My List (Save/Show All/Delete) + Watch History + Me Tab + Popup
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.3.4';
+  window.FOBS_LIVE_PATCH_VERSION = '3.3.5';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -930,6 +930,194 @@
     }
 
     setTimeout(pullServerHistoryByEmail, 1000);
+  }
+
+  // 1k. Full Dynamic My List (Watchlist): Fix only-first-item-showing & broken Delete
+  if (window._fobsWatchlistVer !== '3.3.5') {
+    window._fobsWatchlistVer = '3.3.5';
+    const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+
+    const normWlItem = (raw) => {
+      if (!raw) return null;
+      const m = raw.media || raw;
+      const id = String(raw.mediaId || m.mediaId || m.id || raw.id || '').trim();
+      if (!id) return null;
+      return {
+        id,
+        mediaId: id,
+        title: m.title || raw.title || 'Untitled',
+        poster: m.poster || m.cover || raw.poster || 'assets/fobs_logo.png',
+        type: m.type || raw.type || 'movie',
+        rating: m.imdbRating || m.rating || raw.rating || '8.2',
+        year: m.year || raw.year || '',
+        addedAt: raw.addedAt || new Date().toISOString()
+      };
+    };
+
+    const getLocalWl = () => {
+      let arr = [];
+      try { arr = JSON.parse(localStorage.getItem('fobs_guest_watchlist') || '[]'); } catch (_) {}
+      const out = [];
+      const seen = new Set();
+      for (const x of (Array.isArray(arr) ? arr : [])) {
+        const n = normWlItem(x);
+        if (n && !seen.has(n.id)) { seen.add(n.id); out.push(n); }
+      }
+      return out;
+    };
+
+    const saveLocalWl = (list) => {
+      try { localStorage.setItem('fobs_guest_watchlist', JSON.stringify(list)); } catch (_) {}
+      const meWlCount = document.getElementById('meWatchlistCount');
+      if (meWlCount) meWlCount.textContent = String(list.length);
+      const badge = document.getElementById('watchlistCountBadge');
+      if (badge) badge.textContent = String(list.length);
+    };
+
+    const getAuthCtx = () => {
+      let user = null;
+      try { user = JSON.parse(localStorage.getItem('fobs_user') || 'null'); } catch (_) {}
+      if (!user && window.currentUser) user = window.currentUser;
+      const token = localStorage.getItem('fobs_auth_token') || '';
+      return { user, token };
+    };
+
+    const syncWlToggleServer = async (item) => {
+      const { user, token } = getAuthCtx();
+      if (!user && !token) return;
+      try {
+        const headers = { 'Content-Type': 'application/json' };
+        if (token) headers['Authorization'] = `Bearer ${token}`;
+        await fetch(`${apiBase}/api/user/watchlist/toggle`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            mediaId: item.id,
+            title: item.title,
+            poster: item.poster,
+            type: item.type,
+            rating: item.rating,
+            year: item.year,
+            googleId: user?.googleId || '',
+            email: user?.email || ''
+          })
+        });
+      } catch (_) {}
+    };
+
+    window.isMediaInWatchlist = function (mediaId) {
+      if (!mediaId) return false;
+      const target = String(mediaId).trim();
+      return getLocalWl().some(x => x.id === target || x.mediaId === target);
+    };
+
+    window.renderWatchlistItems = function () {
+      const container = document.getElementById('watchlistItemsContainer');
+      const countBadge = document.getElementById('meWatchlistHeaderCount');
+      if (!container) return;
+      const list = getLocalWl();
+      if (countBadge) countBadge.textContent = `${list.length} Titles`;
+      saveLocalWl(list);
+
+      if (list.length === 0) {
+        container.innerHTML = `
+          <div style="text-align: center; padding: 60px 20px; color: #94a3b8;">
+            <i class="fa-regular fa-bookmark" style="font-size: 54px; color: #38bdf8; margin-bottom: 16px; opacity: 0.8;"></i>
+            <h3 style="font-size: 20px; font-weight: 700; color: #fff; margin-bottom: 8px;">Your List is Empty</h3>
+            <p style="font-size: 14px; max-width: 320px; margin: 0 auto 20px auto; line-height: 1.5;">Tap "+ Add to list" on any movie or series to watch them later here.</p>
+            <button onclick="closeWatchlistModal(); switchMainTab('movie');" style="background: linear-gradient(135deg, #00f2fe 0%, #4facfe 100%); color: #000; font-weight: 800; border: none; padding: 12px 24px; border-radius: 20px; cursor: pointer; font-size: 14px;">Browse Movies</button>
+          </div>
+        `;
+        return;
+      }
+
+      const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      container.innerHTML = `
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; padding: 12px 0;">
+          ${list.map(item => `
+            <div class="watchlist-card" style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column;">
+              <div style="position: relative; aspect-ratio: 2/3; width: 100%; cursor: pointer;" onclick="closeWatchlistModal(); openPlayerById('${esc(item.type)}', '${esc(item.id)}')">
+                <img src="${esc(item.poster)}" style="width: 100%; height: 100%; object-fit: cover;" alt="${esc(item.title)}" loading="lazy">
+                <div style="position: absolute; inset: 0; background: linear-gradient(180deg, transparent 60%, rgba(0,0,0,0.85) 100%); display: flex; align-items: flex-end; padding: 8px;">
+                  <span style="font-size: 10.5px; font-weight: 700; color: #00f2fe; background: rgba(0,0,0,0.65); padding: 2px 7px; border-radius: 6px;">${item.type === 'series' ? 'Series' : 'Movie'}</span>
+                </div>
+              </div>
+              <div style="padding: 10px; display: flex; flex-direction: column; gap: 8px; flex: 1; justify-content: space-between;">
+                <div>
+                  <div style="font-size: 13.5px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(item.title)}</div>
+                  <div style="font-size: 11.5px; color: #94a3b8; margin-top: 2px;">⭐ ${esc(item.rating)}</div>
+                </div>
+                <div style="display: flex; gap: 6px;">
+                  <button onclick="closeWatchlistModal(); openPlayerById('${esc(item.type)}', '${esc(item.id)}')" style="flex: 1; background: linear-gradient(135deg, #00f2fe 0%, #4facfe 100%); color: #000; border: none; font-weight: 700; font-size: 12px; padding: 7px 8px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px;">
+                    <i class="fa-solid fa-play"></i> Watch
+                  </button>
+                  <button onclick="removeFromWatchlist('${esc(item.id)}')" style="background: rgba(244,63,94,0.12); border: 1px solid rgba(244,63,94,0.3); color: #f43f5e; padding: 7px 10px; border-radius: 8px; cursor: pointer;" title="Remove">
+                    <i class="fa-solid fa-trash-can"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    };
+
+    window.removeFromWatchlist = function (id) {
+      const target = String(id || '').trim();
+      const prev = getLocalWl();
+      const removed = prev.find(x => x.id === target || x.mediaId === target) || { id: target };
+      const next = prev.filter(x => x.id !== target && x.mediaId !== target);
+      saveLocalWl(next);
+      window.renderWatchlistItems();
+      if (typeof window.updateActionStripWatchlistBtn === 'function' && window.appState?.currentMedia && String(window.appState.currentMedia.id) === target) {
+        window.updateActionStripWatchlistBtn(false);
+      }
+      if (typeof window.showToast === 'function') window.showToast('Removed from My List');
+      syncWlToggleServer(removed);
+    };
+
+    const toggleItemInWl = (media) => {
+      if (!media || !media.id) return;
+      const norm = normWlItem(media);
+      if (!norm) return;
+      const list = getLocalWl();
+      const exists = list.some(x => x.id === norm.id);
+      const next = exists ? list.filter(x => x.id !== norm.id) : [norm, ...list];
+      saveLocalWl(next);
+      if (typeof window.updateActionStripWatchlistBtn === 'function') window.updateActionStripWatchlistBtn(!exists);
+      if (typeof window.updateWatchlistBadge === 'function') window.updateWatchlistBadge();
+      if (typeof window.showToast === 'function') window.showToast(!exists ? 'Added to My List ❤️' : 'Removed from My List');
+      syncWlToggleServer(norm);
+    };
+
+    window.toggleAddToList = function () {
+      const m = window.appState?.currentMedia;
+      if (m) toggleItemInWl(m);
+    };
+    window.toggleCurrentMediaWatchlist = window.toggleAddToList;
+
+    // Merge server watchlist once on startup/login without overwriting newly added local items
+    const pullServerWatchlist = async () => {
+      const { user } = getAuthCtx();
+      if (!user || (!user.email && !user.googleId)) return;
+      try {
+        const q = new URLSearchParams();
+        if (user.email) q.set('email', user.email);
+        if (user.googleId) q.set('googleId', user.googleId);
+        const r = await fetch(`${apiBase}/api/user/sync?${q.toString()}&_t=${Date.now()}`, { cache: 'no-store' });
+        const d = await r.json();
+        if (d && d.success && Array.isArray(d.watchlist) && d.watchlist.length > 0) {
+          const local = getLocalWl();
+          const map = new Map(local.map(x => [x.id, x]));
+          for (const sw of d.watchlist) {
+            const n = normWlItem(sw);
+            if (n && !map.has(n.id)) map.set(n.id, n);
+          }
+          saveLocalWl(Array.from(map.values()));
+        }
+      } catch (_) {}
+    };
+    setTimeout(pullServerWatchlist, 1100);
   }
 
   // 2. Legacy Force Update Popup ONLY for versions < 3.3.4
