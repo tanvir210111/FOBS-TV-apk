@@ -12699,3 +12699,78 @@ body::-webkit-scrollbar-thumb {
 
 
 
+
+
+/* v3.3.0 Clean Core Fixes: Landscape Controls, Closed Modal Pointer Guard, Full Left Badge */
+body.is-fullscreen .player-view-overlay,
+.player-view-overlay.is-fullscreen,
+body.is-fullscreen .video-container,
+.player-view-overlay.is-fullscreen .video-container {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  contain: none !important;
+}
+body.is-fullscreen .player-top-header,
+body.is-fullscreen .portrait-bottom-bar {
+  display: none !important;
+  pointer-events: none !important;
+}
+body.is-fullscreen .ls-player-ui:not(.is-iframe-hidden) {
+  display: flex !important;
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  z-index: 2000000 !important;
+  pointer-events: none !important;
+}
+body.is-fullscreen .ls-player-ui:not(.controls-hidden):not(.has-drawer-open) .ls-top-header,
+body.is-fullscreen .ls-player-ui:not(.controls-hidden):not(.has-drawer-open):not(.is-locked) .ls-center-controls,
+body.is-fullscreen .ls-player-ui:not(.controls-hidden):not(.has-drawer-open):not(.is-locked) .ls-bottom-bar,
+body.is-fullscreen .ls-player-ui:not(.controls-hidden):not(.has-drawer-open) .ls-lock-wrapper {
+  opacity: 1 !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+  z-index: 2000010 !important;
+}
+body.is-fullscreen .ls-player-ui:not(.controls-hidden) button,
+body.is-fullscreen .ls-player-ui:not(.controls-hidden) input[type="range"] {
+  pointer-events: auto !important;
+}
+body.is-fullscreen .ls-player-ui .ls-side-drawer.open {
+  pointer-events: auto !important;
+  z-index: 2000020 !important;
+}
+#subtitleModal:not(.open),
+#subtitleModal:not(.open) *,
+#appUpdateModal.hidden,
+#appUpdateModal[style*="display: none"],
+#announcementPopupOverlay:not(.open),
+#simpleLoginModal:not(.open),
+#playerOverlay:not(.open),
+#fobsConnectingOverlay:not(.active),
+#appIntroOverlay.fade-out {
+  pointer-events: none !important;
+}
+#subtitleModal.open {
+  display: flex !important;
+  z-index: 2147483600 !important;
+}
+#subtitleModal.open .sub-track-item,
+#subtitleModal.open .subtitle-option-btn {
+  pointer-events: auto !important;
+  cursor: pointer !important;
+}
+.card-badge-left, .card-badge-left.ongoing-badge {
+  max-width: none !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  white-space: nowrap !important;
+  font-size: 7.5px !important;
+}

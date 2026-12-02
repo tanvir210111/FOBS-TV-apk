@@ -515,8 +515,8 @@ const CACHE_TTL_MS = 60 * 1000; // 1 minute TTL
 let isSyncing = false;
 
 // App Versioning & In-App Force Update Configuration
-const CURRENT_APP_VERSION_CODE = 22;
-const CURRENT_APP_VERSION_NAME = '3.2.5';
+const CURRENT_APP_VERSION_CODE = 23;
+const CURRENT_APP_VERSION_NAME = '3.3.0';
 window.CURRENT_APP_VERSION_CODE = CURRENT_APP_VERSION_CODE;
 window.CURRENT_APP_VERSION_NAME = CURRENT_APP_VERSION_NAME;
 let currentAppUpdateConfig = null;
@@ -1509,8 +1509,8 @@ function updateServerStatus(text, state = 'info') {
   const bar = document.getElementById('serverStatusBar');
   if (!bar) return;
 
-  // Suppress "Connected to FOBS TV" popups entirely
-  if (state === 'success' || (text && text.toLowerCase().includes('connected'))) {
+  // Suppress "Connected to FOBS TV" and sticky "Server unavailable" popups when online
+  if (state === 'success' || (text && text.toLowerCase().includes('connected')) || (navigator.onLine && text && text.toLowerCase().includes('server unavailable'))) {
     bar.classList.add('hidden');
     bar.style.display = 'none';
     return;
@@ -4998,8 +4998,58 @@ function openPlayerById(type, id) {
       }
     }
     openPlayer(item);
+    return;
+  }
+
+  // Lazy server lookup if catalog hasn't finished syncing yet
+  if (id) {
+    const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+    fetch(`${apiBase}/api/media/${encodeURIComponent(id)}`)
+      .then(r => (r && r.ok ? r.json() : null))
+      .then(d => {
+        if (d && d.ok && d.item) {
+          const found = d.item;
+          if ((found.type === 'series' || (found.seasons && found.seasons.length > 0)) && (!found.episodes || found.episodes.length === 0) && found.seasons?.[0]?.episodes) {
+            found.episodes = found.seasons[0].episodes;
+          }
+          return openPlayer(found);
+        }
+        if (/^mb-[sm]-/i.test(String(id)) || /^\d{16,20}$/.test(String(id))) {
+          const sId = String(id).replace(/^mb-[sm]-/, '').replace(/-hindi$/, '');
+          const isSer = type === 'series' || String(id).startsWith('mb-s-');
+          return openPlayer({
+            id: String(id),
+            subjectId: sId,
+            title: 'Loading...',
+            type: isSer ? 'series' : 'movie',
+            seasons: isSer ? [{ seasonNumber: 1, episodes: [{ episodeNumber: 1, title: 'Episode 1', streamUrl: `${apiBase}/api/moviebox/stream?id=${encodeURIComponent(sId)}&se=1&ep=1&q=480` }] }] : [],
+            streamUrl: `${apiBase}/api/moviebox/stream?id=${encodeURIComponent(sId)}&se=0&ep=0&q=480`
+          });
+        }
+      })
+      .catch(() => {});
   }
 }
+
+// Delegated safety fallback for .media-card clicks
+document.addEventListener('click', (e) => {
+  const card = e.target && e.target.closest && e.target.closest('.media-card');
+  if (!card || card.closest('#downloadsView, .mb-dl-card')) return;
+  const oc = card.getAttribute('onclick') || '';
+  const m = oc.match(/openPlayerById\s*\(\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]+)['"]/);
+  const cType = card.dataset.type || (m && m[1]);
+  const cId = card.dataset.id || (m && m[2]);
+  if (!cId) return;
+  setTimeout(() => {
+    const po = document.getElementById('playerOverlay');
+    const login = document.getElementById('simpleLoginModal');
+    const upc = document.getElementById('upcomingBookingModal');
+    const anyOpen = (po && po.classList.contains('open')) || (login && login.classList.contains('open')) || (upc && upc.classList.contains('open'));
+    if (!anyOpen && typeof openPlayerById === 'function') {
+      openPlayerById(cType || 'movie', cId);
+    }
+  }, 60);
+}, false);
 
 // Open Live TV Player
 function openLiveTvPlayer(id) {

@@ -1,7 +1,27 @@
-// FOBS TV Live OTA Patch Bundle v3.0.16 (v3.2.5 Active + Subtitle Preview Overlap/Failsafe + Closed Modal Fix)
+// FOBS TV Live OTA Patch Bundle v3.1.0 (Clean v3.3.0 Skip + Legacy Force Update to v3.3.0)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v3.0.16 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '3.0.16';
+  console.log('⚡ FOBS TV Live Patch v3.1.0 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '3.1.0';
+
+  // Clean v3.3.0+ APKs already include all core fixes natively: skip legacy OTA monkey-patching completely
+  try {
+    let vc = 0, vn = '';
+    if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
+      try { vc = window.AndroidBridge.getAppVersionCode(); } catch (_) {}
+      try { vn = window.AndroidBridge.getAppVersionName(); } catch (_) {}
+    } else if (window.AndroidApp && typeof window.AndroidApp.getAppVersionCode === 'function') {
+      try { vc = window.AndroidApp.getAppVersionCode(); } catch (_) {}
+      try { vn = window.AndroidApp.getAppVersionName(); } catch (_) {}
+    } else if (typeof CURRENT_APP_VERSION_CODE !== 'undefined') {
+      vc = CURRENT_APP_VERSION_CODE;
+    }
+    if (vc >= 23 || vn === '3.3.0') {
+      const m = document.getElementById('appUpdateModal');
+      if (m) { m.classList.add('hidden'); m.style.setProperty('display', 'none', 'important'); }
+      console.log('⚡ FOBS TV v3.3.0+ detected: running clean native core (skipping legacy OTA bundle).');
+      return;
+    }
+  } catch (_) {}
 
   function getAppStateSafe() {
     try {
@@ -4226,8 +4246,8 @@
       activeVc = CURRENT_APP_VERSION_CODE;
     }
 
-    if (activeVc >= 22 || activeVn === '3.2.5') {
-      // Version 3.2.5 is the latest version: NEVER show popup
+    if (activeVc >= 23 || activeVn === '3.3.0') {
+      // Version 3.3.0 is the latest version: NEVER show popup
       const modal = document.getElementById('appUpdateModal');
       if (modal) {
         modal.classList.add('hidden');
@@ -4239,17 +4259,17 @@
       return;
     }
 
-    if (activeVc > 0 && activeVc < 22) {
-      console.log('Outdated app detected (versionCode ' + activeVc + '). Forcing v3.2.5 update popup.');
+    if (activeVc > 0 && activeVc < 23) {
+      console.log('Outdated app detected (versionCode ' + activeVc + '). Forcing v3.3.0 update popup.');
       const updateData = {
         appUpdate: {
           enabled: true,
-          latestVersionCode: 22,
-          latestVersionName: "3.2.5",
-          minVersionCode: 22,
+          latestVersionCode: 23,
+          latestVersionName: "3.3.0",
+          minVersionCode: 23,
           forceUpdate: true,
           title: "প্রিয়, সত্যিই অনেক Sorry! ❤️✨",
-          message: "আগের ভার্সনগুলোর কিছু সমস্যার জন্য মন থেকে অনেক Sorry! 🥰 আপনার জন্য একদম মাখনের মতো ফাস্ট ও নতুন FOBS TV v3.2.5 নিয়ে এসেছি—দয়া করে আগের অ্যাপটি Uninstall করে নতুন v3.2.5 ইনস্টল করে নিন, সব সমস্যা একদম ঠিক হয়ে গেছে! 💖🎬",
+          message: "আগের ভার্সনগুলোর কিছু সমস্যার জন্য মন থেকে অনেক Sorry! 🥰 আপনার জন্য একদম মাখনের মতো ফাস্ট ও নতুন FOBS TV v3.3.0 নিয়ে এসেছি—দয়া করে আগের অ্যাপটি Uninstall করে নতুন v3.3.0 ইনস্টল করে নিন, সব সমস্যা একদম ঠিক হয়ে গেছে! 💖🎬",
           releaseNotes: [],
           downloadUrl: "https://fobstv.duckdns.org/download/apk",
           fallbackUrl: "https://fobstv.duckdns.org/download",
@@ -4270,7 +4290,7 @@
     }
   }
 
-  // Wrap window.checkAppUpdate so older APKs (e.g. v3.1.8) cannot hide the v3.2.5 update modal
+  // Wrap window.checkAppUpdate so older APKs (e.g. v3.1.8) cannot hide the v3.3.0 update modal
   if (typeof window.checkAppUpdate === 'function' && !window.checkAppUpdate._fobsForceHooked) {
     const _origCheckUpdate = window.checkAppUpdate;
     window.checkAppUpdate = function (data) {
@@ -4282,7 +4302,7 @@
       } else if (typeof CURRENT_APP_VERSION_CODE !== 'undefined') {
         vc = CURRENT_APP_VERSION_CODE;
       }
-      if (vc > 0 && vc < 22 && vn !== '3.2.5') {
+      if (vc > 0 && vc < 23 && vn !== '3.3.0') {
         enforceForceUpdatePopup();
         return;
       }
@@ -4300,27 +4320,27 @@
         try { el.remove(); } catch (_) { el.style.setProperty('display', 'none', 'important'); }
       });
 
-      // 2. Enforce v3.2.5 on all buttons, labels, and hide skip/later buttons
+      // 2. Enforce v3.3.0 on all buttons, labels, and hide skip/later buttons
       const startBtnSpan = document.querySelector('#btnStartUpdate span');
-      if (startBtnSpan) startBtnSpan.textContent = 'Download New APK (v3.2.5)';
+      if (startBtnSpan) startBtnSpan.textContent = 'Download New APK (v3.3.0)';
 
       const browserBtn = document.getElementById('btnBrowserDownload');
       if (browserBtn) {
-        browserBtn.innerHTML = '<i class="fa-solid fa-arrow-up-right-from-square"></i> Download v3.2.5';
+        browserBtn.innerHTML = '<i class="fa-solid fa-arrow-up-right-from-square"></i> Download v3.3.0';
         browserBtn.href = 'https://fobstv.duckdns.org/download/apk';
       }
 
       const badgePill = document.getElementById('updateBadgePill');
-      if (badgePill) badgePill.textContent = 'v3.2.5 Ready';
+      if (badgePill) badgePill.textContent = 'v3.3.0 Ready';
 
       const modalTitle = document.getElementById('updateModalTitle');
       if (modalTitle) modalTitle.textContent = 'প্রিয়, সত্যিই অনেক Sorry! ❤️✨';
 
       const modalDesc = document.getElementById('updateModalDesc');
-      if (modalDesc) modalDesc.textContent = 'আগের ভার্সনগুলোর কিছু সমস্যার জন্য মন থেকে অনেক Sorry! 🥰 আপনার জন্য একদম মাখনের মতো ফাস্ট ও নতুন FOBS TV v3.2.5 নিয়ে এসেছি—দয়া করে আগের অ্যাপটি Uninstall করে নতুন v3.2.5 ইনস্টল করে নিন, সব সমস্যা একদম ঠিক হয়ে গেছে! 💖🎬';
+      if (modalDesc) modalDesc.textContent = 'আগের ভার্সনগুলোর কিছু সমস্যার জন্য মন থেকে অনেক Sorry! 🥰 আপনার জন্য একদম মাখনের মতো ফাস্ট ও নতুন FOBS TV v3.3.0 নিয়ে এসেছি—দয়া করে আগের অ্যাপটি Uninstall করে নতুন v3.3.0 ইনস্টল করে নিন, সব সমস্যা একদম ঠিক হয়ে গেছে! 💖🎬';
 
       const latestTag = document.getElementById('latestVersionTag');
-      if (latestTag) latestTag.textContent = 'v3.2.5';
+      if (latestTag) latestTag.textContent = 'v3.3.0';
 
       const sizeTag = document.getElementById('updateFileSize');
       if (sizeTag) sizeTag.textContent = '8.66 MB';
@@ -4332,8 +4352,8 @@
       // 3. Clean any residual old version text occurrences inside update card
       const card = document.querySelector('.update-modal-card');
       if (card && card.innerHTML) {
-        for (const oldV of ['3.1.3', '3.1.8', '3.2.0', '3.2.1', '3.2.2', '3.2.3']) {
-          if (card.innerHTML.includes(oldV)) card.innerHTML = card.innerHTML.split(oldV).join('3.2.5');
+        for (const oldV of ['3.1.3', '3.1.8', '3.2.0', '3.2.1', '3.2.2', '3.2.3', '3.2.5']) {
+          if (card.innerHTML.includes(oldV)) card.innerHTML = card.innerHTML.split(oldV).join('3.3.0');
         }
       }
     } catch (_) { }

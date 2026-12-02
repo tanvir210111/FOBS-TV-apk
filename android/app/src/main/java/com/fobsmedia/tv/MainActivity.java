@@ -690,8 +690,8 @@ public class MainActivity extends BridgeActivity {
             try {
                 java.net.URL u = new java.net.URL(urlStr);
                 java.net.HttpURLConnection conn = (java.net.HttpURLConnection) u.openConnection();
-                conn.setConnectTimeout(8000);
-                conn.setReadTimeout(12000);
+                conn.setConnectTimeout(1800);
+                conn.setReadTimeout(2200);
                 conn.setRequestProperty("User-Agent", "TemporaryUserAgent");
                 conn.setRequestProperty("Accept", "*/*");
                 conn.connect();
