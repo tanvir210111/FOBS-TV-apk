@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v3.0.12 (v3.2.5 Active + Permanent Click/Lazy-Media/Overlay Guard)
+// FOBS TV Live OTA Patch Bundle v3.0.13 (v3.2.5 Active + Fix Remarried Empress Infinite Loop + Click Guard)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v3.0.12 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '3.0.12';
+  console.log('⚡ FOBS TV Live Patch v3.0.13 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '3.0.13';
 
   function getAppStateSafe() {
     try {
@@ -5226,8 +5226,14 @@
             window.subtitleState.currentTrackId = fobsTrack.id;
             window.subtitleState.enabled = true;
           }
-          if ((!window.subtitleState.cues || window.subtitleState.cues.length === 0) && typeof window.selectSubtitleTrack === 'function') {
-            window.selectSubtitleTrack(fobsTrack.id);
+          if ((!window.subtitleState.cues || window.subtitleState.cues.length === 0) && typeof window.selectSubtitleTrack === 'function' && !window._treAutoSelecting && window._treLastAutoTrackId !== fobsTrack.id) {
+            window._treLastAutoTrackId = fobsTrack.id;
+            window._treAutoSelecting = true;
+            setTimeout(() => {
+              try {
+                Promise.resolve(window.selectSubtitleTrack(fobsTrack.id)).finally(() => { window._treAutoSelecting = false; });
+              } catch (_) { window._treAutoSelecting = false; }
+            }, 0);
           }
         }
         return origRender.apply(this, arguments);
