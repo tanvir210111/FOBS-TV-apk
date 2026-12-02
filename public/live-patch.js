@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.2.8 - Live Admin Announcement Popup Fetch + Cross/Dismiss/Like/Comment + 30-Item DL Fix + Auto-Resume
+// FOBS TV Live OTA Patch v3.2.9 - Hot-Reload Safe Admin Popup + Cross/Dismiss/Like/Comment + 30-Item DL Fix
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.2.8';
+  window.FOBS_LIVE_PATCH_VERSION = '3.2.9';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -372,9 +372,11 @@
         window.playMedia._fobsResetUserPause = true;
       }
     }
+  }
 
-    // 1h. Live Admin Announcement Popup (/api/announcements/popup) + Cross/Dismiss + Like/Dislike/Comments
-    if (!window._fobsAnnPopupEngineBound) {
+  // 1h. Live Admin Announcement Popup (/api/announcements/popup) + Cross/Dismiss + Like/Dislike/Comments
+  // Kept outside _fobsSecondVideoFixApplied so hot-reloading OTA v3.2.9 triggers immediately!
+  if (!window._fobsAnnPopupEngineBound) {
       window._fobsAnnPopupEngineBound = true;
       const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
       const getUid = () => {
@@ -553,13 +555,21 @@
           if (ann && ann.id && ann.isPopup !== false) {
             const dismissed = localStorage.getItem('fobs_dismissed_popup_' + ann.id);
             if (!dismissed) {
-              window.showAnnouncementPopup(ann);
+              const showWhenReady = () => {
+                const intro = document.getElementById('appIntroOverlay');
+                const introVisible = intro && intro.style.display !== 'none' && !intro.classList.contains('hidden') && getComputedStyle(intro).display !== 'none';
+                if (introVisible) {
+                  setTimeout(showWhenReady, 400);
+                  return;
+                }
+                window.showAnnouncementPopup(ann);
+              };
+              showWhenReady();
             }
           }
         } catch (_) {}
-      }, 2200);
+      }, 600);
     }
-  }
 
   // 2. Legacy Force Update Popup ONLY for versions < 3.3.4
   if (vc >= 27 || vn === '3.3.4') {
