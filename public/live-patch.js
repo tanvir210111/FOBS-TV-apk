@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v3.0.13 (v3.2.5 Active + Fix Remarried Empress Infinite Loop + Click Guard)
+// FOBS TV Live OTA Patch Bundle v3.0.14 (v3.2.5 Active + Fix Remarried Empress Recursion Stack Overflow)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v3.0.13 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '3.0.13';
+  console.log('⚡ FOBS TV Live Patch v3.0.14 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '3.0.14';
 
   function getAppStateSafe() {
     try {
@@ -5226,7 +5226,8 @@
             window.subtitleState.currentTrackId = fobsTrack.id;
             window.subtitleState.enabled = true;
           }
-          if ((!window.subtitleState.cues || window.subtitleState.cues.length === 0) && typeof window.selectSubtitleTrack === 'function' && !window._treAutoSelecting && window._treLastAutoTrackId !== fobsTrack.id) {
+          const hadNoCues = !window.subtitleState.cues || window.subtitleState.cues.length === 0;
+          if (hadNoCues && typeof window.selectSubtitleTrack === 'function' && !window._treAutoSelecting && window._treLastAutoTrackId !== fobsTrack.id) {
             window._treLastAutoTrackId = fobsTrack.id;
             window._treAutoSelecting = true;
             setTimeout(() => {
@@ -5234,6 +5235,17 @@
                 Promise.resolve(window.selectSubtitleTrack(fobsTrack.id)).finally(() => { window._treAutoSelecting = false; });
               } catch (_) { window._treAutoSelecting = false; }
             }, 0);
+          }
+          // Prevent bundled app.js:7912 from synchronously recursing into selectSubtitleTrack()
+          if (hadNoCues) {
+            window.subtitleState.cues = [{ start: 0, end: 0.01, text: '' }];
+            try {
+              return origRender.apply(this, arguments);
+            } finally {
+              if (window.subtitleState.cues && window.subtitleState.cues.length === 1 && window.subtitleState.cues[0].end === 0.01 && window.subtitleState.cues[0].text === '') {
+                window.subtitleState.cues = [];
+              }
+            }
           }
         }
         return origRender.apply(this, arguments);

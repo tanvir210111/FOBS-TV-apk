@@ -7908,8 +7908,13 @@ function renderSubtitleLists() {
       subtitleState.currentTrackId = fobsTrack.id;
       subtitleState.enabled = true;
     }
-    if ((!subtitleState.cues || subtitleState.cues.length === 0) && typeof selectSubtitleTrack === 'function') {
-      selectSubtitleTrack(fobsTrack.id);
+    if ((!subtitleState.cues || subtitleState.cues.length === 0) && typeof selectSubtitleTrack === 'function' && !window._treAppAutoSelecting && window._treAppLastAutoId !== fobsTrack.id) {
+      window._treAppAutoSelecting = true;
+      window._treAppLastAutoId = fobsTrack.id;
+      setTimeout(() => {
+        try { Promise.resolve(selectSubtitleTrack(fobsTrack.id)).finally(() => { window._treAppAutoSelecting = false; }); }
+        catch (_) { window._treAppAutoSelecting = false; }
+      }, 0);
     }
   }
 
