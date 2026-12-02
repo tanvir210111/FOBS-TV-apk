@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v3.0.10 (v3.2.5 Active + Click/TDZ/Search Fix + Subtitle Hang Fix)
+// FOBS TV Live OTA Patch Bundle v3.0.11 (v3.2.5 Active + Fix 3.5s Fetch Abort / Server Unavailable + All Fixes)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v3.0.10 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '3.0.10';
+  console.log('⚡ FOBS TV Live Patch v3.0.11 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '3.0.11';
 
   function getAppStateSafe() {
     try {
@@ -61,21 +61,19 @@
       window.fetch = async function(input, init) {
         let rawUrl = typeof input === 'string' ? input : (input && input.url ? input.url : '');
         if (rawUrl.startsWith(LEGACY_PRIMARY)) {
-          rawUrl = rawUrl.replace(LEGACY_PRIMARY, window.__fobsUsingFallback && activeFb ? activeFb : PRIMARY);
+          rawUrl = rawUrl.replace(LEGACY_PRIMARY, PRIMARY);
           input = typeof input === 'string' ? rawUrl : new Request(rawUrl, input);
         }
         if (!rawUrl.startsWith(PRIMARY)) return origFetch(input, init);
-        if (window.__fobsUsingFallback && activeFb) {
-          const rw = rawUrl.replace(PRIMARY, activeFb);
-          return origFetch(typeof input === 'string' ? rw : new Request(rw, input), init);
-        }
+        const isHeavy = rawUrl.includes('/api/content') || rawUrl.includes('/api/series/') || rawUrl.includes('/api/moviebox/') || rawUrl.includes('/api/subtitles/');
+        const timeoutMs = isHeavy ? 60000 : 12000;
         const ac = new AbortController();
         const us = init && init.signal;
         if (us) {
           if (us.aborted) ac.abort();
           else us.addEventListener('abort', () => ac.abort(), { once: true });
         }
-        const timer = setTimeout(() => ac.abort(), 3500);
+        const timer = setTimeout(() => ac.abort(), timeoutMs);
         try {
           const res = await origFetch(input, Object.assign({}, init || {}, { signal: ac.signal }));
           clearTimeout(timer);
@@ -83,25 +81,39 @@
         } catch (err) {
           clearTimeout(timer);
           if (us && us.aborted) throw err;
-          if (!resolving) resolving = getFb().finally(() => { resolving = null; });
-          const fb = await resolving;
-          window.API_BASE_URL = fb;
-          window.__fobsUsingFallback = true;
-          const rw = rawUrl.replace(PRIMARY, fb);
-          return origFetch(typeof input === 'string' ? rw : new Request(rw, input), init);
+          // Retry once on LEGACY_PRIMARY (fobstv.duckdns.org) without permanently poisoning API_BASE_URL
+          try {
+            const duckUrl = rawUrl.replace(PRIMARY, LEGACY_PRIMARY);
+            return await origFetch(typeof input === 'string' ? duckUrl : new Request(duckUrl, input), init);
+          } catch (duckErr) {
+            if (!resolving) resolving = getFb().finally(() => { resolving = null; });
+            const fb = await resolving;
+            if (fb && fb !== PRIMARY && fb !== LEGACY_PRIMARY) {
+              const rw = rawUrl.replace(PRIMARY, fb);
+              return origFetch(typeof input === 'string' ? rw : new Request(rw, input), init);
+            }
+            throw duckErr;
+          }
         }
       };
-      document.addEventListener('error', (ev) => {
-        const el = ev && ev.target;
-        if (el && el.tagName === 'IMG' && el.src && (el.src.startsWith(LEGACY_PRIMARY) || el.src.startsWith(PRIMARY)) && !el.dataset.fobsFbTried) {
-          el.dataset.fobsFbTried = '1';
-          const base = el.src.startsWith(LEGACY_PRIMARY) ? LEGACY_PRIMARY : PRIMARY;
-          const fb = activeFb || FALLBACK;
-          window.API_BASE_URL = fb;
-          window.__fobsUsingFallback = true;
-          el.src = el.src.replace(base, fb);
+    }
+    // Suppress sticky "Server unavailable" bar when device is online
+    if (typeof window.updateServerStatus === 'function' && !window.updateServerStatus._fobsNoSticky) {
+      const _origStatus = window.updateServerStatus;
+      window.updateServerStatus = function (text, state) {
+        if (navigator.onLine && text && String(text).toLowerCase().includes('server unavailable')) {
+          const b = document.getElementById('serverStatusBar');
+          if (b) { b.classList.add('hidden'); b.style.display = 'none'; }
+          return;
         }
-      }, true);
+        return _origStatus.apply(this, arguments);
+      };
+      window.updateServerStatus._fobsNoSticky = true;
+    }
+    const existingBar = document.getElementById('serverStatusBar');
+    if (existingBar && navigator.onLine && (existingBar.textContent || '').toLowerCase().includes('server unavailable')) {
+      existingBar.classList.add('hidden');
+      existingBar.style.display = 'none';
     }
   } catch (_) {}
   try {
