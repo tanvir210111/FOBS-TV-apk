@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v3.0.15 (v3.2.5 Active + Fix Closed #subtitleModal Blocking Bottom Controls)
+// FOBS TV Live OTA Patch Bundle v3.0.16 (v3.2.5 Active + Subtitle Preview Overlap/Failsafe + Closed Modal Fix)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v3.0.15 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '3.0.15';
+  console.log('⚡ FOBS TV Live Patch v3.0.16 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '3.0.16';
 
   function getAppStateSafe() {
     try {
@@ -10031,7 +10031,7 @@ window.renderDownloadsList = renderDownloadsList;;
               ? window.subtitleState.verticalOffset
               : savedOff;
 
-            // Show preview cue if no subtitle is currently visible
+            // Show preview cue if no subtitle is currently visible (below landscape controls & auto-cleared)
             const overlay = document.getElementById('customSubtitleOverlay');
             const cueTextEl = document.getElementById('customSubtitleCueText');
             if (overlay && cueTextEl && (!cueTextEl.innerText || overlay.style.display === 'none')) {
@@ -10039,7 +10039,16 @@ window.renderDownloadsList = renderDownloadsList;;
               overlay.style.display = 'flex';
               overlay.style.visibility = 'visible';
               overlay.style.opacity = '1';
+              overlay.style.zIndex = '1999990';
               overlay._isPinchPreview = true;
+              clearTimeout(overlay._pinchClearTimer);
+              overlay._pinchClearTimer = setTimeout(() => {
+                if (cueTextEl.innerText === '[ Subtitle Preview ]') {
+                  cueTextEl.innerText = '';
+                  overlay.style.display = 'none';
+                  overlay._isPinchPreview = false;
+                }
+              }, 1600);
             }
           }
         }
