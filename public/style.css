@@ -12816,3 +12816,22 @@ video::-webkit-media-controls-overlay-play-button {
   -webkit-user-select: none !important;
   cursor: ns-resize !important;
 }
+
+/* v3.3.3 Auto Sync side-by-side & Announcement Popup Close */
+#btnSubAutoSync, .auto-sync-btn {
+  white-space: nowrap !important;
+}
+#btnSubAutoSync span, .auto-sync-btn span {
+  white-space: nowrap !important;
+  display: inline-block !important;
+  font-size: 10px !important;
+  line-height: 1.2 !important;
+}
+.announcement-popup-overlay {
+  z-index: 2147483500 !important;
+}
+.announcement-popup-overlay .announcement-close-btn {
+  pointer-events: auto !important;
+  z-index: 20 !important;
+  cursor: pointer !important;
+}

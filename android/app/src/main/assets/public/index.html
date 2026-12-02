@@ -28,6 +28,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#020c1c" id="themeColorMeta">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="preconnect" href="https://pbcdnw.aoneroom.com" crossorigin>
+  <link rel="preconnect" href="https://image.tmdb.org" crossorigin>
   <meta name="referrer" content="no-referrer-when-downgrade">
   <meta name="clckd" content="1dcc164a90983ee8b0793038e072cdc2" />
   <title>FOBS TV - Live Streaming & Download App</title>
@@ -3047,7 +3049,7 @@
     <!-- ============================================== -->
     <!-- FOBS TV LIVE ANNOUNCEMENT & NOTICE POPUP MODAL -->
     <!-- ============================================== -->
-    <div id="announcementPopupOverlay" class="announcement-popup-overlay" style="display: none;">
+    <div id="announcementPopupOverlay" class="announcement-popup-overlay" style="display: none;" onclick="if(event.target===this && typeof closeAnnouncementPopup==='function') closeAnnouncementPopup()">
       <div class="announcement-popup-card" id="announcementPopupCard">
         <button class="announcement-close-btn" onclick="closeAnnouncementPopup()" aria-label="Close">
           <i class="fa-solid fa-xmark"></i>

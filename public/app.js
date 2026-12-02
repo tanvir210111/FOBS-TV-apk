@@ -515,8 +515,8 @@ const CACHE_TTL_MS = 60 * 1000; // 1 minute TTL
 let isSyncing = false;
 
 // App Versioning & In-App Force Update Configuration
-const CURRENT_APP_VERSION_CODE = 25;
-const CURRENT_APP_VERSION_NAME = '3.3.2';
+const CURRENT_APP_VERSION_CODE = 26;
+const CURRENT_APP_VERSION_NAME = '3.3.3';
 window.CURRENT_APP_VERSION_CODE = CURRENT_APP_VERSION_CODE;
 window.CURRENT_APP_VERSION_NAME = CURRENT_APP_VERSION_NAME;
 let currentAppUpdateConfig = null;
@@ -693,6 +693,134 @@ function initCleanSearchRecommendations() {
   document.addEventListener('click', (e) => { if (!wrapper.contains(e.target) && !box.contains(e.target)) box.style.display = 'none'; });
 }
 
+function setupTwoFingerPinchGestures() {
+  if (window._fobsTwoFingerPinchBound) return;
+  window._fobsTwoFingerPinchBound = true;
+
+  let mode = null; // 'sub' | 'video'
+  let startDist = 0;
+  let startFontSize = 18;
+  let startVideoScale = 1.0;
+
+  const ensureHud = () => {
+    let hud = document.getElementById('fobsTwoFingerHud');
+    if (!hud) {
+      hud = document.createElement('div');
+      hud.id = 'fobsTwoFingerHud';
+      hud.style.cssText = 'position:fixed;top:24%;left:50%;transform:translateX(-50%);background:rgba(10,14,24,0.88);color:#fff;padding:8px 18px;border-radius:999px;border:1px solid rgba(0,242,254,0.45);font-size:13px;font-weight:700;z-index:2147483640;pointer-events:none;opacity:0;transition:opacity 0.15s;';
+      document.body.appendChild(hud);
+    }
+    return hud;
+  };
+  const showHud = (html) => {
+    const hud = ensureHud();
+    hud.innerHTML = html;
+    hud.style.opacity = '1';
+    clearTimeout(hud._t);
+    hud._t = setTimeout(() => { hud.style.opacity = '0'; }, 1100);
+  };
+
+  window.addEventListener('touchstart', (e) => {
+    if (!e.touches || e.touches.length !== 2) return;
+    const vc = document.getElementById('videoContainer') || document.querySelector('.video-container');
+    const po = document.getElementById('playerOverlay');
+    if (!vc || !po || !po.classList.contains('open')) return;
+
+    const r = vc.getBoundingClientRect();
+    const t0 = e.touches[0], t1 = e.touches[1];
+    const inVc = (x, y) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    if (!inVc(t0.clientX, t0.clientY) && !inVc(t1.clientX, t1.clientY)) return;
+
+    startDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+    if (!startDist || startDist < 10) return;
+
+    const subCue = document.getElementById('customSubtitleCueText');
+    const subVisible = !!(subCue && subCue.innerText && subCue.innerText.trim() && typeof subtitleState !== 'undefined' && subtitleState.enabled);
+    const subRect = subVisible ? subCue.getBoundingClientRect() : null;
+    const nearSub = (t) => subRect && t.clientY >= subRect.top - 45 && t.clientY <= subRect.bottom + 45 && t.clientX >= subRect.left - 45 && t.clientX <= subRect.right + 45;
+
+    if (subVisible && (nearSub(t0) || nearSub(t1) || ((t0.clientY + t1.clientY) / 2 > r.top + r.height * 0.72))) {
+      mode = 'sub';
+      startFontSize = (typeof subtitleState !== 'undefined' && subtitleState.fontSize) || parseInt(localStorage.getItem('fobs_subtitle_size') || '18', 10) || 18;
+    } else {
+      mode = 'video';
+      const vp = document.getElementById('mainVideoPlayer');
+      startVideoScale = (vp && Number(vp.dataset.pinchZoom)) || 1.0;
+    }
+  }, { capture: true, passive: true });
+
+  window.addEventListener('touchmove', (e) => {
+    if (!mode || !e.touches || e.touches.length !== 2 || !startDist) return;
+    try { e.preventDefault(); } catch (_) {}
+    const t0 = e.touches[0], t1 = e.touches[1];
+    const curDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+    const scale = curDist / startDist;
+
+    if (mode === 'sub') {
+      const nextSize = Math.round(Math.min(45, Math.max(12, startFontSize * scale)));
+      if (typeof subtitleState !== 'undefined') subtitleState.fontSize = nextSize;
+      document.documentElement.style.setProperty('--fobs-sub-pinch-size', `${nextSize}px`);
+      const cue = document.getElementById('customSubtitleCueText');
+      if (cue) cue.style.setProperty('font-size', `${nextSize}px`, 'important');
+      showHud(`<i class="fa-solid fa-text-height" style="color:#00f2fe;margin-right:8px;"></i>Subtitle Size: ${nextSize}px`);
+    } else if (mode === 'video') {
+      const nextZoom = Math.round(Math.min(2.5, Math.max(1.0, startVideoScale * scale)) * 100) / 100;
+      const vp = document.getElementById('mainVideoPlayer');
+      if (vp) {
+        vp.dataset.pinchZoom = String(nextZoom);
+        vp.style.setProperty('transform', `scale(${nextZoom})`, 'important');
+        vp.style.setProperty('transform-origin', 'center center', 'important');
+      }
+      showHud(`<i class="fa-solid fa-magnifying-glass-plus" style="color:#00f2fe;margin-right:8px;"></i>Zoom: ${Math.round(nextZoom * 100)}%`);
+    }
+  }, { capture: true, passive: false });
+
+  const endPinch = (e) => {
+    if (!mode || (e.touches && e.touches.length >= 2)) return;
+    if (mode === 'sub') {
+      const finalSize = (typeof subtitleState !== 'undefined' && subtitleState.fontSize) || 18;
+      try {
+        localStorage.setItem('fobs_subtitle_size', String(finalSize));
+        const saved = JSON.parse(localStorage.getItem('fobs_subtitle_settings') || '{}');
+        saved.fontSize = finalSize;
+        localStorage.setItem('fobs_subtitle_settings', JSON.stringify(saved));
+      } catch (_) {}
+      if (typeof setSubtitleSize === 'function') {
+        try { setSubtitleSize(finalSize); } catch (_) {}
+      }
+    }
+    mode = null;
+    startDist = 0;
+  };
+  window.addEventListener('touchend', endPinch, { capture: true, passive: true });
+  window.addEventListener('touchcancel', endPinch, { capture: true, passive: true });
+}
+window.setupTwoFingerPinchGestures = setupTwoFingerPinchGestures;
+
+function closeAnnouncementPopup() {
+  const overlay = document.getElementById('announcementPopupOverlay');
+  if (overlay) {
+    overlay.style.setProperty('display', 'none', 'important');
+    overlay.classList.remove('open');
+  }
+}
+window.closeAnnouncementPopup = closeAnnouncementPopup;
+
+function showAnnouncementPopup(popup) {
+  const overlay = document.getElementById('announcementPopupOverlay');
+  if (!overlay || !popup) return;
+  const titleEl = document.getElementById('announcementTitle');
+  const msgEl = document.getElementById('announcementMessage');
+  const tagEl = document.getElementById('announcementTag');
+  if (titleEl) titleEl.textContent = popup.title || 'Notice';
+  if (msgEl) msgEl.textContent = popup.message || '';
+  if (tagEl && popup.tag) tagEl.textContent = popup.tag;
+  overlay.style.setProperty('display', 'flex', 'important');
+  overlay.style.setProperty('z-index', '2147483500', 'important');
+  overlay.classList.add('open');
+}
+window.showAnnouncementPopup = showAnnouncementPopup;
+
 // Initialize Application
 document.addEventListener('DOMContentLoaded', () => {
   applyNavigationBarInset();
@@ -701,6 +829,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initApp();
   initCleanSearchRecommendations();
   if (typeof setupSubtitleDragGesture === 'function') setupSubtitleDragGesture();
+  if (typeof setupTwoFingerPinchGestures === 'function') setupTwoFingerPinchGestures();
 });
 
 // ============================================================
@@ -2845,12 +2974,16 @@ function setupPlayerSwipeToClose() {
   }, { passive: true });
 }
 
-// Image Optimization Helper: Convert w500 to w185 for card thumbnails (17 KB vs 98 KB - 6x faster loading)
+// Image Optimization Helper: Convert w500 to w185 for card thumbnails (6x faster loading)
 function getOptimizedPoster(url, size = 'w185') {
   if (!url || typeof url !== 'string') return 'assets/fobs_logo.png';
   if (url.includes('image.tmdb.org/t/p/')) {
     const targetSize = size === 'original' ? 'w780' : size;
     return url.replace(/\/t\/p\/(?:w\d+|original)\//, `/t/p/${targetSize}/`);
+  }
+  if ((url.includes('aoneroom.com') || url.includes('hakunaymatata.com')) && !url.includes('x-oss-process=') && size !== 'original') {
+    const w = size === 'w185' ? 280 : 420;
+    return `${url}${url.includes('?') ? '&' : '?'}x-oss-process=image/resize,w_${w}/format,webp`;
   }
   return url;
 }
@@ -6273,6 +6406,9 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
           if (data && data.ok) {
             if (Array.isArray(data.qualities) && data.qualities.length > 0) {
               appState.availableQualities = data.qualities;
+              if (typeof updateQualityPillsForMedia === 'function') {
+                updateQualityPillsForMedia(appState.currentMedia);
+              }
             }
             if (data.resolution && !appState.userExplicitQuality) {
               updateQualityDisplay(data.resolution);
@@ -7473,6 +7609,53 @@ function updateQualityDisplay(quality) {
     });
   }
 }
+
+function renderDynamicQualityButtons(qualities, activeQuality) {
+  const list = Array.isArray(qualities) ? qualities : [];
+  const curNum = parseInt(activeQuality || appState.currentQuality || '480', 10) || 480;
+  const normalized = [];
+  const seen = new Set();
+  for (const q of list) {
+    const resNum = parseInt(typeof q === 'object' ? (q.resolution || q.quality || q.label) : q, 10);
+    if (!resNum || seen.has(resNum)) continue;
+    seen.add(resNum);
+    const sizeMb = (typeof q === 'object' && q.size) ? ` (${(Number(q.size) / (1024 * 1024)).toFixed(0)} MB)` : '';
+    const tag = resNum >= 2160 ? '4K' : (resNum >= 1080 ? 'FHD' : (resNum >= 720 ? 'HD' : 'SD'));
+    normalized.push({ resNum, label: `${resNum}P ${tag}${sizeMb}`, shortLabel: `${resNum}P ${tag}` });
+  }
+  normalized.sort((a, b) => a.resNum - b.resNum);
+  if (normalized.length === 0) return;
+
+  const lsList = document.getElementById('lsQualityOptionsList');
+  if (lsList) {
+    lsList.innerHTML = normalized.map(q => `
+      <button class="ls-speed-option ${q.resNum === curNum ? 'active' : ''}" data-quality="${q.resNum}p" onclick="setLandscapeQuality('${q.resNum}p')">
+        <span>${q.shortLabel}</span>
+        ${q.resNum === curNum ? '<i class="fa-solid fa-check" style="color: #00f2fe; font-size: 13px; margin-left: 8px;"></i>' : ''}
+      </button>
+    `).join('') + `
+      <button class="ls-speed-option" data-quality="auto" onclick="setLandscapeQuality('Auto')">
+        <span>Auto</span>
+      </button>
+    `;
+  }
+
+  const portList = document.getElementById('qualityOptionsList');
+  if (portList) {
+    portList.innerHTML = normalized.map(q => `
+      <button class="sheet-option-btn ${q.resNum === curNum ? 'selected' : ''}" data-q="${q.resNum}" onclick="selectVideoQuality('${q.resNum}p')">
+        <span>${q.label}</span>
+        ${q.resNum === curNum ? '<i class="fa-solid fa-check" style="color: #00d26a; margin-left: auto;"></i>' : ''}
+      </button>
+    `).join('') + `
+      <button class="sheet-option-btn" data-q="0" onclick="selectVideoQuality('Auto')">
+        <span>Auto (Adaptive)</span>
+      </button>
+    `;
+  }
+  updateQualityDisplay(activeQuality || appState.currentQuality || '480p');
+}
+window.renderDynamicQualityButtons = renderDynamicQualityButtons;
 
 function updateQualityPillsForMedia(media) {
   if (typeof renderDynamicQualityButtons === 'function' && Array.isArray(appState.availableQualities) && appState.availableQualities.length > 0) {
