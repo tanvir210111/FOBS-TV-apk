@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.2.9 - Hot-Reload Safe Admin Popup + Cross/Dismiss/Like/Comment + 30-Item DL Fix
+// FOBS TV Live OTA Patch v3.3.0 - Post-Intro Admin Popup + Working Like/Dislike/Comments + Cross/Dismiss
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.2.9';
+  window.FOBS_LIVE_PATCH_VERSION = '3.3.0';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -478,6 +478,30 @@
         if (cmtCnt) cmtCnt.textContent = String(popup.commentsCount || (popup.comments ? popup.comments.length : 0));
         renderAnnComments(popup.comments || []);
 
+        const likeBtn = document.getElementById('btnAnnounceLike');
+        const dislikeBtn = document.getElementById('btnAnnounceDislike');
+        const cmtBtn = document.getElementById('btnAnnounceCommentsToggle');
+        const sendBtn = ov.querySelector('.announcement-comment-send');
+        const dismissBtn = ov.querySelector('.announcement-dismiss-btn');
+
+        if (likeBtn) {
+          likeBtn.classList.toggle('active-like', popup.myReaction === 'like');
+          likeBtn.onclick = (e) => { if (e) e.stopPropagation(); window.reactToCurrentAnnouncement('like'); };
+        }
+        if (dislikeBtn) {
+          dislikeBtn.classList.toggle('active-dislike', popup.myReaction === 'dislike');
+          dislikeBtn.onclick = (e) => { if (e) e.stopPropagation(); window.reactToCurrentAnnouncement('dislike'); };
+        }
+        if (cmtBtn) {
+          cmtBtn.onclick = (e) => { if (e) e.stopPropagation(); window.toggleAnnouncementComments(); };
+        }
+        if (sendBtn) {
+          sendBtn.onclick = (e) => { if (e) e.stopPropagation(); window.submitAnnouncementComment(); };
+        }
+        if (dismissBtn) {
+          dismissBtn.onclick = (e) => { if (e) e.stopPropagation(); window.dismissAnnouncementPopup(); };
+        }
+
         const closeBtn = ov.querySelector('.announcement-close-btn');
         if (closeBtn) {
           closeBtn.style.setProperty('pointer-events', 'auto', 'important');
@@ -499,28 +523,39 @@
           const r = await fetch(`${apiBase}/api/announcements/${encodeURIComponent(ann.id)}/react`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ userId: getUid(), reaction: type })
+            body: JSON.stringify({ type, userId: getUid(), userName: getUName() })
           });
           const d = await r.json();
           if (d && (d.success || d.ok)) {
             const likeCnt = document.getElementById('announceLikeCount');
             const dislikeCnt = document.getElementById('announceDislikeCount');
+            const likeBtn = document.getElementById('btnAnnounceLike');
+            const dislikeBtn = document.getElementById('btnAnnounceDislike');
             if (likeCnt && d.likes !== undefined) likeCnt.textContent = String(d.likes);
             if (dislikeCnt && d.dislikes !== undefined) dislikeCnt.textContent = String(d.dislikes);
+            if (likeBtn) likeBtn.classList.toggle('active-like', d.myReaction === 'like');
+            if (dislikeBtn) dislikeBtn.classList.toggle('active-dislike', d.myReaction === 'dislike');
           }
         } catch (_) {}
       };
 
       window.toggleAnnouncementComments = async function () {
         const dr = document.getElementById('announcementCommentsDrawer');
+        const cmtBtn = document.getElementById('btnAnnounceCommentsToggle');
         if (!dr) return;
         const open = dr.style.display === 'none' || !dr.style.display;
-        dr.style.display = open ? 'block' : 'none';
+        dr.style.display = open ? 'flex' : 'none';
+        if (cmtBtn) cmtBtn.classList.toggle('active-comments', open);
         if (open && window._fobsCurrentAnnouncement?.id) {
           try {
-            const r = await fetch(`${apiBase}/api/announcements/${encodeURIComponent(window._fobsCurrentAnnouncement.id)}/comments`);
+            const r = await fetch(`${apiBase}/api/announcements/${encodeURIComponent(window._fobsCurrentAnnouncement.id)}/comments?_t=${Date.now()}`, { cache: 'no-store' });
             const d = await r.json();
-            if (d && Array.isArray(d.comments)) renderAnnComments(d.comments);
+            if (d && Array.isArray(d.comments)) {
+              window._fobsCurrentAnnouncement.comments = d.comments;
+              renderAnnComments(d.comments);
+              const cmtCnt = document.getElementById('announceCommentsCount');
+              if (cmtCnt) cmtCnt.textContent = String(d.comments.length);
+            }
           } catch (_) {}
         }
       };
@@ -536,13 +571,18 @@
           const r = await fetch(`${apiBase}/api/announcements/${encodeURIComponent(ann.id)}/comments`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ userId: getUid(), userName: getUName(), text })
+            body: JSON.stringify({ userId: getUid(), name: getUName(), text })
           });
           const d = await r.json();
-          if (d && Array.isArray(d.comments)) {
-            renderAnnComments(d.comments);
+          if (d && (d.success || d.ok)) {
+            if (Array.isArray(d.comments)) {
+              ann.comments = d.comments;
+            } else if (d.comment) {
+              ann.comments = [...(ann.comments || []), d.comment];
+            }
+            renderAnnComments(ann.comments || []);
             const cmtCnt = document.getElementById('announceCommentsCount');
-            if (cmtCnt) cmtCnt.textContent = String(d.comments.length);
+            if (cmtCnt) cmtCnt.textContent = String(d.totalComments ?? (ann.comments ? ann.comments.length : 0));
           }
         } catch (_) {}
       };
@@ -557,12 +597,14 @@
             if (!dismissed) {
               const showWhenReady = () => {
                 const intro = document.getElementById('appIntroOverlay');
-                const introVisible = intro && intro.style.display !== 'none' && !intro.classList.contains('hidden') && getComputedStyle(intro).display !== 'none';
-                if (introVisible) {
+                const introActive = !window._introFinished ||
+                  document.body.classList.contains('intro-active') ||
+                  (intro && intro.style.display !== 'none' && !intro.classList.contains('hidden') && getComputedStyle(intro).display !== 'none');
+                if (introActive) {
                   setTimeout(showWhenReady, 400);
                   return;
                 }
-                window.showAnnouncementPopup(ann);
+                setTimeout(() => window.showAnnouncementPopup(ann), 350);
               };
               showWhenReady();
             }
