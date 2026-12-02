@@ -3117,10 +3117,6 @@ async function streamMediaDirect(req, res, inputTargetUrl, mbContext = null) {
       }
     } catch (initialErr) {
       const isTimeout = initialErr.code === 'ECONNABORTED' || initialErr.code === 'ERR_CANCELED' || initialErr.code === 'ETIMEDOUT' || /timeout|aborted|canceled/i.test(initialErr.message || '');
-      if (isTimeout && streamFetchUrl && streamFetchUrl.startsWith('http') && !res.headersSent) {
-        console.warn(`[StreamMediaDirect] Upstream connect timeout (${initialErr.message}), redirecting client directly: ${streamFetchUrl.slice(0, 80)}`);
-        return res.redirect(302, streamFetchUrl);
-      }
       const isMb = (
         (mbContext && mbContext.id) ||
         targetUrl.includes('/api/moviebox/stream') ||
@@ -3132,6 +3128,10 @@ async function streamMediaDirect(req, res, inputTargetUrl, mbContext = null) {
         streamFetchUrl.includes('sunburst') ||
         streamFetchUrl.includes('stormshade')
       );
+      if (isTimeout && !isMb && streamFetchUrl && streamFetchUrl.startsWith('http') && !res.headersSent) {
+        console.warn(`[StreamMediaDirect] Upstream connect timeout (${initialErr.message}), redirecting client directly: ${streamFetchUrl.slice(0, 80)}`);
+        return res.redirect(302, streamFetchUrl);
+      }
       if (isMb) {
         console.warn(`MovieBox stream fetch failed (${initialErr.message}). Invalidating cache and retrying with fresh token...`);
         requestHeaders['Referer'] = 'https://movieboxapp.in/';
@@ -3964,10 +3964,6 @@ app.get('/api/download', async (req, res) => {
       }
     } catch (initialErr) {
       const isTimeout = initialErr.code === 'ECONNABORTED' || initialErr.code === 'ERR_CANCELED' || initialErr.code === 'ETIMEDOUT' || /timeout|aborted|canceled/i.test(initialErr.message || '');
-      if (isTimeout && downloadFetchUrl && downloadFetchUrl.startsWith('http') && !res.headersSent) {
-        console.warn(`[Download] Upstream connect timeout (${initialErr.message}), redirecting client directly: ${downloadFetchUrl.slice(0, 80)}`);
-        return res.redirect(302, downloadFetchUrl);
-      }
       const isMb = (
         (targetUrl && targetUrl.includes('/api/moviebox/stream')) ||
         downloadFetchUrl.includes('hakunaymatata') ||
@@ -3978,6 +3974,10 @@ app.get('/api/download', async (req, res) => {
         downloadFetchUrl.includes('stormshade') ||
         (targetUrl && targetUrl.includes('moviebox'))
       );
+      if (isTimeout && !isMb && downloadFetchUrl && downloadFetchUrl.startsWith('http') && !res.headersSent) {
+        console.warn(`[Download] Upstream connect timeout (${initialErr.message}), redirecting client directly: ${downloadFetchUrl.slice(0, 80)}`);
+        return res.redirect(302, downloadFetchUrl);
+      }
       if (isMb) {
         let freshUrl = null;
         if (mbParams && mbParams.id) {

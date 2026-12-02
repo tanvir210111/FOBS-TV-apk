@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.3.7 - Sleek Credits Redesign (QA & Bug Bounty: Fatima Akter Mim, No Ibrahim) + Offline Subtitles
+// FOBS TV Live OTA Patch v3.3.8 - Anti-ISP-Block Multi-Domain Stream Failover (No VPN Needed) + Credits + Subtitles
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.3.7';
+  window.FOBS_LIVE_PATCH_VERSION = '3.3.8';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -1400,6 +1400,72 @@
         return _origOpenCred.apply(this, arguments);
       };
       window.openCreditsModal._fobsCreditsRedesign = true;
+    }
+  }
+
+  // 1n. Anti-ISP-Block Multi-Domain Stream Failover (Bypass mobile ISP DuckDNS blocks without VPN)
+  if (window._fobsIspFailoverVer !== '3.3.8') {
+    window._fobsIspFailoverVer = '3.3.8';
+    const BACKUP_HOSTS = ['https://fobstv.mediascopeit.tech', 'https://tv.mediascopeit.tech'];
+    const BLOCKED_CDN_RE = /(hakunaymatata|bcdnxw|haildrop|fogtwist|sunburst|stormshade|upbolt|luluvido|kmdl\.eu\.org|ok\.ru|pkembed|vkuser)/i;
+
+    const vpFail = document.getElementById('mainVideoPlayer');
+    if (vpFail && !vpFail._fobsIspFailoverBound) {
+      vpFail._fobsIspFailoverBound = true;
+      let failAttempt = 0;
+
+      const trySwitchHost = () => {
+        const po = document.getElementById('playerOverlay');
+        if (!po || !po.classList.contains('open') || vpFail._isClosing) return;
+        if (window.appState?.currentMedia?.isOffline) return;
+        const curSrc = vpFail.currentSrc || vpFail.src || '';
+        if (!curSrc || curSrc.startsWith('blob:') || curSrc.startsWith('http://127.0.0.1')) return;
+
+        let nextSrc = null;
+        if (curSrc.includes('fobstv.duckdns.org')) {
+          nextSrc = curSrc.replace(/https?:\/\/fobstv\.duckdns\.org/i, BACKUP_HOSTS[0]);
+          failAttempt = 1;
+        } else if (curSrc.includes('fobstv.mediascopeit.tech') && failAttempt < 2) {
+          nextSrc = curSrc.replace(/https?:\/\/fobstv\.mediascopeit\.tech/i, BACKUP_HOSTS[1]);
+          failAttempt = 2;
+        } else if (BLOCKED_CDN_RE.test(curSrc) && !curSrc.includes('/api/stream')) {
+          nextSrc = `${BACKUP_HOSTS[0]}/api/stream?url=${encodeURIComponent(curSrc)}`;
+          failAttempt = 3;
+        }
+
+        if (nextSrc && nextSrc !== curSrc) {
+          const t = vpFail.currentTime || 0;
+          vpFail.src = nextSrc;
+          vpFail.load();
+          if (t > 1) {
+            vpFail.addEventListener('loadedmetadata', () => {
+              try { vpFail.currentTime = t; } catch (_) {}
+            }, { once: true });
+          }
+          vpFail.play().catch(() => {});
+        }
+      };
+
+      vpFail.addEventListener('error', () => {
+        if (vpFail.readyState < 2) trySwitchHost();
+      });
+
+      if (typeof window.playMedia === 'function' && !window.playMedia._fobsIspFailover) {
+        const _origPm = window.playMedia;
+        window.playMedia = function (url) {
+          failAttempt = 0;
+          if (url && typeof url === 'string' && BLOCKED_CDN_RE.test(url) && !url.includes('/api/')) {
+            arguments[0] = `https://fobstv.mediascopeit.tech/api/stream?url=${encodeURIComponent(url)}`;
+          }
+          setTimeout(() => {
+            if (vpFail && vpFail.readyState < 1 && vpFail.currentTime < 0.05) {
+              trySwitchHost();
+            }
+          }, 5500);
+          return _origPm.apply(this, arguments);
+        };
+        window.playMedia._fobsIspFailover = true;
+      }
     }
   }
 
