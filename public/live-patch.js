@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.3.3 - Dynamic Me Tab (Auth, Watch History, Real Message/DL/Watchlist Counts) + Popup
+// FOBS TV Live OTA Patch v3.3.4 - Watch History Engine + Old-Version Email Sync + Dynamic Me Tab
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.3.3';
+  window.FOBS_LIVE_PATCH_VERSION = '3.3.4';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -762,6 +762,174 @@
     }
 
     setTimeout(syncMeDynamicUI, 800);
+  }
+
+  // 1j. Watch History Engine (saveWatchHistoryProgress was missing in app.js + sync old-version history by email)
+  if (window._fobsWatchHistoryVer !== '3.3.4') {
+    window._fobsWatchHistoryVer = '3.3.4';
+    const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+
+    const normalizeHistItem = (h) => {
+      if (!h) return null;
+      const id = String(h.mediaId || h.id || '').trim();
+      if (!id) return null;
+      const cur = Number(h.currentTime ?? h.progressSeconds ?? 0);
+      const dur = Number(h.duration ?? h.durationSeconds ?? 0);
+      return {
+        id,
+        mediaId: id,
+        title: h.title || 'Untitled Video',
+        poster: h.poster || h.cover || 'assets/fobs_logo.png',
+        type: h.type || 'movie',
+        seasonNumber: Number(h.seasonNumber || h.season || 1),
+        episodeNumber: Number(h.episodeNumber || h.episode || 1),
+        episodeIndex: Number(h.episodeIndex || 0),
+        episodeTitle: h.episodeTitle || '',
+        currentTime: cur,
+        progressSeconds: cur,
+        duration: dur,
+        durationSeconds: dur,
+        updatedAt: h.updatedAt || new Date().toISOString()
+      };
+    };
+
+    const mergeAndSaveHistory = (incomingList) => {
+      let local = [];
+      try { local = JSON.parse(localStorage.getItem('fobs_watch_history') || '[]'); } catch (_) {}
+      const map = new Map();
+      for (const item of [...(incomingList || []), ...(Array.isArray(local) ? local : [])]) {
+        const norm = normalizeHistItem(item);
+        if (!norm) continue;
+        const prev = map.get(norm.id);
+        if (!prev || new Date(norm.updatedAt || 0) >= new Date(prev.updatedAt || 0)) {
+          map.set(norm.id, norm);
+        }
+      }
+      const merged = Array.from(map.values())
+        .sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0))
+        .slice(0, 60);
+      try { localStorage.setItem('fobs_watch_history', JSON.stringify(merged)); } catch (_) {}
+      return merged;
+    };
+
+    let lastServerSyncAt = 0;
+    window.saveWatchHistoryProgress = function (force) {
+      try {
+        const media = window.appState && window.appState.currentMedia;
+        const vp = document.getElementById('mainVideoPlayer');
+        if (!media || !vp) return;
+        const id = String(media.id || media.mediaId || '').trim();
+        if (!id || media.type === 'liveTv') return;
+        const cur = Number(vp.currentTime || 0);
+        const dur = Number(vp.duration || 0);
+        if (!force && cur < 2) return;
+
+        const seNum = Number(window.appState.currentSeason || 1);
+        const epNum = Number(window.appState.currentEpisodeNumber || (window.appState.currentEpisode?.episode) || 1);
+        const epIdx = Number(window.appState.currentEpisodeIndex || 0);
+        const isSer = media.type === 'series' || Boolean(media.seasons?.length || media.episodes?.length);
+
+        const entry = normalizeHistItem({
+          id,
+          mediaId: id,
+          title: media.title || 'Untitled Video',
+          poster: media.poster || media.cover || 'assets/fobs_logo.png',
+          type: isSer ? 'series' : 'movie',
+          seasonNumber: seNum,
+          episodeNumber: epNum,
+          episodeIndex: epIdx,
+          episodeTitle: isSer ? `S${seNum} • EP ${epNum}` : '',
+          currentTime: cur,
+          duration: dur > 0 ? dur : (cur > 0 ? cur * 2 : 0),
+          updatedAt: new Date().toISOString()
+        });
+
+        let local = [];
+        try { local = JSON.parse(localStorage.getItem('fobs_watch_history') || '[]'); } catch (_) {}
+        const filtered = (Array.isArray(local) ? local : []).filter(x => String(x.mediaId || x.id || '') !== id);
+        filtered.unshift(entry);
+        try { localStorage.setItem('fobs_watch_history', JSON.stringify(filtered.slice(0, 60))); } catch (_) {}
+
+        if (typeof window.syncMeDynamicUI === 'function') {
+          window.syncMeDynamicUI();
+        }
+
+        // Sync to MongoDB if logged in (throttled every 12s unless force=true)
+        const now = Date.now();
+        if (force || (now - lastServerSyncAt > 12000)) {
+          let user = null;
+          try { user = JSON.parse(localStorage.getItem('fobs_user') || 'null'); } catch (_) {}
+          if (!user && window.currentUser) user = window.currentUser;
+          if (user && (user.googleId || user.email)) {
+            lastServerSyncAt = now;
+            fetch(`${apiBase}/api/user/history`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                mediaId: id,
+                title: entry.title,
+                poster: entry.poster,
+                type: entry.type,
+                seasonNumber: entry.seasonNumber,
+                episodeNumber: entry.episodeNumber,
+                progressSeconds: Math.round(cur),
+                durationSeconds: Math.round(dur),
+                googleId: user.googleId || '',
+                userEmail: user.email || ''
+              })
+            }).catch(() => {});
+          }
+        }
+      } catch (_) {}
+    };
+
+    const vpHist = document.getElementById('mainVideoPlayer');
+    if (vpHist && !vpHist._fobsHistSaveBound) {
+      vpHist._fobsHistSaveBound = true;
+      let lastTick = 0;
+      vpHist.addEventListener('timeupdate', () => {
+        const now = Date.now();
+        if (now - lastTick > 10000 && vpHist.currentTime >= 2) {
+          lastTick = now;
+          window.saveWatchHistoryProgress(false);
+        }
+      });
+      vpHist.addEventListener('pause', () => window.saveWatchHistoryProgress(true));
+    }
+
+    const pullServerHistoryByEmail = async () => {
+      try {
+        let user = null;
+        try { user = JSON.parse(localStorage.getItem('fobs_user') || 'null'); } catch (_) {}
+        if (!user && window.currentUser) user = window.currentUser;
+        if (!user || (!user.email && !user.googleId)) return;
+        const q = new URLSearchParams();
+        if (user.email) q.set('email', user.email);
+        if (user.googleId) q.set('googleId', user.googleId);
+        const r = await fetch(`${apiBase}/api/user/sync?${q.toString()}&_t=${Date.now()}`, { cache: 'no-store' });
+        const d = await r.json();
+        if (d && d.success) {
+          if (Array.isArray(d.history) && d.history.length > 0) {
+            mergeAndSaveHistory(d.history);
+          }
+          if (typeof window.syncMeDynamicUI === 'function') {
+            window.syncMeDynamicUI();
+          }
+        }
+      } catch (_) {}
+    };
+
+    if (typeof window.loginUserSuccess === 'function' && !window.loginUserSuccess._fobsPullHist) {
+      const _origLoginOk = window.loginUserSuccess;
+      window.loginUserSuccess = function () {
+        const r = _origLoginOk.apply(this, arguments);
+        setTimeout(pullServerHistoryByEmail, 300);
+        return r;
+      };
+      window.loginUserSuccess._fobsPullHist = true;
+    }
+
+    setTimeout(pullServerHistoryByEmail, 1000);
   }
 
   // 2. Legacy Force Update Popup ONLY for versions < 3.3.4

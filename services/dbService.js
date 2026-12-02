@@ -1080,7 +1080,31 @@ async function findOrCreateUser({ googleId, email, name, picture, appVersion = '
 
   if (isMongoConnected && User) {
     try {
-      let user = await User.findOne({ googleId });
+      const orQuery = [{ googleId }];
+      if (cleanEmail && cleanEmail.includes('@')) {
+        orQuery.push({ email: cleanEmail });
+      }
+      const matches = await User.find({ $or: orQuery });
+      let user = null;
+      if (matches.length > 0) {
+        // Prefer user doc that already has history/watchlist (e.g. from older app versions)
+        matches.sort((a, b) => ((b.history?.length || 0) + (b.watchlist?.length || 0)) - ((a.history?.length || 0) + (a.watchlist?.length || 0)));
+        user = matches[0];
+        if (matches.length > 1) {
+          const seenH = new Set((user.history || []).map(h => String(h.mediaId || '')));
+          const seenW = new Set((user.watchlist || []).map(w => String(w.mediaId || w.id || '')));
+          for (let i = 1; i < matches.length; i++) {
+            for (const h of (matches[i].history || [])) {
+              const mid = String(h.mediaId || '');
+              if (mid && !seenH.has(mid)) { user.history.push(h); seenH.add(mid); }
+            }
+            for (const w of (matches[i].watchlist || [])) {
+              const wid = String(w.mediaId || w.id || '');
+              if (wid && !seenW.has(wid)) { user.watchlist.push(w); seenW.add(wid); }
+            }
+          }
+        }
+      }
       if (!user) {
         user = new User({
           googleId,
@@ -1284,6 +1308,7 @@ async function updateWatchHistory(googleId, historyItem) {
     try {
       const q = { $or: [{ googleId: targetId }] };
       if (mongoose.isValidObjectId(targetId)) q.$or.push({ _id: targetId });
+      if (targetEmail && targetEmail.includes('@')) q.$or.push({ email: targetEmail });
       if (targetEmail && targetEmail.includes('@')) q.$or.push({ email: targetEmail });
 
       const user = await User.findOne(q);
