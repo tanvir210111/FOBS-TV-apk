@@ -515,8 +515,8 @@ const CACHE_TTL_MS = 60 * 1000; // 1 minute TTL
 let isSyncing = false;
 
 // App Versioning & In-App Force Update Configuration
-const CURRENT_APP_VERSION_CODE = 23;
-const CURRENT_APP_VERSION_NAME = '3.3.0';
+const CURRENT_APP_VERSION_CODE = 24;
+const CURRENT_APP_VERSION_NAME = '3.3.1';
 window.CURRENT_APP_VERSION_CODE = CURRENT_APP_VERSION_CODE;
 window.CURRENT_APP_VERSION_NAME = CURRENT_APP_VERSION_NAME;
 let currentAppUpdateConfig = null;

@@ -12751,12 +12751,15 @@ body.is-fullscreen .ls-player-ui .ls-side-drawer.open {
 #subtitleModal:not(.open) *,
 #appUpdateModal.hidden,
 #appUpdateModal[style*="display: none"],
-#announcementPopupOverlay:not(.open),
-#simpleLoginModal:not(.open),
 #playerOverlay:not(.open),
 #fobsConnectingOverlay:not(.active),
 #appIntroOverlay.fade-out {
   pointer-events: none !important;
+}
+#simpleLoginModalOverlay,
+#simpleLoginModal,
+#simpleLoginModal * {
+  pointer-events: auto !important;
 }
 #subtitleModal.open {
   display: flex !important;
