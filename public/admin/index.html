@@ -1267,11 +1267,11 @@
                 <select id="users-mobile-category-select" class="custom-select"
                   style="width: 100%; padding: 8px 10px; font-size: 12.5px; font-weight: 700; color: #38bdf8; background: rgba(15, 23, 42, 0.95); border: 1px solid rgba(56, 189, 248, 0.4); border-radius: 8px;"
                   onchange="setUserAudienceFilter(this.value)">
-                  <option value="all" selected>🌐 All Audience</option>
+                  <option value="all">🌐 All Audience</option>
                   <option value="app">📱 Mobile App</option>
                   <option value="tv">📺 Android TV</option>
                   <option value="exe">💻 Windows PC</option>
-                  <option value="registered">🛡️ Members</option>
+                  <option value="registered" selected>🛡️ Members</option>
                   <option value="online">🟢 Online Now</option>
                 </select>
               </div>
@@ -1279,8 +1279,8 @@
                 <select id="users-mobile-version-select" class="custom-select"
                   style="width: 100%; padding: 8px 10px; font-size: 12.5px; font-weight: 700; color: #38bdf8; background: rgba(15, 23, 42, 0.95); border: 1px solid rgba(56, 189, 248, 0.4); border-radius: 8px;"
                   onchange="setUserVersionFilter(this.value)">
-                  <option value="all" selected>⚡ All Versions</option>
-                  <option value="3.3.4">⚡ v3.3.4 Only</option>
+                  <option value="all">⚡ All Versions</option>
+                  <option value="3.3.4" selected>⚡ v3.3.4 Only</option>
                   <option value="older">🕒 Older (&lt; 3.3.4)</option>
                 </select>
               </div>
@@ -1295,13 +1295,13 @@
               <select id="users-version-filter" class="custom-select"
                 style="min-width: 145px; padding: 6px 12px; font-size: 13px; font-weight: 700; color: #38bdf8; background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(56, 189, 248, 0.4); border-radius: 8px;"
                 onchange="setUserVersionFilter(this.value)">
-                <option value="all" selected>🌐 All Versions (Show All)</option>
-                <option value="3.3.4">⚡ v3.3.4 Only</option>
+                <option value="all">🌐 All Versions (Show All)</option>
+                <option value="3.3.4" selected>⚡ v3.3.4 Only</option>
                 <option value="older">🕒 Older Versions (&lt; 3.3.4)</option>
               </select>
             </div>
             <div class="users-filter-tabs" style="display: flex; gap: 8px; flex-wrap: wrap;">
-              <button type="button" class="btn-filter-chip active" id="chip-users-all"
+              <button type="button" class="btn-filter-chip" id="chip-users-all"
                 onclick="setUserAudienceFilter('all')">
                 <i class="fa-solid fa-users"></i> All (<span id="chip-count-all">0</span>)
               </button>
@@ -1317,7 +1317,7 @@
                 style="color: #c084fc; border-color: rgba(192, 132, 252, 0.4); font-weight: 700;">
                 <i class="fa-brands fa-windows"></i> EXE (<span id="chip-count-exe">0</span>)
               </button>
-              <button type="button" class="btn-filter-chip" id="chip-users-registered"
+              <button type="button" class="btn-filter-chip active" id="chip-users-registered"
                 onclick="setUserAudienceFilter('registered')"
                 style="color: #34d399; border-color: rgba(16, 185, 129, 0.4); font-weight: 700;">
                 <i class="fa-solid fa-user-check"></i> Members (<span id="chip-count-registered">0</span>)

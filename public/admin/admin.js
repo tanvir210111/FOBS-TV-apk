@@ -2224,8 +2224,8 @@ async function confirmDeleteMediaComment(mediaId, commentId) {
 // v3.3.4 APP AUDIENCE & ACTIVE DEVICES
 // ============================================================
 
-let userAudienceFilter = 'all';
-let userVersionFilter = 'all'; // Default to ALL versions so every single member is visible!
+let userAudienceFilter = 'registered';
+let userVersionFilter = '3.3.4'; // Default to v3.3.4 & Registered Members
 
 function setUserVersionFilter(ver) {
   userVersionFilter = ver;
