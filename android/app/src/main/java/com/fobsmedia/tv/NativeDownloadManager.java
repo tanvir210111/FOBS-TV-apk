@@ -489,14 +489,30 @@ public class NativeDownloadManager {
                 raf.seek(existingBytes);
 
                 in = conn.getInputStream();
-                byte[] buffer = new byte[131072]; // 128KB buffer for high-throughput Wi-Fi and mobile download
+                byte[] buffer = new byte[131072]; // 128KB socket read buffer
+                byte[] writeBuf = new byte[1048576]; // 1MB RAM write buffer to avoid FUSE pwrite() overhead on Wi-Fi
+                int writeBufPos = 0;
                 long downloaded = existingBytes;
                 long lastProgressTime = 0;
                 int lastPercent = -1;
 
                 int read;
                 while (isRunning && !isPaused && (read = in.read(buffer)) != -1) {
-                    raf.write(buffer, 0, read);
+                    if (writeBufPos + read > writeBuf.length) {
+                        if (writeBufPos > 0) {
+                            raf.write(writeBuf, 0, writeBufPos);
+                            writeBufPos = 0;
+                        }
+                        if (read >= writeBuf.length) {
+                            raf.write(buffer, 0, read);
+                        } else {
+                            System.arraycopy(buffer, 0, writeBuf, 0, read);
+                            writeBufPos = read;
+                        }
+                    } else {
+                        System.arraycopy(buffer, 0, writeBuf, writeBufPos, read);
+                        writeBufPos += read;
+                    }
                     downloaded += read;
 
                     long now = System.currentTimeMillis();
@@ -508,6 +524,10 @@ public class NativeDownloadManager {
                             notifyProgress(id, percent, downloaded, totalBytes);
                         }
                     }
+                }
+                if (writeBufPos > 0) {
+                    raf.write(writeBuf, 0, writeBufPos);
+                    writeBufPos = 0;
                 }
 
                 if (isPaused) {
