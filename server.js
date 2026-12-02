@@ -2373,6 +2373,7 @@ app.get(['/download', '/download/'], (req, res) => {
 // Direct APK Download route
 app.get('/download/apk', (req, res) => {
   const candidates = [
+    path.join(__dirname, 'public', 'download', 'FOBS_TV_v3.3.4.apk'),
     path.join(__dirname, 'public', 'download', 'FOBS_TV_v3.3.3.apk'),
     path.join(__dirname, 'public', 'download', 'FOBS_TV_v3.3.2.apk'),
     path.join(__dirname, 'public', 'download', 'FOBS_TV_v3.3.1.apk'),
@@ -2390,7 +2391,7 @@ app.get('/download/apk', (req, res) => {
   ];
   for (const apkPath of candidates) {
     if (fs.existsSync(apkPath)) {
-      res.setHeader('Content-Disposition', 'attachment; filename="FOBS_TV_v3.3.3.apk"');
+      res.setHeader('Content-Disposition', 'attachment; filename="FOBS_TV_v3.3.4.apk"');
       return res.sendFile(apkPath);
     }
   }

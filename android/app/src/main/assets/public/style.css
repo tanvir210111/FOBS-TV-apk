@@ -12779,9 +12779,13 @@ body.is-fullscreen .ls-player-ui .ls-side-drawer.open {
 }
 
 /* v3.3.2 Anti-Blink Video Player & Subtitle Finger Drag Layer */
-#mainVideoPlayer, video, .video-container, .player-view-overlay.open {
+#mainVideoPlayer, .video-container, .player-view-overlay.open {
   background: #000000 !important;
   background-color: #000000 !important;
+}
+#appIntroOverlay, #appIntroVideo {
+  background: #020c1c !important;
+  background-color: #020c1c !important;
 }
 #mainVideoPlayer {
   backface-visibility: hidden !important;

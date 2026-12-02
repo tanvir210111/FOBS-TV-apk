@@ -1,16 +1,16 @@
 {
   "appUpdate": {
     "enabled": true,
-    "latestVersionCode": 26,
-    "latestVersionName": "3.3.3",
-    "minVersionCode": 26,
+    "latestVersionCode": 27,
+    "latestVersionName": "3.3.4",
+    "minVersionCode": 27,
     "forceUpdate": true,
     "title": "প্রিয়, সত্যিই অনেক Sorry! ❤️✨",
-    "message": "আগের ভার্সনগুলোর কিছু সমস্যার জন্য মন থেকে অনেক Sorry! 🥰 আপনার জন্য একদম মাখনের মতো ফাস্ট ও নতুন FOBS TV v3.3.3 নিয়ে এসেছি—দয়া করে আগের অ্যাপটি Uninstall করে নতুন v3.3.3 ইনস্টল করে নিন, সব সমস্যা একদম ঠিক হয়ে গেছে! 💖🎬",
+    "message": "আগের ভার্সনগুলোর কিছু সমস্যার জন্য মন থেকে অনেক Sorry! 🥰 আপনার জন্য একদম মাখনের মতো ফাস্ট ও নতুন FOBS TV v3.3.4 নিয়ে এসেছি—দয়া করে আগের অ্যাপটি Uninstall করে নতুন v3.3.4 ইনস্টল করে নিন, সব সমস্যা একদম ঠিক হয়ে গেছে! 💖🎬",
     "releaseNotes": [],
     "downloadUrl": "https://fobstv.duckdns.org/download/apk",
     "fallbackUrl": "https://fobstv.duckdns.org/download",
-    "fileSize": "8.66 MB"
+    "fileSize": "8.55 MB"
   },
   "featured": {
     "id": "mb-s-579116273137862480",

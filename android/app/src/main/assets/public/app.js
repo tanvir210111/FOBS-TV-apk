@@ -515,8 +515,8 @@ const CACHE_TTL_MS = 60 * 1000; // 1 minute TTL
 let isSyncing = false;
 
 // App Versioning & In-App Force Update Configuration
-const CURRENT_APP_VERSION_CODE = 26;
-const CURRENT_APP_VERSION_NAME = '3.3.3';
+const CURRENT_APP_VERSION_CODE = 27;
+const CURRENT_APP_VERSION_NAME = '3.3.4';
 window.CURRENT_APP_VERSION_CODE = CURRENT_APP_VERSION_CODE;
 window.CURRENT_APP_VERSION_NAME = CURRENT_APP_VERSION_NAME;
 let currentAppUpdateConfig = null;
@@ -734,6 +734,9 @@ function setupTwoFingerPinchGestures() {
     startDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
     if (!startDist || startDist < 10) return;
 
+    window._fobsTwoFingerPinching = true;
+    window._fobsTwoFingerPinchUntil = Date.now() + 1200;
+
     const subCue = document.getElementById('customSubtitleCueText');
     const subVisible = !!(subCue && subCue.innerText && subCue.innerText.trim() && typeof subtitleState !== 'undefined' && subtitleState.enabled);
     const subRect = subVisible ? subCue.getBoundingClientRect() : null;
@@ -791,6 +794,8 @@ function setupTwoFingerPinchGestures() {
     }
     mode = null;
     startDist = 0;
+    window._fobsTwoFingerPinching = false;
+    window._fobsTwoFingerPinchUntil = Date.now() + 700;
   };
   window.addEventListener('touchend', endPinch, { capture: true, passive: true });
   window.addEventListener('touchcancel', endPinch, { capture: true, passive: true });
@@ -9969,6 +9974,14 @@ function setupPlayerGestures() {
   const onPointerMove = (e) => {
     if (!isPointerDown) return;
     if (isPlayerLocked) return;
+    if (window._fobsTwoFingerPinching || (window._fobsTwoFingerPinchUntil && Date.now() < window._fobsTwoFingerPinchUntil)) {
+      isPointerDown = false;
+      isDragging = false;
+      dragType = null;
+      targetSeekTime = null;
+      if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+      return;
+    }
 
     const deltaX = e.clientX - startX;
     const deltaY = e.clientY - startY;
@@ -10057,6 +10070,13 @@ function setupPlayerGestures() {
   const onPointerEnd = (e) => {
     if (!isPointerDown) return;
     isPointerDown = false;
+    if (window._fobsTwoFingerPinching || (window._fobsTwoFingerPinchUntil && Date.now() < window._fobsTwoFingerPinchUntil)) {
+      isDragging = false;
+      dragType = null;
+      targetSeekTime = null;
+      if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+      return;
+    }
 
     try {
       if (currentDetector) currentDetector.releasePointerCapture(e.pointerId);
