@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.3.5 - Dynamic My List (Save/Show All/Delete) + Watch History + Me Tab + Popup
+// FOBS TV Live OTA Patch v3.3.6 - Offline Subtitles Pre-Cache & Playback Fix + My List + Watch History + Me Tab
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.3.5';
+  window.FOBS_LIVE_PATCH_VERSION = '3.3.6';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -1118,6 +1118,151 @@
       } catch (_) {}
     };
     setTimeout(pullServerWatchlist, 1100);
+  }
+
+  // 1l. Offline Subtitles Pre-Cache (on enqueue + background backfill) & Offline Playback Fix
+  if (window._fobsOfflineSubVer !== '3.3.6') {
+    window._fobsOfflineSubVer = '3.3.6';
+    const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+
+    const cleanSubTitle = (rawTitle) => {
+      let t = String(rawTitle || '')
+        .replace(/\s*-\s*S\d+\s*Ep\s*\d+.*/i, '')
+        .replace(/\s*-\s*Episode\s*\d+.*/i, '')
+        .replace(/\s*-\s*Ep\s*\d+.*/i, '')
+        .replace(/\s*-\s*Season\s*\d+.*/i, '')
+        .replace(/\[.*?\]|\(.*?\)/g, '')
+        .trim();
+      if (t.includes(' - ')) t = t.split(' - ')[0].trim();
+      return t;
+    };
+
+    const saveSubOfflineEverywhere = (id, lang, vtt) => {
+      if (!id || !vtt || !vtt.includes('-->')) return false;
+      try { localStorage.setItem(`fobs_offsub_${id}_${lang}`, vtt); } catch (_) {}
+      try {
+        if (window.AndroidApp && typeof window.AndroidApp.saveLocalSubtitle === 'function') {
+          window.AndroidApp.saveLocalSubtitle(id, lang, vtt);
+        }
+      } catch (_) {}
+      return true;
+    };
+
+    const hasOfflineSub = (id, lang) => {
+      try {
+        const ls = localStorage.getItem(`fobs_offsub_${id}_${lang}`);
+        if (ls && ls.includes('-->')) return true;
+      } catch (_) {}
+      try {
+        if (window.AndroidApp && typeof window.AndroidApp.getLocalSubtitle === 'function') {
+          const nat = window.AndroidApp.getLocalSubtitle(id, lang);
+          if (nat && nat.includes('-->')) return true;
+        }
+      } catch (_) {}
+      return false;
+    };
+
+    const precacheSubtitlesForItem = async (item) => {
+      if (!item || !item.id || !navigator.onLine) return;
+      const opt = item.options || {};
+      const title = cleanSubTitle(opt.cleanTitle || opt.seriesTitle || item.title || '');
+      if (!title) return;
+      const se = item.season || opt.season || 0;
+      const ep = item.episode || opt.episode || 0;
+      const subId = opt.subjectId || (item.mediaId ? String(item.mediaId).replace(/^mb-[sm]-/, '') : '');
+      const dPath = opt.detailPath || '';
+      const isSer = !!(item.isSeries || opt.isSeries || se || ep);
+
+      for (const lang of ['bn', 'en']) {
+        if (hasOfflineSub(item.id, lang)) continue;
+        try {
+          const u = `${apiBase}/api/subtitles/download?title=${encodeURIComponent(title)}&season=${se}&episode=${ep}&subjectId=${encodeURIComponent(subId)}&detailPath=${encodeURIComponent(dPath)}&type=${isSer ? 'series' : 'movie'}&lang=${lang}`;
+          const r = await fetch(u, { cache: 'no-store' });
+          if (r.ok) {
+            let txt = await r.text();
+            if (txt.trim().startsWith('{')) {
+              try { const j = JSON.parse(txt); if (j.vtt) txt = j.vtt; } catch (_) {}
+            }
+            saveSubOfflineEverywhere(item.id, lang, txt);
+          }
+        } catch (_) {}
+      }
+    };
+
+    if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.enqueue === 'function' && !window.fobsDownloadQueue.enqueue._fobsSubPre) {
+      const _origEnq = window.fobsDownloadQueue.enqueue.bind(window.fobsDownloadQueue);
+      window.fobsDownloadQueue.enqueue = function (task) {
+        if (task && task.id) {
+          precacheSubtitlesForItem(task).catch(() => {});
+        }
+        return _origEnq(task);
+      };
+      window.fobsDownloadQueue.enqueue._fobsSubPre = true;
+    }
+
+    if (typeof window.playDownloadedMedia === 'function' && !window.playDownloadedMedia._fobsOffSubFix) {
+      const _origPlayDl = window.playDownloadedMedia;
+      window.playDownloadedMedia = async function (id) {
+        const res = await _origPlayDl.apply(this, arguments);
+        try {
+          const tracks = [];
+          const readLocal = (lang) => {
+            let txt = '';
+            try {
+              if (window.AndroidApp && typeof window.AndroidApp.getLocalSubtitle === 'function') {
+                txt = window.AndroidApp.getLocalSubtitle(id, lang) || '';
+              }
+            } catch (_) {}
+            if (!txt || !txt.includes('-->')) {
+              try { txt = localStorage.getItem(`fobs_offsub_${id}_${lang}`) || ''; } catch (_) {}
+            }
+            if (txt && txt.trim().startsWith('{')) {
+              try { const j = JSON.parse(txt); if (j.vtt) txt = j.vtt; } catch (_) {}
+            }
+            return txt;
+          };
+
+          const bnVtt = readLocal('bn');
+          const enVtt = readLocal('en');
+          if (bnVtt && bnVtt.includes('-->') && typeof window.parseSubtitleTextToCues === 'function') {
+            const cues = window.parseSubtitleTextToCues(bnVtt);
+            if (cues && cues.length > 0) tracks.push({ id: 'offline_bn', language: 'Bangla (বাংলা)', langCode: 'bn', source: 'Offline', rawCues: cues });
+          }
+          if (enVtt && enVtt.includes('-->') && typeof window.parseSubtitleTextToCues === 'function') {
+            const cues = window.parseSubtitleTextToCues(enVtt);
+            if (cues && cues.length > 0) tracks.push({ id: 'offline_en', language: 'English', langCode: 'en', source: 'Offline', rawCues: cues });
+          }
+
+          if (tracks.length > 0 && typeof window.subtitleState !== 'undefined') {
+            window.subtitleState.availableTracks = tracks;
+            if (typeof window.renderSubtitleLists === 'function') window.renderSubtitleLists();
+            const pref = tracks.find(t => t.langCode === 'bn') || tracks[0];
+            if (pref && typeof window.selectSubtitleTrack === 'function') {
+              await window.selectSubtitleTrack(pref.id);
+            }
+          }
+        } catch (_) {}
+        return res;
+      };
+      window.playDownloadedMedia._fobsOffSubFix = true;
+    }
+
+    // Backfill subtitles for already-downloaded videos while online
+    setTimeout(async () => {
+      if (!navigator.onLine) return;
+      try {
+        const dls = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+        const completed = (Array.isArray(dls) ? dls : []).filter(d => d && d.id && (d.status === 'completed' || d.downloaded));
+        let count = 0;
+        for (const d of completed) {
+          if (count >= 6) break;
+          if (!hasOfflineSub(d.id, 'bn') || !hasOfflineSub(d.id, 'en')) {
+            count++;
+            await precacheSubtitlesForItem(d);
+          }
+        }
+      } catch (_) {}
+    }, 2500);
   }
 
   // 2. Legacy Force Update Popup ONLY for versions < 3.3.4
