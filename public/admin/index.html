@@ -10,8 +10,8 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <title>FOBS TV — v3.2.1 Master Control Center</title>
-  <meta name="description" content="Central Master Administration for FOBS TV v3.2.1 Streaming Network">
+  <title>FOBS TV — v3.3.4 Master Control Center</title>
+  <meta name="description" content="Central Master Administration for FOBS TV v3.3.4 Streaming Network">
   <link rel="icon" type="image/png" href="/favicon.png">
   <!-- Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -35,7 +35,7 @@
           <i class="fa-solid fa-satellite-dish"></i>
         </div>
         <h2>FOBS <span>TV</span></h2>
-        <span class="badge-v315">v3.2.1 Pro Hub</span>
+        <span class="badge-v315">v3.3.4 Pro Hub</span>
         <p>Enter Master Administrative Password to authorize system control</p>
       </div>
       <form id="login-form">
@@ -77,7 +77,7 @@
           <h2>FOBS <span>TV</span></h2>
           <div class="brand-sub">
             <span class="pulse-dot"></span>
-            <span>v3.2.1 Control</span>
+            <span>v3.3.4 Control</span>
           </div>
         </div>
         <button id="sidebar-close" class="btn-icon mobile-only" title="Close menu">
@@ -188,7 +188,7 @@
           <div class="status-indicator">
             <span class="status-dot online"></span>
             <div>
-              <div class="status-name">v3.2.1 Engine Online</div>
+              <div class="status-name">v3.3.4 Engine Online</div>
               <div class="status-uptime" id="status-uptime">Uptime: --</div>
             </div>
           </div>
@@ -210,12 +210,12 @@
           </button>
           <div class="page-title-box">
             <h1 id="page-title">Dashboard Overview</h1>
-            <p id="page-subtitle">Real-time FOBS TV v3.2.1 System Status & Streaming Network</p>
+            <p id="page-subtitle">Real-time FOBS TV v3.3.4 System Status & Streaming Network</p>
           </div>
         </div>
         <div class="topbar-right">
           <div class="server-metrics-group">
-            <span class="metric-chip"><i class="fa-solid fa-code-commit"></i> v3.2.1 Pro</span>
+            <span class="metric-chip"><i class="fa-solid fa-code-commit"></i> v3.3.4 Pro</span>
             <span class="metric-chip"><i class="fa-solid fa-memory"></i> <strong id="ram-usage">-- MB</strong></span>
           </div>
           <button id="btn-quick-fix" class="btn-secondary" onclick="triggerRepairStreams()"
@@ -254,9 +254,9 @@
           <div class="metric-card glass clickable" onclick="switchAdminTab('users')" style="cursor: pointer;">
             <div class="metric-icon green"><i class="fa-solid fa-users"></i></div>
             <div class="metric-info">
-              <span class="metric-label">v3.2.1 Active Audience</span>
+              <span class="metric-label">v3.3.4 Active Audience</span>
               <h3 id="stat-users" class="metric-number">0</h3>
-              <span class="metric-hint"><i class="fa-solid fa-circle-check" style="color: #10b981;"></i> Verified v3.2.1
+              <span class="metric-hint"><i class="fa-solid fa-circle-check" style="color: #10b981;"></i> Verified v3.3.4
                 only</span>
             </div>
           </div>
@@ -283,7 +283,7 @@
         <!-- QUICK ACTION TILES -->
         <div class="action-banner glass">
           <div class="banner-text">
-            <h3><i class="fa-solid fa-bolt"></i> FOBS TV v3.2.1 Operations Hub</h3>
+            <h3><i class="fa-solid fa-bolt"></i> FOBS TV v3.3.4 Operations Hub</h3>
             <p>Direct content management, live video reports inspection, and real-time audience monitor.</p>
           </div>
           <div class="banner-buttons">
@@ -1070,7 +1070,7 @@
         <div class="section-top-bar glass">
           <div class="section-desc">
             <h3><i class="fa-solid fa-bullhorn"></i> In-App Popups & Announcements Manager</h3>
-            <p>Create instant notices that appear as a rich popup on FOBS TV v3.2.1 app launch. Monitor real-time likes,
+            <p>Create instant notices that appear as a rich popup on FOBS TV v3.3.4 app launch. Monitor real-time likes,
               dislikes, and viewer comments.</p>
           </div>
           <button class="btn-primary glow" onclick="openAddNotificationModal()">
@@ -1175,13 +1175,13 @@
         </div>
       </section>
 
-      <!-- TAB: v3.2.1 APP USERS & REALTIME AUDIENCE -->
+      <!-- TAB: v3.3.4 APP USERS & REALTIME AUDIENCE -->
       <section id="tab-users" class="tab-content">
         <div class="section-top-bar glass">
           <div class="section-desc">
-            <h3><i class="fa-solid fa-users" style="color: #38bdf8;"></i> v3.2.1 Verified Audience &amp; Realtime Active
+            <h3><i class="fa-solid fa-users" style="color: #38bdf8;"></i> v3.3.4 Verified Audience &amp; Realtime Active
               Devices</h3>
-            <p>Strictly monitors active members and devices running <strong>FOBS TV v3.2.1</strong>. Pre-v3.2.1 records
+            <p>Strictly monitors active members and devices running <strong>FOBS TV v3.3.4</strong>. Pre-v3.3.4 records
               are automatically filtered out.</p>
           </div>
           <div class="section-top-actions">
@@ -1191,9 +1191,9 @@
               <span>Full Screen</span>
             </button>
             <button class="btn-danger" onclick="purgeOldVersions()"
-              title="Remove all legacy pre-v3.2.1 user and device records">
+              title="Remove all legacy pre-v3.3.4 user and device records">
               <i class="fa-solid fa-trash-can"></i>
-              <span>Purge Pre-v3.2.1 Records</span>
+              <span>Purge Pre-v3.3.4 Records</span>
             </button>
             <button class="btn-secondary" onclick="loadUsers()">
               <i class="fa-solid fa-arrows-rotate"></i>
@@ -1280,8 +1280,8 @@
                   style="width: 100%; padding: 8px 10px; font-size: 12.5px; font-weight: 700; color: #38bdf8; background: rgba(15, 23, 42, 0.95); border: 1px solid rgba(56, 189, 248, 0.4); border-radius: 8px;"
                   onchange="setUserVersionFilter(this.value)">
                   <option value="all" selected>⚡ All Versions</option>
-                  <option value="3.2.1">⚡ v3.2.1 Only</option>
-                  <option value="older">🕒 Older (&lt; 3.2.1)</option>
+                  <option value="3.3.4">⚡ v3.3.4 Only</option>
+                  <option value="older">🕒 Older (&lt; 3.3.4)</option>
                 </select>
               </div>
             </div>
@@ -1296,8 +1296,8 @@
                 style="min-width: 145px; padding: 6px 12px; font-size: 13px; font-weight: 700; color: #38bdf8; background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(56, 189, 248, 0.4); border-radius: 8px;"
                 onchange="setUserVersionFilter(this.value)">
                 <option value="all" selected>🌐 All Versions (Show All)</option>
-                <option value="3.2.1">⚡ v3.2.1 Only</option>
-                <option value="older">🕒 Older Versions (&lt; 3.2.1)</option>
+                <option value="3.3.4">⚡ v3.3.4 Only</option>
+                <option value="older">🕒 Older Versions (&lt; 3.3.4)</option>
               </select>
             </div>
             <div class="users-filter-tabs" style="display: flex; gap: 8px; flex-wrap: wrap;">
@@ -1724,7 +1724,7 @@
         </div>
       </section>
 
-      <!-- TAB 10: v3.2.1 APP CONTROL -->
+      <!-- TAB 10: v3.3.4 APP CONTROL -->
       <section id="tab-appcontrol" class="tab-content">
         <div class="app-control-grid">
           <!-- Update Control Card -->
@@ -1732,7 +1732,7 @@
             <div class="card-header">
               <div class="card-title">
                 <i class="fa-solid fa-cloud-arrow-up"></i>
-                <span>v3.2.1 App Version &amp; Remote Update</span>
+                <span>v3.3.4 App Version &amp; Remote Update</span>
               </div>
             </div>
             <div class="card-body">
@@ -1740,11 +1740,11 @@
                 <div class="form-row">
                   <div class="form-group">
                     <label>Latest Version Name</label>
-                    <input type="text" id="cfg-version-name" value="v3.2.1" required>
+                    <input type="text" id="cfg-version-name" value="v3.3.4" required>
                   </div>
                   <div class="form-group">
                     <label>Latest Version Code</label>
-                    <input type="number" id="cfg-version-code" value="17" required>
+                    <input type="number" id="cfg-version-code" value="27" required>
                   </div>
                 </div>
                 <div class="form-group">
@@ -1754,7 +1754,7 @@
                 <div class="form-group">
                   <label>Release Notes (One per line)</label>
                   <textarea id="cfg-release-notes" rows="4"
-                    placeholder="• v3.2.1 Pause, Resume &amp; Cancel Engine&#10;• Bulletproof Serial Download Queue&#10;• Bengali &amp; English dual offline subtitles&#10;• Zero-hang range seek engine"></textarea>
+                    placeholder="• v3.3.4 Pause, Resume &amp; Cancel Engine&#10;• Bulletproof Serial Download Queue&#10;• Bengali &amp; English dual offline subtitles&#10;• Zero-hang range seek engine"></textarea>
                 </div>
                 <div class="form-row">
                   <label class="toggle-control">
@@ -2237,7 +2237,7 @@
         <div class="form-row">
           <div class="form-group flex-2">
             <label>Notice Title *</label>
-            <input type="text" id="notif-title" placeholder="e.g. New Update v3.2.1 Released!" required>
+            <input type="text" id="notif-title" placeholder="e.g. New Update v3.3.4 Released!" required>
           </div>
           <div class="form-group flex-1">
             <label>Badge Tag</label>
@@ -2272,8 +2272,8 @@
             <input type="checkbox" id="notif-ispopup" checked>
             <span class="toggle-slider"></span>
             <div>
-              <strong class="toggle-label">Show as Active Launch Popup Modal in v3.2.1 App</strong>
-              <div style="font-size: 12px; color: #94a3b8;">When enabled, every v3.2.1 user will automatically see this
+              <strong class="toggle-label">Show as Active Launch Popup Modal in v3.3.4 App</strong>
+              <div style="font-size: 12px; color: #94a3b8;">When enabled, every v3.3.4 user will automatically see this
                 popup upon opening FOBS TV.</div>
             </div>
           </label>
