@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.2.5 - Download Select-All Fix + Fast Play Prewarm + Search Clear + 2nd-Video Clean Reset
+// FOBS TV Live OTA Patch v3.2.6 - Android IME Search Clear/Backspace Fix + Download Select-All Fix + Fast Play Prewarm
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.2.5';
+  window.FOBS_LIVE_PATCH_VERSION = '3.2.6';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -116,9 +116,16 @@
       document.head.appendChild(st);
     }
 
-    // 1c. Search bar 1-tap clear (×) button so users don't need Select All -> Cut
+    // 1c. Search bar 1-tap clear (×) button & Android IME composition fix
     const searchInput = document.getElementById('searchInput');
     const searchWrapper = searchInput ? searchInput.closest('.search-bar-wrapper') : null;
+    if (searchInput) {
+      searchInput.setAttribute('autocomplete', 'off');
+      searchInput.setAttribute('autocorrect', 'off');
+      searchInput.setAttribute('autocapitalize', 'none');
+      searchInput.setAttribute('spellcheck', 'false');
+      searchInput.setAttribute('enterkeyhint', 'search');
+    }
     if (searchInput && searchWrapper && !document.getElementById('fobsSearchClearBtn')) {
       if (!document.getElementById('fobsSearchClearStyle')) {
         const cst = document.createElement('style');
@@ -173,13 +180,21 @@
         const now = Date.now();
         if (now - lastClearAt < 180) return;
         lastClearAt = now;
+        // Flush Android IME composing buffer before clearing value
+        try { if (document.activeElement === searchInput) searchInput.blur(); } catch (_) {}
         searchInput.value = '';
+        searchInput.defaultValue = '';
         syncClearVisibility();
         const recBox = document.getElementById('fobsSearchRecommendBox');
         if (recBox) recBox.style.display = 'none';
         searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-        searchInput.focus();
+        setTimeout(() => {
+          searchInput.value = '';
+          syncClearVisibility();
+          try { searchInput.focus(); } catch (_) {}
+        }, 30);
       };
+      clearBtn.addEventListener('touchstart', doClear, { passive: false });
       clearBtn.addEventListener('mousedown', doClear);
       clearBtn.addEventListener('click', doClear);
     }
