@@ -1662,6 +1662,33 @@ app.get('/api/series/:id/episodes', (req, res) => {
   }
 });
 
+// Single-item lazy lookup so card clicks never fail even before full /api/content finishes
+app.get('/api/media/:id', (req, res) => {
+  try {
+    const rawId = String(req.params.id || '').trim();
+    const cleanId = rawId.replace(/^mb-[sm]-/i, '').replace(/-hindi$/i, '');
+    const data = getContentData();
+    const match = (x) => x && (
+      String(x.id) === rawId ||
+      String(x.subjectId || '') === rawId ||
+      String(x.id) === cleanId ||
+      String(x.subjectId || '') === cleanId
+    );
+    const pool = [
+      ...(data.movies || []).map(x => ({ ...x, type: x.type || 'movie' })),
+      ...(data.series || []).map(x => ({ ...x, type: x.type || 'series' })),
+      ...(data.upcoming || []).map(x => ({ ...x, type: x.type || 'upcoming' })),
+      ...(data.liveTv || []).map(x => ({ ...x, type: x.type || 'liveTv' })),
+      ...(data.featured ? [data.featured] : [])
+    ];
+    const item = pool.find(match);
+    if (!item) return res.status(404).json({ ok: false, error: 'Media not found' });
+    res.json({ ok: true, item });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
 // API: MovieBox Trending & Categories
 app.get('/api/moviebox/home', async (req, res) => {
   try {

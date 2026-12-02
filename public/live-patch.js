@@ -1,7 +1,7 @@
-// FOBS TV Live OTA Patch Bundle v3.0.11 (v3.2.5 Active + Fix 3.5s Fetch Abort / Server Unavailable + All Fixes)
+// FOBS TV Live OTA Patch Bundle v3.0.12 (v3.2.5 Active + Permanent Click/Lazy-Media/Overlay Guard)
 (function () {
-  console.log('⚡ FOBS TV Live Patch v3.0.11 executing...');
-  window.FOBS_LIVE_PATCH_VERSION = '3.0.11';
+  console.log('⚡ FOBS TV Live Patch v3.0.12 executing...');
+  window.FOBS_LIVE_PATCH_VERSION = '3.0.12';
 
   function getAppStateSafe() {
     try {
@@ -1112,6 +1112,15 @@
           pointer-events: auto !important;
           cursor: pointer !important;
         }
+        #appUpdateModal.hidden,
+        #appUpdateModal[style*="display: none"],
+        #announcementPopupOverlay:not(.open),
+        #simpleLoginModal:not(.open),
+        #playerOverlay:not(.open),
+        #fobsConnectingOverlay:not(.active),
+        #appIntroOverlay.fade-out {
+          pointer-events: none !important;
+        }
       `;
       document.head.appendChild(st);
     }
@@ -1559,6 +1568,7 @@
   const baseOpenPlayer = window._fobsOriginalOpenPlayer || window.openPlayer;
 
   window.openPlayer = function (media, episodeIndex = null, resumeSeekTime = null) {
+    getAppStateSafe();
     const vp = document.getElementById('mainVideoPlayer');
     if (vp) {
       vp.preload = 'auto';
@@ -1569,7 +1579,17 @@
     }
     showConnectingLoader();
     if (media && media.type !== 'liveTv') prefetchStream(media, 0, 0);
-    return baseOpenPlayer(media, episodeIndex, resumeSeekTime);
+    const fn = window._fobsOriginalOpenPlayer || baseOpenPlayer;
+    if (typeof fn !== 'function') {
+      if (typeof hideConnectingLoader === 'function') hideConnectingLoader();
+      return;
+    }
+    try {
+      return fn(media, episodeIndex, resumeSeekTime);
+    } catch (err) {
+      console.warn('openPlayer fallback error:', err);
+      if (typeof hideConnectingLoader === 'function') hideConnectingLoader();
+    }
   };
   window.openPlayer._hasLoaderHook = true;
 
@@ -1634,44 +1654,95 @@
     }
 
     let foundItem = findMediaInCatalog(id, type);
-    if (!foundItem && id && (/^mb-[sm]-/i.test(String(id)) || /^\d{16,20}$/.test(String(id)))) {
-      const sId = String(id).replace(/^mb-[sm]-/, '').replace(/-hindi$/, '');
-      const isSer = type === 'series' || String(id).startsWith('mb-s-');
-      foundItem = {
-        id: String(id),
-        subjectId: sId,
-        title: 'Loading...',
-        type: isSer ? 'series' : 'movie',
-        seasons: isSer ? [{ seasonNumber: 1, episodes: [{ episodeNumber: 1, title: 'Episode 1', streamUrl: getAbsoluteApiUrl(`/api/moviebox/stream?id=${encodeURIComponent(sId)}&se=1&ep=1&q=480`) }] }] : [],
-        streamUrl: getAbsoluteApiUrl(`/api/moviebox/stream?id=${encodeURIComponent(sId)}&se=0&ep=0&q=480`)
-      };
-    }
-    if (foundItem) {
+    const launchItem = (itemToPlay) => {
+      if (!itemToPlay) {
+        if (typeof hideConnectingLoader === 'function') hideConnectingLoader();
+        return;
+      }
       if (type !== 'upcoming' && typeof isUserLoggedIn === 'function' && !isUserLoggedIn()) {
         if (window.appState) window.appState.pendingOpenMedia = { type, id };
         if (typeof openSimpleLoginModal === 'function') openSimpleLoginModal();
-        hideConnectingLoader();
+        if (typeof hideConnectingLoader === 'function') hideConnectingLoader();
         return;
       }
-      if (foundItem.type === 'upcoming' || (foundItem.badgeRight && foundItem.badgeRight.toLowerCase().includes('coming'))) {
-        if (typeof openUpcomingBookingModal === 'function') openUpcomingBookingModal(foundItem);
-        hideConnectingLoader();
+      if (itemToPlay.type === 'upcoming' || (itemToPlay.badgeRight && itemToPlay.badgeRight.toLowerCase().includes('coming'))) {
+        if (typeof openUpcomingBookingModal === 'function') openUpcomingBookingModal(itemToPlay);
+        if (typeof hideConnectingLoader === 'function') hideConnectingLoader();
         return;
       }
-      const isSer = type === 'series' || foundItem.type === 'series' || (foundItem.seasons && foundItem.seasons.length > 0) || (foundItem.id && foundItem.id.startsWith('mb-s-'));
+      const isSer = type === 'series' || itemToPlay.type === 'series' || (itemToPlay.seasons && itemToPlay.seasons.length > 0) || (itemToPlay.id && String(itemToPlay.id).startsWith('mb-s-'));
       if (isSer) {
-        foundItem.type = 'series';
-        if ((!foundItem.episodes || foundItem.episodes.length === 0) && foundItem.seasons && foundItem.seasons[0] && foundItem.seasons[0].episodes) {
-          foundItem.episodes = foundItem.seasons[0].episodes;
+        itemToPlay.type = 'series';
+        if ((!itemToPlay.episodes || itemToPlay.episodes.length === 0) && itemToPlay.seasons && itemToPlay.seasons[0] && itemToPlay.seasons[0].episodes) {
+          itemToPlay.episodes = itemToPlay.seasons[0].episodes;
         }
       } else {
-        foundItem.type = 'movie';
+        itemToPlay.type = 'movie';
       }
-      return window.openPlayer(foundItem);
+      return window.openPlayer(itemToPlay);
+    };
+
+    if (foundItem) {
+      return launchItem(foundItem);
     }
-    hideConnectingLoader();
+
+    // Lazy server lookup when card is clicked before full /api/content finishes
+    if (id) {
+      const ac = new AbortController();
+      const t = setTimeout(() => ac.abort(), 6000);
+      fetch(getAbsoluteApiUrl(`/api/media/${encodeURIComponent(id)}`), { signal: ac.signal })
+        .then(r => (r && r.ok ? r.json() : null))
+        .then(d => {
+          clearTimeout(t);
+          if (d && d.ok && d.item) {
+            return launchItem(d.item);
+          }
+          if (/^mb-[sm]-/i.test(String(id)) || /^\d{16,20}$/.test(String(id))) {
+            const sId = String(id).replace(/^mb-[sm]-/, '').replace(/-hindi$/, '');
+            const isSer = type === 'series' || String(id).startsWith('mb-s-');
+            return launchItem({
+              id: String(id),
+              subjectId: sId,
+              title: 'Loading...',
+              type: isSer ? 'series' : 'movie',
+              seasons: isSer ? [{ seasonNumber: 1, episodes: [{ episodeNumber: 1, title: 'Episode 1', streamUrl: getAbsoluteApiUrl(`/api/moviebox/stream?id=${encodeURIComponent(sId)}&se=1&ep=1&q=480`) }] }] : [],
+              streamUrl: getAbsoluteApiUrl(`/api/moviebox/stream?id=${encodeURIComponent(sId)}&se=0&ep=0&q=480`)
+            });
+          }
+          if (typeof hideConnectingLoader === 'function') hideConnectingLoader();
+        })
+        .catch(() => {
+          clearTimeout(t);
+          if (typeof hideConnectingLoader === 'function') hideConnectingLoader();
+        });
+      return;
+    }
+    if (typeof hideConnectingLoader === 'function') hideConnectingLoader();
   };
   window.openPlayerById._hasFobsHook = true;
+
+  // Delegated safety fallback: if clicking a .media-card fails to trigger inline onclick, open it cleanly
+  if (!window._fobsDelegatedCardClickAttached) {
+    window._fobsDelegatedCardClickAttached = true;
+    document.addEventListener('click', (e) => {
+      const card = e.target && e.target.closest && e.target.closest('.media-card');
+      if (!card || card.closest('#downloadsView, .mb-dl-card')) return;
+      const oc = card.getAttribute('onclick') || '';
+      const m = oc.match(/openPlayerById\s*\(\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]+)['"]/);
+      const cType = card.dataset.type || (m && m[1]);
+      const cId = card.dataset.id || (m && m[2]);
+      if (!cId) return;
+      setTimeout(() => {
+        const po = document.getElementById('playerOverlay');
+        const login = document.getElementById('simpleLoginModal');
+        const upc = document.getElementById('upcomingBookingModal');
+        const anyOpen = (po && po.classList.contains('open')) || (login && login.classList.contains('open')) || (upc && upc.classList.contains('open'));
+        if (!anyOpen && typeof window.openPlayerById === 'function') {
+          window.openPlayerById(cType || 'movie', cId);
+        }
+      }, 60);
+    }, false);
+  }
 
   // Safe Watch History Resume: Accurate season/episode, no tab conflict, no modal freeze
   window.resumeHistoryItem = function (mediaId, type, resumeSeconds) {
