@@ -79,6 +79,18 @@ function getValidCachedMovieBoxMedia(cacheKey) {
       movieboxStreamCache.set(cacheKey, { media: mbCached.data, timestamp: Date.now() });
       return mbCached.data;
     }
+    // Cross-worker disk cache check so all 8 PM2 workers share resolved URLs in < 0.5ms
+    try {
+      const safeKey = String(cacheKey).replace(/[^a-zA-Z0-9_.-]/g, '_');
+      const mediaFile = path.join(STREAM_CACHE_DIR, `${safeKey}.media.json`);
+      if (fs.existsSync(mediaFile)) {
+        const diskEntry = JSON.parse(fs.readFileSync(mediaFile, 'utf8'));
+        if (diskEntry && diskEntry.media && (Date.now() - (diskEntry.timestamp || 0)) < 210 * 60 * 1000 && !isMovieBoxUrlExpired(diskEntry.media.streamUrl)) {
+          movieboxStreamCache.set(cacheKey, { media: diskEntry.media, timestamp: diskEntry.timestamp });
+          return diskEntry.media;
+        }
+      }
+    } catch (_) { }
     return null;
   }
   if (Date.now() - cachedEntry.timestamp >= 210 * 60 * 1000) {
@@ -94,10 +106,16 @@ function getValidCachedMovieBoxMedia(cacheKey) {
 
 function setValidCachedMovieBoxMedia(cacheKey, media) {
   if (!cacheKey || !media) return;
-  movieboxStreamCache.set(cacheKey, { media, timestamp: Date.now() });
+  const now = Date.now();
+  movieboxStreamCache.set(cacheKey, { media, timestamp: now });
+  try {
+    const safeKey = String(cacheKey).replace(/[^a-zA-Z0-9_.-]/g, '_');
+    const mediaFile = path.join(STREAM_CACHE_DIR, `${safeKey}.media.json`);
+    fs.writeFile(mediaFile, JSON.stringify({ media, timestamp: now }), () => { });
+  } catch (_) { }
   try {
     if (movieboxService && movieboxService.cache) {
-      movieboxService.cache.set(cacheKey, { data: media, expireAt: Date.now() + 6 * 3600 * 1000 });
+      movieboxService.cache.set(cacheKey, { data: media, expireAt: now + 6 * 3600 * 1000 });
       if (typeof movieboxService._saveDiskCache === 'function') {
         movieboxService._saveDiskCache();
       }

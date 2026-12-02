@@ -11550,13 +11550,24 @@ function renderBatchEpisodesList(seasonNum) {
     return epCopy;
   });
 
-  const selectedSet = new Set(preparedEpisodes.map((_, i) => i));
+  const prevBatch = appState._batchDownload;
+  const preserveUserSelection = Boolean(
+    prevBatch &&
+    prevBatch._userTouched &&
+    prevBatch.media?.id === media.id &&
+    prevBatch.season === seasonNum &&
+    prevBatch.selected
+  );
+  const selectedSet = preserveUserSelection
+    ? new Set([...prevBatch.selected].filter(i => i >= 0 && i < preparedEpisodes.length))
+    : new Set(preparedEpisodes.map((_, i) => i));
   appState._batchDownload = {
     media,
     isSeries,
     season: seasonNum,
     episodes: preparedEpisodes,
-    selected: selectedSet
+    selected: selectedSet,
+    _userTouched: preserveUserSelection
   };
 
   scrollList.innerHTML = preparedEpisodes.map((ep, idx) => {
@@ -11565,9 +11576,10 @@ function renderBatchEpisodesList(seasonNum) {
     const badgeText = isMovieItem ? 'MOVIE' : `EP ${epNum}`;
     const epTitle = isMovieItem ? media.title : (ep.title ? ep.title : `Episode ${epNum}`);
     const estSizeStr = ep.realSizeText || 'Calculating size...';
+    const isSel = selectedSet.has(idx);
 
     return `
-      <div class="dl-ep-item selected" id="dl_ep_item_${idx}" onclick="toggleBatchEpisode(${idx}, event)">
+      <div class="dl-ep-item ${isSel ? 'selected' : ''}" id="dl_ep_item_${idx}" onclick="toggleBatchEpisode(${idx}, event)">
         <div class="dl-ep-left">
           <span class="dl-ep-badge">${badgeText}</span>
           <div class="dl-ep-title-wrap">
@@ -11576,7 +11588,7 @@ function renderBatchEpisodesList(seasonNum) {
           </div>
         </div>
         <label class="dl-ep-checkbox" onclick="event.stopPropagation()">
-          <input type="checkbox" id="dl_ep_chk_${idx}" checked onclick="event.stopPropagation()" onchange="toggleBatchEpisode(${idx}, event)">
+          <input type="checkbox" id="dl_ep_chk_${idx}" ${isSel ? 'checked' : ''} onclick="event.stopPropagation()" onchange="toggleBatchEpisode(${idx}, event)">
           <span class="dl-checkbox-custom"><i class="fa-solid fa-check"></i></span>
         </label>
       </div>
@@ -11587,7 +11599,7 @@ function renderBatchEpisodesList(seasonNum) {
   if (totalCountEl) totalCountEl.innerText = preparedEpisodes.length;
 
   const selectAllChk = document.getElementById('dlSelectAllCheckbox');
-  if (selectAllChk) selectAllChk.checked = true;
+  if (selectAllChk) selectAllChk.checked = (selectedSet.size === preparedEpisodes.length && preparedEpisodes.length > 0);
 
   updateBatchSelectedSummary();
   fetchExactEpisodesSizes(media, isSeries ? seasonNum : 0);
@@ -11598,6 +11610,7 @@ window.renderBatchEpisodesList = renderBatchEpisodesList;
 function toggleBatchEpisode(index, ev) {
   const batchState = appState._batchDownload;
   if (!batchState || !batchState.selected) return;
+  batchState._userTouched = true;
 
   const chkEl = document.getElementById(`dl_ep_chk_${index}`);
 
@@ -11633,6 +11646,7 @@ window.toggleBatchEpisode = toggleBatchEpisode;
 function toggleSelectAllEpisodes(checked) {
   const batchState = appState._batchDownload;
   if (!batchState || !batchState.episodes) return;
+  batchState._userTouched = true;
 
   if (checked) {
     batchState.selected = new Set(batchState.episodes.map((_, i) => i));

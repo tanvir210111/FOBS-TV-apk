@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.2.4 - Search Clear Button + 2nd-Video Clean Reset + Download Modal Anti-Blink + Legacy Force-Update (< v3.3.4)
+// FOBS TV Live OTA Patch v3.2.5 - Download Select-All Fix + Fast Play Prewarm + Search Clear + 2nd-Video Clean Reset
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.2.4';
+  window.FOBS_LIVE_PATCH_VERSION = '3.2.5';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -182,6 +182,81 @@
       };
       clearBtn.addEventListener('mousedown', doClear);
       clearBtn.addEventListener('click', doClear);
+    }
+
+    // 1d. Fix Download Modal "Select All -> Unselect" auto-reselecting when fetchExactEpisodesSizes re-renders
+    if (typeof window.toggleSelectAllEpisodes === 'function' && !window.toggleSelectAllEpisodes._fobsPreserve) {
+      const _origToggleAll = window.toggleSelectAllEpisodes;
+      window.toggleSelectAllEpisodes = function (checked) {
+        if (window.appState && window.appState._batchDownload) {
+          window.appState._batchDownload._userTouched = true;
+        }
+        return _origToggleAll.apply(this, arguments);
+      };
+      window.toggleSelectAllEpisodes._fobsPreserve = true;
+    }
+
+    if (typeof window.toggleBatchEpisode === 'function' && !window.toggleBatchEpisode._fobsPreserve) {
+      const _origToggleEp = window.toggleBatchEpisode;
+      window.toggleBatchEpisode = function () {
+        if (window.appState && window.appState._batchDownload) {
+          window.appState._batchDownload._userTouched = true;
+        }
+        return _origToggleEp.apply(this, arguments);
+      };
+      window.toggleBatchEpisode._fobsPreserve = true;
+    }
+
+    if (typeof window.renderBatchEpisodesList === 'function' && !window.renderBatchEpisodesList._fobsPreserve) {
+      const _origRenderBatch = window.renderBatchEpisodesList;
+      window.renderBatchEpisodesList = function (seasonNum) {
+        const prev = window.appState && window.appState._batchDownload;
+        const curMediaId = window.appState && window.appState.currentMedia ? window.appState.currentMedia.id : null;
+        const shouldRestore = Boolean(
+          prev && prev._userTouched && prev.media && prev.media.id === curMediaId &&
+          prev.season === seasonNum && prev.selected
+        );
+        const savedSelected = shouldRestore ? new Set(prev.selected) : null;
+
+        const r = _origRenderBatch.apply(this, arguments);
+
+        if (shouldRestore && savedSelected && window.appState && window.appState._batchDownload) {
+          const cur = window.appState._batchDownload;
+          cur._userTouched = true;
+          cur.selected = new Set([...savedSelected].filter(i => i >= 0 && i < (cur.episodes?.length || 0)));
+          (cur.episodes || []).forEach((_, idx) => {
+            const isSel = cur.selected.has(idx);
+            const itemEl = document.getElementById(`dl_ep_item_${idx}`);
+            const chkEl = document.getElementById(`dl_ep_chk_${idx}`);
+            if (itemEl) itemEl.classList.toggle('selected', isSel);
+            if (chkEl) chkEl.checked = isSel;
+          });
+          const selectAllChk = document.getElementById('dlSelectAllCheckbox');
+          if (selectAllChk) {
+            selectAllChk.checked = (cur.selected.size === (cur.episodes?.length || 0) && (cur.episodes?.length || 0) > 0);
+          }
+          if (typeof window.updateBatchSelectedSummary === 'function') {
+            window.updateBatchSelectedSummary();
+          }
+        }
+        return r;
+      };
+      window.renderBatchEpisodesList._fobsPreserve = true;
+    }
+
+    // 1e. Prewarm MovieBox stream first chunk on playMedia to speed up playback start
+    if (typeof window.playMedia === 'function' && !window.playMedia._fobsPrewarmed) {
+      const _prevPlay = window.playMedia;
+      window.playMedia = function (url) {
+        try {
+          if (url && String(url).includes('/api/moviebox/stream') && !String(url).includes('json=1')) {
+            const pwUrl = String(url) + (String(url).includes('?') ? '&' : '?') + 'json=1&prewarm=1';
+            fetch(pwUrl, { cache: 'no-store' }).catch(() => {});
+          }
+        } catch (_) {}
+        return _prevPlay.apply(this, arguments);
+      };
+      window.playMedia._fobsPrewarmed = true;
     }
   }
 
