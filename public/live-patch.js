@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.3.6 - Offline Subtitles Pre-Cache & Playback Fix + My List + Watch History + Me Tab
+// FOBS TV Live OTA Patch v3.3.7 - Sleek Credits Redesign (QA & Bug Bounty: Fatima Akter Mim, No Ibrahim) + Offline Subtitles
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.3.6';
+  window.FOBS_LIVE_PATCH_VERSION = '3.3.7';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -1263,6 +1263,144 @@
         }
       } catch (_) {}
     }, 2500);
+  }
+
+  // 1m. Redesigned Compact Credits Page (Remove Ibrahim, Add QA & Bug Bounty: Fatima Akter Mim)
+  if (window._fobsCreditsRedesignVer !== '3.3.7') {
+    window._fobsCreditsRedesignVer = '3.3.7';
+    const applyCreditsRedesign = () => {
+      const ov = document.getElementById('creditsOverlay');
+      const body = ov ? ov.querySelector('.credits-scroll-body') : null;
+      if (!body) return;
+      body.style.cssText = 'padding:14px 14px 28px;display:flex;flex-direction:column;gap:14px;';
+      body.innerHTML = `
+        <div style="text-align:center;padding:18px 14px;border-radius:18px;background:linear-gradient(145deg,rgba(0,242,254,0.12),rgba(168,85,247,0.10),rgba(15,23,42,0.85));border:1px solid rgba(255,255,255,0.1);">
+          <img src="assets/fobs_logo.png" alt="FOBS TV" style="width:56px;height:56px;border-radius:14px;object-fit:cover;margin-bottom:8px;box-shadow:0 6px 20px rgba(0,242,254,0.28);" onerror="this.onerror=null;this.src='favicon.png';">
+          <h2 style="margin:0;font-size:20px;font-weight:800;color:#fff;letter-spacing:0.3px;">FOBS TV</h2>
+          <div style="font-size:12px;color:#94a3b8;margin-top:3px;">Official Credits &amp; Contributors</div>
+          <div style="display:flex;justify-content:center;gap:8px;margin-top:12px;">
+            <span style="font-size:11px;font-weight:700;color:#00f2fe;background:rgba(0,242,254,0.12);border:1px solid rgba(0,242,254,0.25);padding:4px 10px;border-radius:999px;">24/7 Live</span>
+            <span style="font-size:11px;font-weight:700;color:#c084fc;background:rgba(168,85,247,0.12);border:1px solid rgba(168,85,247,0.25);padding:4px 10px;border-radius:999px;">50K+ Users</span>
+            <span style="font-size:11px;font-weight:700;color:#34d399;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.25);padding:4px 10px;border-radius:999px;">1080p HD</span>
+          </div>
+        </div>
+
+        <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,215,0,0.25);border-radius:16px;padding:14px;display:flex;align-items:center;gap:12px;">
+          <div style="width:46px;height:46px;border-radius:14px;background:linear-gradient(135deg,#f59e0b,#fbbf24);color:#000;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:800;flex-shrink:0;"><i class="fa-solid fa-crown"></i></div>
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:10.5px;font-weight:800;color:#fbbf24;text-transform:uppercase;letter-spacing:0.6px;">Owner &amp; Lead Developer</div>
+            <div style="font-size:16px;font-weight:800;color:#fff;margin-top:2px;">Tanvir Hossain Khan</div>
+            <div style="font-size:11.5px;color:#94a3b8;margin-top:2px;">Founder • Full-Stack &amp; Android</div>
+          </div>
+        </div>
+
+        <div>
+          <div style="font-size:11.5px;font-weight:800;color:#34d399;text-transform:uppercase;letter-spacing:0.8px;margin:0 0 8px 4px;"><i class="fa-solid fa-shield-halved" style="margin-right:6px;"></i>Moderator</div>
+          <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(52,211,153,0.28);border-radius:14px;padding:12px 14px;display:flex;align-items:center;gap:12px;">
+            <div style="width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#10b981,#34d399);color:#000;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;flex-shrink:0;">JN</div>
+            <div style="flex:1;">
+              <div style="font-size:14.5px;font-weight:700;color:#fff;">J Nipa</div>
+              <div style="font-size:11.5px;color:#94a3b8;">Senior Community Moderator</div>
+            </div>
+            <span style="font-size:10.5px;font-weight:700;color:#34d399;background:rgba(16,185,129,0.14);padding:3px 9px;border-radius:999px;">Mod</span>
+          </div>
+        </div>
+
+        <div>
+          <div style="font-size:11.5px;font-weight:800;color:#38bdf8;text-transform:uppercase;letter-spacing:0.8px;margin:0 0 8px 4px;"><i class="fa-solid fa-bug-slash" style="margin-right:6px;"></i>QA &amp; Bug Bounty</div>
+          <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(56,189,248,0.28);border-radius:14px;padding:12px 14px;display:flex;align-items:center;gap:12px;">
+            <div style="width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#0ea5e9,#38bdf8);color:#000;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;flex-shrink:0;">FM</div>
+            <div style="flex:1;">
+              <div style="font-size:14.5px;font-weight:700;color:#fff;">Fatima Akter Mim</div>
+              <div style="font-size:11.5px;color:#94a3b8;">QA Tester &amp; Bug Bounty</div>
+            </div>
+            <span style="font-size:10.5px;font-weight:700;color:#38bdf8;background:rgba(56,189,248,0.14);padding:3px 9px;border-radius:999px;">QA</span>
+          </div>
+        </div>
+
+        <div>
+          <div style="font-size:11.5px;font-weight:800;color:#c084fc;text-transform:uppercase;letter-spacing:0.8px;margin:0 0 8px 4px;"><i class="fa-solid fa-people-group" style="margin-right:6px;"></i>FOBS Team</div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+            <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:10px 8px;text-align:center;">
+              <i class="fa-solid fa-film" style="color:#c084fc;font-size:16px;margin-bottom:5px;"></i>
+              <div style="font-size:11.5px;font-weight:700;color:#fff;">Curation</div>
+            </div>
+            <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:10px 8px;text-align:center;">
+              <i class="fa-solid fa-server" style="color:#34d399;font-size:16px;margin-bottom:5px;"></i>
+              <div style="font-size:11.5px;font-weight:700;color:#fff;">Servers</div>
+            </div>
+            <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:10px 8px;text-align:center;">
+              <i class="fa-solid fa-palette" style="color:#fb923c;font-size:16px;margin-bottom:5px;"></i>
+              <div style="font-size:11.5px;font-weight:700;color:#fff;">UI / UX</div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div style="font-size:11.5px;font-weight:800;color:#fb7185;text-transform:uppercase;letter-spacing:0.8px;margin:0 0 8px 4px;"><i class="fa-solid fa-heart" style="margin-right:6px;"></i>Special Thanks</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(244,63,94,0.22);border-radius:12px;padding:10px 12px;">
+              <div style="font-size:13px;font-weight:700;color:#fff;">SA Saima Islam</div>
+              <div style="font-size:10.5px;color:#94a3b8;">Creative Support</div>
+            </div>
+            <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(236,72,153,0.22);border-radius:12px;padding:10px 12px;">
+              <div style="font-size:13px;font-weight:700;color:#fff;">Fahmida Faria</div>
+              <div style="font-size:10.5px;color:#94a3b8;">Beta Experience</div>
+            </div>
+            <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(168,85,247,0.22);border-radius:12px;padding:10px 12px;">
+              <div style="font-size:13px;font-weight:700;color:#fff;">Borsha Hayat</div>
+              <div style="font-size:10.5px;color:#94a3b8;">Well-Wisher</div>
+            </div>
+            <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(59,130,246,0.22);border-radius:12px;padding:10px 12px;">
+              <div style="font-size:13px;font-weight:700;color:#fff;">Aditto Akash</div>
+              <div style="font-size:10.5px;color:#94a3b8;">Media Support</div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div style="font-size:11.5px;font-weight:800;color:#fbbf24;text-transform:uppercase;letter-spacing:0.8px;margin:0 0 8px 4px;"><i class="fa-solid fa-star" style="margin-right:6px;"></i>Top Audience</div>
+          <div style="display:flex;flex-direction:column;gap:7px;">
+            <div style="display:flex;align-items:center;gap:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);padding:9px 12px;border-radius:12px;">
+              <div style="width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#ffd700,#ff9800);color:#000;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;">TA</div>
+              <div style="flex:1;font-size:13.5px;font-weight:700;color:#fff;">Tamanna Afroz</div>
+              <span style="font-size:10px;font-weight:700;background:rgba(255,215,0,0.18);color:#ffd700;padding:2px 8px;border-radius:999px;">Top Fan</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);padding:9px 12px;border-radius:12px;">
+              <div style="width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#00f2fe,#4facfe);color:#000;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;">BR</div>
+              <div style="flex:1;font-size:13.5px;font-weight:700;color:#fff;">Bappe Reja</div>
+              <span style="font-size:10px;font-weight:700;background:rgba(0,242,254,0.18);color:#00f2fe;padding:2px 8px;border-radius:999px;">Top Fan</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);padding:9px 12px;border-radius:12px;">
+              <div style="width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#ec4899,#f43f5e);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;">AM</div>
+              <div style="flex:1;font-size:13.5px;font-weight:700;color:#fff;">Asia Marufa</div>
+              <span style="font-size:10px;font-weight:700;background:rgba(236,72,153,0.18);color:#ec4899;padding:2px 8px;border-radius:999px;">Top Fan</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="credits-footer-links" style="margin-top:4px;">
+          <button class="credits-action-btn primary" onclick="openExternalUrl('https://t.me/FOBS_Team')" title="Join Community on Telegram">
+            <i class="fa-brands fa-telegram"></i>
+            <span>Join Community</span>
+          </button>
+          <button class="credits-action-btn secondary" onclick="shareApp()" title="Share FOBS TV App">
+            <i class="fa-solid fa-share-nodes"></i>
+            <span>Share App</span>
+          </button>
+        </div>
+        <div class="credits-bottom-copy">FOBS TV © 2026</div>
+      `;
+    };
+    applyCreditsRedesign();
+    if (typeof window.openCreditsModal === 'function' && !window.openCreditsModal._fobsCreditsRedesign) {
+      const _origOpenCred = window.openCreditsModal;
+      window.openCreditsModal = function () {
+        applyCreditsRedesign();
+        return _origOpenCred.apply(this, arguments);
+      };
+      window.openCreditsModal._fobsCreditsRedesign = true;
+    }
   }
 
   // 2. Legacy Force Update Popup ONLY for versions < 3.3.4
