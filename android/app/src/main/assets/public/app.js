@@ -515,8 +515,8 @@ const CACHE_TTL_MS = 60 * 1000; // 1 minute TTL
 let isSyncing = false;
 
 // App Versioning & In-App Force Update Configuration
-const CURRENT_APP_VERSION_CODE = 24;
-const CURRENT_APP_VERSION_NAME = '3.3.1';
+const CURRENT_APP_VERSION_CODE = 25;
+const CURRENT_APP_VERSION_NAME = '3.3.2';
 window.CURRENT_APP_VERSION_CODE = CURRENT_APP_VERSION_CODE;
 window.CURRENT_APP_VERSION_NAME = CURRENT_APP_VERSION_NAME;
 let currentAppUpdateConfig = null;
@@ -612,12 +612,95 @@ function applyNavigationBarInset(bottomDp) {
 }
 window.applyNavigationBarInset = applyNavigationBarInset;
 
+// Live per-word search dropdown recommendations
+function initCleanSearchRecommendations() {
+  const input = document.getElementById('searchInput');
+  if (!input || input.dataset.fobsRecClean === '3.3.2') return;
+  input.dataset.fobsRecClean = '3.3.2';
+  const wrapper = input.closest('.search-bar-wrapper') || input.parentElement;
+  if (!wrapper) return;
+
+  document.querySelectorAll('#fobsSearchRecommendBox').forEach(el => el.remove());
+  const box = document.createElement('div');
+  box.id = 'fobsSearchRecommendBox';
+  box.style.cssText = 'position:fixed;top:64px;left:12px;width:300px;max-height:360px;overflow-y:auto;background:rgba(15,19,30,0.98);border:1px solid rgba(0,242,254,0.32);border-radius:14px;box-shadow:0 16px 40px rgba(0,0,0,0.85);z-index:2147483647;display:none;padding:6px;';
+  document.body.appendChild(box);
+
+  const escH = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const posBox = () => {
+    const r = wrapper.getBoundingClientRect();
+    box.style.top = Math.round(r.bottom + 8) + 'px';
+    box.style.left = Math.max(8, Math.round(r.left)) + 'px';
+    box.style.width = Math.min(window.innerWidth - 16, Math.max(240, Math.round(r.width))) + 'px';
+  };
+
+  const renderRecs = (raw) => {
+    const q = String(raw || '').trim().toLowerCase();
+    if (!q) { box.style.display = 'none'; box.innerHTML = ''; return; }
+    const c = (typeof appState !== 'undefined' && appState?.content) ? appState.content : (window.appState?.content || {});
+    const pool = [
+      ...(c.movies || []).map(x => ({ ...x, _t: 'movie', _k: 'Movie' })),
+      ...(c.series || []).map(x => ({ ...x, _t: 'series', _k: 'Series' }))
+    ];
+    const scored = [];
+    for (const it of pool) {
+      const tl = String(it.title || '').toLowerCase();
+      if (!tl) continue;
+      let sc = 0;
+      if (tl.startsWith(q)) sc = 100;
+      else if (tl.includes(' ' + q)) sc = 80;
+      else if (tl.includes(q)) sc = 60;
+      if (sc > 0) scored.push({ it, sc });
+    }
+    scored.sort((a, b) => b.sc - a.sc || String(a.it.title).localeCompare(String(b.it.title)));
+    const top = scored.slice(0, 8);
+    posBox();
+    if (!top.length) {
+      box.innerHTML = `<div style="padding:10px;color:#94a3b8;font-size:12.5px;">No match for "${escH(q)}"</div>`;
+      box.style.display = 'block';
+      return;
+    }
+    box.innerHTML = top.map(({ it }, idx) => `
+      <div class="fobs-rec-item" data-idx="${idx}" style="display:flex;align-items:center;gap:10px;padding:7px 9px;border-radius:10px;cursor:pointer;">
+        <img src="${escH(it.poster || 'assets/fobs_logo.png')}" style="width:34px;height:48px;object-fit:cover;border-radius:6px;flex-shrink:0;background:#1e293b;">
+        <div style="min-width:0;flex:1;">
+          <div style="color:#f8fafc;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escH(it.title)}</div>
+          <div style="color:#94a3b8;font-size:11px;">${escH([it._k, it.year, it.category].filter(Boolean).slice(0, 3).join(' • '))}</div>
+        </div>
+      </div>
+    `).join('');
+    box.style.display = 'block';
+    box.querySelectorAll('.fobs-rec-item').forEach((el, idx) => {
+      let _lastTap = 0;
+      const openChosen = (ev) => {
+        const now = Date.now();
+        if (now - _lastTap < 350) return;
+        _lastTap = now;
+        try { ev.preventDefault(); ev.stopPropagation(); } catch (_) {}
+        box.style.display = 'none';
+        const chosen = top[idx]?.it;
+        if (chosen && typeof openPlayerById === 'function') {
+          openPlayerById(chosen._t, chosen.id);
+        }
+      };
+      el.addEventListener('mousedown', openChosen);
+      el.addEventListener('click', openChosen);
+    });
+  };
+
+  input.addEventListener('input', () => renderRecs(input.value));
+  input.addEventListener('keydown', (e) => { if (e.key === 'Escape' || e.key === 'Enter') box.style.display = 'none'; });
+  document.addEventListener('click', (e) => { if (!wrapper.contains(e.target) && !box.contains(e.target)) box.style.display = 'none'; });
+}
+
 // Initialize Application
 document.addEventListener('DOMContentLoaded', () => {
   applyNavigationBarInset();
   window.addEventListener('resize', () => applyNavigationBarInset());
   window.addEventListener('orientationchange', () => setTimeout(applyNavigationBarInset, 200));
   initApp();
+  initCleanSearchRecommendations();
+  if (typeof setupSubtitleDragGesture === 'function') setupSubtitleDragGesture();
 });
 
 // ============================================================
@@ -7544,14 +7627,68 @@ function parseSubtitleTextToCues(rawText) {
         textLines.pop();
       }
 
-      const text = textLines.join('\n')
-        .replace(/<[^>]+>/g, '') // remove HTML tags
-        .replace(/\{[^\}]+\}/g, '') // remove ASS tags
+      const rawLines = textLines.join('\n')
         .replace(/&rlm;|&lrm;|&nbsp;/gi, ' ')
         .trim();
 
+      // Preserve ASS/SSA color tags {\c&HBBGGRR&} / {\1c&HBBGGRR&} and HTML <font color="..."> safely
+      const assToHtml = (s) => {
+        let openSpans = 0;
+        let out = s.replace(/\{\\(?:1?c)(?:&H([0-9a-fA-F]{6})&?)?\}/g, (_, bgr) => {
+          if (!bgr) {
+            if (openSpans > 0) { openSpans--; return '</span>'; }
+            return '';
+          }
+          const rgb = '#' + bgr.slice(4, 6) + bgr.slice(2, 4) + bgr.slice(0, 2);
+          const closePrev = openSpans > 0 ? (openSpans--, '</span>') : '';
+          openSpans++;
+          return closePrev + `<span style="color:${rgb} !important;">`;
+        });
+        out = out.replace(/\{\\r\}/g, () => {
+          const closes = '</span>'.repeat(openSpans);
+          openSpans = 0;
+          return closes;
+        });
+        out = out.replace(/\{[^\}]+\}/g, '');
+        const tokens = [];
+        out = out
+          .replace(/<font\b[^>]*color=["']?([#a-zA-Z0-9(),.\s]+)["']?[^>]*>/gi, (_, col) => {
+            const c = col.trim().replace(/[^#a-zA-Z0-9(),.\s]/g, '');
+            tokens.push(`<span style="color:${c} !important;">`);
+            return `__TOK_${tokens.length - 1}__`;
+          })
+          .replace(/<\/font>/gi, () => {
+            tokens.push('</span>');
+            return `__TOK_${tokens.length - 1}__`;
+          })
+          .replace(/<span\b[^>]*style=["'][^"']*color\s*:\s*([#a-zA-Z0-9(),.\s]+)[^"']*["'][^>]*>/gi, (_, col) => {
+            const c = col.trim().replace(/[^#a-zA-Z0-9(),.\s]/g, '');
+            tokens.push(`<span style="color:${c} !important;">`);
+            return `__TOK_${tokens.length - 1}__`;
+          })
+          .replace(/<\/span>/gi, () => {
+            tokens.push('</span>');
+            return `__TOK_${tokens.length - 1}__`;
+          })
+          .replace(/<(\/?)(b|i|u)>/gi, (_, sl, tag) => {
+            tokens.push(`<${sl}${tag.toLowerCase()}>`);
+            return `__TOK_${tokens.length - 1}__`;
+          })
+          .replace(/<[^>]+>/g, '');
+        out = out.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        out = out.replace(/__TOK_(\d+)__/g, (_, idx) => tokens[Number(idx)] || '');
+        if (openSpans > 0) out += '</span>'.repeat(openSpans);
+        return out.replace(/\n/g, '<br>');
+      };
+
+      const html = assToHtml(rawLines);
+      const text = rawLines
+        .replace(/<[^>]+>/g, '') // remove HTML tags
+        .replace(/\{[^\}]+\}/g, '') // remove ASS tags
+        .trim();
+
       if (text && startTime !== null && endTime !== null && endTime > startTime) {
-        cues.push({ startTime, endTime, text });
+        cues.push({ startTime, endTime, text, html });
       }
       continue;
     }
@@ -8248,9 +8385,17 @@ function renderActiveSubtitleCue(currentTime) {
   if (activeCue && activeCue.text && activeCue.text.trim()) {
     const txt = activeCue.text.trim();
     if (cueTextEl) {
-      cueTextEl.innerText = txt;
+      if (activeCue.html) {
+        cueTextEl.innerHTML = activeCue.html;
+      } else {
+        cueTextEl.innerText = txt;
+      }
       applySubtitleStylesToElement(cueTextEl);
       cueTextEl.style.setProperty('pointer-events', 'auto', 'important');
+      cueTextEl.style.setProperty('touch-action', 'none', 'important');
+      if (!cueTextEl._dragGestureInitialized && typeof setupSubtitleDragGesture === 'function') {
+        setupSubtitleDragGesture();
+      }
     }
     if (overlay) {
       applySubtitlePosition();

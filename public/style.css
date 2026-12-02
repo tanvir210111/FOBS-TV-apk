@@ -12777,3 +12777,42 @@ body.is-fullscreen .ls-player-ui .ls-side-drawer.open {
   white-space: nowrap !important;
   font-size: 7.5px !important;
 }
+
+/* v3.3.2 Anti-Blink Video Player & Subtitle Finger Drag Layer */
+#mainVideoPlayer, video, .video-container, .player-view-overlay.open {
+  background: #000000 !important;
+  background-color: #000000 !important;
+}
+#mainVideoPlayer {
+  backface-visibility: hidden !important;
+  -webkit-backface-visibility: hidden !important;
+}
+.video-loader {
+  background: rgba(0, 0, 0, 0.55) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transition: none !important;
+}
+#mainVideoPlayer::-webkit-media-controls-start-playback-button,
+#mainVideoPlayer::-webkit-media-controls-overlay-play-button,
+video::-webkit-media-controls-start-playback-button,
+video::-webkit-media-controls-overlay-play-button {
+  display: none !important;
+  -webkit-appearance: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  visibility: hidden !important;
+}
+#customSubtitleOverlay,
+.custom-subtitle-overlay {
+  z-index: 2000004 !important;
+  pointer-events: none !important;
+}
+#customSubtitleCueText,
+.custom-subtitle-cue {
+  pointer-events: auto !important;
+  touch-action: none !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  cursor: ns-resize !important;
+}
