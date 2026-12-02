@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.3.2 - Versioned Popup Engine Guard (Runs Immediately on Hot-Reload)
+// FOBS TV Live OTA Patch v3.3.3 - Dynamic Me Tab (Auth, Watch History, Real Message/DL/Watchlist Counts) + Popup
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.3.2';
+  window.FOBS_LIVE_PATCH_VERSION = '3.3.3';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -612,6 +612,157 @@
         } catch (_) {}
       }, 600);
     }
+
+  // 1i. Dynamic Me Tab: Fix signed-in "Sign In" button still showing, hardcoded "3" messages count, & missing Watch History
+  if (window._fobsMeDynamicVer !== '3.3.3') {
+    window._fobsMeDynamicVer = '3.3.3';
+    const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+
+    if (typeof window.renderMeWatchHistorySlider === 'function') {
+      window.renderMeHistorySlider = window.renderMeWatchHistorySlider;
+    }
+
+    const syncMeDynamicUI = async () => {
+      try {
+        let user = null;
+        try { user = JSON.parse(localStorage.getItem('fobs_user') || 'null'); } catch (_) {}
+        if (!user && window.currentUser) user = window.currentUser;
+
+        const meAvatar = document.getElementById('meUserAvatar');
+        const meInitial = document.getElementById('meAvatarInitial');
+        const meName = document.getElementById('meUserName');
+        const meUid = document.getElementById('meUidLabel');
+        const meLoginBtn = document.getElementById('meLoginCtaBtn');
+        const meLogoutBtn = document.getElementById('meLogoutBtn');
+        const meStatusPill = document.getElementById('meStatusPill');
+
+        if (user && (user.name || user.email || user.id || user.googleId)) {
+          if (meName) meName.textContent = user.name || 'FOBS Member';
+          if (meUid) meUid.textContent = user.email || `ID: ${String(user.googleId || user.id || '').slice(0, 12)}`;
+          if (meLoginBtn) {
+            meLoginBtn.classList.add('hidden');
+            meLoginBtn.style.setProperty('display', 'none', 'important');
+          }
+          if (meLogoutBtn) meLogoutBtn.classList.remove('hidden');
+          if (meStatusPill) meStatusPill.classList.remove('hidden');
+          if (meAvatar && user.picture) {
+            meAvatar.src = user.picture;
+            meAvatar.style.display = 'block';
+            if (meInitial) meInitial.style.display = 'none';
+          }
+        } else {
+          if (meLoginBtn) {
+            meLoginBtn.classList.remove('hidden');
+            meLoginBtn.style.removeProperty('display');
+          }
+        }
+
+        // Dynamic counts from real localStorage / runtime state
+        let downloads = [];
+        let hist = [];
+        let guestWl = [];
+        try { downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]'); } catch (_) {}
+        try { hist = JSON.parse(localStorage.getItem('fobs_watch_history') || '[]'); } catch (_) {}
+        try { guestWl = JSON.parse(localStorage.getItem('fobs_guest_watchlist') || '[]'); } catch (_) {}
+
+        const wlList = (user && Array.isArray(window.userWatchlist) && window.userWatchlist.length > 0) ? window.userWatchlist : guestWl;
+        const histList = (user && Array.isArray(window.userHistory) && window.userHistory.length > 0) ? window.userHistory : hist;
+
+        const meDlCount = document.getElementById('meDownloadsCount');
+        const meWlCount = document.getElementById('meWatchlistCount');
+        const meHistCount = document.getElementById('meHistoryCount');
+        const meActCount = document.getElementById('meActivityCount');
+        if (meDlCount) meDlCount.textContent = String(downloads.length);
+        if (meWlCount) meWlCount.textContent = String(wlList.length);
+        if (meHistCount) meHistCount.textContent = String(Math.max(histList.length, hist.length));
+        if (meActCount && typeof window.formatWatchTime === 'function' && typeof window.getTotalWatchSeconds === 'function') {
+          meActCount.textContent = window.formatWatchTime(window.getTotalWatchSeconds());
+        }
+        if (typeof window.updateMeBookingsCount === 'function') {
+          try { window.updateMeBookingsCount(); } catch (_) {}
+        }
+
+        // Render Watch History Slider (merge local fobs_watch_history if userHistory is empty)
+        const slider = document.getElementById('mbHistorySlider');
+        const effectiveHist = (Array.isArray(histList) && histList.length > 0) ? histList : hist;
+        if (slider) {
+          if (!effectiveHist || effectiveHist.length === 0) {
+            if (typeof window.renderMeWatchHistorySlider === 'function') {
+              window.renderMeWatchHistorySlider();
+            }
+          } else {
+            slider.innerHTML = effectiveHist.slice(0, 12).map(h => {
+              const pct = h.duration ? Math.min(100, Math.round((h.currentTime / h.duration) * 100)) : 12;
+              const safeTitle = String(h.title || 'Untitled Video').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+              return `
+                <div class="mb-h-card" onclick="resumeHistoryPlayback('${h.id || h.mediaId}', '${h.type || 'movie'}', ${h.currentTime || 0}, ${h.episodeIndex || 0})">
+                  <div class="mb-h-thumb-wrap">
+                    <img src="${h.poster || h.cover || 'assets/fobs_logo.png'}" class="mb-h-thumb" alt="${safeTitle}" loading="lazy">
+                    <div class="mb-h-play-badge"><i class="fa-solid fa-play"></i></div>
+                    <div class="mb-h-progress-bar">
+                      <div class="mb-h-progress-fill" style="width: ${pct}%;"></div>
+                    </div>
+                  </div>
+                  <div class="mb-h-title">${safeTitle}</div>
+                </div>
+              `;
+            }).join('');
+          }
+        }
+
+        // Dynamic real Messages & Notices count (replaces hardcoded "3")
+        const msgBadge = document.getElementById('meMessagesCount');
+        if (msgBadge) {
+          try {
+            const params = new URLSearchParams();
+            if (user?.email) params.append('userEmail', user.email);
+            if (user?.name) params.append('userName', user.name);
+            if (user?.id || user?.googleId) params.append('userId', user.id || user.googleId);
+            const deviceId = localStorage.getItem('fobs_device_id') || '';
+            if (deviceId) params.append('deviceId', deviceId);
+            const subReps = localStorage.getItem('fobs_submitted_reports');
+            if (subReps && subReps !== '[]') params.append('reportIds', subReps);
+
+            const [nRes, rRes] = await Promise.allSettled([
+              fetch(`${apiBase}/api/notifications?_t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json()),
+              fetch(`${apiBase}/api/reports/my-replies?${params.toString()}&_t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json())
+            ]);
+            const notices = (nRes.status === 'fulfilled' && Array.isArray(nRes.value?.notifications))
+              ? nRes.value.notifications.filter(n => n && n.active !== false)
+              : [];
+            const replies = (rRes.status === 'fulfilled' && Array.isArray(rRes.value?.replies))
+              ? rRes.value.replies
+              : [];
+            msgBadge.textContent = String(notices.length + replies.length);
+          } catch (_) {}
+        }
+      } catch (_) {}
+    };
+
+    window.syncMeDynamicUI = syncMeDynamicUI;
+
+    if (typeof window.switchMainTab === 'function' && !window.switchMainTab._fobsMeDynamic) {
+      const _origTab = window.switchMainTab;
+      window.switchMainTab = function (tab) {
+        const res = _origTab.apply(this, arguments);
+        if (tab === 'me') setTimeout(syncMeDynamicUI, 60);
+        return res;
+      };
+      window.switchMainTab._fobsMeDynamic = true;
+    }
+
+    if (typeof window.updateAuthUI === 'function' && !window.updateAuthUI._fobsMeDynamic) {
+      const _origAuth = window.updateAuthUI;
+      window.updateAuthUI = function () {
+        const res = _origAuth.apply(this, arguments);
+        setTimeout(syncMeDynamicUI, 60);
+        return res;
+      };
+      window.updateAuthUI._fobsMeDynamic = true;
+    }
+
+    setTimeout(syncMeDynamicUI, 800);
+  }
 
   // 2. Legacy Force Update Popup ONLY for versions < 3.3.4
   if (vc >= 27 || vn === '3.3.4') {

@@ -15990,11 +15990,12 @@ function updateAuthUI() {
     if (meName) meName.textContent = currentUser.name || 'User';
     if (meEmail) meEmail.textContent = currentUser.email || '';
     if (meStatusPill) meStatusPill.classList.remove('hidden');
-    if (meLoginBtn) meLoginBtn.classList.add('hidden');
+    if (meLoginBtn) { meLoginBtn.classList.add('hidden'); meLoginBtn.style.setProperty('display', 'none', 'important'); }
+    if (profileBox) profileBox.classList.remove('hidden');
     if (meLogoutBtn) meLogoutBtn.classList.remove('hidden');
 
     const meUid = document.getElementById('meUidLabel');
-    if (meUid) meUid.textContent = `ID: ${(currentUser.googleId || '').slice(0, 10)}`;
+    if (meUid) meUid.textContent = currentUser.email || `ID: ${(currentUser.googleId || currentUser.id || '').slice(0, 10)}`;
 
     const commentUserAvatar = document.getElementById('commentInputUserAvatar');
     if (commentUserAvatar) {
@@ -16366,6 +16367,7 @@ function renderMeWatchHistorySlider() {
   }).join('');
 }
 window.renderMeWatchHistorySlider = renderMeWatchHistorySlider;
+window.renderMeHistorySlider = renderMeWatchHistorySlider;
 
 // 4. Settings Modal
 function openSettingsModal() {
