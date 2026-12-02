@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.3.1 - Cross = Session Close, Dismiss = Permanent + Intro Failsafe
+// FOBS TV Live OTA Patch v3.3.2 - Versioned Popup Engine Guard (Runs Immediately on Hot-Reload)
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.3.1';
+  window.FOBS_LIVE_PATCH_VERSION = '3.3.2';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -375,9 +375,9 @@
   }
 
   // 1h. Live Admin Announcement Popup (/api/announcements/popup) + Cross/Dismiss + Like/Dislike/Comments
-  // Kept outside _fobsSecondVideoFixApplied so hot-reloading OTA v3.2.9 triggers immediately!
-  if (!window._fobsAnnPopupEngineBound) {
-      window._fobsAnnPopupEngineBound = true;
+  // Versioned guard so hot-reloading a new OTA version re-runs immediately in the same session!
+  if (window._fobsAnnPopupEngineVer !== '3.3.2') {
+    window._fobsAnnPopupEngineVer = '3.3.2';
       const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
       const getUid = () => {
         try {
