@@ -2391,7 +2391,9 @@ app.get('/download/apk', (req, res) => {
   ];
   for (const apkPath of candidates) {
     if (fs.existsSync(apkPath)) {
+      res.setHeader('Content-Type', 'application/vnd.android.package-archive');
       res.setHeader('Content-Disposition', 'attachment; filename="FOBS_TV_v3.3.4.apk"');
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       return res.sendFile(apkPath);
     }
   }
@@ -3078,17 +3080,29 @@ async function streamMediaDirect(req, res, inputTargetUrl, mbContext = null) {
   let response;
   try {
     try {
-      response = await axios({
-        method: 'GET',
-        url: streamFetchUrl,
-        headers: requestHeaders,
-        httpsAgent: streamHttpsAgent,
-        responseType: 'stream',
-        maxRedirects: 5,
-        timeout: 0, // No arbitrary stream abort timeout for smooth continuous streaming and download
-        validateStatus: (status) => (status >= 200 && status < 400) || status === 416
-      });
+      const connectAc = new AbortController();
+      const connectTimer = setTimeout(() => connectAc.abort(), 7000);
+      try {
+        response = await axios({
+          method: 'GET',
+          url: streamFetchUrl,
+          headers: requestHeaders,
+          httpsAgent: streamHttpsAgent,
+          responseType: 'stream',
+          signal: connectAc.signal,
+          maxRedirects: 5,
+          timeout: 0,
+          validateStatus: (status) => (status >= 200 && status < 400) || status === 416
+        });
+      } finally {
+        clearTimeout(connectTimer);
+      }
     } catch (initialErr) {
+      const isTimeout = initialErr.code === 'ECONNABORTED' || initialErr.code === 'ERR_CANCELED' || initialErr.code === 'ETIMEDOUT' || /timeout|aborted|canceled/i.test(initialErr.message || '');
+      if (isTimeout && streamFetchUrl && streamFetchUrl.startsWith('http') && !res.headersSent) {
+        console.warn(`[StreamMediaDirect] Upstream connect timeout (${initialErr.message}), redirecting client directly: ${streamFetchUrl.slice(0, 80)}`);
+        return res.redirect(302, streamFetchUrl);
+      }
       const isMb = (
         (mbContext && mbContext.id) ||
         targetUrl.includes('/api/moviebox/stream') ||

@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.2.1 - Thin Force-Update Only for Legacy Versions (< v3.3.4)
+// FOBS TV Live OTA Patch v3.2.2 - Surgical 2nd-Video Clean Reset + Legacy Force-Update (< v3.3.4)
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.2.1';
+  window.FOBS_LIVE_PATCH_VERSION = '3.2.2';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -14,6 +14,89 @@
     }
   } catch (_) {}
 
+  // 1. Surgical fix for 2nd-video spinning & stuck subtitle toast (no new APK needed)
+  if (!window._fobsSecondVideoFixApplied) {
+    window._fobsSecondVideoFixApplied = true;
+
+    const cleanupPlayerState = () => {
+      if (window._fobsSecondVidWatchdog) {
+        clearTimeout(window._fobsSecondVidWatchdog);
+        window._fobsSecondVidWatchdog = null;
+      }
+      if (window.activeHlsPlayer) {
+        try { window.activeHlsPlayer.stopLoad(); window.activeHlsPlayer.detachMedia(); window.activeHlsPlayer.destroy(); } catch (_) {}
+        window.activeHlsPlayer = null;
+      }
+      if (window.activeDashPlayer) {
+        try { window.activeDashPlayer.reset(); } catch (_) {}
+        window.activeDashPlayer = null;
+      }
+      const vp = document.getElementById('mainVideoPlayer');
+      if (vp) {
+        try {
+          vp.pause();
+          vp.removeAttribute('src');
+          vp.load();
+        } catch (_) {}
+      }
+      // Dismiss any stuck toast (e.g. "Loading Bangla (বাংলা) - AI Auto-Translate")
+      const toast = document.getElementById('toastNotification') || document.querySelector('.toast-notification, .toast');
+      if (toast && toast.textContent && toast.textContent.includes('Loading Bangla')) {
+        toast.classList.remove('show', 'active');
+        toast.style.opacity = '0';
+      }
+    };
+
+    if (typeof window.closePlayer === 'function' && !window.closePlayer._fobsCleanReset) {
+      const _origClose = window.closePlayer;
+      window.closePlayer = function () {
+        const r = _origClose.apply(this, arguments);
+        cleanupPlayerState();
+        return r;
+      };
+      window.closePlayer._fobsCleanReset = true;
+    }
+
+    if (typeof window.playMedia === 'function' && !window.playMedia._fobsFastSwitch) {
+      const _origPlay = window.playMedia;
+      window.playMedia = function (url) {
+        if (window._fobsSecondVidWatchdog) {
+          clearTimeout(window._fobsSecondVidWatchdog);
+          window._fobsSecondVidWatchdog = null;
+        }
+        const vp = document.getElementById('mainVideoPlayer');
+        if (vp && url && !String(url).startsWith('bili://') && !String(url).includes('.m3u8')) {
+          const playGen = (window._fobsPlayGen = (window._fobsPlayGen || 0) + 1);
+          window._fobsSecondVidWatchdog = setTimeout(async () => {
+            if (window._fobsPlayGen !== playGen) return;
+            const v = document.getElementById('mainVideoPlayer');
+            const po = document.getElementById('playerOverlay');
+            if (!v || !po || !po.classList.contains('open')) return;
+            if (v.readyState < 1 || v.currentTime < 0.05) {
+              try {
+                const src = v.currentSrc || v.src || String(url);
+                if (src.includes('/api/moviebox/stream')) {
+                  const jUrl = src + (src.includes('?') ? '&' : '?') + 'json=1';
+                  const r = await fetch(jUrl, { cache: 'no-store' });
+                  const d = await r.json();
+                  if (window._fobsPlayGen !== playGen) return;
+                  if (d && d.streamUrl && v.readyState < 1) {
+                    v.src = d.streamUrl;
+                    v.load();
+                    v.play().catch(() => {});
+                  }
+                }
+              } catch (_) {}
+            }
+          }, 9000);
+        }
+        return _origPlay.apply(this, arguments);
+      };
+      window.playMedia._fobsFastSwitch = true;
+    }
+  }
+
+  // 2. Legacy Force Update Popup ONLY for versions < 3.3.4
   if (vc >= 27 || vn === '3.3.4') {
     const m = document.getElementById('appUpdateModal');
     if (m) { m.classList.add('hidden'); m.style.setProperty('display', 'none', 'important'); }

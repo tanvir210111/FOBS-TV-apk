@@ -280,13 +280,22 @@
       font-size: 15px;
       font-weight: 700;
       text-decoration: none;
-      transition: all 0.2s ease;
+      transition: opacity 0.15s ease;
       box-shadow: 0 4px 15px rgba(0, 242, 254, 0.25);
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      cursor: pointer;
     }
 
-    .btn-download:hover {
-      transform: scale(1.02);
-      box-shadow: 0 6px 25px rgba(0, 242, 254, 0.45);
+    @media (hover: hover) {
+      .btn-download:hover {
+        transform: scale(1.02);
+        box-shadow: 0 6px 25px rgba(0, 242, 254, 0.45);
+      }
+    }
+    .btn-download:active {
+      opacity: 0.85;
     }
 
     .btn-download-pc {
@@ -598,9 +607,12 @@
           <li><i class="fa-solid fa-check"></i> ব্যাকগ্রাউন্ড ডাউনলোড ও পজ/রেজ্যুম সাপোর্ট</li>
           <li><i class="fa-solid fa-check"></i> ২০০+ লাইভ টিভি চ্যানেল সম্পূর্ণ ফ্রি</li>
         </ul>
-        <a href="/download/apk" class="btn-download">
-          <i class="fa-solid fa-download"></i> মোবাইল APK ডাউনলোড
+        <a href="/download/FOBS_TV_v3.3.4.apk" download="FOBS_TV_v3.3.4.apk" class="btn-download" onclick="return triggerMobileApkDownload(event, this)">
+          <i class="fa-solid fa-download"></i> মোবাইল APK ডাউনলোড (v3.3.4)
         </a>
+        <div id="dlFallbackHint" style="display:none; margin-top:10px; font-size:12px; color:#bae6fd; text-align:center;">
+          ডাউনলোড শুরু না হলে ব্রাউজারের <b>Open in Chrome</b> দিয়ে খুলুন অথবা <a href="/download/apk" style="color:#00f2fe; text-decoration:underline;">এখানে চাপুন</a>।
+        </div>
       </div>
 
       <!-- 2. Android TV -->
@@ -793,5 +805,24 @@
       <p>© 2026 FOBS TV Team. All rights reserved.</p>
     </footer>
   </div>
+  <script>
+    function triggerMobileApkDownload(e, el) {
+      try {
+        var hint = document.getElementById('dlFallbackHint');
+        if (hint) hint.style.display = 'block';
+        if (el) {
+          el.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> ডাউনলোড শুরু হচ্ছে...';
+          setTimeout(function() {
+            el.innerHTML = '<i class="fa-solid fa-download"></i> আবার ডাউনলোড করুন (v3.3.4)';
+          }, 3500);
+        }
+        if (e && e.preventDefault) e.preventDefault();
+        window.location.assign('/download/FOBS_TV_v3.3.4.apk?_t=' + Date.now());
+        return false;
+      } catch (_) {
+        return true;
+      }
+    }
+  </script>
 </body>
 </html>
