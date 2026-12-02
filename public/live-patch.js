@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.2.3 - 2nd-Video Clean Reset + Download Modal Anti-Blink + Legacy Force-Update (< v3.3.4)
+// FOBS TV Live OTA Patch v3.2.4 - Search Clear Button + 2nd-Video Clean Reset + Download Modal Anti-Blink + Legacy Force-Update (< v3.3.4)
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.2.3';
+  window.FOBS_LIVE_PATCH_VERSION = '3.2.4';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -114,6 +114,74 @@
         #downloadsOverlay, #downloadsView { z-index: 10000025 !important; }
       `;
       document.head.appendChild(st);
+    }
+
+    // 1c. Search bar 1-tap clear (×) button so users don't need Select All -> Cut
+    const searchInput = document.getElementById('searchInput');
+    const searchWrapper = searchInput ? searchInput.closest('.search-bar-wrapper') : null;
+    if (searchInput && searchWrapper && !document.getElementById('fobsSearchClearBtn')) {
+      if (!document.getElementById('fobsSearchClearStyle')) {
+        const cst = document.createElement('style');
+        cst.id = 'fobsSearchClearStyle';
+        cst.textContent = `
+          .search-bar-wrapper { position: relative !important; }
+          #fobsSearchClearBtn {
+            display: none;
+            align-items: center;
+            justify-content: center;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            border: none;
+            background: rgba(255,255,255,0.16);
+            color: #f3f4f6;
+            font-size: 17px;
+            font-weight: 700;
+            line-height: 1;
+            cursor: pointer;
+            flex-shrink: 0;
+            margin-right: 4px;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+          }
+          #fobsSearchClearBtn:active {
+            background: rgba(255,255,255,0.3);
+            transform: scale(0.92);
+          }
+        `;
+        document.head.appendChild(cst);
+      }
+      const clearBtn = document.createElement('button');
+      clearBtn.id = 'fobsSearchClearBtn';
+      clearBtn.type = 'button';
+      clearBtn.setAttribute('aria-label', 'Clear search');
+      clearBtn.textContent = '×';
+      const searchBtn = searchWrapper.querySelector('.search-btn');
+      if (searchBtn) searchWrapper.insertBefore(clearBtn, searchBtn);
+      else searchWrapper.appendChild(clearBtn);
+
+      const syncClearVisibility = () => {
+        clearBtn.style.display = (searchInput.value && searchInput.value.length > 0) ? 'inline-flex' : 'none';
+      };
+      syncClearVisibility();
+      searchInput.addEventListener('input', syncClearVisibility);
+      searchInput.addEventListener('focus', syncClearVisibility);
+
+      let lastClearAt = 0;
+      const doClear = (e) => {
+        if (e) { e.preventDefault(); e.stopPropagation(); }
+        const now = Date.now();
+        if (now - lastClearAt < 180) return;
+        lastClearAt = now;
+        searchInput.value = '';
+        syncClearVisibility();
+        const recBox = document.getElementById('fobsSearchRecommendBox');
+        if (recBox) recBox.style.display = 'none';
+        searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+        searchInput.focus();
+      };
+      clearBtn.addEventListener('mousedown', doClear);
+      clearBtn.addEventListener('click', doClear);
     }
   }
 
