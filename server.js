@@ -3928,17 +3928,29 @@ app.get('/api/download', async (req, res) => {
   let response;
   try {
     try {
-      response = await axios({
-        method: 'GET',
-        url: downloadFetchUrl,
-        httpsAgent: streamHttpsAgent,
-        responseType: 'stream',
-        maxRedirects: 5,
-        timeout: 0,
-        headers: downloadHeaders,
-        validateStatus: (status) => (status >= 200 && status < 400) || status === 416
-      });
+      const dlAc = new AbortController();
+      const dlTimer = setTimeout(() => dlAc.abort(), 7000);
+      try {
+        response = await axios({
+          method: 'GET',
+          url: downloadFetchUrl,
+          httpsAgent: streamHttpsAgent,
+          responseType: 'stream',
+          signal: dlAc.signal,
+          maxRedirects: 5,
+          timeout: 0,
+          headers: downloadHeaders,
+          validateStatus: (status) => (status >= 200 && status < 400) || status === 416
+        });
+      } finally {
+        clearTimeout(dlTimer);
+      }
     } catch (initialErr) {
+      const isTimeout = initialErr.code === 'ECONNABORTED' || initialErr.code === 'ERR_CANCELED' || initialErr.code === 'ETIMEDOUT' || /timeout|aborted|canceled/i.test(initialErr.message || '');
+      if (isTimeout && downloadFetchUrl && downloadFetchUrl.startsWith('http') && !res.headersSent) {
+        console.warn(`[Download] Upstream connect timeout (${initialErr.message}), redirecting client directly: ${downloadFetchUrl.slice(0, 80)}`);
+        return res.redirect(302, downloadFetchUrl);
+      }
       const isMb = (
         (targetUrl && targetUrl.includes('/api/moviebox/stream')) ||
         downloadFetchUrl.includes('hakunaymatata') ||

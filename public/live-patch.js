@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.2.2 - Surgical 2nd-Video Clean Reset + Legacy Force-Update (< v3.3.4)
+// FOBS TV Live OTA Patch v3.2.3 - 2nd-Video Clean Reset + Download Modal Anti-Blink + Legacy Force-Update (< v3.3.4)
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.2.2';
+  window.FOBS_LIVE_PATCH_VERSION = '3.2.3';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -93,6 +93,27 @@
         return _origPlay.apply(this, arguments);
       };
       window.playMedia._fobsFastSwitch = true;
+    }
+
+    // 1b. Fix In-App Download Options Modal blinking up/down & ensure Downloads view sits above player
+    if (!document.getElementById('fobsDlModalNoBlinkStyle')) {
+      const st = document.createElement('style');
+      st.id = 'fobsDlModalNoBlinkStyle';
+      st.textContent = `
+        #downloadOptionsModal { z-index: 10000025 !important; }
+        #downloadOptionsModal .download-modal-sheet { animation: none !important; transform: none !important; }
+        #dlEpisodesScrollList { overflow-anchor: none !important; -webkit-overflow-scrolling: touch !important; }
+        #downloadOptionsModal .dl-q-tab,
+        #downloadOptionsModal .dl-ep-item,
+        #downloadOptionsModal .btn-start-download,
+        #downloadOptionsModal .dl-season-btn {
+          touch-action: manipulation !important;
+          -webkit-tap-highlight-color: transparent !important;
+          transition: none !important;
+        }
+        #downloadsOverlay, #downloadsView { z-index: 10000025 !important; }
+      `;
+      document.head.appendChild(st);
     }
   }
 
