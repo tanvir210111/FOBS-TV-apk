@@ -2440,7 +2440,10 @@ function filterUsersTable(resetPage = true) {
     if (userAudienceFilter === 'app' && getUserCategory(u) !== 'app') return false;
     if (userAudienceFilter === 'tv' && getUserCategory(u) !== 'tv') return false;
     if (userAudienceFilter === 'exe' && getUserCategory(u) !== 'exe') return false;
-    if (userAudienceFilter === 'registered' && u.type !== 'Registered Member') return false;
+    if (userAudienceFilter === 'registered') {
+      const isReg = u.type === 'Registered Member' || (u.email && u.email.includes('@') && u.email !== 'Google User' && !u.email.includes('@placeholder.'));
+      if (!isReg) return false;
+    }
     if (userAudienceFilter === 'devices' && u.type === 'Registered Member') return false;
     if (userAudienceFilter === 'online' && !u.isOnline && u.status !== 'Online Now') return false;
 

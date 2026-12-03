@@ -200,10 +200,38 @@ function getLocalUsersMap() {
   return {};
 }
 
+function pickHighestAppVersion(...versions) {
+  const parseVer = (v) => {
+    const s = String(v || '').replace(/^v/i, '').trim();
+    const m = s.match(/(\d+)\.(\d+)\.(\d+)/);
+    if (!m) return null;
+    return [parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3], 10), `${m[1]}.${m[2]}.${m[3]}`];
+  };
+  let best = null;
+  let fallback = '';
+  for (const raw of versions) {
+    if (!raw) continue;
+    const s = String(raw).replace(/^v/i, '').trim();
+    if (!fallback && s && s !== 'Older Version') fallback = s;
+    const pv = parseVer(s);
+    if (!pv) continue;
+    if (!best || pv[0] > best[0] || (pv[0] === best[0] && pv[1] > best[1]) || (pv[0] === best[0] && pv[1] === best[1] && pv[2] > best[2])) {
+      best = pv;
+    }
+  }
+  return best ? best[3] : (fallback || '3.2.0');
+}
+
+function atomicWriteJsonSync(filePath, data) {
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf8');
+  fs.renameSync(tmpPath, filePath);
+}
+
 function saveLocalUsersMap(map) {
   try {
-    fs.writeFileSync(USERS_LOCAL_FILE, JSON.stringify(map, null, 2), 'utf8');
-    fs.writeFileSync(USERS_FILE, JSON.stringify(map, null, 2), 'utf8');
+    atomicWriteJsonSync(USERS_LOCAL_FILE, map);
+    atomicWriteJsonSync(USERS_FILE, map);
   } catch (e) {
     console.error('Error saving users file:', e.message);
   }
@@ -277,15 +305,18 @@ function recordDevice({ deviceId, ip = '', userAgent = '', platform = 'Android',
       resolvedPlatform = 'Android Mobile';
     }
     existing.platform = resolvedPlatform;
-    existing.appVersion = appVersion ? appVersion.replace(/^v/, '') : (isModern ? '3.2.0' : 'Older Version');
+    const cleanIncomingVer = appVersion ? String(appVersion).replace(/^v/i, '').trim() : '';
+    existing.appVersion = cleanIncomingVer
+      ? pickHighestAppVersion(cleanIncomingVer, existing.appVersion)
+      : (existing.appVersion || (isModern ? '3.2.0' : 'Older Version'));
     if (userId) existing.userId = userId;
     if (userEmail && userEmail.includes('@')) existing.userEmail = userEmail;
     if (userName && userName !== 'User' && userName !== 'App Member') existing.userName = userName;
     devices[cleanId] = existing;
     
-    fs.writeFileSync(DEVICES_LOCAL_FILE, JSON.stringify(devices, null, 2), 'utf8');
+    atomicWriteJsonSync(DEVICES_LOCAL_FILE, devices);
     try {
-      fs.writeFileSync(DEVICES_FILE, JSON.stringify(devices, null, 2), 'utf8');
+      atomicWriteJsonSync(DEVICES_FILE, devices);
     } catch(e) {}
 
     if (userId || userEmail || cleanId) {
@@ -422,8 +453,8 @@ async function getUserStats() {
         const normalizeKey = (u) => {
           let gid = (u.googleId || '').replace(/^usr_usr_/, 'usr_');
           let oid = u._id ? u._id.toString() : '';
-          let em = (u.email && u.email.includes('@') && u.email !== 'Google User') ? u.email.trim().toLowerCase() : '';
-          return gid || em || oid;
+          let em = (u.email && u.email.includes('@') && u.email !== 'Google User' && !u.email.includes('@placeholder.')) ? u.email.trim().toLowerCase() : '';
+          return em || gid || oid;
         };
 
         for (const u of rawRegisteredUsers) {
@@ -447,6 +478,7 @@ async function getUserStats() {
               ...u,
               email: resolvedEmail,
               name: resolvedName,
+              appVersion: pickHighestAppVersion(u.appVersion, existing.appVersion),
               watchlist: Array.isArray(u.watchlist) && u.watchlist.length > 0 ? u.watchlist : (existing.watchlist || []),
               history: Array.isArray(u.history) && u.history.length > 0 ? u.history : (existing.history || []),
               lastLogin: (new Date(u.lastLogin || 0) > new Date(existing.lastLogin || 0)) ? u.lastLogin : (existing.lastLogin || u.lastLogin)
@@ -573,6 +605,8 @@ async function getUserStats() {
       }
     }
 
+    linkedDevices.sort((a, b) => new Date(b.lastActive || 0).getTime() - new Date(a.lastActive || 0).getTime());
+
     // Determine presence: check if user or any linked device is online
     let activePres = userPresenceMap.get(uGid) || userPresenceMap.get(uId);
     if (!activePres || !activePres.isOnline) {
@@ -622,7 +656,7 @@ async function getUserStats() {
       platform: primaryPlatform,
       deviceModel: primaryModel,
       ip: cleanIp,
-      appVersion: (activePres && activePres.appVersion) || (linkedDevices[0] && linkedDevices[0].appVersion) || u.appVersion || '3.2.0',
+      appVersion: pickHighestAppVersion(activePres && activePres.appVersion, linkedDevices[0] && linkedDevices[0].appVersion, u.appVersion),
       versionVerified: true,
       linkedDevices,
       devicesCount: linkedDevices.length,
@@ -652,6 +686,14 @@ async function getUserStats() {
     if (guestDevicesMap.has(guestKey)) {
       const existing = guestDevicesMap.get(guestKey);
       existing.sessionCount = (existing.sessionCount || 1) + 1;
+      existing.appVersion = pickHighestAppVersion(d.appVersion, existing.appVersion);
+      if (d.userEmail && d.userEmail.includes('@') && !d.userEmail.includes('@placeholder.')) {
+        existing.email = d.userEmail.trim().toLowerCase();
+        existing.type = 'Registered Member';
+      }
+      if (d.userName && d.userName !== 'User' && d.userName !== 'App Member') {
+        existing.name = d.userName;
+      }
       if (new Date(dLastActive).getTime() > new Date(existing.lastActive).getTime()) {
         existing.lastActive = dLastActive;
         existing.lastActiveAgo = isOnline ? 'Active Now' : formatRelativeTime(dLastActive);
@@ -1181,7 +1223,7 @@ async function syncUserEmail({ userId, email, name, appVersion }) {
   if (user) {
     user.email = cleanEmail;
     if (cleanName && (!user.name || user.name === 'User' || user.name === 'Registered Member')) user.name = cleanName;
-    if (appVersion) user.appVersion = appVersion;
+    user.appVersion = pickHighestAppVersion(appVersion, user.appVersion);
     user.lastLogin = new Date().toISOString();
     usersMap[targetKey] = user;
     saveLocalUsersMap(usersMap);
@@ -1191,7 +1233,7 @@ async function syncUserEmail({ userId, email, name, appVersion }) {
       googleId: targetKey,
       email: cleanEmail,
       name: cleanName,
-      appVersion: appVersion || '3.2.0',
+      appVersion: appVersion ? String(appVersion).replace(/^v/i, '') : '3.2.0',
       createdAt: new Date().toISOString(),
       lastLogin: new Date().toISOString(),
       watchlist: [],
@@ -1202,13 +1244,15 @@ async function syncUserEmail({ userId, email, name, appVersion }) {
 
   if (isMongoConnected && User) {
     try {
+      const existingDoc = await User.findOne({ $or: [{ googleId: altKey1 }, { googleId: altKey2 }, { googleId: altKey3 }, { email: cleanEmail }, { _id: targetKey }] }).lean();
+      const mergedVer = pickHighestAppVersion(appVersion, existingDoc?.appVersion);
       await User.updateOne(
-        { $or: [{ googleId: altKey1 }, { googleId: altKey2 }, { googleId: altKey3 }, { _id: targetKey }] },
+        { $or: [{ googleId: altKey1 }, { googleId: altKey2 }, { googleId: altKey3 }, { email: cleanEmail }, { _id: targetKey }] },
         { 
           $set: { 
             email: cleanEmail, 
             name: cleanName,
-            appVersion: appVersion || '3.2.0',
+            appVersion: mergedVer,
             lastLogin: new Date()
           } 
         }

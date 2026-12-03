@@ -5448,12 +5448,13 @@ app.post('/api/app-ping', async (req, res) => {
       });
     }
 
-    if (userId && userEmail && userEmail.includes('@')) {
+    if (userEmail && userEmail.includes('@')) {
+      const effectiveUid = userId || ('usr_' + crypto.createHash('md5').update(userEmail.trim().toLowerCase()).digest('hex').substring(0, 16));
       await dbService.syncUserEmail({
-        userId,
+        userId: effectiveUid,
         email: userEmail,
         name: userName,
-        appVersion
+        appVersion: appVersion || req.headers['x-app-version'] || ''
       }).catch(() => { });
     }
 
