@@ -5777,9 +5777,10 @@ function renderCuratorList() {
     return `
       <tr style="border-bottom: 1px solid rgba(255,255,255,0.04);">
         <td style="text-align: center;">
-          <span style="display: inline-block; width: 34px; height: 34px; line-height: 34px; border-radius: 8px; font-weight: 800; font-size: 14px; background: ${rankBadgeColor}; color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.4);">
-            #${rank}
-          </span>
+          <input type="number" min="1" max="${Math.min(30, list.length)}" value="${rank}"
+            onchange="setCuratorRank(${index}, this.value)"
+            title="Type serial number (1, 2, 3...) and press Enter"
+            style="width: 48px; height: 34px; text-align: center; border-radius: 8px; font-weight: 800; font-size: 14px; background: ${rankBadgeColor}; color: #fff; border: 1px solid rgba(255,255,255,0.25); outline: none;">
         </td>
         <td>
           <img src="${getOptimizedImageUrl(poster)}" style="width: 44px; height: 60px; object-fit: cover; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1);" onerror="this.src='assets/fobs_logo.png'">
@@ -5823,6 +5824,21 @@ function renderCuratorList() {
   }).join('');
 }
 
+function setCuratorRank(index, newRankVal) {
+  const cat = state.activeCuratorCategory || 'movies';
+  const list = state.curatedRankings[cat] || [];
+  const targetIdx = Math.max(0, Math.min(list.length - 1, (parseInt(newRankVal, 10) || 1) - 1));
+  if (index < 0 || index >= list.length || index === targetIdx) {
+    renderCuratorList();
+    return;
+  }
+  const [moved] = list.splice(index, 1);
+  list.splice(targetIdx, 0, moved);
+  renderCuratorList();
+  showToast(`Moved to #${targetIdx + 1}! Click "Save Top 30 Rankings" to apply.`, 'info');
+}
+window.setCuratorRank = setCuratorRank;
+
 function moveCuratorItem(index, dir) {
   const cat = state.activeCuratorCategory || 'movies';
   const list = state.curatedRankings[cat] || [];
@@ -5845,30 +5861,35 @@ function removeCuratorItem(index) {
   }
 }
 
-function searchCuratorCandidates(query) {
+function searchCuratorCandidates(query, showRecent = false) {
   const dropdown = document.getElementById('curator-search-dropdown');
   if (!dropdown) return;
 
   const q = (query || '').toLowerCase().trim();
-  if (q.length < 2) {
+  if (!showRecent && q.length < 1) {
     dropdown.style.display = 'none';
     dropdown.innerHTML = '';
     return;
   }
 
-  const all = [...(state.movies || []), ...(state.series || [])];
+  const all = [
+    ...(state.movies || []).map(m => ({ ...m, _isSer: false })),
+    ...(state.series || []).map(s => ({ ...s, _isSer: true }))
+  ];
   const cat = state.activeCuratorCategory || 'movies';
-  const currentList = new Set(state.curatedRankings[cat] || []);
+  const currentList = new Set((state.curatedRankings[cat] || []).map(x => String(x)));
 
   const matches = all.filter(item => {
     const t = (item.title || '').toLowerCase();
     const ind = (item.industry || '').toLowerCase();
     const c = (item.category || '').toLowerCase();
-    if (cat === 'movies' && item.type === 'series') return false;
-    if (cat === 'series' && item.type !== 'series') return false;
-    if (cat === 'anime' && !c.includes('anime') && !ind.includes('anime')) return false;
-    return t.includes(q) || ind.includes(q);
-  }).slice(0, 10);
+    const itemId = String(item.id || '').toLowerCase();
+    if (cat === 'movies' && item._isSer) return false;
+    if (cat === 'series' && !item._isSer) return false;
+    if (cat === 'anime' && !c.includes('anime') && !ind.includes('anime') && !t.includes('anime')) return false;
+    if (!q) return true;
+    return t.includes(q) || ind.includes(q) || c.includes(q) || itemId.includes(q);
+  }).slice(0, 15);
 
   if (matches.length === 0) {
     dropdown.innerHTML = '<div style="padding: 10px; color: #64748b; font-size: 12px; text-align: center;">No catalog items matching "' + escapeHtml(q) + '"</div>';

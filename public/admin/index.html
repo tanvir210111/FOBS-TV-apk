@@ -862,7 +862,8 @@
               <i class="fa-solid fa-magnifying-glass" style="color: #f97316;"></i>
               <input type="text" id="curator-search-input" class="form-input"
                 placeholder="Search any movie or TV series title to add to this Top 30 list..." style="flex: 1;"
-                oninput="searchCuratorCandidates(this.value)">
+                onfocus="searchCuratorCandidates(this.value, true)"
+                oninput="searchCuratorCandidates(this.value, true)">
               <button type="button" class="btn-secondary"
                 onclick="document.getElementById('curator-search-input').value=''; searchCuratorCandidates('');">Clear</button>
             </div>
