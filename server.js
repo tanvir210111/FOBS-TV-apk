@@ -4699,6 +4699,10 @@ app.get('/api/auth/me', authService.authenticateToken, async (req, res) => {
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
     }
+    const reqVer = req.headers['x-app-version'] || req.query.v || '';
+    if (reqVer && user.email) {
+      dbService.syncUserEmail({ userId: user.googleId, email: user.email, name: user.name, appVersion: reqVer }).catch(() => {});
+    }
     res.json({
       googleId: user.googleId,
       email: user.email,

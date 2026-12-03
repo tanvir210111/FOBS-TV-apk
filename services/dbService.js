@@ -47,6 +47,16 @@ function recordPresence({ viewerId, userId = '', userEmail = '', userName = '', 
   if (viewerId && viewerId !== id) userPresenceMap.set(viewerId, updated);
   if (userId && userId !== id) userPresenceMap.set(userId, updated);
 
+  if (isRedisConnected && redis) {
+    try {
+      const jsonStr = JSON.stringify(updated);
+      redis.hset('fobs:presence', id, jsonStr).catch(() => {});
+      if (viewerId && viewerId !== id) redis.hset('fobs:presence', viewerId, jsonStr).catch(() => {});
+      if (userId && userId !== id) redis.hset('fobs:presence', userId, jsonStr).catch(() => {});
+      redis.expire('fobs:presence', 300).catch(() => {});
+    } catch (_) {}
+  }
+
   try {
     updateUserLastActive(userId, userEmail, viewerId || id);
   } catch (_) {}
@@ -72,6 +82,15 @@ function recordLeave({ viewerId = '', userId = '' }) {
   userPresenceMap.set(id, updated);
   if (viewerId) userPresenceMap.set(viewerId, updated);
   if (userId) userPresenceMap.set(userId, updated);
+
+  if (isRedisConnected && redis) {
+    try {
+      const jsonStr = JSON.stringify(updated);
+      redis.hset('fobs:presence', id, jsonStr).catch(() => {});
+      if (viewerId) redis.hset('fobs:presence', viewerId, jsonStr).catch(() => {});
+      if (userId) redis.hset('fobs:presence', userId, jsonStr).catch(() => {});
+    } catch (_) {}
+  }
 
   presenceEmitter.emit('presence_update', updated);
   return updated;
@@ -441,6 +460,29 @@ function tryRecoverEmailFromGoogleId(googleId, name) {
 }
 
 async function getUserStats() {
+  // Merge cross-worker Redis presence so all 8 PM2 workers see 100% of online users & live currentMedia
+  if (isRedisConnected && redis) {
+    try {
+      const rawPres = await redis.hgetall('fobs:presence');
+      const now = Date.now();
+      if (rawPres && typeof rawPres === 'object') {
+        for (const [pk, pv] of Object.entries(rawPres)) {
+          try {
+            const parsed = JSON.parse(pv);
+            if (parsed && parsed.lastPing) {
+              parsed.isOnline = Boolean(parsed.isOnline && (now - parsed.lastPing <= 75000));
+              if (!parsed.isOnline) parsed.currentMedia = null;
+              const cur = userPresenceMap.get(pk);
+              if (!cur || (parsed.lastPing >= (cur.lastPing || 0))) {
+                userPresenceMap.set(pk, parsed);
+              }
+            }
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+  }
+
   const usersMap = getLocalUsersMap();
   const devicesMap = getDevicesMap();
   let rawRegisteredUsers = Object.values(usersMap);

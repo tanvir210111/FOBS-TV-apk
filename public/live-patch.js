@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.4.0 - Bulletproof Offline Subtitles + Full-URL Series Retry + 45s Sub Fetch
+// FOBS TV Live OTA Patch v3.4.1 - Real-Time 20s Presence & Live Watching Heartbeat + Offline Subs + Series Retry
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.4.0';
+  window.FOBS_LIVE_PATCH_VERSION = '3.4.1';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -1636,6 +1636,87 @@
       }
       return _prevSubFetch(input, init);
     };
+  }
+
+  // 1q. Real-Time 20s Presence, Registered Member Version Sync & Live Watching Heartbeat
+  if (window._fobsLivePresenceVer !== '3.4.1') {
+    window._fobsLivePresenceVer = '3.4.1';
+    const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+
+    const sendLivePresencePing = () => {
+      try {
+        let pingViewerId = localStorage.getItem('fobs_viewer_uuid');
+        if (!pingViewerId) {
+          pingViewerId = 'v_' + Math.random().toString(36).substring(2, 10);
+          localStorage.setItem('fobs_viewer_uuid', pingViewerId);
+        }
+        const appVer = window.CURRENT_APP_VERSION_NAME || window.FOBS_APP_VERSION || '3.3.4';
+        const ua = navigator.userAgent || '';
+        let platform = 'Android Mobile';
+        if ((window.process && window.process.type) || ua.includes('FOBS-TV-PC-App') || ua.includes('Electron')) {
+          platform = 'EXE (Windows PC)';
+        } else if (ua.includes('Android TV') || ua.includes('Leanback') || ua.includes('SmartTV')) {
+          platform = 'Android TV';
+        }
+
+        let user = null;
+        try { user = JSON.parse(localStorage.getItem('fobs_user') || 'null'); } catch (_) {}
+        if (!user && window.currentUser) user = window.currentUser;
+
+        let currentMedia = null;
+        const po = document.getElementById('playerOverlay');
+        const vp = document.getElementById('mainVideoPlayer');
+        const curM = window.appState && window.appState.currentMedia;
+        if (po && po.classList.contains('open') && curM && curM.title) {
+          currentMedia = {
+            id: curM.id || '',
+            title: curM.title,
+            type: curM.type || 'movie',
+            season: window.appState.currentSeason || curM.season || null,
+            episode: window.appState.currentEpisodeNumber || curM.episode || null,
+            isPlaying: vp ? !vp.paused : true
+          };
+        }
+
+        const payload = {
+          viewerId: pingViewerId,
+          platform,
+          appVersion: String(appVer).replace(/^v/i, ''),
+          currentMedia
+        };
+        if (user && (user.email || user.googleId || user.id)) {
+          payload.userId = user.googleId || user.id || '';
+          payload.userEmail = user.email || '';
+          payload.userName = user.name || '';
+        }
+
+        fetch(`${apiBase}/api/app-ping`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-app-version': String(appVer).replace(/^v/i, '')
+          },
+          body: JSON.stringify(payload)
+        }).catch(() => {});
+      } catch (_) {}
+    };
+
+    window.sendLivePresencePing = sendLivePresencePing;
+    setTimeout(sendLivePresencePing, 600);
+    setTimeout(sendLivePresencePing, 3000);
+    setInterval(sendLivePresencePing, 20000);
+
+    ['playMedia', 'playDownloadedMedia', 'closePlayer', 'loginUserSuccess'].forEach(fn => {
+      if (typeof window[fn] === 'function' && !window[fn]._fobsPresPing) {
+        const origFn = window[fn];
+        window[fn] = function () {
+          const r = origFn.apply(this, arguments);
+          setTimeout(sendLivePresencePing, 350);
+          return r;
+        };
+        window[fn]._fobsPresPing = true;
+      }
+    });
   }
 
   // 2. Legacy Force Update Popup ONLY for versions < 3.3.4
