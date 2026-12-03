@@ -856,7 +856,7 @@
         </div>
 
         <!-- Add Item Search Bar -->
-        <div class="card glass" style="margin-bottom: 16px; padding: 14px 18px;">
+        <div class="card glass" style="margin-bottom: 16px; padding: 14px 18px; overflow: visible !important; position: relative; z-index: 50;">
           <div style="position: relative;">
             <div style="display: flex; gap: 10px; align-items: center;">
               <i class="fa-solid fa-magnifying-glass" style="color: #f97316;"></i>
@@ -865,11 +865,11 @@
                 onfocus="searchCuratorCandidates(this.value, true)"
                 oninput="searchCuratorCandidates(this.value, true)">
               <button type="button" class="btn-secondary"
-                onclick="document.getElementById('curator-search-input').value=''; searchCuratorCandidates('');">Clear</button>
+                onclick="document.getElementById('curator-search-input').value=''; searchCuratorCandidates('', false);">Clear</button>
             </div>
             <!-- Live Search Candidate Results Dropdown -->
             <div id="curator-search-dropdown"
-              style="display: none; position: absolute; top: 100%; left: 0; right: 0; background: #0f172a; border: 1px solid rgba(249, 115, 22, 0.35); box-shadow: 0 10px 30px rgba(0,0,0,0.8); border-radius: 10px; margin-top: 6px; max-height: 280px; overflow-y: auto; z-index: 1000; padding: 6px;">
+              style="display: none; position: relative; background: #0f172a; border: 1px solid rgba(249, 115, 22, 0.35); box-shadow: 0 10px 30px rgba(0,0,0,0.8); border-radius: 10px; margin-top: 8px; max-height: 300px; overflow-y: auto; z-index: 1000; padding: 6px;">
             </div>
           </div>
         </div>
