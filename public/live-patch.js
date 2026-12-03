@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.4.1 - Real-Time 20s Presence & Live Watching Heartbeat + Offline Subs + Series Retry
+// FOBS TV Live OTA Patch v3.4.2 - Live TV Multi-Server Pills (Server 1, 2, 3...) + 20s Presence & Offline Subs
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.4.1';
+  window.FOBS_LIVE_PATCH_VERSION = '3.4.2';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -1717,6 +1717,129 @@
         window[fn]._fobsPresPing = true;
       }
     });
+  }
+
+  // 1b. Live TV Multi-Server Pills (Server 1, Server 2, Server 3...) in #seriesEpisodesWrapper
+  if (!window._fobsLiveTvMultiServerPatch) {
+    window._fobsLiveTvMultiServerPatch = true;
+
+    const getApiBaseSafe = () => {
+      try {
+        if (typeof window.getApiBaseUrl === 'function') {
+          const b = window.getApiBaseUrl();
+          if (b) return b;
+        }
+      } catch (_) {}
+      return window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
+    };
+
+    const resolveLiveServerUrl = (raw) => {
+      const u = String(raw || '').trim();
+      if (!u) return '';
+      if (u.startsWith('http://') && window.location.protocol === 'https:') {
+        return `${getApiBaseSafe()}/api/live-proxy?url=${encodeURIComponent(u)}`;
+      }
+      return u;
+    };
+
+    const renderLiveTvPillsOta = (servers, activeIndex = 0) => {
+      const wrapper = document.getElementById('seriesEpisodesWrapper');
+      const row = document.getElementById('episodesListRow');
+      if (!wrapper || !row || !Array.isArray(servers) || servers.length === 0) return;
+      wrapper.style.setProperty('display', 'block', 'important');
+      row.innerHTML = servers.map((_, idx) => `
+        <button class="ep-pill ep-wide ${idx === activeIndex ? 'active' : ''}" onclick="selectLiveTvServer(${idx})">
+          Server ${idx + 1}
+        </button>
+      `).join('');
+    };
+
+    window.renderLiveTvServerPills = renderLiveTvPillsOta;
+    window.selectLiveTvServer = function (idx) {
+      const st = window.appState;
+      const media = st && st.currentMedia;
+      if (!media || media.type !== 'liveTv' || !Array.isArray(media.servers) || !media.servers[idx]) return;
+      st.activeServerIndex = idx;
+      renderLiveTvPillsOta(media.servers, idx);
+      const srv = media.servers[idx];
+      if (srv && srv.url && typeof window.playStreamUrl === 'function') {
+        window.playStreamUrl(srv.url);
+        if (typeof window.showToast === 'function') window.showToast(`📡 Server ${idx + 1}`);
+      }
+    };
+
+    const patchLiveTvFunctions = () => {
+      if (typeof window.openLiveTvPlayer === 'function' && !window.openLiveTvPlayer._fobsMultiSrv) {
+        window.openLiveTvPlayer = function (id) {
+          const list = (window.appState && window.appState.content && window.appState.content.liveTv) || [];
+          const channel = list.find(t => t.id === id);
+          if (!channel) {
+            if (typeof window.showToast === 'function') window.showToast('চ্যানেলটি পাওয়া যায়নি।');
+            return;
+          }
+          const sourceServers = (Array.isArray(channel.servers) && channel.servers.length > 0)
+            ? channel.servers.filter(s => s && s.url)
+            : (channel.streamUrl ? [{ name: 'Server 1', url: channel.streamUrl, isDirect: true }] : []);
+
+          const mappedServers = sourceServers.map((s, idx) => ({
+            name: `Server ${idx + 1}`,
+            url: resolveLiveServerUrl(s.url),
+            rawUrl: s.url,
+            originalLabel: s.originalLabel || s.name || `Server ${idx + 1}`,
+            isDirect: true
+          }));
+
+          const firstUrl = (mappedServers[0] && mappedServers[0].url) || resolveLiveServerUrl(channel.streamUrl || '');
+          const langLabel = channel.language || 'Live';
+          const mockMedia = {
+            id: channel.id,
+            type: 'liveTv',
+            title: `${channel.title} [LIVE]`,
+            language: langLabel,
+            year: '2026',
+            country: channel.country || 'Live Stream',
+            genre: channel.category || 'Live TV',
+            rating: '9.9',
+            imdbRating: '9.9',
+            streamUrl: firstUrl,
+            rawStreamUrl: (mappedServers[0] && mappedServers[0].rawUrl) || channel.streamUrl || '',
+            poster: channel.logo || channel.poster || 'assets/channels/channels.svg',
+            servers: mappedServers,
+            audioTracks: [langLabel],
+            selectedAudio: langLabel
+          };
+
+          if (window.appState) window.appState.currentAudioTrack = langLabel;
+          const dubText = document.getElementById('currentDubText');
+          if (dubText) dubText.innerText = langLabel;
+
+          if (typeof window.openPlayer === 'function') {
+            window.openPlayer(mockMedia);
+            setTimeout(() => {
+              if (window.appState && window.appState.currentMedia && window.appState.currentMedia.type === 'liveTv') {
+                renderLiveTvPillsOta(mappedServers, 0);
+              }
+            }, 60);
+          }
+        };
+        window.openLiveTvPlayer._fobsMultiSrv = true;
+      }
+
+      if (typeof window.openPlayer === 'function' && !window.openPlayer._fobsLiveTvPillsHook) {
+        const origOpenPlayer = window.openPlayer;
+        window.openPlayer = function (media) {
+          const res = origOpenPlayer.apply(this, arguments);
+          if (media && media.type === 'liveTv' && Array.isArray(media.servers) && media.servers.length > 0) {
+            renderLiveTvPillsOta(media.servers, 0);
+          }
+          return res;
+        };
+        window.openPlayer._fobsLiveTvPillsHook = true;
+      }
+    };
+
+    patchLiveTvFunctions();
+    setTimeout(patchLiveTvFunctions, 800);
   }
 
   // 2. Legacy Force Update Popup ONLY for versions < 3.3.4

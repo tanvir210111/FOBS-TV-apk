@@ -5280,16 +5280,32 @@ function openLiveTvPlayer(id) {
     return;
   }
 
-  const rawUrl = channel.streamUrl || (channel.servers && channel.servers[0]?.url) || '';
   const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
-  const proxiedHls = `${apiBase}/api/live-proxy?url=${encodeURIComponent(rawUrl)}`;
-  const proxiedTs = `${apiBase}/api/live-proxy?url=${encodeURIComponent(rawUrl.replace(/\.m3u8$/i, '.ts'))}`;
-
   const langLabel = channel.language ? (channel.language.toLowerCase().includes('audio') ? channel.language : `${channel.language} Audio`) : 'Live Audio';
 
-  // Server 1 is Direct Stream (Instant playback, zero lag)
-  // Server 2 is High-Speed HTTPS Proxy (reliable across all mobile carriers and BDIX restrictions)
-  // Server 3 is MPEG-TS Live Stream
+  const resolveLiveUrl = (raw) => {
+    const u = String(raw || '').trim();
+    if (!u) return '';
+    if (u.startsWith('http://') && window.location.protocol === 'https:') {
+      return `${apiBase}/api/live-proxy?url=${encodeURIComponent(u)}`;
+    }
+    return u;
+  };
+
+  const sourceServers = (Array.isArray(channel.servers) && channel.servers.length > 0)
+    ? channel.servers.filter(s => s && s.url)
+    : (channel.streamUrl ? [{ name: 'Server 1', url: channel.streamUrl, isDirect: true }] : []);
+
+  const mappedServers = sourceServers.map((s, idx) => ({
+    name: `Server ${idx + 1}`,
+    url: resolveLiveUrl(s.url),
+    rawUrl: s.url,
+    originalLabel: s.originalLabel || s.name || `Server ${idx + 1}`,
+    isDirect: true
+  }));
+
+  const rawUrl = (mappedServers[0] && mappedServers[0].url) || resolveLiveUrl(channel.streamUrl || '');
+
   const mockMedia = {
     id: channel.id,
     type: 'liveTv',
@@ -5301,13 +5317,9 @@ function openLiveTvPlayer(id) {
     rating: '9.9',
     imdbRating: '9.9',
     streamUrl: rawUrl,
-    rawStreamUrl: rawUrl,
+    rawStreamUrl: (mappedServers[0] && mappedServers[0].rawUrl) || channel.streamUrl || '',
     poster: channel.logo || channel.poster || 'assets/channels/channels.svg',
-    servers: [
-      { name: 'Server 1 (Direct Stream)', url: rawUrl, isDirect: true },
-      { name: 'Server 2 (High-Speed Proxy)', url: proxiedHls, isDirect: true },
-      { name: 'Server 3 (MPEG-TS Live)', url: proxiedTs, isDirect: true }
-    ],
+    servers: mappedServers,
     audioTracks: [langLabel],
     selectedAudio: langLabel
   };
@@ -5733,7 +5745,14 @@ window.getMediaDisplayCountry = getMediaDisplayCountry;
       }, 600);
     }
   } else {
-    if (seriesEpisodesWrapper) seriesEpisodesWrapper.style.display = 'none';
+    if (media && media.type === 'liveTv' && Array.isArray(media.servers) && media.servers.length > 0) {
+      if (seriesEpisodesWrapper) seriesEpisodesWrapper.style.setProperty('display', 'block', 'important');
+      if (typeof renderLiveTvServerPills === 'function') {
+        renderLiveTvServerPills(media.servers, 0);
+      }
+    } else {
+      if (seriesEpisodesWrapper) seriesEpisodesWrapper.style.display = 'none';
+    }
     const nextBtn = document.getElementById('lsCenterNextEpBtn');
     if (nextBtn) nextBtn.style.display = 'none';
     appState.currentEpisode = null;
@@ -5832,6 +5851,33 @@ function renderServerPills(media) {
   const wrapper = document.getElementById('movieServersWrapper');
   if (wrapper) wrapper.style.display = 'none';
 }
+
+// Render Live TV Server Pills inside #seriesEpisodesWrapper (#episodesListRow)
+function renderLiveTvServerPills(servers, activeIndex = 0) {
+  const wrapper = document.getElementById('seriesEpisodesWrapper');
+  const row = document.getElementById('episodesListRow');
+  if (!wrapper || !row || !Array.isArray(servers) || servers.length === 0) return;
+  wrapper.style.setProperty('display', 'block', 'important');
+  row.innerHTML = servers.map((srv, idx) => `
+    <button class="ep-pill ep-wide ${idx === activeIndex ? 'active' : ''}" onclick="selectLiveTvServer(${idx})">
+      Server ${idx + 1}
+    </button>
+  `).join('');
+}
+
+function selectLiveTvServer(idx) {
+  const media = appState.currentMedia;
+  if (!media || media.type !== 'liveTv' || !Array.isArray(media.servers) || !media.servers[idx]) return;
+  appState.activeServerIndex = idx;
+  renderLiveTvServerPills(media.servers, idx);
+  const srv = media.servers[idx];
+  if (srv && srv.url) {
+    playStreamUrl(srv.url);
+    if (typeof showToast === 'function') showToast(`📡 Server ${idx + 1}`);
+  }
+}
+window.renderLiveTvServerPills = renderLiveTvServerPills;
+window.selectLiveTvServer = selectLiveTvServer;
 
 // Select Server Manually (no-op — single server mode)
 function selectServer(idx) {
