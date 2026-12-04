@@ -537,30 +537,40 @@ class SubtitleService {
       const resultsList = sRes.data?.results || [];
       if (resultsList.length > 0) {
         const normQ = cleanTitle.toLowerCase().replace(/[^a-z0-9]/g, '');
-        // Priority 1: Exact or substring title match with appropriate type
+        const targetYear = parseInt(String(year || '').slice(0, 4), 10) || 0;
+        const isCorrectType = (r) => {
+          const isTv = (r.type === 'tvseries' || r.type === 'series');
+          return isMovie ? (r.type === 'movie') : isTv;
+        };
+        const isYearOk = (r) => {
+          const ry = parseInt(String(r.releaseYear || r.year || '').slice(0, 4), 10) || 0;
+          if (!targetYear || !ry) return true;
+          return Math.abs(targetYear - ry) <= 1;
+        };
+
+        // Priority 1: Exact title + type + year
         let match = resultsList.find(r => {
           const rTitle = (r.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-          const isTv = (r.type === 'tvseries' || r.type === 'series');
-          const typeOk = isMovie ? (r.type === 'movie') : isTv;
-          return typeOk && (rTitle === normQ || rTitle.includes(normQ) || normQ.includes(rTitle));
+          return isCorrectType(r) && isYearOk(r) && rTitle === normQ;
         });
 
-        // Priority 2: Title match regardless of type
+        // Priority 2: Substring title + strict type + year
         if (!match) {
           match = resultsList.find(r => {
             const rTitle = (r.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-            return rTitle === normQ || rTitle.includes(normQ) || normQ.includes(rTitle);
+            return isCorrectType(r) && isYearOk(r) && (rTitle.includes(normQ) || normQ.includes(rTitle));
           });
         }
 
-        // Priority 3: Word overlap match (at least 2 significant words)
+        // Priority 3: Word overlap match (strict type + year, all significant words for short titles)
         if (!match) {
           const qWords = cleanTitle.toLowerCase().split(/\s+/).filter(w => w.length > 2);
           if (qWords.length > 0) {
             match = resultsList.find(r => {
+              if (!isCorrectType(r) || !isYearOk(r)) return false;
               const rTitle = (r.title || '').toLowerCase();
               const hit = qWords.filter(w => rTitle.includes(w));
-              return hit.length >= Math.min(2, qWords.length);
+              return hit.length >= (qWords.length <= 2 ? qWords.length : Math.min(2, qWords.length));
             });
           }
         }
@@ -575,12 +585,16 @@ class SubtitleService {
           const filterForEp = (list) => {
             if (!Array.isArray(list) || list.length === 0) return [];
             if (isMovie || epNum <= 0) return list;
-            const epRegex = new RegExp(`(?:episode|ep|e)[\\s._-]*0*${epNum}(?:[^0-9]|$)`, 'i');
+            const epRegex = new RegExp(`(?:s0*${seNum || 1}[\\s._-]*e0*${epNum}|(?:episode|ep|e)[\\s._-]*0*${epNum})(?:[^0-9]|$)`, 'i');
+            const seasonMentionRegex = /(?:season|s)[\s._-]*0*(\d+)/i;
             const exact = list.filter(s => {
+              const info = String(s.release_info || '');
+              const sm = info.match(seasonMentionRegex);
+              if (sm && seNum > 0 && parseInt(sm[1], 10) !== seNum) return false;
               if (s.episode && parseInt(s.episode, 10) === epNum) return true;
-              return epRegex.test(s.release_info || '');
+              return epRegex.test(info);
             });
-            return exact; // Never return mismatched episodes from another episode!
+            return exact; // Never return mismatched episodes or seasons!
           };
 
           if (bnRes.status === 'fulfilled' && Array.isArray(bnRes.value.data?.subtitles)) {
@@ -1480,43 +1494,71 @@ class SubtitleService {
   }
 
   findBestSemanticSyncOffset(esubCues, bsubCues, bsubEnLines) {
-    const eList = esubCues
+    const eList = (esubCues || [])
       .filter(c => c && c.text && !this.isCreditOrNonDialogue(c.text))
-      .slice(0, 80)
+      .slice(0, 350)
       .map(c => ({ start: Number(c.startTime ?? c.start ?? 0), text: c.text }));
 
-    const bList = bsubCues.slice(0, 40).map((c, idx) => ({
+    const bList = (bsubCues || []).map((c, idx) => ({
       start: Number(c.startTime ?? c.start ?? 0),
       text: c.text,
       en: bsubEnLines[idx] || '',
-      isCredit: this.isCreditOrNonDialogue(c.text) || this.isCreditOrNonDialogue(bsubEnLines[idx] || '')
+      isCredit: !c?.text || this.isCreditOrNonDialogue(c.text) || this.isCreditOrNonDialogue(bsubEnLines[idx] || '')
     }));
 
-    let best = null;
+    const candidates = [];
     for (let ei = 0; ei < eList.length; ei++) {
       for (let bi = 0; bi < bList.length; bi++) {
-        if (bList[bi].isCredit) continue;
+        if (bList[bi].isCredit || !bList[bi].en) continue;
         const sim1 = this.textSimilarity(eList[ei].text, bList[bi].en);
-        if (sim1 < 0.20) continue;
+        if (sim1 < 0.22) continue;
 
         const offset1 = eList[ei].start - bList[bi].start;
-        if (isNaN(offset1) || Math.abs(offset1) > 400) continue;
+        if (isNaN(offset1) || Math.abs(offset1) > 600) continue;
 
         let pairBonus = 0;
         if (ei + 1 < eList.length && bi + 1 < bList.length && !bList[bi + 1].isCredit) {
           const sim2 = this.textSimilarity(eList[ei + 1].text, bList[bi + 1].en);
           const offset2 = eList[ei + 1].start - bList[bi + 1].start;
           if (sim2 >= 0.18 && Math.abs(offset2 - offset1) < 2.5) {
-            pairBonus = 0.55 + sim2;
+            pairBonus = 0.65 + sim2;
           }
         }
-        const totalScore = sim1 + pairBonus - (bi * 0.01);
-        if (!best || totalScore > best.score) {
-          best = { score: totalScore, sim1, offset: offset1, eText: eList[ei].text, bEn: bList[bi].en, eStart: eList[ei].start, bStart: bList[bi].start };
-        }
+        candidates.push({
+          score: sim1 + pairBonus,
+          sim1,
+          offset: offset1,
+          eText: eList[ei].text,
+          bEn: bList[bi].en,
+          eStart: eList[ei].start,
+          bStart: bList[bi].start
+        });
       }
     }
-    return best;
+
+    if (candidates.length === 0) return null;
+
+    // Consensus RANSAC clustering: group candidate offsets within ±1.5s and pick strongest consensus
+    let bestCluster = null;
+    for (const c of candidates) {
+      const members = candidates.filter(m => Math.abs(m.offset - c.offset) <= 1.5);
+      const totalScore = members.reduce((acc, m) => acc + m.score, 0);
+      if (!bestCluster || totalScore > bestCluster.totalScore) {
+        const avgOffset = members.reduce((acc, m) => acc + m.offset * m.score, 0) / Math.max(0.01, totalScore);
+        const topMember = members.slice().sort((a, b) => b.score - a.score)[0];
+        bestCluster = {
+          totalScore,
+          hits: members.length,
+          offset: avgOffset,
+          score: Math.min(1.5, topMember.score + Math.min(0.4, (members.length - 1) * 0.08)),
+          eText: topMember.eText,
+          bEn: topMember.bEn,
+          eStart: topMember.eStart,
+          bStart: topMember.bStart
+        };
+      }
+    }
+    return bestCluster;
   }
 }
 

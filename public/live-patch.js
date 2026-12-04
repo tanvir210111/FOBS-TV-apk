@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.4.5 - FOBS Team Special Custom Subtitles + 4-Way Audio + Live TV Multi-Server
+// FOBS TV Live OTA Patch v3.4.6 - Auto-Sync + MX Manual Sync + bKash Donation + FOBS Team Special Subs
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.4.5';
+  window.FOBS_LIVE_PATCH_VERSION = '3.4.6';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -372,6 +372,177 @@
         window.playMedia._fobsResetUserPause = true;
       }
     }
+  }
+
+  // 1e. Auto-Sync + MX-Style Manual Sync + bKash Donation Buttons & Modals (OTA for all APKs)
+  if (!window._fobsSyncAndDonationPatch) {
+    window._fobsSyncAndDonationPatch = true;
+
+    window.autoSyncSubtitlesToVideo = async function () {
+      const st = window.appState || {};
+      const subSt = window.subtitleState || {};
+      const media = st.currentMedia;
+      if (!media || media.type === 'liveTv') return;
+      if (!subSt.cues || subSt.cues.length < 3) {
+        if (typeof window.showToast === 'function') window.showToast('প্রথমে একটি বাংলা বা ইংরেজি সাবটাইটেল সিলেক্ট করুন।');
+        return;
+      }
+      const btn = document.getElementById('btnSubAutoSync');
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" style="color:#00f2fe;"></i><span style="color:#00f2fe;">Syncing...</span>';
+      }
+      if (typeof window.showToast === 'function') {
+        window.showToast('⏳ ব্যাকগ্রাউন্ডে সাবটাইটেল Auto-Sync চলছে (১-২ মিনিট সময় লাগতে পারে)...');
+      }
+      try {
+        const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-'));
+        const se = isSeries ? (st.currentSeason || 1) : 0;
+        const ep = isSeries ? (st.currentEpisodeNumber || 1) : 0;
+        const subjectId = media.subjectId || media.mbSubjectId || (media.id || '').replace(/^mb-[sm]-/, '');
+        const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
+        const controller = new AbortController();
+        const t = setTimeout(() => controller.abort(), 180000);
+        const res = await fetch(`${apiBase}/api/subtitles/semantic-auto-sync`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            mediaId: media.id,
+            subjectId,
+            detailPath: media.detailPath || '',
+            title: media.title || '',
+            season: se,
+            episode: ep,
+            bsubCues: subSt.cues.slice(0, 450).map(c => ({ startTime: c.startTime ?? c.start ?? 0, endTime: c.endTime ?? c.end ?? 0, text: c.text || '' }))
+          })
+        });
+        clearTimeout(t);
+        const data = await res.json();
+        if (data && data.success && typeof data.offset === 'number') {
+          subSt.syncOffset = data.offset;
+          const vp = document.getElementById('mainVideoPlayer');
+          if (vp && typeof window.renderActiveSubtitleCue === 'function') {
+            window.renderActiveSubtitleCue((vp.currentTime || 0) + (st.streamSeekOffset || 0));
+          }
+          if (typeof window.showToast === 'function') {
+            window.showToast(`✅ সাবটাইটেল সিঙ্ক সম্পন্ন ও ক্লাউডে সেভ হয়েছে (${data.offset >= 0 ? '+' : ''}${data.offset.toFixed(1)}s)`);
+          }
+        } else if (typeof window.showToast === 'function') {
+          window.showToast('⚠️ অটো-সিঙ্ক ম্যাচ পাওয়া যায়নি, Manual Sync ব্যবহার করুন।');
+        }
+      } catch (_) {
+        if (typeof window.showToast === 'function') window.showToast('⚠️ Auto-Sync টাইমআউট হয়েছে, Manual Sync ব্যবহার করুন।');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-solid fa-bolt" style="color: #00f2fe;"></i><span style="color: #00f2fe; font-weight: 600;">Auto Sync</span>';
+        }
+      }
+    };
+
+    window.adjustManualSubSync = function (delta, reset = false) {
+      const subSt = window.subtitleState || {};
+      const st = window.appState || {};
+      subSt.syncOffset = reset ? 0 : Number(((subSt.syncOffset || 0) + delta).toFixed(2));
+      const valEl = document.getElementById('mxSyncOffsetVal');
+      const cur = Number(subSt.syncOffset || 0);
+      if (valEl) valEl.textContent = `${cur >= 0 ? '+' : ''}${cur.toFixed(1)}s`;
+      const vp = document.getElementById('mainVideoPlayer');
+      if (vp && typeof window.renderActiveSubtitleCue === 'function') {
+        window.renderActiveSubtitleCue((vp.currentTime || 0) + (st.streamSeekOffset || 0));
+      }
+    };
+
+    window.openManualSubSyncModal = function () {
+      let modal = document.getElementById('fobsManualSyncOverlay');
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'fobsManualSyncOverlay';
+        modal.style.cssText = 'position:fixed; left:50%; bottom:84px; transform:translateX(-50%); z-index:999999; width:min(94vw,380px); background:rgba(15,23,42,0.94); backdrop-filter:blur(14px); border:1px solid rgba(56,189,248,0.45); border-radius:16px; padding:14px 16px; color:#fff; box-shadow:0 16px 40px rgba(0,0,0,0.65);';
+        modal.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <div style="font-weight:700; font-size:14px; color:#38bdf8;"><i class="fa-solid fa-sliders"></i> Subtitle Synchronization (MX Style)</div>
+            <button onclick="document.getElementById('fobsManualSyncOverlay').style.display='none'" style="background:none; border:none; color:#94a3b8; font-size:18px; cursor:pointer;">&times;</button>
+          </div>
+          <div style="text-align:center; font-size:12.5px; color:#cbd5e1; margin-bottom:10px;">
+            Current Offset: <strong id="mxSyncOffsetVal" style="color:#00f2fe; font-size:15px;">0.0s</strong>
+          </div>
+          <div style="display:grid; grid-template-columns:repeat(6,1fr); gap:6px; margin-bottom:10px;">
+            <button onclick="adjustManualSubSync(-5)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">-5s</button>
+            <button onclick="adjustManualSubSync(-0.5)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">-0.5s</button>
+            <button onclick="adjustManualSubSync(-0.1)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">-0.1s</button>
+            <button onclick="adjustManualSubSync(0.1)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">+0.1s</button>
+            <button onclick="adjustManualSubSync(0.5)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">+0.5s</button>
+            <button onclick="adjustManualSubSync(5)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">+5s</button>
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <button onclick="adjustManualSubSync(0, true)" style="flex:1; padding:8px; border-radius:8px; border:1px solid rgba(255,255,255,0.16); background:rgba(239,68,68,0.16); color:#fca5a5; font-weight:600; font-size:12px;">Reset (0.0s)</button>
+            <button onclick="document.getElementById('fobsManualSyncOverlay').style.display='none'" style="flex:1; padding:8px; border-radius:8px; border:none; background:#0284c7; color:#fff; font-weight:700; font-size:12px;">Done</button>
+          </div>
+        `;
+        document.body.appendChild(modal);
+      }
+      modal.style.display = 'block';
+      const valEl = document.getElementById('mxSyncOffsetVal');
+      const cur = Number((window.subtitleState && window.subtitleState.syncOffset) || 0);
+      if (valEl) valEl.textContent = `${cur >= 0 ? '+' : ''}${cur.toFixed(1)}s`;
+    };
+
+    window.openDonationModal = function () {
+      let modal = document.getElementById('fobsDonationModal');
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'fobsDonationModal';
+        modal.style.cssText = 'position:fixed; inset:0; z-index:9999999; background:rgba(2,6,23,0.82); backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; padding:16px;';
+        modal.innerHTML = `
+          <div style="width:min(92vw,390px); background:#0f172a; border:1px solid rgba(226,19,110,0.45); border-radius:18px; padding:20px; color:#fff; text-align:center; box-shadow:0 20px 50px rgba(0,0,0,0.7);">
+            <div style="width:52px; height:52px; margin:0 auto 12px; border-radius:50%; background:rgba(226,19,110,0.18); display:flex; align-items:center; justify-content:center; font-size:24px; color:#e2136e;">
+              <i class="fa-solid fa-heart"></i>
+            </div>
+            <h3 style="margin:0 0 8px; font-size:18px; color:#fff;">Support FOBS TV ❤️</h3>
+            <p style="margin:0 0 14px; font-size:13px; line-height:1.6; color:#cbd5e1;">
+              প্রিয় দর্শক, FOBS TV সম্পূর্ণ ফ্রি ও বিজ্ঞাপনমুক্ত রাখতে আমাদের মাসিক সার্ভার ও হাই-স্পিড স্ট্রিমিং খরচ বহন করতে হয়। অ্যাপটি ভালোবাসলে ও আমাদের পাশে থাকতে চাইলে নিচের বিকাশ নাম্বারে সামান্য ডোনেশন করে সহায়তা করতে পারেন। আপনার ছোট্ট সহযোগিতাই আমাদের এগিয়ে যাওয়ার অনুপ্রেরণা!
+            </p>
+            <div style="background:rgba(226,19,110,0.12); border:1px solid rgba(226,19,110,0.35); border-radius:12px; padding:12px; margin-bottom:14px;">
+              <div style="font-size:12px; color:#f9a8d4; font-weight:600;">bKash (Send Money)</div>
+              <div style="font-size:22px; font-weight:800; letter-spacing:1px; color:#fff; margin:4px 0;">01742336906</div>
+              <button onclick="navigator.clipboard?.writeText('01742336906'); if(typeof showToast==='function') showToast('📋 bKash নাম্বার কপি হয়েছে: 01742336906');" style="margin-top:6px; padding:7px 14px; border-radius:8px; border:none; background:#e2136e; color:#fff; font-weight:700; font-size:12.5px; cursor:pointer;">
+                <i class="fa-regular fa-copy"></i> Copy Number
+              </button>
+            </div>
+            <button onclick="document.getElementById('fobsDonationModal').style.display='none'" style="width:100%; padding:10px; border-radius:10px; border:1px solid rgba(255,255,255,0.15); background:rgba(255,255,255,0.06); color:#cbd5e1; font-weight:600; cursor:pointer;">Close</button>
+          </div>
+        `;
+        document.body.appendChild(modal);
+      }
+      modal.style.display = 'flex';
+    };
+
+    const injectActionStripBtns = () => {
+      const reportBtn = document.getElementById('btnReportIssue');
+      if (!reportBtn || !reportBtn.parentNode) return;
+      if (!document.getElementById('btnSubManualSync')) {
+        const ms = document.createElement('button');
+        ms.className = 'action-strip-btn';
+        ms.id = 'btnSubManualSync';
+        ms.setAttribute('onclick', 'openManualSubSyncModal()');
+        ms.innerHTML = '<i class="fa-solid fa-sliders" style="color: #38bdf8;"></i><span>Manual Sync</span>';
+        reportBtn.parentNode.insertBefore(ms, reportBtn.nextSibling);
+      }
+      if (!document.getElementById('btnDonateSupport')) {
+        const dn = document.createElement('button');
+        dn.className = 'action-strip-btn';
+        dn.id = 'btnDonateSupport';
+        dn.setAttribute('onclick', 'openDonationModal()');
+        dn.style.cssText = 'background: rgba(226, 19, 110, 0.14); border-color: rgba(226, 19, 110, 0.4);';
+        dn.innerHTML = '<i class="fa-solid fa-heart" style="color: #e2136e;"></i><span style="color: #ff6b9d; font-weight: 600;">Donation</span>';
+        const afterEl = document.getElementById('btnSubManualSync') || reportBtn;
+        afterEl.parentNode.insertBefore(dn, afterEl.nextSibling);
+      }
+    };
+    injectActionStripBtns();
+    setTimeout(injectActionStripBtns, 1000);
   }
 
   // 1h. Live Admin Announcement Popup (/api/announcements/popup) + Cross/Dismiss + Like/Dislike/Comments
@@ -1523,6 +1694,177 @@
         window.playMedia._fobsIspFailover = true;
       }
     }
+  }
+
+  // 1e. Auto-Sync + MX-Style Manual Sync + bKash Donation Buttons & Modals (OTA for all APKs)
+  if (!window._fobsSyncAndDonationPatch) {
+    window._fobsSyncAndDonationPatch = true;
+
+    window.autoSyncSubtitlesToVideo = async function () {
+      const st = window.appState || {};
+      const subSt = window.subtitleState || {};
+      const media = st.currentMedia;
+      if (!media || media.type === 'liveTv') return;
+      if (!subSt.cues || subSt.cues.length < 3) {
+        if (typeof window.showToast === 'function') window.showToast('প্রথমে একটি বাংলা বা ইংরেজি সাবটাইটেল সিলেক্ট করুন।');
+        return;
+      }
+      const btn = document.getElementById('btnSubAutoSync');
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" style="color:#00f2fe;"></i><span style="color:#00f2fe;">Syncing...</span>';
+      }
+      if (typeof window.showToast === 'function') {
+        window.showToast('⏳ ব্যাকগ্রাউন্ডে সাবটাইটেল Auto-Sync চলছে (১-২ মিনিট সময় লাগতে পারে)...');
+      }
+      try {
+        const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-'));
+        const se = isSeries ? (st.currentSeason || 1) : 0;
+        const ep = isSeries ? (st.currentEpisodeNumber || 1) : 0;
+        const subjectId = media.subjectId || media.mbSubjectId || (media.id || '').replace(/^mb-[sm]-/, '');
+        const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
+        const controller = new AbortController();
+        const t = setTimeout(() => controller.abort(), 180000);
+        const res = await fetch(`${apiBase}/api/subtitles/semantic-auto-sync`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            mediaId: media.id,
+            subjectId,
+            detailPath: media.detailPath || '',
+            title: media.title || '',
+            season: se,
+            episode: ep,
+            bsubCues: subSt.cues.slice(0, 450).map(c => ({ startTime: c.startTime ?? c.start ?? 0, endTime: c.endTime ?? c.end ?? 0, text: c.text || '' }))
+          })
+        });
+        clearTimeout(t);
+        const data = await res.json();
+        if (data && data.success && typeof data.offset === 'number') {
+          subSt.syncOffset = data.offset;
+          const vp = document.getElementById('mainVideoPlayer');
+          if (vp && typeof window.renderActiveSubtitleCue === 'function') {
+            window.renderActiveSubtitleCue((vp.currentTime || 0) + (st.streamSeekOffset || 0));
+          }
+          if (typeof window.showToast === 'function') {
+            window.showToast(`✅ সাবটাইটেল সিঙ্ক সম্পন্ন ও ক্লাউডে সেভ হয়েছে (${data.offset >= 0 ? '+' : ''}${data.offset.toFixed(1)}s)`);
+          }
+        } else if (typeof window.showToast === 'function') {
+          window.showToast('⚠️ অটো-সিঙ্ক ম্যাচ পাওয়া যায়নি, Manual Sync ব্যবহার করুন।');
+        }
+      } catch (_) {
+        if (typeof window.showToast === 'function') window.showToast('⚠️ Auto-Sync টাইমআউট হয়েছে, Manual Sync ব্যবহার করুন।');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-solid fa-bolt" style="color: #00f2fe;"></i><span style="color: #00f2fe; font-weight: 600;">Auto Sync</span>';
+        }
+      }
+    };
+
+    window.adjustManualSubSync = function (delta, reset = false) {
+      const subSt = window.subtitleState || {};
+      const st = window.appState || {};
+      subSt.syncOffset = reset ? 0 : Number(((subSt.syncOffset || 0) + delta).toFixed(2));
+      const valEl = document.getElementById('mxSyncOffsetVal');
+      const cur = Number(subSt.syncOffset || 0);
+      if (valEl) valEl.textContent = `${cur >= 0 ? '+' : ''}${cur.toFixed(1)}s`;
+      const vp = document.getElementById('mainVideoPlayer');
+      if (vp && typeof window.renderActiveSubtitleCue === 'function') {
+        window.renderActiveSubtitleCue((vp.currentTime || 0) + (st.streamSeekOffset || 0));
+      }
+    };
+
+    window.openManualSubSyncModal = function () {
+      let modal = document.getElementById('fobsManualSyncOverlay');
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'fobsManualSyncOverlay';
+        modal.style.cssText = 'position:fixed; left:50%; bottom:84px; transform:translateX(-50%); z-index:999999; width:min(94vw,380px); background:rgba(15,23,42,0.94); backdrop-filter:blur(14px); border:1px solid rgba(56,189,248,0.45); border-radius:16px; padding:14px 16px; color:#fff; box-shadow:0 16px 40px rgba(0,0,0,0.65);';
+        modal.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <div style="font-weight:700; font-size:14px; color:#38bdf8;"><i class="fa-solid fa-sliders"></i> Subtitle Synchronization (MX Style)</div>
+            <button onclick="document.getElementById('fobsManualSyncOverlay').style.display='none'" style="background:none; border:none; color:#94a3b8; font-size:18px; cursor:pointer;">&times;</button>
+          </div>
+          <div style="text-align:center; font-size:12.5px; color:#cbd5e1; margin-bottom:10px;">
+            Current Offset: <strong id="mxSyncOffsetVal" style="color:#00f2fe; font-size:15px;">0.0s</strong>
+          </div>
+          <div style="display:grid; grid-template-columns:repeat(6,1fr); gap:6px; margin-bottom:10px;">
+            <button onclick="adjustManualSubSync(-5)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">-5s</button>
+            <button onclick="adjustManualSubSync(-0.5)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">-0.5s</button>
+            <button onclick="adjustManualSubSync(-0.1)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">-0.1s</button>
+            <button onclick="adjustManualSubSync(0.1)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">+0.1s</button>
+            <button onclick="adjustManualSubSync(0.5)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">+0.5s</button>
+            <button onclick="adjustManualSubSync(5)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">+5s</button>
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <button onclick="adjustManualSubSync(0, true)" style="flex:1; padding:8px; border-radius:8px; border:1px solid rgba(255,255,255,0.16); background:rgba(239,68,68,0.16); color:#fca5a5; font-weight:600; font-size:12px;">Reset (0.0s)</button>
+            <button onclick="document.getElementById('fobsManualSyncOverlay').style.display='none'" style="flex:1; padding:8px; border-radius:8px; border:none; background:#0284c7; color:#fff; font-weight:700; font-size:12px;">Done</button>
+          </div>
+        `;
+        document.body.appendChild(modal);
+      }
+      modal.style.display = 'block';
+      const valEl = document.getElementById('mxSyncOffsetVal');
+      const cur = Number((window.subtitleState && window.subtitleState.syncOffset) || 0);
+      if (valEl) valEl.textContent = `${cur >= 0 ? '+' : ''}${cur.toFixed(1)}s`;
+    };
+
+    window.openDonationModal = function () {
+      let modal = document.getElementById('fobsDonationModal');
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'fobsDonationModal';
+        modal.style.cssText = 'position:fixed; inset:0; z-index:9999999; background:rgba(2,6,23,0.82); backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; padding:16px;';
+        modal.innerHTML = `
+          <div style="width:min(92vw,390px); background:#0f172a; border:1px solid rgba(226,19,110,0.45); border-radius:18px; padding:20px; color:#fff; text-align:center; box-shadow:0 20px 50px rgba(0,0,0,0.7);">
+            <div style="width:52px; height:52px; margin:0 auto 12px; border-radius:50%; background:rgba(226,19,110,0.18); display:flex; align-items:center; justify-content:center; font-size:24px; color:#e2136e;">
+              <i class="fa-solid fa-heart"></i>
+            </div>
+            <h3 style="margin:0 0 8px; font-size:18px; color:#fff;">Support FOBS TV ❤️</h3>
+            <p style="margin:0 0 14px; font-size:13px; line-height:1.6; color:#cbd5e1;">
+              প্রিয় দর্শক, FOBS TV সম্পূর্ণ ফ্রি ও বিজ্ঞাপনমুক্ত রাখতে আমাদের মাসিক সার্ভার ও হাই-স্পিড স্ট্রিমিং খরচ বহন করতে হয়। অ্যাপটি ভালোবাসলে ও আমাদের পাশে থাকতে চাইলে নিচের বিকাশ নাম্বারে সামান্য ডোনেশন করে সহায়তা করতে পারেন। আপনার ছোট্ট সহযোগিতাই আমাদের এগিয়ে যাওয়ার অনুপ্রেরণা!
+            </p>
+            <div style="background:rgba(226,19,110,0.12); border:1px solid rgba(226,19,110,0.35); border-radius:12px; padding:12px; margin-bottom:14px;">
+              <div style="font-size:12px; color:#f9a8d4; font-weight:600;">bKash (Send Money)</div>
+              <div style="font-size:22px; font-weight:800; letter-spacing:1px; color:#fff; margin:4px 0;">01742336906</div>
+              <button onclick="navigator.clipboard?.writeText('01742336906'); if(typeof showToast==='function') showToast('📋 bKash নাম্বার কপি হয়েছে: 01742336906');" style="margin-top:6px; padding:7px 14px; border-radius:8px; border:none; background:#e2136e; color:#fff; font-weight:700; font-size:12.5px; cursor:pointer;">
+                <i class="fa-regular fa-copy"></i> Copy Number
+              </button>
+            </div>
+            <button onclick="document.getElementById('fobsDonationModal').style.display='none'" style="width:100%; padding:10px; border-radius:10px; border:1px solid rgba(255,255,255,0.15); background:rgba(255,255,255,0.06); color:#cbd5e1; font-weight:600; cursor:pointer;">Close</button>
+          </div>
+        `;
+        document.body.appendChild(modal);
+      }
+      modal.style.display = 'flex';
+    };
+
+    const injectActionStripBtns = () => {
+      const reportBtn = document.getElementById('btnReportIssue');
+      if (!reportBtn || !reportBtn.parentNode) return;
+      if (!document.getElementById('btnSubManualSync')) {
+        const ms = document.createElement('button');
+        ms.className = 'action-strip-btn';
+        ms.id = 'btnSubManualSync';
+        ms.setAttribute('onclick', 'openManualSubSyncModal()');
+        ms.innerHTML = '<i class="fa-solid fa-sliders" style="color: #38bdf8;"></i><span>Manual Sync</span>';
+        reportBtn.parentNode.insertBefore(ms, reportBtn.nextSibling);
+      }
+      if (!document.getElementById('btnDonateSupport')) {
+        const dn = document.createElement('button');
+        dn.className = 'action-strip-btn';
+        dn.id = 'btnDonateSupport';
+        dn.setAttribute('onclick', 'openDonationModal()');
+        dn.style.cssText = 'background: rgba(226, 19, 110, 0.14); border-color: rgba(226, 19, 110, 0.4);';
+        dn.innerHTML = '<i class="fa-solid fa-heart" style="color: #e2136e;"></i><span style="color: #ff6b9d; font-weight: 600;">Donation</span>';
+        const afterEl = document.getElementById('btnSubManualSync') || reportBtn;
+        afterEl.parentNode.insertBefore(dn, afterEl.nextSibling);
+      }
+    };
+    injectActionStripBtns();
+    setTimeout(injectActionStripBtns, 1000);
   }
 
   // 1o. Auto-Resume & Multi-Domain Failover for Failed Series/Movie In-App Downloads

@@ -3698,18 +3698,39 @@ app.post('/api/subtitles/semantic-auto-sync', async (req, res) => {
       return res.json({ success: false, error: 'Could not fetch reference English subtitle' });
     }
 
-    const bsubEnLines = await subtitleService.translateBnBatchToEn(bsubCues.slice(0, 40).map(c => c.text));
-    const match = subtitleService.findBestSemanticSyncOffset(esubCues, bsubCues, bsubEnLines);
+    // Sample up to 90 dialogue cues distributed across start, middle & end for accurate consensus sync
+    const nonCreditB = bsubCues.filter(c => c && c.text && !subtitleService.isCreditOrNonDialogue(c.text));
+    const sampleB = [];
+    if (nonCreditB.length <= 90) {
+      sampleB.push(...nonCreditB);
+    } else {
+      const step = nonCreditB.length / 90;
+      for (let k = 0; k < 90; k++) {
+        sampleB.push(nonCreditB[Math.floor(k * step)]);
+      }
+    }
+    const bsubEnLines = await subtitleService.translateBnBatchToEn(sampleB.map(c => c.text));
+    const match = subtitleService.findBestSemanticSyncOffset(esubCues, sampleB, bsubEnLines);
 
-    if (!match || match.score < 0.28) {
+    if (!match || match.score < 0.25) {
       return res.json({ success: false, error: 'Dialogue match confidence too low', match });
+    }
+
+    const finalOffset = Number(match.offset.toFixed(2));
+    const cloudKey = String(mediaId || subjectId || '').trim();
+    if (cloudKey) {
+      try {
+        await dbService.saveSubtitleOffset(cloudKey, sNum, eNum, finalOffset);
+      } catch (_) { }
     }
 
     return res.json({
       success: true,
-      offset: Number(match.offset.toFixed(2)),
+      offset: finalOffset,
+      appliedToCloud: Boolean(cloudKey),
       match: {
         score: match.score,
+        hits: match.hits || 1,
         eText: match.eText,
         bEn: match.bEn,
         eStart: match.eStart,
