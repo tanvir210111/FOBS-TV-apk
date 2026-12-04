@@ -13684,33 +13684,38 @@ window.closeDownloadsView = closeDownloadsView;
 
 
 // Helper: Find paired language media item in catalog (Supports BOTH Movies and Series!)
-function findPairedMedia(media, targetLang) {
-  if (!media || !media.title) return null;
-  const isTargetOrig = /original|english|eng|korean|japanese|orig/i.test(targetLang || '');
+function getMediaAudioVariant(item) {
+  if (!item) return 'original';
+  if (item.audioVariant) return item.audioVariant;
+  const t = (item.title || '').toLowerCase();
+  const d = (item.dubLanguage || item.selectedAudio || '').toLowerCase();
+  if (item.isBangla === true || /bangla|bengali/i.test(t) || /bangla|bengali/i.test(d)) return 'bangla';
+  if (item.isHindi === true || /\bhindi\b/i.test(t) || /\bhindi\b/i.test(d)) return 'hindi';
+  return 'original';
+}
 
-  const curTitle = media.title;
-  const cleanCurTitle = curTitle
-    .replace(/\[.*?(?:hindi|orig|korean|english|dub|dual|cam).*?\]/gi, '')
-    .replace(/\(.*?(?:hindi|orig|korean|english|dub|dual|cam).*?\)/gi, '')
+function cleanMediaTitleForPairing(rawTitle) {
+  return String(rawTitle || '')
+    .replace(/\[.*?(?:hindi|bangla|bengali|orig|korean|english|dub|dual|cam).*?\]/gi, '')
+    .replace(/\(.*?(?:hindi|bangla|bengali|orig|korean|english|dub|dual|cam).*?\)/gi, '')
+    .replace(/\bS\d+(?:-S?\d+)?\b/gi, '')
     .replace(/\s+/g, ' ')
     .trim().toLowerCase();
+}
+
+function findPairedMedia(media, targetLang) {
+  if (!media || !media.title) return null;
+  const tl = String(targetLang || '').toLowerCase();
+  const targetVariant = /bangla|bengali/i.test(tl) ? 'bangla' : (/hindi/i.test(tl) ? 'hindi' : 'original');
+  const cleanCurTitle = cleanMediaTitleForPairing(media.title);
 
   const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-'));
   const catalogList = isSeries ? (appState.content?.series || []) : (appState.content?.movies || []);
 
   const paired = catalogList.find(item => {
-    if (item.id === media.id) return false;
-    const itemTitle = item.title || '';
-    const cleanItemTitle = itemTitle
-      .replace(/\[.*?(?:hindi|orig|korean|english|dub|dual|cam).*?\]/gi, '')
-      .replace(/\(.*?(?:hindi|orig|korean|english|dub|dual|cam).*?\)/gi, '')
-      .replace(/\s+/g, ' ')
-      .trim().toLowerCase();
-
-    if (cleanItemTitle !== cleanCurTitle) return false;
-
-    const itemIsHindi = itemTitle.toLowerCase().includes('hindi') || item.dubLanguage === 'Hindi' || item.isHindi === true;
-    return isTargetOrig ? !itemIsHindi : itemIsHindi;
+    if (!item || item.id === media.id) return false;
+    if (cleanMediaTitleForPairing(item.title) !== cleanCurTitle) return false;
+    return getMediaAudioVariant(item) === targetVariant;
   });
 
   return paired || null;
@@ -13737,51 +13742,44 @@ function renderAudioTrackOptions(media) {
     return;
   }
 
-  const titleLower = (media.title || '').toLowerCase();
-  const isHindiCurrent = titleLower.includes('hindi') || media.dubLanguage === 'Hindi' || media.isHindi === true;
+  const curVariant = getMediaAudioVariant(media);
+  const currentTrackLabel = curVariant === 'bangla' ? 'Bangla dub' : (curVariant === 'hindi' ? 'Hindi dub' : 'Original audio');
 
-  // 1. Check if a paired media exists in catalog (e.g. Hindi version <-> Original version)
-  const pairedItem = findPairedMedia(media, isHindiCurrent ? 'Original audio' : 'Hindi dub');
+  // 1. Dynamically discover all paired audio variants in catalog (Original Audio, Hindi Dub, Bangla Dub)
+  const dynamicTracks = [currentTrackLabel];
+  if (curVariant !== 'hindi' && findPairedMedia(media, 'Hindi dub')) dynamicTracks.push('Hindi dub');
+  if (curVariant !== 'bangla' && findPairedMedia(media, 'Bangla dub')) dynamicTracks.push('Bangla dub');
+  if (curVariant !== 'original' && findPairedMedia(media, 'Original audio')) dynamicTracks.push('Original audio');
 
-  // 2. Check if this media has separate servers with different audios
+  // 2. Check if this media or episode has separate servers with different audios
   const hasMultiAudioServers = Array.isArray(media.servers) && media.servers.some(s => {
     const a = (s.audio || s.name || '').toLowerCase();
-    return isHindiCurrent ? /orig|korean|english|japanese/i.test(a) : /hindi/i.test(a);
+    return curVariant !== 'original' ? /orig|korean|english|japanese/i.test(a) : /hindi|bangla/i.test(a);
   });
 
-  // 3. Check episode servers if series
   const curEp = appState.currentEpisode;
   const hasEpMultiServers = curEp && Array.isArray(curEp.servers) && curEp.servers.some(s => {
     const a = (s.audio || s.name || '').toLowerCase();
-    return isHindiCurrent ? /orig|korean|english|japanese/i.test(a) : /hindi/i.test(a);
+    return curVariant !== 'original' ? /orig|korean|english|japanese/i.test(a) : /hindi|bangla/i.test(a);
   });
 
   let tracks = [];
   const audiosArr = Array.isArray(media.audioTracks) ? media.audioTracks : (Array.isArray(media.audios) ? media.audios : []);
-  if (pairedItem || hasMultiAudioServers || hasEpMultiServers) {
-    // Both versions exist! Show both options so user can switch seamlessly!
+  if (dynamicTracks.length > 1) {
+    tracks = dynamicTracks;
+  } else if (hasMultiAudioServers || hasEpMultiServers) {
     tracks = ['Hindi dub', 'Original audio'];
   } else if (audiosArr.length > 1) {
-    tracks = audiosArr.map(t => /hindi/i.test(t) ? 'Hindi dub' : (/orig/i.test(t) ? 'Original audio' : t));
+    tracks = audiosArr.map(t => /bangla|bengali/i.test(t) ? 'Bangla dub' : (/hindi/i.test(t) ? 'Hindi dub' : (/orig/i.test(t) ? 'Original audio' : t)));
   } else {
-    // ONLY ONE VERSION EXISTS! Show ONLY the real available language so users aren't misled!
-    tracks = isHindiCurrent ? ['Hindi dub'] : ['Original audio'];
+    tracks = [currentTrackLabel];
   }
 
   // Remove duplicates
   tracks = [...new Set(tracks)];
 
   // Default track selection: always respect current media's language first!
-  const isMediaHindi = isHindiCurrent || /hindi/i.test(media.dubLanguage || '') || /hindi/i.test(media.selectedAudio || '');
-  if (isHindiCurrent) {
-    appState.currentAudioTrack = 'Hindi dub';
-  } else if (isMediaHindi && tracks.includes('Hindi dub')) {
-    appState.currentAudioTrack = 'Hindi dub';
-  } else if (!isMediaHindi && tracks.includes('Original audio')) {
-    appState.currentAudioTrack = 'Original audio';
-  } else if (!appState.currentAudioTrack || !tracks.includes(appState.currentAudioTrack)) {
-    appState.currentAudioTrack = isHindiCurrent ? 'Hindi dub' : (tracks[0] || 'Original audio');
-  }
+  appState.currentAudioTrack = tracks.includes(currentTrackLabel) ? currentTrackLabel : (tracks[0] || currentTrackLabel);
 
   // 1. Update Dub Selector Text (Portrait)
   const dubText = document.getElementById('currentDubText');
