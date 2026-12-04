@@ -5698,9 +5698,8 @@ class AdminService {
       .trim();
 
     try {
-      const searchQueries = [cleanSearchTitle, baseTitle.split(' ')[0]].filter(Boolean);
-      for (const q of searchQueries) {
-        if (!q || q.length < 2) continue;
+      const q = cleanSearchTitle;
+      if (q && q.length >= 2) {
         const tmdbSearch = await axios.get(`https://api.themoviedb.org/3/search/${tmdbType}`, {
           params: {
             api_key: '6e766190399843a3e1d85b68eaa3de69',
@@ -5708,7 +5707,16 @@ class AdminService {
           },
           timeout: 4500
         });
-        const match = tmdbSearch.data?.results?.[0];
+        const normT = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+        const qWords = new Set(normT(q).split(' ').filter(Boolean));
+        const match = (tmdbSearch.data?.results || []).find(c => {
+          const ct = normT(c?.name || c?.title || c?.original_name || c?.original_title || '');
+          if (!ct || qWords.size === 0) return false;
+          const cw = new Set(ct.split(' ').filter(Boolean));
+          let hits = 0;
+          for (const w of qWords) if (cw.has(w)) hits++;
+          return (hits / Math.max(qWords.size, cw.size)) >= 0.7;
+        });
         if (match) {
           const details = await axios.get(`https://api.themoviedb.org/3/${tmdbType}/${match.id}`, {
             params: {
@@ -5718,13 +5726,12 @@ class AdminService {
             timeout: 4500
           });
           tmdbData = details.data;
-          break;
         }
       }
     } catch (_) { }
 
-    // Consolidate final extracted metadata
-    let title = tmdbData?.name || tmdbData?.title || mbDetail?.title || baseTitle;
+    // Consolidate final extracted metadata (always prefer MovieBox's real title over TMDB!)
+    let title = mbDetail?.title || tmdbData?.name || tmdbData?.title || baseTitle;
     const isHindi = Boolean(mbDetail?.isHindi) || /hindi/i.test(mbDetail?.title || '') || /hindi/i.test(detailPath) || /hindi/i.test(text);
     if (isHindi && !title.toLowerCase().includes('hindi')) {
       title = `${title} [Hindi]`;

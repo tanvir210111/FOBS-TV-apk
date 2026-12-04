@@ -368,10 +368,11 @@ class AutoImportService {
       return { bucket: 'bollywoodMovies', type: 'movie', industry: 'Bollywood', isHindi: bollyHindi, isBangla, isUrdu, audioVariant: isBangla ? 'bangla' : (isUrdu ? 'urdu' : 'hindi'), isOngoing: false };
     }
 
-    // 6. Any other Hindi/Bangla/Urdu dubbed movie (e.g. Hollywood Hindi Dub)
+    // 6. Any other Hindi/Bangla/Urdu dubbed movie OR series from ANY country/industry (strictly genuine Hindi/Bangla/Urdu audio only!)
     if (isHindi || isBangla || isUrdu) {
-      const detInd = /india/i.test(country) ? 'Bollywood' : 'Hollywood';
-      return { bucket: feedHint.bucket || 'dubbed', type, industry: detInd, isHindi, isBangla, isUrdu, audioVariant, isOngoing: false };
+      const detInd = /india/i.test(country) ? 'Bollywood' : (detail?.industry || (country ? country.replace(/\b\w/g, c => c.toUpperCase()) : 'Hollywood'));
+      const isOngoing = type === 'series' && Boolean(detail?.isOngoing === true || /ongoing|airing/i.test(String(detail?.status || '')));
+      return { bucket: feedHint.bucket || 'dubbed', type, industry: detInd, isHindi, isBangla, isUrdu, audioVariant, isOngoing };
     }
 
     // Allow paired dub variants ONLY for the 4 allowed audios
@@ -484,6 +485,7 @@ class AutoImportService {
         homepageSections,
         bollyMovies,
         hindiMovies,
+        hindiSeries,
         koreaMovies,
         koreaSeries,
         koreaHindiSeries,
@@ -493,6 +495,7 @@ class AutoImportService {
         movieboxService.getHomepage().catch(() => []),
         movieboxService.fetchFilter({ channelId: 1, country: 'India', sort: 'Latest', page: 1, perPage: 25 }).catch(() => []),
         movieboxService.fetchFilter({ channelId: 1, classify: 'Hindi dub', sort: 'Latest', page: 1, perPage: 25 }).catch(() => []),
+        movieboxService.fetchFilter({ channelId: 2, classify: 'Hindi dub', sort: 'Latest', page: 1, perPage: 25 }).catch(() => []),
         movieboxService.fetchFilter({ channelId: 1, country: 'Korea', sort: 'Latest', page: 1, perPage: 25 }).catch(() => []),
         movieboxService.fetchFilter({ channelId: 2, country: 'Korea', sort: 'Latest', page: 1, perPage: 25 }).catch(() => []),
         movieboxService.fetchFilter({ channelId: 2, country: 'Korea', classify: 'Hindi dub', sort: 'Latest', page: 1, perPage: 25 }).catch(() => []),
@@ -513,7 +516,8 @@ class AutoImportService {
 
       const candidatePool = [
         ...(bollyMovies || []).map(it => ({ item: it, hint: { bucket: 'bollywoodMovies' } })),
-        ...(hindiMovies || []).map(it => ({ item: it, hint: { bucket: 'southHindiMovies' } })),
+        ...(hindiMovies || []).map(it => ({ item: it, hint: { bucket: 'hindiMoviesAny' } })),
+        ...(hindiSeries || []).map(it => ({ item: it, hint: { bucket: 'hindiSeriesAny' } })),
         ...(koreaMovies || []).map(it => ({ item: it, hint: { bucket: 'korean' } })),
         ...(koreaHindiSeries || []).map(it => ({ item: it, hint: { bucket: 'koreanHindiDrama' } })),
         ...(koreaSeries || []).map(it => ({ item: it, hint: { bucket: 'korean' } })),
