@@ -6249,6 +6249,27 @@ app.post('/api/admin/auto-import/run', adminService.authenticate, async (req, re
   }
 });
 
+app.get('/api/admin/auto-import/items', adminService.authenticate, (req, res) => {
+  try {
+    res.json({ success: true, items: autoImportService.getAutoImportedItems() });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/auto-import/trending', adminService.authenticate, (req, res) => {
+  try {
+    const { id, type } = req.body || {};
+    if (!id) return res.status(400).json({ success: false, error: 'id is required' });
+    const listType = type === 'series' ? 'series' : 'movies';
+    adminService.insertIntoCuratedTrending(id, listType, 1);
+    _contentApiCache = { payload: null, etag: null, timestamp: 0 };
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // ==========================================
 // NEW ADMIN & APP CONTROL ENDPOINTS
 // ==========================================

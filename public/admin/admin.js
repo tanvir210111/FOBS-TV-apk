@@ -232,6 +232,7 @@ function switchAdminTab(tabName) {
     users: { title: 'v3.3.4 Verified Audience', sub: 'Active devices and registered members running FOBS TV v3.3.4' },
     requests: { title: 'User Requests & Pre-Bookings', sub: 'Viewer submitted requests for movies and series' },
     'latest-mb': { title: 'Latest MovieBox Add', sub: 'Real-time monitor of latest titles, new ongoing episodes & new dubbing on MovieBox' },
+    'auto-import': { title: 'Auto Import (20m Sync)', sub: 'Manage 20-minute automated MovieBox imports, ON/OFF toggle, and full imported list with actions' },
     importer: { title: 'MovieBox 1-Click Importer', sub: 'Import trending titles with auto-renewing streams' },
     curator: { title: 'Top 30 Trending & Ranking Curator', sub: 'Manually sort and rank Top 30 Movies, Series, Anime & Home Screen in FOBS TV' },
     organize: { title: 'App Layout & Categories', sub: 'Dynamically control, reorder and customize homepage sections and categories' },
@@ -251,6 +252,9 @@ function switchAdminTab(tabName) {
       break;
     case 'latest-mb':
       loadLatestMovieBoxAdd();
+      break;
+    case 'auto-import':
+      loadAutoImportTab();
       break;
     case 'movies':
       loadMovies();
@@ -5355,11 +5359,14 @@ async function loadAutoImportStatus() {
   } catch (_) {}
 }
 
-async function toggleAutoImportEnabled() {
+async function toggleAutoImportEnabled(explicitState) {
   try {
-    const curRes = await authFetch(`${API_BASE}/api/admin/auto-import/status`);
-    const cur = await curRes.json();
-    const nextEnabled = !(cur && cur.enabled);
+    let nextEnabled = explicitState;
+    if (typeof nextEnabled !== 'boolean') {
+      const curRes = await authFetch(`${API_BASE}/api/admin/auto-import/status`);
+      const cur = await curRes.json();
+      nextEnabled = !(cur && cur.enabled);
+    }
     const res = await authFetch(`${API_BASE}/api/admin/auto-import/settings`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -5369,14 +5376,15 @@ async function toggleAutoImportEnabled() {
     if (d && d.success) {
       showToast(nextEnabled ? '✅ 20-Min Auto-Import Enabled' : '⏸️ 20-Min Auto-Import Paused');
       loadAutoImportStatus();
+      loadAutoImportTab();
     }
   } catch (e) {
     showToast('Failed to toggle auto-import', 'error');
   }
 }
 
-async function runAutoImportNow() {
-  const btn = document.getElementById('btnRunAutoImportNow');
+async function runAutoImportNow(fromTab = false) {
+  const btn = document.getElementById(fromTab ? 'btnRunAutoImportTabNow' : 'btnRunAutoImportNow');
   if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Running...'; }
   try {
     const res = await authFetch(`${API_BASE}/api/admin/auto-import/run`, { method: 'POST' });
@@ -5385,6 +5393,7 @@ async function runAutoImportNow() {
       const r = d.result || {};
       showToast(`✅ Auto-Import Done: ${r.importedCount || 0} added, ${r.updatedSeriesCount || 0} series updated`);
       loadAutoImportStatus();
+      loadAutoImportTab();
     }
   } catch (e) {
     showToast('Auto-Import failed', 'error');
@@ -5392,6 +5401,133 @@ async function runAutoImportNow() {
     if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-play"></i> Auto-Import Now'; }
   }
 }
+
+state.autoImportedItems = [];
+
+async function loadAutoImportTab() {
+  try {
+    const [statusRes, itemsRes] = await Promise.all([
+      authFetch(`${API_BASE}/api/admin/auto-import/status`),
+      authFetch(`${API_BASE}/api/admin/auto-import/items`)
+    ]);
+    const st = await statusRes.json();
+    const itData = await itemsRes.json();
+    const items = (itData && itData.success && Array.isArray(itData.items)) ? itData.items : [];
+    state.autoImportedItems = items;
+
+    const badge = document.getElementById('badge-auto-import-count');
+    if (badge) badge.textContent = String(items.length);
+
+    const toggle = document.getElementById('autoImportMainToggle');
+    const toggleLbl = document.getElementById('autoImportToggleLabel');
+    if (toggle) toggle.checked = Boolean(st && st.enabled);
+    if (toggleLbl) {
+      toggleLbl.textContent = st && st.enabled ? 'ON (Every 20m)' : 'OFF (Paused)';
+      toggleLbl.style.color = st && st.enabled ? '#34d399' : '#f87171';
+    }
+
+    const totalEl = document.getElementById('aiStatTotal');
+    const statusEl = document.getElementById('aiStatStatus');
+    const lastRunEl = document.getElementById('aiStatLastRun');
+    const sumEl = document.getElementById('aiStatSummary');
+    if (totalEl) totalEl.textContent = String(items.length);
+    if (statusEl) {
+      statusEl.textContent = st.isRunning ? 'SYNCING...' : (st.enabled ? 'ACTIVE (20m)' : 'PAUSED');
+      statusEl.style.color = st.enabled ? '#34d399' : '#f87171';
+    }
+    if (lastRunEl) lastRunEl.textContent = st.lastRunAt ? new Date(st.lastRunAt).toLocaleString() : 'Waiting first run';
+    if (sumEl && st.lastSummary) {
+      sumEl.textContent = `+${st.lastSummary.importedCount || 0} New • ${st.lastSummary.updatedSeriesCount || 0} Ep Updated`;
+    }
+
+    renderAutoImportItemsTable();
+  } catch (e) {
+    console.error('loadAutoImportTab error:', e);
+  }
+}
+
+function renderAutoImportItemsTable() {
+  const tbody = document.getElementById('autoImportItemsBody');
+  if (!tbody) return;
+  const q = (document.getElementById('autoImportSearchInput')?.value || '').trim().toLowerCase();
+  const list = (state.autoImportedItems || []).filter(it => {
+    if (!q) return true;
+    return `${it.title} ${it.category} ${it.section} ${it.type}`.toLowerCase().includes(q);
+  });
+
+  if (list.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:30px; color:#94a3b8;">No auto-imported items yet. Click "Auto-Import Now" or wait for the 20-minute cycle.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = list.map(it => {
+    const dt = it.addedAt ? new Date(it.addedAt).toLocaleString() : '—';
+    const typeBadge = it.type === 'series'
+      ? `<span style="padding:2px 8px; border-radius:99px; background:rgba(236,72,153,0.18); color:#f472b6; font-size:11px;">Series (${it.seasonsCount}S/${it.episodesCount}E)</span>`
+      : `<span style="padding:2px 8px; border-radius:99px; background:rgba(56,189,248,0.18); color:#38bdf8; font-size:11px;">Movie</span>`;
+    return `
+      <tr>
+        <td><img src="${it.poster || ''}" alt="" style="width:40px; height:56px; object-fit:cover; border-radius:6px; background:#0f172a;" /></td>
+        <td style="font-weight:600; color:#fff;">${it.title}</td>
+        <td>${typeBadge}</td>
+        <td>${it.category || '—'}</td>
+        <td><span style="padding:2px 8px; border-radius:99px; background:rgba(16,185,129,0.18); color:#34d399; font-size:11px;">${it.section || 'Latest'}</span></td>
+        <td style="font-size:12px; color:#cbd5e1;">${it.qualities || 'HD'}</td>
+        <td style="font-size:11.5px; color:#94a3b8;">${dt}</td>
+        <td style="text-align:right; white-space:nowrap;">
+          <button class="btn-secondary" onclick="editAutoImportedItem('${it.id}','${it.type}')" title="Edit" style="padding:5px 9px; font-size:11.5px;"><i class="fa-solid fa-pen"></i></button>
+          <button class="btn-secondary" onclick="addAutoImportedToTrending('${it.id}','${it.type}')" title="Add to Trending" style="padding:5px 9px; font-size:11.5px; color:#fb923c;"><i class="fa-solid fa-fire"></i></button>
+          <button class="btn-secondary" onclick="deleteAutoImportedItem('${it.id}','${it.type}')" title="Delete" style="padding:5px 9px; font-size:11.5px; color:#f87171;"><i class="fa-solid fa-trash"></i></button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function editAutoImportedItem(id, type) {
+  if (type === 'series' && typeof openEditSeriesModal === 'function') {
+    openEditSeriesModal(id);
+  } else if (typeof openEditMovieModal === 'function') {
+    openEditMovieModal(id);
+  }
+}
+
+async function addAutoImportedToTrending(id, type) {
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/auto-import/trending`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, type })
+    });
+    const d = await res.json();
+    if (d && d.success) showToast('🔥 Added to Top Trending!');
+  } catch (_) {
+    showToast('Failed to add to trending', 'error');
+  }
+}
+
+async function deleteAutoImportedItem(id, type) {
+  if (!confirm('এই কনটেন্টটি ডিলিট করতে চান?')) return;
+  try {
+    const ep = type === 'series' ? 'series' : 'movie';
+    const res = await authFetch(`${API_BASE}/api/admin/${ep}/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    const d = await res.json();
+    if (d && d.success) {
+      showToast('🗑️ Deleted successfully');
+      loadAutoImportTab();
+    } else {
+      showToast(d.error || 'Delete failed', 'error');
+    }
+  } catch (_) {
+    showToast('Delete failed', 'error');
+  }
+}
+
+window.loadAutoImportTab = loadAutoImportTab;
+window.renderAutoImportItemsTable = renderAutoImportItemsTable;
+window.editAutoImportedItem = editAutoImportedItem;
+window.addAutoImportedToTrending = addAutoImportedToTrending;
+window.deleteAutoImportedItem = deleteAutoImportedItem;
 window.toggleAutoImportEnabled = toggleAutoImportEnabled;
 window.runAutoImportNow = runAutoImportNow;
 

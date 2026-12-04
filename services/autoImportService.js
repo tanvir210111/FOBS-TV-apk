@@ -104,6 +104,7 @@ class AutoImportService {
   }
 
   getStatus() {
+    const items = this.getAutoImportedItems();
     return {
       enabled: this.settings.enabled,
       intervalMinutes: this.settings.intervalMinutes || 20,
@@ -113,8 +114,50 @@ class AutoImportService {
       lastRunAt: this.settings.lastRunAt,
       lastRunDurationMs: this.settings.lastRunDurationMs,
       lastSummary: this.settings.lastSummary,
+      totalAutoImported: items.length,
       logs: (this.settings.logs || []).slice(0, 40)
     };
+  }
+
+  getAutoImportedItems() {
+    try {
+      const content = adminService.readContent();
+      const logIds = new Set((this.settings.logs || []).map(l => l.itemId).filter(Boolean));
+      const all = [
+        ...(content.movies || []).map(m => ({ ...m, _type: 'movie' })),
+        ...(content.series || []).map(s => ({ ...s, _type: 'series' }))
+      ];
+      return all
+        .filter(it => it.isAutoImported === true || logIds.has(it.id))
+        .map(it => {
+          const isSer = it._type === 'series';
+          const seasons = Array.isArray(it.seasons) ? it.seasons : [];
+          const eps = isSer ? seasons.reduce((a, s) => a + (s.episodes?.length || 0), 0) : 1;
+          const quals = Array.isArray(it.qualities) && it.qualities.length > 0
+            ? it.qualities.map(q => q.label || `${q.resolution}p`).join(', ')
+            : (Array.isArray(it.servers) ? it.servers.map(s => s.quality).filter(Boolean).join(', ') : 'HD');
+          return {
+            id: it.id,
+            subjectId: it.subjectId || '',
+            type: isSer ? 'series' : 'movie',
+            title: it.title || 'Untitled',
+            poster: it.poster || '',
+            category: it.category || '',
+            industry: it.industry || '',
+            isHindi: Boolean(it.isHindi),
+            isOngoing: Boolean(it.isOngoing),
+            dubLanguage: it.dubLanguage || (it.isHindi ? 'Hindi' : 'Original Audio'),
+            section: it.autoImportSection || (it.isOngoing ? 'Ongoing' : (it.isHindi ? 'Hindi Dubbed' : 'Original Audio')),
+            qualities: quals,
+            seasonsCount: isSer ? seasons.length : 0,
+            episodesCount: eps,
+            addedAt: it.autoImportedAt || it.addedAt || it.createdAt || ''
+          };
+        })
+        .sort((a, b) => new Date(b.addedAt || 0).getTime() - new Date(a.addedAt || 0).getTime());
+    } catch (_) {
+      return [];
+    }
   }
 
   updateSettings(patch = {}) {
@@ -524,11 +567,18 @@ class AutoImportService {
 
         if (impRes && impRes.success) {
           const importedItem = impRes.item || impRes.movie || impRes.series;
+          const sectionTarget = classified.isOngoing
+            ? 'Ongoing'
+            : (isTrending ? 'Trending + Latest' : (classified.isHindi ? 'Hindi Dubbed' : 'Original Audio'));
           // Ensure proper flags on stored content (Ongoing, Original Audio, Auto-Renewing Qualities)
           content = adminService.readContent();
           const list = classified.type === 'series' ? (content.series || []) : (content.movies || []);
           const target = list.find(x => x.id === (importedItem && importedItem.id));
           if (target) {
+            target.isAutoImported = true;
+            target.autoImportedAt = new Date().toISOString();
+            target.autoImportBucket = classified.bucket;
+            target.autoImportSection = sectionTarget;
             target.poster = safePoster;
             target.backdrop = safeBackdrop;
             target.cover = safeBackdrop;
@@ -566,12 +616,13 @@ class AutoImportService {
           idx.sidSet.add(cand.sid);
           idx.titleTypeSet.add(`${classified.type}:${normTitle}`);
           importedCount++;
-          const sectionTarget = classified.isOngoing
-            ? 'Ongoing'
-            : (isTrending ? 'Trending + Latest' : (classified.isHindi ? 'Hindi Dubbed' : 'Original Audio'));
           this._appendLog({
             action: 'imported',
+            itemId: importedItem && importedItem.id,
+            subjectId: cand.sid,
+            type: classified.type,
             title: finalTitle,
+            poster: safePoster,
             category,
             section: sectionTarget,
             qualities: (resolved.qualities || []).map(q => `${q.resolution}p`).join(', ')
