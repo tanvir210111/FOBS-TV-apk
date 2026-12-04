@@ -5554,40 +5554,97 @@ class AdminService {
     }
 
     if (targetUrl) {
+      let currentHop = targetUrl;
       let finalUrl = targetUrl;
-      try {
-        const resp = await axios.get(targetUrl, {
-          maxRedirects: 10,
-          timeout: 12000,
-          validateStatus: (status) => status >= 200 && status < 400,
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+      let lastHtml = '';
+
+      const parseUrlParams = (rawUrl) => {
+        try {
+          const u = new URL(rawUrl);
+          const sId = u.searchParams.get('id') || u.searchParams.get('subjectId') || '';
+          let dPath = '';
+          let hType = '';
+          const rawType = decodeURIComponent(u.searchParams.get('type') || '');
+          if (rawType.includes('series') || rawType.includes('tv')) hType = 'series';
+          else if (rawType.includes('movie') && !rawUrl.includes('appShare')) hType = 'movie';
+
+          const pathParts = u.pathname.split('/').filter(Boolean);
+          const detailIdx = pathParts.findIndex(p => p === 'detail' || p === 'movies' || p === 'series');
+          if (detailIdx !== -1 && pathParts[detailIdx + 1]) {
+            dPath = pathParts[detailIdx + 1];
+            if (!hType) {
+              if (pathParts[detailIdx] === 'series') hType = 'series';
+              else if (pathParts[detailIdx] === 'movies' && !rawUrl.includes('appShare')) hType = 'movie';
+            }
           }
-        });
-        finalUrl = resp.request?.res?.responseUrl || resp.config?.url || targetUrl;
-      } catch (e) {
-        if (e.response?.headers?.location) {
-          finalUrl = e.response.headers.location;
+          return { sId, dPath, hType };
+        } catch (_) {
+          return { sId: '', dPath: '', hType: '' };
+        }
+      };
+
+      // Check initial URL first
+      const initParsed = parseUrlParams(currentHop);
+      subjectId = initParsed.sId;
+      detailPath = initParsed.dPath;
+      hintType = initParsed.hType;
+
+      // Follow short-link redirects hop-by-hop (e.g. v.moviebox.ph -> movie-box.co -> moviebox01.com)
+      // Stop immediately once subjectId is found in any redirect Location header!
+      for (let hop = 0; hop < 8 && !subjectId; hop++) {
+        try {
+          const resp = await axios.get(currentHop, {
+            maxRedirects: 0,
+            family: 4,
+            timeout: 8000,
+            validateStatus: (status) => status >= 200 && status < 400,
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
+            }
+          });
+          if (resp.status >= 300 && resp.status < 400 && resp.headers?.location) {
+            currentHop = new URL(resp.headers.location, currentHop).href;
+            finalUrl = currentHop;
+            const p = parseUrlParams(currentHop);
+            if (p.sId) subjectId = p.sId;
+            if (p.dPath) detailPath = p.dPath;
+            if (p.hType && !hintType) hintType = p.hType;
+            continue;
+          }
+          finalUrl = resp.request?.res?.responseUrl || currentHop;
+          if (typeof resp.data === 'string') lastHtml = resp.data;
+          break;
+        } catch (e) {
+          const loc = e.response?.headers?.location;
+          if (loc) {
+            currentHop = new URL(loc, currentHop).href;
+            finalUrl = currentHop;
+            const p = parseUrlParams(currentHop);
+            if (p.sId) subjectId = p.sId;
+            if (p.dPath) detailPath = p.dPath;
+            if (p.hType && !hintType) hintType = p.hType;
+            continue;
+          }
+          if (typeof e.response?.data === 'string') lastHtml = e.response.data;
+          break;
         }
       }
 
-      try {
-        const u = new URL(finalUrl);
-        subjectId = u.searchParams.get('id') || u.searchParams.get('subjectId') || '';
-        const rawType = decodeURIComponent(u.searchParams.get('type') || '');
-        if (rawType.includes('series') || rawType.includes('tv')) hintType = 'series';
-        else if (rawType.includes('movie') && !finalUrl.includes('appShare')) hintType = 'movie';
+      if (!subjectId && finalUrl) {
+        const p = parseUrlParams(finalUrl);
+        if (p.sId) subjectId = p.sId;
+        if (p.dPath && !detailPath) detailPath = p.dPath;
+        if (p.hType && !hintType) hintType = p.hType;
+      }
 
-        const pathParts = u.pathname.split('/').filter(Boolean);
-        const detailIdx = pathParts.findIndex(p => p === 'detail' || p === 'movies' || p === 'series');
-        if (detailIdx !== -1 && pathParts[detailIdx + 1]) {
-          detailPath = pathParts[detailIdx + 1];
-          if (!hintType) {
-            if (pathParts[detailIdx] === 'series') hintType = 'series';
-            else if (pathParts[detailIdx] === 'movies' && !finalUrl.includes('appShare')) hintType = 'movie';
-          }
+      if (!subjectId && lastHtml) {
+        const htmlIdMatch = lastHtml.match(/(?:subjectId|&id=|\?id=)[\s"':=]*(\d{15,20})/i);
+        if (htmlIdMatch) subjectId = htmlIdMatch[1];
+        if (!detailPath) {
+          const ogMatch = lastHtml.match(/property=["']og:url["'][^>]*content=["'][^"']*\/detail\/([^"'?#]+)/i);
+          if (ogMatch) detailPath = ogMatch[1];
         }
-      } catch (_) { }
+      }
     }
 
     if (!subjectId) {
