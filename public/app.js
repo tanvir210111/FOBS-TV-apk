@@ -6163,7 +6163,10 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
   if (videoPlayer) {
     videoPlayer.style.display = 'block';
     videoPlayer._retryCount = 0;
+    videoPlayer._ignoreErrors = false;
+    videoPlayer._isChangingTrack = false;
   }
+  const playGen = (window._fobsPlayGen = (window._fobsPlayGen || 0) + 1);
 
   if (loader) loader.classList.add('active');
   const loaderText = loader ? loader.querySelector('.loader-text') : null;
@@ -6358,12 +6361,14 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
     const jsonUrl = fullUrl.includes('?') ? (fullUrl + '&json=1') : (fullUrl + '?json=1');
 
     console.log('Playing MovieBox stream immediately:', fullUrl);
+    if (window._fobsLastCloseAt && (Date.now() - window._fobsLastCloseAt) < 350) {
+      await new Promise(r => setTimeout(r, 120));
+      if (window._fobsPlayGen !== playGen) return;
+    }
     videoPlayer.preload = 'auto';
     videoPlayer.muted = false;
-    if (videoPlayer.src !== fullUrl) {
-      videoPlayer.src = fullUrl;
-      try { videoPlayer.load(); } catch (e) {}
-    }
+    videoPlayer.src = fullUrl;
+    try { videoPlayer.load(); } catch (e) {}
     const safeTriggerPlay = () => {
       const p = videoPlayer.play();
       if (p && typeof p.catch === 'function') {
@@ -6395,11 +6400,12 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
     };
 
     const watchdogTimer = setTimeout(() => {
+      if (window._fobsPlayGen !== playGen) return;
       if (videoPlayer && (!videoPlayer.currentTime || videoPlayer.currentTime < 0.1) && videoPlayer.readyState < 1) {
-        console.warn('MovieBox stream buffering watchdog fired, switching to proxy fallback...');
+        console.warn('MovieBox stream buffering watchdog fired (4.5s), switching to direct CDN fallback...');
         doProxyFallback();
       }
-    }, 25000);
+    }, 4500);
 
     const cancelWatchdog = () => {
       clearTimeout(watchdogTimer);
@@ -11637,11 +11643,21 @@ function closePlayer() {
 
   if (videoPlayer) {
     try {
+      videoPlayer._ignoreErrors = true;
+      videoPlayer._isChangingTrack = false;
       videoPlayer.pause();
+      videoPlayer.src = '';
       videoPlayer.removeAttribute('src');
       videoPlayer.load();
+      window._fobsLastCloseAt = Date.now();
+      setTimeout(() => {
+        if (videoPlayer) videoPlayer._ignoreErrors = false;
+      }, 150);
     } catch (_) {}
   }
+  const loaderEl = document.getElementById('videoLoader');
+  if (loaderEl) loaderEl.classList.remove('active');
+  if (typeof hideConnectingLoader === 'function') hideConnectingLoader(true);
 
   if (appState.viewsPollTimer) {
     clearInterval(appState.viewsPollTimer);

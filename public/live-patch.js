@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.5.0 - Subtitle Loop Fix + Live TV 4-Btn Layout + Latest Sorting
+// FOBS TV Live OTA Patch v3.5.1 - Fix 2nd-Video Freeze After Back + Subtitle Loop + Live TV 4-Btn
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.5.0';
+  window.FOBS_LIVE_PATCH_VERSION = '3.5.1';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -34,11 +34,19 @@
       const vp = document.getElementById('mainVideoPlayer');
       if (vp) {
         try {
+          vp._ignoreErrors = true;
+          vp._isChangingTrack = false;
           vp.pause();
+          vp.src = '';
           vp.removeAttribute('src');
           vp.load();
+          window._fobsLastCloseAt = Date.now();
+          setTimeout(() => { if (vp) vp._ignoreErrors = false; }, 150);
         } catch (_) {}
       }
+      const loaderEl = document.getElementById('videoLoader');
+      if (loaderEl) loaderEl.classList.remove('active');
+      if (typeof window.hideConnectingLoader === 'function') window.hideConnectingLoader(true);
       // Dismiss any stuck toast (e.g. "Loading Bangla (বাংলা) - AI Auto-Translate")
       const toast = document.getElementById('toastNotification') || document.querySelector('.toast-notification, .toast');
       if (toast && toast.textContent && toast.textContent.includes('Loading Bangla')) {
@@ -57,16 +65,25 @@
       window.closePlayer._fobsCleanReset = true;
     }
 
-    if (typeof window.playMedia === 'function' && !window.playMedia._fobsFastSwitch) {
-      const _origPlay = window.playMedia;
-      window.playMedia = function (url) {
+    if (typeof window.playStreamUrl === 'function' && !window.playStreamUrl._fobsFastSwitchV2) {
+      const _origPlayStream = window.playStreamUrl;
+      window.playStreamUrl = async function (url) {
         if (window._fobsSecondVidWatchdog) {
           clearTimeout(window._fobsSecondVidWatchdog);
           window._fobsSecondVidWatchdog = null;
         }
+        const playGen = (window._fobsPlayGen = (window._fobsPlayGen || 0) + 1);
         const vp = document.getElementById('mainVideoPlayer');
-        if (vp && url && !String(url).startsWith('bili://') && !String(url).includes('.m3u8')) {
-          const playGen = (window._fobsPlayGen = (window._fobsPlayGen || 0) + 1);
+        if (vp) {
+          vp._ignoreErrors = false;
+          vp._isChangingTrack = false;
+          vp._retryCount = 0;
+        }
+        if (window._fobsLastCloseAt && (Date.now() - window._fobsLastCloseAt) < 350) {
+          await new Promise(r => setTimeout(r, 120));
+          if (window._fobsPlayGen !== playGen) return;
+        }
+        if (url && !String(url).startsWith('bili://') && !String(url).includes('.m3u8')) {
           window._fobsSecondVidWatchdog = setTimeout(async () => {
             if (window._fobsPlayGen !== playGen) return;
             const v = document.getElementById('mainVideoPlayer');
@@ -88,11 +105,11 @@
                 }
               } catch (_) {}
             }
-          }, 9000);
+          }, 4500);
         }
-        return _origPlay.apply(this, arguments);
+        return _origPlayStream.apply(this, arguments);
       };
-      window.playMedia._fobsFastSwitch = true;
+      window.playStreamUrl._fobsFastSwitchV2 = true;
     }
 
     // 1b. Fix In-App Download Options Modal blinking up/down & ensure Downloads view sits above player
