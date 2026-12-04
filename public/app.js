@@ -12930,7 +12930,16 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
     const qNum = options.resolution || parseInt(quality, 10) || 480;
     const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
     let proxiedDownloadUrl = url;
-    if (proxiedDownloadUrl.includes('/api/moviebox/stream')) {
+    const isDirectMbCdn = /hakunaymatata|bcdnxw|haildrop|fogtwist|sunburst|stormshade/i.test(proxiedDownloadUrl);
+    if (isDirectMbCdn) {
+      if (options && options.subjectId) {
+        const mbSe = options.isSeries ? (options.season || 1) : 0;
+        const mbEp = options.isSeries ? (options.episode || 1) : 0;
+        proxiedDownloadUrl = `${apiBase}/api/download?id=${encodeURIComponent(options.subjectId)}&path=${encodeURIComponent(options.detailPath || '')}&se=${mbSe}&ep=${mbEp}&q=${qNum}&title=${encodeURIComponent(cleanSafeTitle)}`;
+      } else {
+        proxiedDownloadUrl = `${apiBase}/api/download?url=${encodeURIComponent(proxiedDownloadUrl)}&q=${qNum}&title=${encodeURIComponent(cleanSafeTitle)}`;
+      }
+    } else if (proxiedDownloadUrl.includes('/api/moviebox/stream')) {
       try {
         const parsed = new URL(proxiedDownloadUrl.startsWith('http') ? proxiedDownloadUrl : `${apiBase}${proxiedDownloadUrl.startsWith('/') ? '' : '/'}${proxiedDownloadUrl}`);
         parsed.pathname = '/api/download';

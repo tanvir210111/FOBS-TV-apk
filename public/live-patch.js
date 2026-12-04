@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.5.2 - Multi-Episode Download Auto-Retry + 2nd-Video Fix + Subtitle Loop
+// FOBS TV Live OTA Patch v3.5.3 - MovieBox CDN Proxy + Multi-Episode Download Auto-Retry + 2nd-Video Fix
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.5.2';
+  window.FOBS_LIVE_PATCH_VERSION = '3.5.3';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -756,9 +756,31 @@
     }
   }
 
-  // 1h. Native Multi-Episode Download Auto-Retry & Clean Retry URL Rebuild (OTA)
+  // 1h. Native Multi-Episode Download Auto-Retry & MovieBox CDN Proxy (OTA - No APK Rebuild Needed)
   if (!window._fobsDownloadQueueResiliencePatch) {
     window._fobsDownloadQueueResiliencePatch = true;
+
+    const toProxiedMbDownloadUrl = (rawUrl, options = {}, title = '') => {
+      const u = String(rawUrl || '').trim();
+      if (!u || !/hakunaymatata|bcdnxw|haildrop|fogtwist|sunburst|stormshade/i.test(u)) return rawUrl;
+      const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+      const qNum = options.resolution || parseInt(options.quality || '480', 10) || 480;
+      const cleanSafeTitle = (title || 'video').replace(/[^a-zA-Z0-9_\-\u0980-\u09FF]/g, '_');
+      if (options.subjectId) {
+        const se = options.isSeries ? (options.season || 1) : 0;
+        const ep = options.isSeries ? (options.episode || 1) : 0;
+        return `${apiBase}/api/download?id=${encodeURIComponent(options.subjectId)}&path=${encodeURIComponent(options.detailPath || '')}&se=${se}&ep=${ep}&q=${qNum}&title=${encodeURIComponent(cleanSafeTitle)}`;
+      }
+      return `${apiBase}/api/download?url=${encodeURIComponent(u)}&q=${qNum}&title=${encodeURIComponent(cleanSafeTitle)}`;
+    };
+
+    const origDownloadMedia = window.downloadMedia;
+    if (typeof origDownloadMedia === 'function') {
+      window.downloadMedia = function (url, title, options = {}, resumeExistingId = null) {
+        const safeUrl = toProxiedMbDownloadUrl(url, options, title);
+        return origDownloadMedia.call(this, safeUrl, title, options, resumeExistingId);
+      };
+    }
 
     const origRetry = window.retryDownload;
     if (typeof origRetry === 'function') {
@@ -2331,9 +2353,31 @@
     }
   }
 
-  // 1h. Native Multi-Episode Download Auto-Retry & Clean Retry URL Rebuild (OTA)
+  // 1h. Native Multi-Episode Download Auto-Retry & MovieBox CDN Proxy (OTA - No APK Rebuild Needed)
   if (!window._fobsDownloadQueueResiliencePatch) {
     window._fobsDownloadQueueResiliencePatch = true;
+
+    const toProxiedMbDownloadUrl = (rawUrl, options = {}, title = '') => {
+      const u = String(rawUrl || '').trim();
+      if (!u || !/hakunaymatata|bcdnxw|haildrop|fogtwist|sunburst|stormshade/i.test(u)) return rawUrl;
+      const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+      const qNum = options.resolution || parseInt(options.quality || '480', 10) || 480;
+      const cleanSafeTitle = (title || 'video').replace(/[^a-zA-Z0-9_\-\u0980-\u09FF]/g, '_');
+      if (options.subjectId) {
+        const se = options.isSeries ? (options.season || 1) : 0;
+        const ep = options.isSeries ? (options.episode || 1) : 0;
+        return `${apiBase}/api/download?id=${encodeURIComponent(options.subjectId)}&path=${encodeURIComponent(options.detailPath || '')}&se=${se}&ep=${ep}&q=${qNum}&title=${encodeURIComponent(cleanSafeTitle)}`;
+      }
+      return `${apiBase}/api/download?url=${encodeURIComponent(u)}&q=${qNum}&title=${encodeURIComponent(cleanSafeTitle)}`;
+    };
+
+    const origDownloadMedia = window.downloadMedia;
+    if (typeof origDownloadMedia === 'function') {
+      window.downloadMedia = function (url, title, options = {}, resumeExistingId = null) {
+        const safeUrl = toProxiedMbDownloadUrl(url, options, title);
+        return origDownloadMedia.call(this, safeUrl, title, options, resumeExistingId);
+      };
+    }
 
     const origRetry = window.retryDownload;
     if (typeof origRetry === 'function') {
@@ -2397,6 +2441,17 @@
       let u = String(rawUrl || '').trim();
       if (!u) return '';
       if (u.startsWith('/')) u = hostBase + u;
+      if (/hakunaymatata|bcdnxw|haildrop|fogtwist|sunburst|stormshade/i.test(u)) {
+        const opt = (item && item.options) || {};
+        const qNum = opt.resolution || parseInt((item && item.quality) || opt.quality || '480', 10) || 480;
+        if (opt.subjectId) {
+          const se = opt.isSeries ? (opt.season || 1) : 0;
+          const ep = opt.isSeries ? (opt.episode || 1) : 0;
+          u = `${hostBase}/api/download?id=${encodeURIComponent(opt.subjectId)}&path=${encodeURIComponent(opt.detailPath || '')}&se=${se}&ep=${ep}&q=${qNum}`;
+        } else {
+          u = `${hostBase}/api/download?url=${encodeURIComponent(u)}&q=${qNum}`;
+        }
+      }
       if (u.includes('/api/moviebox/stream')) {
         u = u.replace('/api/moviebox/stream', '/api/download');
       }
