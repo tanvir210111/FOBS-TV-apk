@@ -3147,7 +3147,7 @@ function renderHomeFeeds() {
   const ongoingContainer = document.getElementById('ongoingList');
   const ongoingSection = document.getElementById('ongoingSection') || (ongoingContainer ? ongoingContainer.closest('.content-section') : null);
   if (ongoingContainer) {
-    const ongoingItems = appState.content.ongoing || [];
+    const ongoingItems = sortByReleaseDateDesc(appState.content.ongoing || []);
     if (ongoingItems.length > 0) {
       if (ongoingSection) ongoingSection.style.display = 'block';
       ongoingContainer.innerHTML = ongoingItems.map(item => {
@@ -3616,37 +3616,38 @@ function getMediaReleaseDate(item) {
   return '2000-01-01';
 }
 
-// Release Date Descending Sorter (Latest Releases Strictly First: 2026, 2025, 2024...)
+// Latest Added / Release Descending Sorter (Newest Uploaded / Updated Episodes First, then Release Year)
 function sortByReleaseDateDesc(list) {
   if (!Array.isArray(list)) return [];
   return [...list].sort((a, b) => {
-    // 1. Compare Year first (2026 > 2025 > 2024 > 2023...)
+    const tA = a.lastEpisodeAddedAt || a.updatedAt || a.addedAt || a.createdAt || a.autoImportedAt;
+    const tB = b.lastEpisodeAddedAt || b.updatedAt || b.addedAt || b.createdAt || b.autoImportedAt;
+    const msA = tA ? new Date(tA).getTime() : 0;
+    const msB = tB ? new Date(tB).getTime() : 0;
+    if (msA && msB && msA !== msB) return msB - msA;
+    if (msA && !msB) return -1;
+    if (!msA && msB) return 1;
+
+    // Fallback: Compare Year & Release Date
     const yearA = parseInt(a.year || 0, 10);
     const yearB = parseInt(b.year || 0, 10);
     if (yearA > 1900 && yearB > 1900 && yearA !== yearB) {
       return yearB - yearA;
     }
-    // 2. Compare exact release date string (YYYY-MM-DD)
     const dateA = getMediaReleaseDate(a);
     const dateB = getMediaReleaseDate(b);
     if (dateB !== dateA) {
       return dateB.localeCompare(dateA);
     }
-    // 3. Compare popularity / ratings
     const ratingA = parseFloat(a.imdbRating || a.rating || 0);
     const ratingB = parseFloat(b.imdbRating || b.rating || 0);
     if (ratingA !== ratingB) {
       return ratingB - ratingA;
     }
-    // 4. Compare views
-    const viewsA = parseInt(a.views || 0, 10);
-    const viewsB = parseInt(b.views || 0, 10);
-    if (viewsA !== viewsB) {
-      return viewsB - viewsA;
-    }
     return (b.id || '').localeCompare(a.id || '');
   });
 }
+window.sortByReleaseDateDesc = sortByReleaseDateDesc;
 
 // Unified Industry Categorization Predicates
 const isAnimeMedia = x => {
@@ -4032,7 +4033,7 @@ function openSectionDetail(sectionKey, title) {
       break;
 
     case 'ongoing':
-      items = appState.content.ongoing || [];
+      items = sortByReleaseDateDesc(appState.content.ongoing || []);
       break;
 
     case 'bangla-subtitle':

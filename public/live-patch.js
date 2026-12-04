@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.4.8 - Sync & Donation Activity Logs + Pinch/Drag Sync + Z-Index Fix
+// FOBS TV Live OTA Patch v3.4.9 - Latest-Added Homepage/All Sorting + Sync & Donation Logs
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.4.8';
+  window.FOBS_LIVE_PATCH_VERSION = '3.4.9';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -657,6 +657,34 @@
     };
     injectActionStripBtns();
     setTimeout(injectActionStripBtns, 1000);
+  }
+
+  // 1f. Latest-Added First Sorting across Homepage (Movies, Series, Turkish, Anime, Ongoing) & All Pages
+  if (!window._fobsLatestSortPatch) {
+    window._fobsLatestSortPatch = true;
+    window.sortByReleaseDateDesc = function (list) {
+      if (!Array.isArray(list)) return [];
+      return [...list].sort((a, b) => {
+        const tA = a.lastEpisodeAddedAt || a.updatedAt || a.addedAt || a.createdAt || a.autoImportedAt;
+        const tB = b.lastEpisodeAddedAt || b.updatedAt || b.addedAt || b.createdAt || b.autoImportedAt;
+        const msA = tA ? new Date(tA).getTime() : 0;
+        const msB = tB ? new Date(tB).getTime() : 0;
+        if (msA && msB && msA !== msB) return msB - msA;
+        if (msA && !msB) return -1;
+        if (!msA && msB) return 1;
+        const yA = parseInt(a.year || 0, 10);
+        const yB = parseInt(b.year || 0, 10);
+        if (yA > 1900 && yB > 1900 && yA !== yB) return yB - yA;
+        return (b.id || '').localeCompare(a.id || '');
+      });
+    };
+    setTimeout(() => {
+      try {
+        if (window.appState?.content?.movies?.length && typeof window.renderHomeFeeds === 'function') {
+          window.renderHomeFeeds();
+        }
+      } catch (_) {}
+    }, 900);
   }
 
   // 1h. Live Admin Announcement Popup (/api/announcements/popup) + Cross/Dismiss + Like/Dislike/Comments
@@ -2093,6 +2121,34 @@
     };
     injectActionStripBtns();
     setTimeout(injectActionStripBtns, 1000);
+  }
+
+  // 1f. Latest-Added First Sorting across Homepage (Movies, Series, Turkish, Anime, Ongoing) & All Pages
+  if (!window._fobsLatestSortPatch) {
+    window._fobsLatestSortPatch = true;
+    window.sortByReleaseDateDesc = function (list) {
+      if (!Array.isArray(list)) return [];
+      return [...list].sort((a, b) => {
+        const tA = a.lastEpisodeAddedAt || a.updatedAt || a.addedAt || a.createdAt || a.autoImportedAt;
+        const tB = b.lastEpisodeAddedAt || b.updatedAt || b.addedAt || b.createdAt || b.autoImportedAt;
+        const msA = tA ? new Date(tA).getTime() : 0;
+        const msB = tB ? new Date(tB).getTime() : 0;
+        if (msA && msB && msA !== msB) return msB - msA;
+        if (msA && !msB) return -1;
+        if (!msA && msB) return 1;
+        const yA = parseInt(a.year || 0, 10);
+        const yB = parseInt(b.year || 0, 10);
+        if (yA > 1900 && yB > 1900 && yA !== yB) return yB - yA;
+        return (b.id || '').localeCompare(a.id || '');
+      });
+    };
+    setTimeout(() => {
+      try {
+        if (window.appState?.content?.movies?.length && typeof window.renderHomeFeeds === 'function') {
+          window.renderHomeFeeds();
+        }
+      } catch (_) {}
+    }, 900);
   }
 
   // 1o. Auto-Resume & Multi-Domain Failover for Failed Series/Movie In-App Downloads
