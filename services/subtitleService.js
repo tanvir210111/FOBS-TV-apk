@@ -1458,7 +1458,6 @@ class SubtitleService {
 
   async translateBnBatchToEn(lines) {
     if (!lines || lines.length === 0) return [];
-    const joined = lines.map((l, idx) => `[${idx}] ${String(l || '').replace(/\n+/g, ' ').trim()}`).join('\n');
     const parseIndexedTranslation = (fullEn, len) => {
       const out = new Array(len).fill('');
       const parts = String(fullEn || '').split(/\[(\d+)\]\s*/);
@@ -1471,26 +1470,37 @@ class SubtitleService {
       return out;
     };
 
-    try {
-      const res = await axios.get('https://clients5.google.com/translate_a/single', {
-        params: { client: 'dict-chrome-ex', sl: 'bn', tl: 'en', dt: 't', q: joined },
-        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/122.0.0.0' },
-        timeout: 8000
-      });
-      const fullEn = Array.isArray(res.data?.[0]) ? res.data[0].map(seg => seg[0] || '').join('') : '';
-      if (fullEn.trim().length > 5) return parseIndexedTranslation(fullEn, lines.length);
-    } catch (_) {}
+    const translateChunk = async (chunk) => {
+      const joined = chunk.map((l, idx) => `[${idx}] ${String(l || '').replace(/<[^>]*>/g, ' ').replace(/\n+/g, ' ').trim().slice(0, 120)}`).join('\n');
+      try {
+        const res = await axios.get('https://clients5.google.com/translate_a/single', {
+          params: { client: 'dict-chrome-ex', sl: 'bn', tl: 'en', dt: 't', q: joined },
+          headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/122.0.0.0' },
+          timeout: 8000
+        });
+        const fullEn = Array.isArray(res.data?.[0]) ? res.data[0].map(seg => seg[0] || '').join('') : '';
+        if (fullEn.trim().length > 3) return parseIndexedTranslation(fullEn, chunk.length);
+      } catch (_) {}
 
-    try {
-      const res = await axios.get('https://translate.googleapis.com/translate_a/single', {
-        params: { client: 'gtx', sl: 'bn', tl: 'en', dt: 't', q: joined },
-        timeout: 8000
-      });
-      const fullEn = Array.isArray(res.data?.[0]) ? res.data[0].map(seg => seg[0] || '').join('') : '';
-      if (fullEn.trim().length > 5) return parseIndexedTranslation(fullEn, lines.length);
-    } catch (_) {}
+      try {
+        const res = await axios.get('https://translate.googleapis.com/translate_a/single', {
+          params: { client: 'gtx', sl: 'bn', tl: 'en', dt: 't', q: joined },
+          timeout: 8000
+        });
+        const fullEn = Array.isArray(res.data?.[0]) ? res.data[0].map(seg => seg[0] || '').join('') : '';
+        if (fullEn.trim().length > 3) return parseIndexedTranslation(fullEn, chunk.length);
+      } catch (_) {}
 
-    return lines.map(() => '');
+      return chunk.map(() => '');
+    };
+
+    // Chunk into groups of 18 lines so Google Translate GET URL never exceeds length limit (414)
+    const results = [];
+    for (let i = 0; i < lines.length; i += 18) {
+      const chunkOut = await translateChunk(lines.slice(i, i + 18));
+      results.push(...chunkOut);
+    }
+    return results;
   }
 
   findBestSemanticSyncOffset(esubCues, bsubCues, bsubEnLines) {

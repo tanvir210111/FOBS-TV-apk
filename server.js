@@ -3709,8 +3709,10 @@ app.post('/api/subtitles/semantic-auto-sync', async (req, res) => {
         sampleB.push(nonCreditB[Math.floor(k * step)]);
       }
     }
-    const bsubEnLines = await subtitleService.translateBnBatchToEn(sampleB.map(c => c.text));
-    const match = subtitleService.findBestSemanticSyncOffset(esubCues, sampleB, bsubEnLines);
+    const sampleEnLines = (req.body?.langCode === 'en')
+      ? sampleB.map(c => String(c.text || '').replace(/<[^>]*>/g, ' ').trim())
+      : await subtitleService.translateBnBatchToEn(sampleB.map(c => c.text));
+    const match = subtitleService.findBestSemanticSyncOffset(esubCues, sampleB, sampleEnLines);
 
     if (!match || match.score < 0.25) {
       return res.json({ success: false, error: 'Dialogue match confidence too low', match });
@@ -5133,6 +5135,10 @@ app.get('/api/subtitles', async (req, res) => {
 
     // Strictly restrict FOBS Team Special items with custom uploaded subtitles to ONLY "FOBS Team Special"
     if (adminService.isFobsSpecialItem(itemId, subjectId) && Array.isArray(customSubs) && customSubs.length > 0) {
+      let savedFobsOffset = 0.0;
+      try {
+        savedFobsOffset = await dbService.getSubtitleOffset(itemId || subjectId, req.query.season || 0, req.query.episode || 0);
+      } catch (_) { }
       const fobsSpecialSubs = [customSubs[0]].map((s) => ({
         ...s,
         label: s.label || 'FOBS Team Special',
@@ -5143,7 +5149,7 @@ app.get('/api/subtitles', async (req, res) => {
         isDefault: true,
         isFobsSpecial: true
       }));
-      return res.json({ success: true, subtitles: fobsSpecialSubs });
+      return res.json({ success: true, subtitles: fobsSpecialSubs, savedOffset: savedFobsOffset });
     }
 
     const combined = [...customSubs, ...(list || [])];

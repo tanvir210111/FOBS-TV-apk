@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.4.6 - Auto-Sync + MX Manual Sync + bKash Donation + FOBS Team Special Subs
+// FOBS TV Live OTA Patch v3.4.7 - Player Z-Index Fix + Pinch/Drag Manual Sync + Auto-Sync + Donation
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.4.6';
+  window.FOBS_LIVE_PATCH_VERSION = '3.4.7';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -374,9 +374,73 @@
     }
   }
 
-  // 1e. Auto-Sync + MX-Style Manual Sync + bKash Donation Buttons & Modals (OTA for all APKs)
+  // 1e. Auto-Sync + MX-Style Manual Sync (Draggable + 2-Finger Pinch Zoom) + bKash Donation (OTA)
   if (!window._fobsSyncAndDonationPatch) {
     window._fobsSyncAndDonationPatch = true;
+
+    const getOverlayHost = () => document.fullscreenElement || document.getElementById('playerModal') || document.body;
+
+    const showSyncBanner = (msg, ms = 4000) => {
+      const host = getOverlayHost();
+      let b = document.getElementById('fobsAutoSyncBanner');
+      if (!b) {
+        b = document.createElement('div');
+        b.id = 'fobsAutoSyncBanner';
+        b.style.cssText = 'position:fixed; top:18px; left:50%; transform:translateX(-50%); z-index:2147483647 !important; background:rgba(15,23,42,0.95); color:#fff; border:1px solid rgba(0,242,254,0.55); border-radius:999px; padding:9px 18px; font-size:12.5px; font-weight:600; box-shadow:0 8px 28px rgba(0,0,0,0.6); max-width:90vw; text-align:center; pointer-events:none;';
+      }
+      if (b.parentNode !== host) host.appendChild(b);
+      b.textContent = msg;
+      b.style.display = 'block';
+      clearTimeout(b._hideT);
+      if (ms > 0) b._hideT = setTimeout(() => { b.style.display = 'none'; }, ms);
+    };
+
+    const attachGestures = (modal) => {
+      if (!modal || modal._gestureAttached) return;
+      modal._gestureAttached = true;
+      let tx = 0, ty = 0, scale = 1;
+      let dragging = false, startX = 0, startY = 0, baseTx = 0, baseTy = 0;
+      let pinching = false, startDist = 0, baseScale = 1;
+
+      const apply = () => {
+        modal.style.transform = `translate3d(calc(-50% + ${tx}px), ${ty}px, 0) scale(${scale})`;
+      };
+
+      modal.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 2) {
+          pinching = true;
+          dragging = false;
+          startDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY) || 1;
+          baseScale = scale;
+        } else if (e.touches.length === 1 && !e.target.closest('button')) {
+          dragging = true;
+          pinching = false;
+          startX = e.touches[0].clientX;
+          startY = e.touches[0].clientY;
+          baseTx = tx;
+          baseTy = ty;
+        }
+      }, { passive: true });
+
+      modal.addEventListener('touchmove', (e) => {
+        if (pinching && e.touches.length === 2) {
+          e.preventDefault();
+          const dist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY) || startDist;
+          scale = Math.max(0.65, Math.min(1.65, baseScale * (dist / startDist)));
+          apply();
+        } else if (dragging && e.touches.length === 1) {
+          e.preventDefault();
+          tx = baseTx + (e.touches[0].clientX - startX);
+          ty = baseTy + (e.touches[0].clientY - startY);
+          apply();
+        }
+      }, { passive: false });
+
+      modal.addEventListener('touchend', (e) => {
+        if (e.touches.length < 2) pinching = false;
+        if (e.touches.length === 0) dragging = false;
+      }, { passive: true });
+    };
 
     window.autoSyncSubtitlesToVideo = async function () {
       const st = window.appState || {};
@@ -384,7 +448,7 @@
       const media = st.currentMedia;
       if (!media || media.type === 'liveTv') return;
       if (!subSt.cues || subSt.cues.length < 3) {
-        if (typeof window.showToast === 'function') window.showToast('প্রথমে একটি বাংলা বা ইংরেজি সাবটাইটেল সিলেক্ট করুন।');
+        showSyncBanner('প্রথমে একটি বাংলা বা ইংরেজি সাবটাইটেল সিলেক্ট করুন।', 3500);
         return;
       }
       const btn = document.getElementById('btnSubAutoSync');
@@ -392,15 +456,15 @@
         btn.disabled = true;
         btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" style="color:#00f2fe;"></i><span style="color:#00f2fe;">Syncing...</span>';
       }
-      if (typeof window.showToast === 'function') {
-        window.showToast('⏳ ব্যাকগ্রাউন্ডে সাবটাইটেল Auto-Sync চলছে (১-২ মিনিট সময় লাগতে পারে)...');
-      }
+      showSyncBanner('⏳ ব্যাকগ্রাউন্ডে সাবটাইটেল Auto-Sync চলছে (১-২ মিনিট সময় লাগতে পারে)...', 0);
       try {
         const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-'));
         const se = isSeries ? (st.currentSeason || 1) : 0;
         const ep = isSeries ? (st.currentEpisodeNumber || 1) : 0;
         const subjectId = media.subjectId || media.mbSubjectId || (media.id || '').replace(/^mb-[sm]-/, '');
         const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
+        const activeTrack = (subSt.availableTracks || []).find(t => t.id === subSt.currentTrackId);
+        const langCode = activeTrack?.langCode || 'bn';
         const controller = new AbortController();
         const t = setTimeout(() => controller.abort(), 180000);
         const res = await fetch(`${apiBase}/api/subtitles/semantic-auto-sync`, {
@@ -414,6 +478,7 @@
             title: media.title || '',
             season: se,
             episode: ep,
+            langCode,
             bsubCues: subSt.cues.slice(0, 450).map(c => ({ startTime: c.startTime ?? c.start ?? 0, endTime: c.endTime ?? c.end ?? 0, text: c.text || '' }))
           })
         });
@@ -425,14 +490,12 @@
           if (vp && typeof window.renderActiveSubtitleCue === 'function') {
             window.renderActiveSubtitleCue((vp.currentTime || 0) + (st.streamSeekOffset || 0));
           }
-          if (typeof window.showToast === 'function') {
-            window.showToast(`✅ সাবটাইটেল সিঙ্ক সম্পন্ন ও ক্লাউডে সেভ হয়েছে (${data.offset >= 0 ? '+' : ''}${data.offset.toFixed(1)}s)`);
-          }
-        } else if (typeof window.showToast === 'function') {
-          window.showToast('⚠️ অটো-সিঙ্ক ম্যাচ পাওয়া যায়নি, Manual Sync ব্যবহার করুন।');
+          showSyncBanner(`✅ সাবটাইটেল সিঙ্ক সম্পন্ন ও ক্লাউডে সেভ হয়েছে (${data.offset >= 0 ? '+' : ''}${data.offset.toFixed(1)}s)`, 4500);
+        } else {
+          showSyncBanner('⚠️ অটো-সিঙ্ক ম্যাচ পাওয়া যায়নি, Manual Sync ব্যবহার করুন।', 4000);
         }
       } catch (_) {
-        if (typeof window.showToast === 'function') window.showToast('⚠️ Auto-Sync টাইমআউট হয়েছে, Manual Sync ব্যবহার করুন।');
+        showSyncBanner('⚠️ Auto-Sync টাইমআউট হয়েছে, Manual Sync ব্যবহার করুন।', 4000);
       } finally {
         if (btn) {
           btn.disabled = false;
@@ -455,18 +518,19 @@
     };
 
     window.openManualSubSyncModal = function () {
+      const host = getOverlayHost();
       let modal = document.getElementById('fobsManualSyncOverlay');
       if (!modal) {
         modal = document.createElement('div');
         modal.id = 'fobsManualSyncOverlay';
-        modal.style.cssText = 'position:fixed; left:50%; bottom:84px; transform:translateX(-50%); z-index:999999; width:min(94vw,380px); background:rgba(15,23,42,0.94); backdrop-filter:blur(14px); border:1px solid rgba(56,189,248,0.45); border-radius:16px; padding:14px 16px; color:#fff; box-shadow:0 16px 40px rgba(0,0,0,0.65);';
+        modal.style.cssText = 'position:fixed; left:50%; bottom:84px; transform:translate3d(-50%,0,0) scale(1); transform-origin:center center; z-index:2147483647 !important; width:min(92vw,370px); background:rgba(15,23,42,0.95); backdrop-filter:blur(14px); border:1px solid rgba(56,189,248,0.5); border-radius:16px; padding:14px 16px; color:#fff; box-shadow:0 16px 40px rgba(0,0,0,0.75); touch-action:none; user-select:none;';
         modal.innerHTML = `
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-            <div style="font-weight:700; font-size:14px; color:#38bdf8;"><i class="fa-solid fa-sliders"></i> Subtitle Synchronization (MX Style)</div>
-            <button onclick="document.getElementById('fobsManualSyncOverlay').style.display='none'" style="background:none; border:none; color:#94a3b8; font-size:18px; cursor:pointer;">&times;</button>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; cursor:grab;">
+            <div style="font-weight:700; font-size:13.5px; color:#38bdf8;"><i class="fa-solid fa-sliders"></i> Subtitle Sync (Drag / Pinch)</div>
+            <button onclick="document.getElementById('fobsManualSyncOverlay').style.display='none'" style="background:none; border:none; color:#94a3b8; font-size:20px; line-height:1; cursor:pointer; padding:2px 6px;">&times;</button>
           </div>
-          <div style="text-align:center; font-size:12.5px; color:#cbd5e1; margin-bottom:10px;">
-            Current Offset: <strong id="mxSyncOffsetVal" style="color:#00f2fe; font-size:15px;">0.0s</strong>
+          <div style="text-align:center; font-size:12px; color:#cbd5e1; margin-bottom:10px;">
+            Offset: <strong id="mxSyncOffsetVal" style="color:#00f2fe; font-size:15px;">0.0s</strong>
           </div>
           <div style="display:grid; grid-template-columns:repeat(6,1fr); gap:6px; margin-bottom:10px;">
             <button onclick="adjustManualSubSync(-5)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">-5s</button>
@@ -481,8 +545,9 @@
             <button onclick="document.getElementById('fobsManualSyncOverlay').style.display='none'" style="flex:1; padding:8px; border-radius:8px; border:none; background:#0284c7; color:#fff; font-weight:700; font-size:12px;">Done</button>
           </div>
         `;
-        document.body.appendChild(modal);
       }
+      if (modal.parentNode !== host) host.appendChild(modal);
+      attachGestures(modal);
       modal.style.display = 'block';
       const valEl = document.getElementById('mxSyncOffsetVal');
       const cur = Number((window.subtitleState && window.subtitleState.syncOffset) || 0);
@@ -490,11 +555,12 @@
     };
 
     window.openDonationModal = function () {
+      const host = getOverlayHost();
       let modal = document.getElementById('fobsDonationModal');
       if (!modal) {
         modal = document.createElement('div');
         modal.id = 'fobsDonationModal';
-        modal.style.cssText = 'position:fixed; inset:0; z-index:9999999; background:rgba(2,6,23,0.82); backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; padding:16px;';
+        modal.style.cssText = 'position:fixed; inset:0; z-index:2147483647 !important; background:rgba(2,6,23,0.82); backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; padding:16px;';
         modal.innerHTML = `
           <div style="width:min(92vw,390px); background:#0f172a; border:1px solid rgba(226,19,110,0.45); border-radius:18px; padding:20px; color:#fff; text-align:center; box-shadow:0 20px 50px rgba(0,0,0,0.7);">
             <div style="width:52px; height:52px; margin:0 auto 12px; border-radius:50%; background:rgba(226,19,110,0.18); display:flex; align-items:center; justify-content:center; font-size:24px; color:#e2136e;">
@@ -514,8 +580,8 @@
             <button onclick="document.getElementById('fobsDonationModal').style.display='none'" style="width:100%; padding:10px; border-radius:10px; border:1px solid rgba(255,255,255,0.15); background:rgba(255,255,255,0.06); color:#cbd5e1; font-weight:600; cursor:pointer;">Close</button>
           </div>
         `;
-        document.body.appendChild(modal);
       }
+      if (modal.parentNode !== host) host.appendChild(modal);
       modal.style.display = 'flex';
     };
 
@@ -1696,9 +1762,73 @@
     }
   }
 
-  // 1e. Auto-Sync + MX-Style Manual Sync + bKash Donation Buttons & Modals (OTA for all APKs)
+  // 1e. Auto-Sync + MX-Style Manual Sync (Draggable + 2-Finger Pinch Zoom) + bKash Donation (OTA)
   if (!window._fobsSyncAndDonationPatch) {
     window._fobsSyncAndDonationPatch = true;
+
+    const getOverlayHost = () => document.fullscreenElement || document.getElementById('playerModal') || document.body;
+
+    const showSyncBanner = (msg, ms = 4000) => {
+      const host = getOverlayHost();
+      let b = document.getElementById('fobsAutoSyncBanner');
+      if (!b) {
+        b = document.createElement('div');
+        b.id = 'fobsAutoSyncBanner';
+        b.style.cssText = 'position:fixed; top:18px; left:50%; transform:translateX(-50%); z-index:2147483647 !important; background:rgba(15,23,42,0.95); color:#fff; border:1px solid rgba(0,242,254,0.55); border-radius:999px; padding:9px 18px; font-size:12.5px; font-weight:600; box-shadow:0 8px 28px rgba(0,0,0,0.6); max-width:90vw; text-align:center; pointer-events:none;';
+      }
+      if (b.parentNode !== host) host.appendChild(b);
+      b.textContent = msg;
+      b.style.display = 'block';
+      clearTimeout(b._hideT);
+      if (ms > 0) b._hideT = setTimeout(() => { b.style.display = 'none'; }, ms);
+    };
+
+    const attachGestures = (modal) => {
+      if (!modal || modal._gestureAttached) return;
+      modal._gestureAttached = true;
+      let tx = 0, ty = 0, scale = 1;
+      let dragging = false, startX = 0, startY = 0, baseTx = 0, baseTy = 0;
+      let pinching = false, startDist = 0, baseScale = 1;
+
+      const apply = () => {
+        modal.style.transform = `translate3d(calc(-50% + ${tx}px), ${ty}px, 0) scale(${scale})`;
+      };
+
+      modal.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 2) {
+          pinching = true;
+          dragging = false;
+          startDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY) || 1;
+          baseScale = scale;
+        } else if (e.touches.length === 1 && !e.target.closest('button')) {
+          dragging = true;
+          pinching = false;
+          startX = e.touches[0].clientX;
+          startY = e.touches[0].clientY;
+          baseTx = tx;
+          baseTy = ty;
+        }
+      }, { passive: true });
+
+      modal.addEventListener('touchmove', (e) => {
+        if (pinching && e.touches.length === 2) {
+          e.preventDefault();
+          const dist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY) || startDist;
+          scale = Math.max(0.65, Math.min(1.65, baseScale * (dist / startDist)));
+          apply();
+        } else if (dragging && e.touches.length === 1) {
+          e.preventDefault();
+          tx = baseTx + (e.touches[0].clientX - startX);
+          ty = baseTy + (e.touches[0].clientY - startY);
+          apply();
+        }
+      }, { passive: false });
+
+      modal.addEventListener('touchend', (e) => {
+        if (e.touches.length < 2) pinching = false;
+        if (e.touches.length === 0) dragging = false;
+      }, { passive: true });
+    };
 
     window.autoSyncSubtitlesToVideo = async function () {
       const st = window.appState || {};
@@ -1706,7 +1836,7 @@
       const media = st.currentMedia;
       if (!media || media.type === 'liveTv') return;
       if (!subSt.cues || subSt.cues.length < 3) {
-        if (typeof window.showToast === 'function') window.showToast('প্রথমে একটি বাংলা বা ইংরেজি সাবটাইটেল সিলেক্ট করুন।');
+        showSyncBanner('প্রথমে একটি বাংলা বা ইংরেজি সাবটাইটেল সিলেক্ট করুন।', 3500);
         return;
       }
       const btn = document.getElementById('btnSubAutoSync');
@@ -1714,15 +1844,15 @@
         btn.disabled = true;
         btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" style="color:#00f2fe;"></i><span style="color:#00f2fe;">Syncing...</span>';
       }
-      if (typeof window.showToast === 'function') {
-        window.showToast('⏳ ব্যাকগ্রাউন্ডে সাবটাইটেল Auto-Sync চলছে (১-২ মিনিট সময় লাগতে পারে)...');
-      }
+      showSyncBanner('⏳ ব্যাকগ্রাউন্ডে সাবটাইটেল Auto-Sync চলছে (১-২ মিনিট সময় লাগতে পারে)...', 0);
       try {
         const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-'));
         const se = isSeries ? (st.currentSeason || 1) : 0;
         const ep = isSeries ? (st.currentEpisodeNumber || 1) : 0;
         const subjectId = media.subjectId || media.mbSubjectId || (media.id || '').replace(/^mb-[sm]-/, '');
         const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
+        const activeTrack = (subSt.availableTracks || []).find(t => t.id === subSt.currentTrackId);
+        const langCode = activeTrack?.langCode || 'bn';
         const controller = new AbortController();
         const t = setTimeout(() => controller.abort(), 180000);
         const res = await fetch(`${apiBase}/api/subtitles/semantic-auto-sync`, {
@@ -1736,6 +1866,7 @@
             title: media.title || '',
             season: se,
             episode: ep,
+            langCode,
             bsubCues: subSt.cues.slice(0, 450).map(c => ({ startTime: c.startTime ?? c.start ?? 0, endTime: c.endTime ?? c.end ?? 0, text: c.text || '' }))
           })
         });
@@ -1747,14 +1878,12 @@
           if (vp && typeof window.renderActiveSubtitleCue === 'function') {
             window.renderActiveSubtitleCue((vp.currentTime || 0) + (st.streamSeekOffset || 0));
           }
-          if (typeof window.showToast === 'function') {
-            window.showToast(`✅ সাবটাইটেল সিঙ্ক সম্পন্ন ও ক্লাউডে সেভ হয়েছে (${data.offset >= 0 ? '+' : ''}${data.offset.toFixed(1)}s)`);
-          }
-        } else if (typeof window.showToast === 'function') {
-          window.showToast('⚠️ অটো-সিঙ্ক ম্যাচ পাওয়া যায়নি, Manual Sync ব্যবহার করুন।');
+          showSyncBanner(`✅ সাবটাইটেল সিঙ্ক সম্পন্ন ও ক্লাউডে সেভ হয়েছে (${data.offset >= 0 ? '+' : ''}${data.offset.toFixed(1)}s)`, 4500);
+        } else {
+          showSyncBanner('⚠️ অটো-সিঙ্ক ম্যাচ পাওয়া যায়নি, Manual Sync ব্যবহার করুন।', 4000);
         }
       } catch (_) {
-        if (typeof window.showToast === 'function') window.showToast('⚠️ Auto-Sync টাইমআউট হয়েছে, Manual Sync ব্যবহার করুন।');
+        showSyncBanner('⚠️ Auto-Sync টাইমআউট হয়েছে, Manual Sync ব্যবহার করুন।', 4000);
       } finally {
         if (btn) {
           btn.disabled = false;
@@ -1777,18 +1906,19 @@
     };
 
     window.openManualSubSyncModal = function () {
+      const host = getOverlayHost();
       let modal = document.getElementById('fobsManualSyncOverlay');
       if (!modal) {
         modal = document.createElement('div');
         modal.id = 'fobsManualSyncOverlay';
-        modal.style.cssText = 'position:fixed; left:50%; bottom:84px; transform:translateX(-50%); z-index:999999; width:min(94vw,380px); background:rgba(15,23,42,0.94); backdrop-filter:blur(14px); border:1px solid rgba(56,189,248,0.45); border-radius:16px; padding:14px 16px; color:#fff; box-shadow:0 16px 40px rgba(0,0,0,0.65);';
+        modal.style.cssText = 'position:fixed; left:50%; bottom:84px; transform:translate3d(-50%,0,0) scale(1); transform-origin:center center; z-index:2147483647 !important; width:min(92vw,370px); background:rgba(15,23,42,0.95); backdrop-filter:blur(14px); border:1px solid rgba(56,189,248,0.5); border-radius:16px; padding:14px 16px; color:#fff; box-shadow:0 16px 40px rgba(0,0,0,0.75); touch-action:none; user-select:none;';
         modal.innerHTML = `
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-            <div style="font-weight:700; font-size:14px; color:#38bdf8;"><i class="fa-solid fa-sliders"></i> Subtitle Synchronization (MX Style)</div>
-            <button onclick="document.getElementById('fobsManualSyncOverlay').style.display='none'" style="background:none; border:none; color:#94a3b8; font-size:18px; cursor:pointer;">&times;</button>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; cursor:grab;">
+            <div style="font-weight:700; font-size:13.5px; color:#38bdf8;"><i class="fa-solid fa-sliders"></i> Subtitle Sync (Drag / Pinch)</div>
+            <button onclick="document.getElementById('fobsManualSyncOverlay').style.display='none'" style="background:none; border:none; color:#94a3b8; font-size:20px; line-height:1; cursor:pointer; padding:2px 6px;">&times;</button>
           </div>
-          <div style="text-align:center; font-size:12.5px; color:#cbd5e1; margin-bottom:10px;">
-            Current Offset: <strong id="mxSyncOffsetVal" style="color:#00f2fe; font-size:15px;">0.0s</strong>
+          <div style="text-align:center; font-size:12px; color:#cbd5e1; margin-bottom:10px;">
+            Offset: <strong id="mxSyncOffsetVal" style="color:#00f2fe; font-size:15px;">0.0s</strong>
           </div>
           <div style="display:grid; grid-template-columns:repeat(6,1fr); gap:6px; margin-bottom:10px;">
             <button onclick="adjustManualSubSync(-5)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">-5s</button>
@@ -1803,8 +1933,9 @@
             <button onclick="document.getElementById('fobsManualSyncOverlay').style.display='none'" style="flex:1; padding:8px; border-radius:8px; border:none; background:#0284c7; color:#fff; font-weight:700; font-size:12px;">Done</button>
           </div>
         `;
-        document.body.appendChild(modal);
       }
+      if (modal.parentNode !== host) host.appendChild(modal);
+      attachGestures(modal);
       modal.style.display = 'block';
       const valEl = document.getElementById('mxSyncOffsetVal');
       const cur = Number((window.subtitleState && window.subtitleState.syncOffset) || 0);
@@ -1812,11 +1943,12 @@
     };
 
     window.openDonationModal = function () {
+      const host = getOverlayHost();
       let modal = document.getElementById('fobsDonationModal');
       if (!modal) {
         modal = document.createElement('div');
         modal.id = 'fobsDonationModal';
-        modal.style.cssText = 'position:fixed; inset:0; z-index:9999999; background:rgba(2,6,23,0.82); backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; padding:16px;';
+        modal.style.cssText = 'position:fixed; inset:0; z-index:2147483647 !important; background:rgba(2,6,23,0.82); backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; padding:16px;';
         modal.innerHTML = `
           <div style="width:min(92vw,390px); background:#0f172a; border:1px solid rgba(226,19,110,0.45); border-radius:18px; padding:20px; color:#fff; text-align:center; box-shadow:0 20px 50px rgba(0,0,0,0.7);">
             <div style="width:52px; height:52px; margin:0 auto 12px; border-radius:50%; background:rgba(226,19,110,0.18); display:flex; align-items:center; justify-content:center; font-size:24px; color:#e2136e;">
@@ -1836,8 +1968,8 @@
             <button onclick="document.getElementById('fobsDonationModal').style.display='none'" style="width:100%; padding:10px; border-radius:10px; border:1px solid rgba(255,255,255,0.15); background:rgba(255,255,255,0.06); color:#cbd5e1; font-weight:600; cursor:pointer;">Close</button>
           </div>
         `;
-        document.body.appendChild(modal);
       }
+      if (modal.parentNode !== host) host.appendChild(modal);
       modal.style.display = 'flex';
     };
 
