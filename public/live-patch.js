@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.4.7 - Player Z-Index Fix + Pinch/Drag Manual Sync + Auto-Sync + Donation
+// FOBS TV Live OTA Patch v3.4.8 - Sync & Donation Activity Logs + Pinch/Drag Sync + Z-Index Fix
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.4.7';
+  window.FOBS_LIVE_PATCH_VERSION = '3.4.8';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -380,6 +380,49 @@
 
     const getOverlayHost = () => document.fullscreenElement || document.getElementById('playerModal') || document.body;
 
+    const getUserMeta = () => {
+      try {
+        const u = (window.authState && window.authState.user) || JSON.parse(localStorage.getItem('fobs_user') || 'null') || {};
+        return { userName: u.name || u.displayName || 'Guest Viewer', userEmail: u.email || '', deviceId: localStorage.getItem('fobs_device_id') || '' };
+      } catch (_) {
+        return { userName: 'Guest Viewer', userEmail: '', deviceId: '' };
+      }
+    };
+
+    const getApiBase = () => (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
+
+    const logSyncActivity = (syncType, offsetSeconds) => {
+      try {
+        const st = window.appState || {};
+        const media = st.currentMedia || {};
+        const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-'));
+        fetch(`${getApiBase()}/api/activity/sync-log`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            syncType,
+            ...getUserMeta(),
+            mediaId: media.id || '',
+            title: media.title || '',
+            season: isSeries ? (st.currentSeason || 1) : 0,
+            episode: isSeries ? (st.currentEpisodeNumber || 1) : 0,
+            offsetSeconds: Number(offsetSeconds || 0)
+          })
+        }).catch(() => {});
+      } catch (_) {}
+    };
+
+    window.sendDonationActivityLog = (action = 'click_donation') => {
+      try {
+        const media = (window.appState && window.appState.currentMedia) || {};
+        fetch(`${getApiBase()}/api/activity/donation-log`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action, ...getUserMeta(), mediaTitle: media.title || '' })
+        }).catch(() => {});
+      } catch (_) {}
+    };
+
     const showSyncBanner = (msg, ms = 4000) => {
       const host = getOverlayHost();
       let b = document.getElementById('fobsAutoSyncBanner');
@@ -490,6 +533,7 @@
           if (vp && typeof window.renderActiveSubtitleCue === 'function') {
             window.renderActiveSubtitleCue((vp.currentTime || 0) + (st.streamSeekOffset || 0));
           }
+          logSyncActivity('auto', data.offset);
           showSyncBanner(`✅ সাবটাইটেল সিঙ্ক সম্পন্ন ও ক্লাউডে সেভ হয়েছে (${data.offset >= 0 ? '+' : ''}${data.offset.toFixed(1)}s)`, 4500);
         } else {
           showSyncBanner('⚠️ অটো-সিঙ্ক ম্যাচ পাওয়া যায়নি, Manual Sync ব্যবহার করুন।', 4000);
@@ -504,6 +548,7 @@
       }
     };
 
+    let _manLogT = null;
     window.adjustManualSubSync = function (delta, reset = false) {
       const subSt = window.subtitleState || {};
       const st = window.appState || {};
@@ -515,6 +560,8 @@
       if (vp && typeof window.renderActiveSubtitleCue === 'function') {
         window.renderActiveSubtitleCue((vp.currentTime || 0) + (st.streamSeekOffset || 0));
       }
+      clearTimeout(_manLogT);
+      _manLogT = setTimeout(() => logSyncActivity('manual', subSt.syncOffset || 0), 1200);
     };
 
     window.openManualSubSyncModal = function () {
@@ -573,7 +620,7 @@
             <div style="background:rgba(226,19,110,0.12); border:1px solid rgba(226,19,110,0.35); border-radius:12px; padding:12px; margin-bottom:14px;">
               <div style="font-size:12px; color:#f9a8d4; font-weight:600;">bKash (Send Money)</div>
               <div style="font-size:22px; font-weight:800; letter-spacing:1px; color:#fff; margin:4px 0;">01742336906</div>
-              <button onclick="navigator.clipboard?.writeText('01742336906'); if(typeof showToast==='function') showToast('📋 bKash নাম্বার কপি হয়েছে: 01742336906');" style="margin-top:6px; padding:7px 14px; border-radius:8px; border:none; background:#e2136e; color:#fff; font-weight:700; font-size:12.5px; cursor:pointer;">
+              <button onclick="navigator.clipboard?.writeText('01742336906'); sendDonationActivityLog('copy_bkash'); if(typeof showToast==='function') showToast('📋 bKash নাম্বার কপি হয়েছে: 01742336906');" style="margin-top:6px; padding:7px 14px; border-radius:8px; border:none; background:#e2136e; color:#fff; font-weight:700; font-size:12.5px; cursor:pointer;">
                 <i class="fa-regular fa-copy"></i> Copy Number
               </button>
             </div>
@@ -583,6 +630,7 @@
       }
       if (modal.parentNode !== host) host.appendChild(modal);
       modal.style.display = 'flex';
+      window.sendDonationActivityLog('click_donation');
     };
 
     const injectActionStripBtns = () => {
@@ -1768,6 +1816,49 @@
 
     const getOverlayHost = () => document.fullscreenElement || document.getElementById('playerModal') || document.body;
 
+    const getUserMeta = () => {
+      try {
+        const u = (window.authState && window.authState.user) || JSON.parse(localStorage.getItem('fobs_user') || 'null') || {};
+        return { userName: u.name || u.displayName || 'Guest Viewer', userEmail: u.email || '', deviceId: localStorage.getItem('fobs_device_id') || '' };
+      } catch (_) {
+        return { userName: 'Guest Viewer', userEmail: '', deviceId: '' };
+      }
+    };
+
+    const getApiBase = () => (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
+
+    const logSyncActivity = (syncType, offsetSeconds) => {
+      try {
+        const st = window.appState || {};
+        const media = st.currentMedia || {};
+        const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-'));
+        fetch(`${getApiBase()}/api/activity/sync-log`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            syncType,
+            ...getUserMeta(),
+            mediaId: media.id || '',
+            title: media.title || '',
+            season: isSeries ? (st.currentSeason || 1) : 0,
+            episode: isSeries ? (st.currentEpisodeNumber || 1) : 0,
+            offsetSeconds: Number(offsetSeconds || 0)
+          })
+        }).catch(() => {});
+      } catch (_) {}
+    };
+
+    window.sendDonationActivityLog = (action = 'click_donation') => {
+      try {
+        const media = (window.appState && window.appState.currentMedia) || {};
+        fetch(`${getApiBase()}/api/activity/donation-log`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action, ...getUserMeta(), mediaTitle: media.title || '' })
+        }).catch(() => {});
+      } catch (_) {}
+    };
+
     const showSyncBanner = (msg, ms = 4000) => {
       const host = getOverlayHost();
       let b = document.getElementById('fobsAutoSyncBanner');
@@ -1878,6 +1969,7 @@
           if (vp && typeof window.renderActiveSubtitleCue === 'function') {
             window.renderActiveSubtitleCue((vp.currentTime || 0) + (st.streamSeekOffset || 0));
           }
+          logSyncActivity('auto', data.offset);
           showSyncBanner(`✅ সাবটাইটেল সিঙ্ক সম্পন্ন ও ক্লাউডে সেভ হয়েছে (${data.offset >= 0 ? '+' : ''}${data.offset.toFixed(1)}s)`, 4500);
         } else {
           showSyncBanner('⚠️ অটো-সিঙ্ক ম্যাচ পাওয়া যায়নি, Manual Sync ব্যবহার করুন।', 4000);
@@ -1892,6 +1984,7 @@
       }
     };
 
+    let _manLogT = null;
     window.adjustManualSubSync = function (delta, reset = false) {
       const subSt = window.subtitleState || {};
       const st = window.appState || {};
@@ -1903,6 +1996,8 @@
       if (vp && typeof window.renderActiveSubtitleCue === 'function') {
         window.renderActiveSubtitleCue((vp.currentTime || 0) + (st.streamSeekOffset || 0));
       }
+      clearTimeout(_manLogT);
+      _manLogT = setTimeout(() => logSyncActivity('manual', subSt.syncOffset || 0), 1200);
     };
 
     window.openManualSubSyncModal = function () {
@@ -1961,7 +2056,7 @@
             <div style="background:rgba(226,19,110,0.12); border:1px solid rgba(226,19,110,0.35); border-radius:12px; padding:12px; margin-bottom:14px;">
               <div style="font-size:12px; color:#f9a8d4; font-weight:600;">bKash (Send Money)</div>
               <div style="font-size:22px; font-weight:800; letter-spacing:1px; color:#fff; margin:4px 0;">01742336906</div>
-              <button onclick="navigator.clipboard?.writeText('01742336906'); if(typeof showToast==='function') showToast('📋 bKash নাম্বার কপি হয়েছে: 01742336906');" style="margin-top:6px; padding:7px 14px; border-radius:8px; border:none; background:#e2136e; color:#fff; font-weight:700; font-size:12.5px; cursor:pointer;">
+              <button onclick="navigator.clipboard?.writeText('01742336906'); sendDonationActivityLog('copy_bkash'); if(typeof showToast==='function') showToast('📋 bKash নাম্বার কপি হয়েছে: 01742336906');" style="margin-top:6px; padding:7px 14px; border-radius:8px; border:none; background:#e2136e; color:#fff; font-weight:700; font-size:12.5px; cursor:pointer;">
                 <i class="fa-regular fa-copy"></i> Copy Number
               </button>
             </div>
@@ -1971,6 +2066,7 @@
       }
       if (modal.parentNode !== host) host.appendChild(modal);
       modal.style.display = 'flex';
+      window.sendDonationActivityLog('click_donation');
     };
 
     const injectActionStripBtns = () => {

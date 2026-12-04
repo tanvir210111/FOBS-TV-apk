@@ -6275,6 +6275,92 @@ app.get('/api/admin/auto-import/items', adminService.authenticate, (req, res) =>
   }
 });
 
+// ==========================================
+// USER SUBTITLE SYNC & DONATION ACTIVITY LOGS
+// ==========================================
+const ACTIVITY_LOG_FILE = path.join(__dirname, 'data', 'user_activity_logs.json');
+function readActivityLogs() {
+  try {
+    if (fs.existsSync(ACTIVITY_LOG_FILE)) {
+      const d = JSON.parse(fs.readFileSync(ACTIVITY_LOG_FILE, 'utf8'));
+      return {
+        autoSync: Array.isArray(d.autoSync) ? d.autoSync : [],
+        manualSync: Array.isArray(d.manualSync) ? d.manualSync : [],
+        donation: Array.isArray(d.donation) ? d.donation : []
+      };
+    }
+  } catch (_) { }
+  return { autoSync: [], manualSync: [], donation: [] };
+}
+function writeActivityLogs(data) {
+  try {
+    fs.writeFileSync(ACTIVITY_LOG_FILE, JSON.stringify({
+      autoSync: (data.autoSync || []).slice(0, 500),
+      manualSync: (data.manualSync || []).slice(0, 500),
+      donation: (data.donation || []).slice(0, 500)
+    }, null, 2), 'utf8');
+  } catch (_) { }
+}
+
+app.post('/api/activity/sync-log', (req, res) => {
+  try {
+    const b = req.body || {};
+    const syncType = b.syncType === 'auto' ? 'auto' : 'manual';
+    const entry = {
+      id: `slog_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      syncType,
+      userName: String(b.userName || b.name || 'Guest Viewer').slice(0, 80),
+      userEmail: String(b.userEmail || b.email || '').slice(0, 120),
+      deviceId: String(b.deviceId || '').slice(0, 80),
+      mediaId: String(b.mediaId || ''),
+      title: String(b.title || 'Unknown Title').slice(0, 160),
+      season: parseInt(b.season, 10) || 0,
+      episode: parseInt(b.episode, 10) || 0,
+      offsetSeconds: Number(Number(b.offsetSeconds || 0).toFixed(2)),
+      status: String(b.status || 'synced'),
+      at: new Date().toISOString()
+    };
+    const logs = readActivityLogs();
+    if (syncType === 'auto') logs.autoSync.unshift(entry);
+    else logs.manualSync.unshift(entry);
+    writeActivityLogs(logs);
+    res.json({ success: true, entry });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/activity/donation-log', (req, res) => {
+  try {
+    const b = req.body || {};
+    const entry = {
+      id: `dlog_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      action: String(b.action || 'click_donation'),
+      userName: String(b.userName || b.name || 'Guest Viewer').slice(0, 80),
+      userEmail: String(b.userEmail || b.email || '').slice(0, 120),
+      deviceId: String(b.deviceId || '').slice(0, 80),
+      mediaTitle: String(b.mediaTitle || '').slice(0, 160),
+      at: new Date().toISOString()
+    };
+    const logs = readActivityLogs();
+    logs.donation.unshift(entry);
+    writeActivityLogs(logs);
+    res.json({ success: true, entry });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/admin/activity/sync-logs', adminService.authenticate, (req, res) => {
+  const logs = readActivityLogs();
+  res.json({ success: true, autoLogs: logs.autoSync, manualLogs: logs.manualSync });
+});
+
+app.get('/api/admin/activity/donation-logs', adminService.authenticate, (req, res) => {
+  const logs = readActivityLogs();
+  res.json({ success: true, logs: logs.donation });
+});
+
 app.post('/api/admin/auto-import/trending', adminService.authenticate, (req, res) => {
   try {
     const { id, type } = req.body || {};

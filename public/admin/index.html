@@ -125,6 +125,16 @@
           <span>Auto Import</span>
           <span id="badge-auto-import-count" class="badge-count" style="background:rgba(16,185,129,0.2); color:#34d399;">0</span>
         </a>
+        <a href="#sub-sync-logs" class="nav-item" data-tab="sub-sync-logs">
+          <i class="fa-solid fa-sliders" style="color: #00f2fe;"></i>
+          <span>Auto &amp; Manual Sync</span>
+          <span id="badge-sync-logs-count" class="badge-count" style="background:rgba(0,242,254,0.18); color:#00f2fe;">0</span>
+        </a>
+        <a href="#donation-logs" class="nav-item" data-tab="donation-logs">
+          <i class="fa-solid fa-heart" style="color: #e2136e;"></i>
+          <span>Donation</span>
+          <span id="badge-donation-count" class="badge-count" style="background:rgba(226,19,110,0.2); color:#ff6b9d;">0</span>
+        </a>
 
         <div class="nav-section-label">DYNAMIC APP CONTROL</div>
         <a href="#organize" class="nav-item highlight-cyan" data-tab="organize">
@@ -1481,6 +1491,74 @@
               </tbody>
             </table>
           </div>
+        </div>
+      </section>
+
+      <!-- TAB: AUTO & MANUAL SYNC LOGS -->
+      <section id="tab-sub-sync-logs" class="tab-content">
+        <div class="section-top-bar glass">
+          <div class="section-desc">
+            <h3><i class="fa-solid fa-sliders" style="color: #00f2fe;"></i> Auto Sync &amp; Manual Sync Activity</h3>
+            <p>Track which user synced which movie/series and the exact seconds shifted.</p>
+          </div>
+          <button class="btn-secondary" onclick="loadSubSyncLogsTab()">
+            <i class="fa-solid fa-rotate"></i> Refresh
+          </button>
+        </div>
+
+        <div class="latest-audio-tabs glass" style="margin-top:14px;">
+          <button class="latest-audio-tab active" id="btnSyncTabAuto" onclick="switchSubSyncSubTab('auto', this)">
+            <i class="fa-solid fa-bolt"></i> Auto Sync (<span id="syncCountAuto">0</span>)
+          </button>
+          <button class="latest-audio-tab" id="btnSyncTabManual" onclick="switchSubSyncSubTab('manual', this)">
+            <i class="fa-solid fa-sliders"></i> Manual Sync (<span id="syncCountManual">0</span>)
+          </button>
+        </div>
+
+        <div class="glass" style="margin-top:14px; padding:16px; border-radius:14px; overflow-x:auto;">
+          <table class="data-table" style="width:100%;">
+            <thead>
+              <tr>
+                <th>User</th>
+                <th>Movie / Series</th>
+                <th>Episode</th>
+                <th>Offset (Seconds)</th>
+                <th>Time</th>
+              </tr>
+            </thead>
+            <tbody id="subSyncLogsBody">
+              <tr><td colspan="5" style="text-align:center; padding:30px; color:#94a3b8;">Loading sync logs...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB: DONATION LOGS -->
+      <section id="tab-donation-logs" class="tab-content">
+        <div class="section-top-bar glass">
+          <div class="section-desc">
+            <h3><i class="fa-solid fa-heart" style="color: #e2136e;"></i> Donation Button Clicks (bKash 01742336906)</h3>
+            <p>See every user who opened the Donation modal or copied the bKash number.</p>
+          </div>
+          <button class="btn-secondary" onclick="loadDonationLogsTab()">
+            <i class="fa-solid fa-rotate"></i> Refresh
+          </button>
+        </div>
+
+        <div class="glass" style="margin-top:14px; padding:16px; border-radius:14px; overflow-x:auto;">
+          <table class="data-table" style="width:100%;">
+            <thead>
+              <tr>
+                <th>User</th>
+                <th>Action</th>
+                <th>Watching Content</th>
+                <th>Time</th>
+              </tr>
+            </thead>
+            <tbody id="donationLogsBody">
+              <tr><td colspan="4" style="text-align:center; padding:30px; color:#94a3b8;">Loading donation logs...</td></tr>
+            </tbody>
+          </table>
         </div>
       </section>
 

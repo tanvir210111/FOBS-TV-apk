@@ -233,6 +233,8 @@ function switchAdminTab(tabName) {
     requests: { title: 'User Requests & Pre-Bookings', sub: 'Viewer submitted requests for movies and series' },
     'latest-mb': { title: 'Latest MovieBox Add', sub: 'Real-time monitor of latest titles, new ongoing episodes & new dubbing on MovieBox' },
     'auto-import': { title: 'Auto Import (20m Sync)', sub: 'Manage 20-minute automated MovieBox imports, ON/OFF toggle, and full imported list with actions' },
+    'sub-sync-logs': { title: 'Auto & Manual Sync Logs', sub: 'See which user synced which drama/movie and exact seconds shifted' },
+    'donation-logs': { title: 'Donation Click Logs', sub: 'See which users opened Donation or copied the bKash number' },
     importer: { title: 'MovieBox 1-Click Importer', sub: 'Import trending titles with auto-renewing streams' },
     curator: { title: 'Top 30 Trending & Ranking Curator', sub: 'Manually sort and rank Top 30 Movies, Series, Anime & Home Screen in FOBS TV' },
     organize: { title: 'App Layout & Categories', sub: 'Dynamically control, reorder and customize homepage sections and categories' },
@@ -255,6 +257,12 @@ function switchAdminTab(tabName) {
       break;
     case 'auto-import':
       loadAutoImportTab();
+      break;
+    case 'sub-sync-logs':
+      loadSubSyncLogsTab();
+      break;
+    case 'donation-logs':
+      loadDonationLogsTab();
       break;
     case 'movies':
       loadMovies();
@@ -5528,6 +5536,97 @@ window.renderAutoImportItemsTable = renderAutoImportItemsTable;
 window.editAutoImportedItem = editAutoImportedItem;
 window.addAutoImportedToTrending = addAutoImportedToTrending;
 window.deleteAutoImportedItem = deleteAutoImportedItem;
+
+state.syncLogsData = { autoLogs: [], manualLogs: [], activeSubTab: 'auto' };
+
+async function loadSubSyncLogsTab() {
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/activity/sync-logs`);
+    const data = await res.json();
+    if (!data || !data.success) return;
+    state.syncLogsData.autoLogs = Array.isArray(data.autoLogs) ? data.autoLogs : [];
+    state.syncLogsData.manualLogs = Array.isArray(data.manualLogs) ? data.manualLogs : [];
+    const autoEl = document.getElementById('syncCountAuto');
+    const manEl = document.getElementById('syncCountManual');
+    const badgeEl = document.getElementById('badge-sync-logs-count');
+    if (autoEl) autoEl.textContent = String(state.syncLogsData.autoLogs.length);
+    if (manEl) manEl.textContent = String(state.syncLogsData.manualLogs.length);
+    if (badgeEl) badgeEl.textContent = String(state.syncLogsData.autoLogs.length + state.syncLogsData.manualLogs.length);
+    renderSubSyncLogsTable();
+  } catch (e) {
+    console.error('loadSubSyncLogsTab error:', e);
+  }
+}
+
+function switchSubSyncSubTab(type, btn) {
+  state.syncLogsData.activeSubTab = type === 'manual' ? 'manual' : 'auto';
+  document.querySelectorAll('#btnSyncTabAuto, #btnSyncTabManual').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  renderSubSyncLogsTable();
+}
+
+function renderSubSyncLogsTable() {
+  const tbody = document.getElementById('subSyncLogsBody');
+  if (!tbody) return;
+  const list = state.syncLogsData.activeSubTab === 'manual' ? state.syncLogsData.manualLogs : state.syncLogsData.autoLogs;
+  if (!list || list.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:30px; color:#94a3b8;">No sync logs recorded yet.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = list.map(l => {
+    const off = Number(l.offsetSeconds || 0);
+    const offStr = `${off >= 0 ? '+' : ''}${off.toFixed(2)}s`;
+    const epStr = l.season > 0 ? `S${l.season} E${l.episode}` : 'Movie';
+    const dt = l.at ? new Date(l.at).toLocaleString() : '—';
+    const userDisplay = l.userEmail ? `${l.userName} <span style="color:#94a3b8; font-size:11px;">(${l.userEmail})</span>` : (l.userName || 'Guest');
+    return `
+      <tr>
+        <td style="color:#fff; font-weight:600;">${userDisplay}</td>
+        <td style="color:#e2e8f0;">${l.title || '—'}</td>
+        <td><span style="padding:2px 8px; border-radius:99px; background:rgba(56,189,248,0.16); color:#38bdf8; font-size:11px;">${epStr}</span></td>
+        <td><strong style="color:#00f2fe;">${offStr}</strong></td>
+        <td style="font-size:11.5px; color:#94a3b8;">${dt}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+async function loadDonationLogsTab() {
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/activity/donation-logs`);
+    const data = await res.json();
+    const list = (data && data.success && Array.isArray(data.logs)) ? data.logs : [];
+    const badgeEl = document.getElementById('badge-donation-count');
+    if (badgeEl) badgeEl.textContent = String(list.length);
+    const tbody = document.getElementById('donationLogsBody');
+    if (!tbody) return;
+    if (list.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:30px; color:#94a3b8;">No donation clicks recorded yet.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = list.map(l => {
+      const dt = l.at ? new Date(l.at).toLocaleString() : '—';
+      const userDisplay = l.userEmail ? `${l.userName} <span style="color:#94a3b8; font-size:11px;">(${l.userEmail})</span>` : (l.userName || 'Guest');
+      const actBadge = l.action === 'copy_bkash'
+        ? '<span style="padding:2px 8px; border-radius:99px; background:rgba(16,185,129,0.18); color:#34d399; font-size:11px;">Copied bKash Number</span>'
+        : '<span style="padding:2px 8px; border-radius:99px; background:rgba(226,19,110,0.2); color:#ff6b9d; font-size:11px;">Opened Donation</span>';
+      return `
+        <tr>
+          <td style="color:#fff; font-weight:600;">${userDisplay}</td>
+          <td>${actBadge}</td>
+          <td style="color:#cbd5e1;">${l.mediaTitle || '—'}</td>
+          <td style="font-size:11.5px; color:#94a3b8;">${dt}</td>
+        </tr>
+      `;
+    }).join('');
+  } catch (e) {
+    console.error('loadDonationLogsTab error:', e);
+  }
+}
+
+window.loadSubSyncLogsTab = loadSubSyncLogsTab;
+window.switchSubSyncSubTab = switchSubSyncSubTab;
+window.loadDonationLogsTab = loadDonationLogsTab;
 window.toggleAutoImportEnabled = toggleAutoImportEnabled;
 window.runAutoImportNow = runAutoImportNow;
 
