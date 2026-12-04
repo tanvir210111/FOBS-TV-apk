@@ -485,6 +485,7 @@ const dbService = require('./services/dbService');
 const authService = require('./services/authService');
 const subtitleService = require('./services/subtitleService');
 const adminService = require('./services/adminService');
+const autoImportService = require('./services/autoImportService');
 
 app.use(cors());
 app.use(compression({
@@ -6221,6 +6222,33 @@ app.post('/api/admin/series/sync-all', adminService.authenticate, async (req, re
   }
 });
 
+// 20-Minute Automated MovieBox Latest Release Importer APIs
+app.get('/api/admin/auto-import/status', adminService.authenticate, (req, res) => {
+  try {
+    res.json({ success: true, ...autoImportService.getStatus() });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/auto-import/settings', adminService.authenticate, (req, res) => {
+  try {
+    const status = autoImportService.updateSettings(req.body || {});
+    res.json({ success: true, ...status });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/auto-import/run', adminService.authenticate, async (req, res) => {
+  try {
+    const result = await autoImportService.runSync({ manual: true });
+    res.json({ success: true, result, ...autoImportService.getStatus() });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // ==========================================
 // NEW ADMIN & APP CONTROL ENDPOINTS
 // ==========================================
@@ -6673,5 +6701,8 @@ setTimeout(async () => {
     }
   } catch (_) { }
 }, 5000);
+
+// Start 20-minute MovieBox Auto-Import Scheduler (primary worker only)
+autoImportService.startScheduler({ onContentUpdated: invalidateContentApiCache });
 
 module.exports = app;

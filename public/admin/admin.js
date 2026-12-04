@@ -5328,7 +5328,75 @@ function previewImage(elId, url) {
 state.latestMbItems = [];
 state.latestSelectedAudio = 'all';
 
+async function loadAutoImportStatus() {
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/auto-import/status`);
+    const data = await res.json();
+    if (!data || !data.success) return;
+    const badge = document.getElementById('autoImportBadge');
+    const txt = document.getElementById('autoImportStatusText');
+    const logsEl = document.getElementById('autoImportLogsList');
+    if (badge) {
+      badge.textContent = data.isRunning ? 'SYNCING...' : (data.enabled ? 'ACTIVE (20m)' : 'PAUSED');
+      badge.style.background = data.enabled ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.2)';
+      badge.style.color = data.enabled ? '#34d399' : '#f87171';
+    }
+    if (txt) {
+      const lastStr = data.lastRunAt ? new Date(data.lastRunAt).toLocaleString() : 'Never yet';
+      const sum = data.lastSummary ? ` | Imported: ${data.lastSummary.importedCount || 0}, Ep Updated: ${data.lastSummary.updatedSeriesCount || 0}` : '';
+      txt.textContent = `Every 20 mins • Last check: ${lastStr}${sum}`;
+    }
+    if (logsEl && Array.isArray(data.logs) && data.logs.length > 0) {
+      logsEl.style.display = 'block';
+      logsEl.innerHTML = data.logs.slice(0, 8).map(l =>
+        `<div style="padding:3px 0; border-top:1px solid rgba(255,255,255,0.06);">• <b>${l.title}</b> — <span style="color:#38bdf8">${l.section || l.category}</span> (${l.action})</div>`
+      ).join('');
+    }
+  } catch (_) {}
+}
+
+async function toggleAutoImportEnabled() {
+  try {
+    const curRes = await authFetch(`${API_BASE}/api/admin/auto-import/status`);
+    const cur = await curRes.json();
+    const nextEnabled = !(cur && cur.enabled);
+    const res = await authFetch(`${API_BASE}/api/admin/auto-import/settings`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: nextEnabled })
+    });
+    const d = await res.json();
+    if (d && d.success) {
+      showToast(nextEnabled ? '✅ 20-Min Auto-Import Enabled' : '⏸️ 20-Min Auto-Import Paused');
+      loadAutoImportStatus();
+    }
+  } catch (e) {
+    showToast('Failed to toggle auto-import', 'error');
+  }
+}
+
+async function runAutoImportNow() {
+  const btn = document.getElementById('btnRunAutoImportNow');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Running...'; }
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/auto-import/run`, { method: 'POST' });
+    const d = await res.json();
+    if (d && d.success) {
+      const r = d.result || {};
+      showToast(`✅ Auto-Import Done: ${r.importedCount || 0} added, ${r.updatedSeriesCount || 0} series updated`);
+      loadAutoImportStatus();
+    }
+  } catch (e) {
+    showToast('Auto-Import failed', 'error');
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-play"></i> Auto-Import Now'; }
+  }
+}
+window.toggleAutoImportEnabled = toggleAutoImportEnabled;
+window.runAutoImportNow = runAutoImportNow;
+
 async function loadLatestMovieBoxAdd(force = false) {
+  loadAutoImportStatus();
   const grid = document.getElementById('latest-mb-grid');
   if (!grid) return;
 

@@ -1,0 +1,634 @@
+/**
+ * FOBS TV — 20-Minute Automated MovieBox Latest Release Importer
+ *
+ * Strictly imports ONLY allowed categories:
+ *  1. Latest Bollywood Movies
+ *  2. Latest South Indian Movies (Hindi Dubbed)
+ *  3. Latest Korean Drama (Ongoing — Original Audio or Hindi Dubbed)
+ *  4. Latest Korean Drama (Hindi Dubbed)
+ *  5. Latest Chinese Drama (Hindi Dubbed)
+ *  6. Latest Anime (Hindi Dubbed)
+ *  * Original Audio: ONLY Korean Original Audio is allowed.
+ *
+ * Guarantees:
+ *  - 2-layer duplicate cross-check (subjectId + normalized title/type)
+ *  - Existing ongoing series episode/season updates without duplication
+ *  - Validated TMDB poster/backdrop matching (rejects mismatched posters)
+ *  - Pre-validated streaming links + auto-renewing /api/moviebox/stream proxy (zero expired CDN tokens)
+ *  - Full multi-quality resolution capture (360p/480p/720p/1080p)
+ *  - Automatic placement into Ongoing, Hindi Dubbed, Original Audio, Latest & Trending sections
+ */
+
+const fs = require('fs');
+const path = require('path');
+const axios = require('axios');
+const movieboxService = require('./movieboxService');
+const adminService = require('./adminService');
+
+const TMDB_API_KEY = '6e766190399843a3e1d85b68eaa3de69';
+const SETTINGS_FILE = path.join(__dirname, '..', 'data', 'auto_import_settings.json');
+const INTERVAL_MS = 20 * 60 * 1000; // 20 minutes
+
+const DEFAULT_SETTINGS = {
+  enabled: true,
+  intervalMinutes: 20,
+  maxPerRun: 12,
+  categories: {
+    bollywoodMovies: true,
+    southHindiMovies: true,
+    koreanOngoing: true,
+    koreanHindiDrama: true,
+    chineseHindiDrama: true,
+    animeHindiDub: true,
+    koreanOriginalAudio: true
+  },
+  lastRunAt: null,
+  lastRunDurationMs: 0,
+  lastSummary: null,
+  logs: []
+};
+
+function normalizeTitle(raw) {
+  return String(raw || '')
+    .replace(/\[[^\]]*\]|\([^)]*\)/g, ' ')
+    .replace(/\bS\d+(?:-S?\d+)?\b/gi, ' ')
+    .replace(/\bSeason\s*\d+\b/gi, ' ')
+    .replace(/[^a-z0-9\s]/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+function tokenOverlapScore(a, b) {
+  const ta = new Set(normalizeTitle(a).split(' ').filter(Boolean));
+  const tb = new Set(normalizeTitle(b).split(' ').filter(Boolean));
+  if (ta.size === 0 || tb.size === 0) return 0;
+  let hits = 0;
+  for (const t of ta) {
+    if (tb.has(t)) hits++;
+  }
+  return hits / Math.max(ta.size, tb.size);
+}
+
+class AutoImportService {
+  constructor() {
+    this.isRunning = false;
+    this.timer = null;
+    this.onContentUpdated = null;
+    this.settings = this._loadSettings();
+  }
+
+  _loadSettings() {
+    try {
+      if (fs.existsSync(SETTINGS_FILE)) {
+        const parsed = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
+        return {
+          ...DEFAULT_SETTINGS,
+          ...parsed,
+          categories: { ...DEFAULT_SETTINGS.categories, ...(parsed.categories || {}) },
+          logs: Array.isArray(parsed.logs) ? parsed.logs.slice(0, 60) : []
+        };
+      }
+    } catch (_) { }
+    return JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+  }
+
+  _saveSettings() {
+    try {
+      const dir = path.dirname(SETTINGS_FILE);
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(SETTINGS_FILE, JSON.stringify(this.settings, null, 2), 'utf8');
+    } catch (e) {
+      console.error('[AutoImport] Failed saving settings:', e.message);
+    }
+  }
+
+  getStatus() {
+    return {
+      enabled: this.settings.enabled,
+      intervalMinutes: this.settings.intervalMinutes || 20,
+      maxPerRun: this.settings.maxPerRun || 12,
+      categories: this.settings.categories,
+      isRunning: this.isRunning,
+      lastRunAt: this.settings.lastRunAt,
+      lastRunDurationMs: this.settings.lastRunDurationMs,
+      lastSummary: this.settings.lastSummary,
+      logs: (this.settings.logs || []).slice(0, 40)
+    };
+  }
+
+  updateSettings(patch = {}) {
+    if (typeof patch.enabled === 'boolean') this.settings.enabled = patch.enabled;
+    if (patch.maxPerRun !== undefined) {
+      const n = parseInt(patch.maxPerRun, 10);
+      if (n >= 1 && n <= 30) this.settings.maxPerRun = n;
+    }
+    if (patch.categories && typeof patch.categories === 'object') {
+      this.settings.categories = { ...this.settings.categories, ...patch.categories };
+    }
+    this._saveSettings();
+    return this.getStatus();
+  }
+
+  _appendLog(entry) {
+    if (!Array.isArray(this.settings.logs)) this.settings.logs = [];
+    this.settings.logs.unshift({
+      ...entry,
+      at: new Date().toISOString()
+    });
+    this.settings.logs = this.settings.logs.slice(0, 60);
+  }
+
+  /**
+   * Fetch and strictly validate TMDB poster/backdrop so wrong movie/series images are never attached.
+   */
+  async _fetchValidatedTmdbArt(title, type, year) {
+    const clean = String(title || '').replace(/\[[^\]]*\]|\([^)]*\)/g, '').replace(/\bS\d+(?:-S?\d+)?\b/gi, '').trim();
+    if (!clean) return null;
+    try {
+      const tmdbType = type === 'series' ? 'tv' : 'movie';
+      const res = await axios.get(
+        `https://api.themoviedb.org/3/search/${tmdbType}?api_key=${TMDB_API_KEY}&query=${encodeURIComponent(clean)}`,
+        { timeout: 3500 }
+      );
+      const candidates = res.data?.results || [];
+      const targetYear = parseInt(String(year || '').slice(0, 4), 10) || 0;
+
+      for (const c of candidates.slice(0, 5)) {
+        if (!c || !c.poster_path) continue;
+        const candTitle = c.title || c.name || '';
+        const candOrig = c.original_title || c.original_name || '';
+        const score = Math.max(tokenOverlapScore(clean, candTitle), tokenOverlapScore(clean, candOrig));
+        const exactNorm = normalizeTitle(clean) === normalizeTitle(candTitle) || normalizeTitle(clean) === normalizeTitle(candOrig);
+        if (!exactNorm && score < 0.7) continue;
+
+        const candYear = parseInt(String(c.release_date || c.first_air_date || '').slice(0, 4), 10) || 0;
+        if (targetYear > 1950 && candYear > 1950 && Math.abs(targetYear - candYear) > 2) continue;
+
+        return {
+          poster: `https://image.tmdb.org/t/p/w500${c.poster_path}`,
+          backdrop: c.backdrop_path ? `https://image.tmdb.org/t/p/w1280${c.backdrop_path}` : `https://image.tmdb.org/t/p/w500${c.poster_path}`
+        };
+      }
+    } catch (_) { }
+    return null;
+  }
+
+  /**
+   * Pre-verify stream URL is reachable (HTTP 200/206/302) before importing.
+   */
+  async _verifyStreamUrl(streamUrl) {
+    if (!streamUrl || typeof streamUrl !== 'string' || !streamUrl.startsWith('http')) return false;
+    try {
+      const res = await axios.get(streamUrl, {
+        headers: {
+          'Range': 'bytes=0-1023',
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+          'Referer': 'https://movieboxapp.in/',
+          'Origin': 'https://movieboxapp.in'
+        },
+        timeout: 6000,
+        maxRedirects: 3,
+        validateStatus: s => s >= 200 && s < 400
+      });
+      return res.status >= 200 && res.status < 400;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /**
+   * Classify a MovieBox item strictly into one of the 6 user-approved buckets, or null to skip.
+   */
+  _classifyCandidate(feedHint, detail, rawItem) {
+    const cats = this.settings.categories || DEFAULT_SETTINGS.categories;
+    const title = String(detail?.title || rawItem?.title || '').trim();
+    const tLower = title.toLowerCase();
+    const country = String(detail?.country || rawItem?.country || '').toLowerCase();
+    const genre = String(detail?.genre || rawItem?.genre || '').toLowerCase();
+    const industry = String(detail?.industry || '').toLowerCase();
+    const type = (detail?.type === 'series' || Number(rawItem?.subjectType) === 2) ? 'series' : 'movie';
+
+    const dubsArr = Array.isArray(detail?.dubs) ? detail.dubs : (Array.isArray(rawItem?.dubs) ? rawItem.dubs : []);
+    const hasHindiDubTag = /\[\s*hindi\s*(dub|dubbed)?\s*\]|\(\s*hindi\s*(dub|dubbed)?\s*\)|\bhindi\s*dub(bed)?\b/i.test(tLower);
+    const hasHindiDubMeta = dubsArr.some(d => /hindi/i.test(String(d?.lanName || d?.language || d?.name || d || '')));
+    const isHindi = Boolean(hasHindiDubTag || hasHindiDubMeta || detail?.isHindi || feedHint.forceHindi);
+
+    const isAnime = genre.includes('animation') || genre.includes('anime') || industry === 'anime' || feedHint.bucket === 'animeHindiDub';
+    const isKorean = country.includes('korea') || industry === 'korean' || feedHint.bucket === 'korean';
+    const isChinese = country.includes('china') || industry === 'chinese' || feedHint.bucket === 'chineseHindiDrama';
+    const isSouth = /tamil|telugu|malayalam|kannada|south/i.test(`${title} ${genre} ${industry} ${detail?.description || ''}`) || feedHint.bucket === 'southHindiMovies';
+    const isBollywood = (country.includes('india') || industry === 'bollywood') && !isSouth;
+
+    // 1. Anime (Hindi Dubbed ONLY)
+    if (isAnime) {
+      if (!cats.animeHindiDub || !isHindi) return null;
+      return { bucket: 'animeHindiDub', type: type, industry: 'Anime', isHindi: true, isOngoing: false };
+    }
+
+    // 2. Korean Drama (Series) — Hindi Dubbed OR Korean Original Audio (especially Ongoing)
+    if (isKorean && type === 'series') {
+      const seasons = Array.isArray(detail?.seasons) ? detail.seasons : [];
+      const totalReleased = seasons.reduce((acc, s) => acc + (parseInt(s.maxEp, 10) || 0), 0);
+      const isOngoing = Boolean(
+        detail?.isOngoing ||
+        /ongoing/i.test(String(detail?.status || '')) ||
+        (seasons.length > 0 && totalReleased > 0 && totalReleased < 24 && (String(detail?.year || '') === String(new Date().getFullYear()) || String(detail?.year || '') === String(new Date().getFullYear() - 1)))
+      );
+
+      if (isHindi && cats.koreanHindiDrama) {
+        return { bucket: 'koreanHindiDrama', type: 'series', industry: 'Korean', isHindi: true, isOngoing };
+      }
+      if (!isHindi && cats.koreanOriginalAudio && (isOngoing ? cats.koreanOngoing : true)) {
+        return { bucket: isOngoing ? 'koreanOngoing' : 'koreanOriginalAudio', type: 'series', industry: 'Korean', isHindi: false, isOngoing };
+      }
+      return null;
+    }
+
+    // 3. Chinese Drama (Hindi Dubbed ONLY)
+    if (isChinese && type === 'series') {
+      if (!cats.chineseHindiDrama || !isHindi) return null;
+      return { bucket: 'chineseHindiDrama', type: 'series', industry: 'Chinese', isHindi: true, isOngoing: false };
+    }
+
+    // 4. South Indian Movies (Hindi Dubbed ONLY)
+    if (type === 'movie' && isSouth) {
+      if (!cats.southHindiMovies || !isHindi) return null;
+      return { bucket: 'southHindiMovies', type: 'movie', industry: 'South Indian', isHindi: true, isOngoing: false };
+    }
+
+    // 5. Bollywood Movies
+    if (type === 'movie' && isBollywood) {
+      if (!cats.bollywoodMovies) return null;
+      return { bucket: 'bollywoodMovies', type: 'movie', industry: 'Bollywood', isHindi: true, isOngoing: false };
+    }
+
+    // Reject everything else (e.g. non-Korean Original Audio, English, Turkish, Thai, etc.)
+    return null;
+  }
+
+  /**
+   * Check for newly released episodes on already-imported ongoing/existing series without creating duplicates.
+   */
+  async _updateExistingSeriesIfNeeded(existingSeries, detail, subjectId, detailPath) {
+    if (!existingSeries || !detail || !Array.isArray(detail.seasons) || detail.seasons.length === 0) return false;
+    const currentSeasons = Array.isArray(existingSeries.seasons) ? existingSeries.seasons : [];
+    let updated = false;
+
+    for (const mbSe of detail.seasons) {
+      const seNum = parseInt(mbSe.se, 10) || 1;
+      const mbMaxEp = parseInt(mbSe.maxEp, 10) || 0;
+      if (mbMaxEp <= 0) continue;
+
+      let localSe = currentSeasons.find(s => Number(s.seasonNumber || s.season) === seNum);
+      const localEpCount = localSe && Array.isArray(localSe.episodes) ? localSe.episodes.length : 0;
+
+      if (mbMaxEp > localEpCount) {
+        if (!localSe) {
+          localSe = {
+            seasonNumber: seNum,
+            title: `Season ${seNum}`,
+            name: `Season ${seNum}`,
+            year: existingSeries.year || '2026',
+            episodesCount: 0,
+            episodes: []
+          };
+          currentSeasons.push(localSe);
+        }
+        for (let ep = localEpCount + 1; ep <= mbMaxEp; ep++) {
+          const mb = await movieboxService.resolveMedia(subjectId, detailPath, seNum, ep, { forceRefresh: true }).catch(() => null);
+          if (!mb || !mb.streamUrl) break;
+          const ok = await this._verifyStreamUrl(mb.streamUrl);
+          if (!ok) break;
+          const resName = mb.resolution || 1080;
+          const streamProxy = `/api/moviebox/stream?id=${subjectId}&path=${encodeURIComponent(detailPath || '')}&se=${seNum}&ep=${ep}`;
+          const qualList = (mb.qualities || []).map(q => ({
+            resolution: q.resolution,
+            label: `${q.resolution}p`,
+            url: streamProxy
+          }));
+          localSe.episodes.push({
+            episode: ep,
+            episodeNumber: ep,
+            number: ep,
+            title: `Episode ${ep}`,
+            streamUrl: streamProxy,
+            qualities: qualList,
+            servers: [
+              {
+                name: `Server 1 (${existingSeries.isHindi ? 'Hindi Dub' : 'HD'} - Auto-Renewing ${resName}p)`,
+                url: streamProxy,
+                quality: `${resName}p`,
+                isDirect: true
+              },
+              ...(mb.qualities || []).slice(1).map((q, i) => ({
+                name: `Server ${i + 2} (${q.resolution}p)`,
+                url: streamProxy,
+                quality: `${q.resolution}p`,
+                isDirect: true
+              }))
+            ]
+          });
+          updated = true;
+        }
+        localSe.episodesCount = localSe.episodes.length;
+      }
+    }
+
+    if (updated) {
+      existingSeries.seasons = currentSeasons.sort((a, b) => (a.seasonNumber || 1) - (b.seasonNumber || 1));
+      existingSeries.episodesCount = existingSeries.seasons.reduce((acc, s) => acc + (s.episodes?.length || 0), 0);
+      existingSeries.updatedAt = new Date().toISOString();
+      existingSeries.lastEpisodeAddedAt = new Date().toISOString();
+    }
+    return updated;
+  }
+
+  async runSync({ manual = false } = {}) {
+    if (this.isRunning) {
+      return { ok: false, skipped: true, reason: 'already_running' };
+    }
+    if (!manual && !this.settings.enabled) {
+      return { ok: false, skipped: true, reason: 'disabled' };
+    }
+
+    this.isRunning = true;
+    const startedAt = Date.now();
+    let importedCount = 0;
+    let updatedSeriesCount = 0;
+    let skippedDuplicate = 0;
+    let skippedInvalid = 0;
+    const maxPerRun = this.settings.maxPerRun || 12;
+
+    try {
+      console.log('[AutoImport] Starting 20-minute MovieBox latest release check...');
+
+      const [
+        homepageSections,
+        bollyMovies,
+        hindiMovies,
+        koreaSeries,
+        koreaHindiSeries,
+        chinaHindiSeries,
+        animeHindiSeries
+      ] = await Promise.all([
+        movieboxService.getHomepage().catch(() => []),
+        movieboxService.fetchFilter({ channelId: 1, country: 'India', sort: 'Latest', page: 1, perPage: 25 }).catch(() => []),
+        movieboxService.fetchFilter({ channelId: 1, classify: 'Hindi dub', sort: 'Latest', page: 1, perPage: 25 }).catch(() => []),
+        movieboxService.fetchFilter({ channelId: 2, country: 'Korea', sort: 'Latest', page: 1, perPage: 25 }).catch(() => []),
+        movieboxService.fetchFilter({ channelId: 2, country: 'Korea', classify: 'Hindi dub', sort: 'Latest', page: 1, perPage: 25 }).catch(() => []),
+        movieboxService.fetchFilter({ channelId: 2, country: 'China', classify: 'Hindi dub', sort: 'Latest', page: 1, perPage: 25 }).catch(() => []),
+        movieboxService.fetchFilter({ channelId: 2, genre: 'Animation', classify: 'Hindi dub', sort: 'Latest', page: 1, perPage: 25 }).catch(() => [])
+      ]);
+
+      // Track MovieBox Trending subjectIds
+      const trendingIds = new Set();
+      for (const sec of (homepageSections || [])) {
+        if (/trending|hot|top|popular/i.test(String(sec.title || ''))) {
+          for (const it of (sec.items || [])) {
+            const sid = String(it.subjectId || it.id || '').replace(/^mb-[sm]-/, '');
+            if (sid) trendingIds.add(sid);
+          }
+        }
+      }
+
+      const candidatePool = [
+        ...(bollyMovies || []).map(it => ({ item: it, hint: { bucket: 'bollywoodMovies' } })),
+        ...(hindiMovies || []).map(it => ({ item: it, hint: { bucket: 'southHindiMovies', forceHindi: true } })),
+        ...(koreaHindiSeries || []).map(it => ({ item: it, hint: { bucket: 'koreanHindiDrama', forceHindi: true } })),
+        ...(koreaSeries || []).map(it => ({ item: it, hint: { bucket: 'korean' } })),
+        ...(chinaHindiSeries || []).map(it => ({ item: it, hint: { bucket: 'chineseHindiDrama', forceHindi: true } })),
+        ...(animeHindiSeries || []).map(it => ({ item: it, hint: { bucket: 'animeHindiDub', forceHindi: true } }))
+      ];
+
+      // Deduplicate candidatePool by subjectId
+      const seenPoolIds = new Set();
+      const uniqueCandidates = [];
+      for (const c of candidatePool) {
+        const sid = String(c.item?.subjectId || c.item?.id || '').replace(/^mb-[sm]-/, '');
+        if (!sid || seenPoolIds.has(sid)) continue;
+        seenPoolIds.add(sid);
+        uniqueCandidates.push({ sid, detailPath: c.item.detailPath || '', item: c.item, hint: c.hint });
+      }
+
+      let content = adminService.readContent();
+      const buildExistingIndex = (cData) => {
+        const sidSet = new Set();
+        const titleTypeSet = new Set();
+        const seriesBySid = new Map();
+        const seriesByTitle = new Map();
+        for (const m of (cData.movies || [])) {
+          if (m.subjectId) sidSet.add(String(m.subjectId));
+          if (m.id) sidSet.add(String(m.id).replace(/^mb-m-/, ''));
+          const nt = normalizeTitle(m.title);
+          if (nt) titleTypeSet.add(`movie:${nt}`);
+        }
+        for (const s of (cData.series || [])) {
+          const sid = String(s.subjectId || String(s.id || '').replace(/^mb-s-/, ''));
+          if (sid) {
+            sidSet.add(sid);
+            seriesBySid.set(sid, s);
+          }
+          const nt = normalizeTitle(s.title);
+          if (nt) {
+            titleTypeSet.add(`series:${nt}`);
+            seriesByTitle.set(nt, s);
+          }
+        }
+        return { sidSet, titleTypeSet, seriesBySid, seriesByTitle };
+      };
+
+      const idx = buildExistingIndex(content);
+      let contentMutated = false;
+
+      for (const cand of uniqueCandidates) {
+        if (importedCount >= maxPerRun) break;
+
+        const detail = await movieboxService.getDetail(cand.sid, cand.detailPath, { forceRefresh: true }).catch(() => null);
+        if (!detail || !detail.title) {
+          skippedInvalid++;
+          continue;
+        }
+
+        const classified = this._classifyCandidate(cand.hint, detail, cand.item);
+        if (!classified) continue;
+
+        const normTitle = normalizeTitle(detail.title);
+        const alreadyBySid = idx.sidSet.has(cand.sid);
+        const alreadyByTitle = idx.titleTypeSet.has(`${classified.type}:${normTitle}`);
+
+        if (alreadyBySid || alreadyByTitle) {
+          // If it's an existing series, check for new episodes!
+          if (classified.type === 'series') {
+            const existingSer = idx.seriesBySid.get(cand.sid) || idx.seriesByTitle.get(normTitle);
+            if (existingSer) {
+              const epUpdated = await this._updateExistingSeriesIfNeeded(existingSer, detail, cand.sid, cand.detailPath || detail.detailPath || '');
+              if (epUpdated) {
+                contentMutated = true;
+                updatedSeriesCount++;
+                this._appendLog({ action: 'updated_episodes', title: existingSer.title, category: existingSer.category, section: existingSer.isOngoing ? 'Ongoing' : 'Latest' });
+              }
+            }
+          }
+          skippedDuplicate++;
+          continue;
+        }
+
+        // Pre-verify streaming URL before importing (no broken stream!)
+        const testSe = classified.type === 'series' ? 1 : 0;
+        const testEp = classified.type === 'series' ? 1 : 0;
+        const resolved = await movieboxService.resolveMedia(cand.sid, cand.detailPath || detail.detailPath || '', testSe, testEp, { forceRefresh: true }).catch(() => null);
+        if (!resolved || !resolved.streamUrl) {
+          skippedInvalid++;
+          continue;
+        }
+        const streamReachable = await this._verifyStreamUrl(resolved.streamUrl);
+        if (!streamReachable) {
+          skippedInvalid++;
+          continue;
+        }
+
+        // Validated TMDB artwork (fallback to MovieBox poster if TMDB mismatches)
+        const tmdbArt = await this._fetchValidatedTmdbArt(detail.title, classified.type, detail.year);
+        const safePoster = (tmdbArt && tmdbArt.poster) || detail.poster || cand.item.poster || '';
+        const safeBackdrop = (tmdbArt && tmdbArt.backdrop) || detail.cover || safePoster;
+        if (!safePoster || safePoster.includes('undefined')) {
+          skippedInvalid++;
+          continue;
+        }
+
+        const category = adminService.detectCategory(classified.industry, classified.type, classified.isHindi, false);
+        const isTrending = trendingIds.has(cand.sid);
+        const cleanBaseTitle = String(detail.title || '').replace(/\[.*?\]/g, '').trim();
+        const finalTitle = classified.isHindi
+          ? (cleanBaseTitle.toLowerCase().includes('hindi') ? cleanBaseTitle : `${cleanBaseTitle} [Hindi]`)
+          : `${cleanBaseTitle} [Original Audio]`;
+
+        const impRes = await adminService.importFromMovieBox({
+          subjectId: cand.sid,
+          detailPath: cand.detailPath || detail.detailPath || '',
+          title: finalTitle,
+          type: classified.type,
+          year: detail.year || '2026',
+          rating: detail.rating || '8.0',
+          poster: safePoster,
+          cover: safeBackdrop,
+          category,
+          industry: classified.industry,
+          audio: classified.isHindi ? 'Hindi dub' : 'Original Audio',
+          isHindi: classified.isHindi,
+          seasonMode: 'all',
+          addToTrending: isTrending,
+          trendingRank: 1
+        }).catch(() => null);
+
+        if (impRes && impRes.success) {
+          const importedItem = impRes.item || impRes.movie || impRes.series;
+          // Ensure proper flags on stored content (Ongoing, Original Audio, Auto-Renewing Qualities)
+          content = adminService.readContent();
+          const list = classified.type === 'series' ? (content.series || []) : (content.movies || []);
+          const target = list.find(x => x.id === (importedItem && importedItem.id));
+          if (target) {
+            target.poster = safePoster;
+            target.backdrop = safeBackdrop;
+            target.cover = safeBackdrop;
+            target.isHindi = classified.isHindi;
+            target.dubLanguage = classified.isHindi ? 'Hindi' : 'Original Audio';
+            target.audioTracks = classified.isHindi ? ['Hindi dub', 'Original Audio'] : ['Original Audio'];
+            target.selectedAudio = classified.isHindi ? 'Hindi dub' : 'Original Audio';
+            target.isOngoing = Boolean(classified.isOngoing);
+            target.status = classified.isOngoing ? 'Ongoing' : 'Completed';
+            if (classified.isOngoing) {
+              target.badgeLeft = 'Ongoing';
+              try {
+                const curOng = adminService.getOngoingRankings() || [];
+                if (!curOng.some(o => String(o.id) === String(target.id))) {
+                  adminService.saveOngoingRankings([{ id: target.id, badgeLeft: 'Ongoing', badgeRight: classified.isHindi ? 'Hindi' : 'Korean' }, ...curOng]);
+                }
+              } catch (_) { }
+            }
+            // Guarantee all qualities use auto-renewing proxy URL
+            if (Array.isArray(resolved.qualities) && resolved.qualities.length > 0 && classified.type === 'movie') {
+              const streamProxy = `/api/moviebox/stream?id=${cand.sid}&path=${encodeURIComponent(cand.detailPath || detail.detailPath || '')}&se=0&ep=0`;
+              target.streamUrl = streamProxy;
+              target.qualities = resolved.qualities.map(q => ({ resolution: q.resolution, label: `${q.resolution}p`, url: streamProxy }));
+              target.servers = resolved.qualities.map((q, i) => ({
+                name: `Server ${i + 1} (${classified.isHindi ? 'Hindi Dub' : 'Original Audio'} - ${q.resolution}p)`,
+                url: streamProxy,
+                quality: `${q.resolution}p`,
+                audio: classified.isHindi ? 'Hindi dub' : 'Original Audio',
+                isDirect: true
+              }));
+            }
+            adminService.writeContent(content);
+          }
+
+          idx.sidSet.add(cand.sid);
+          idx.titleTypeSet.add(`${classified.type}:${normTitle}`);
+          importedCount++;
+          const sectionTarget = classified.isOngoing
+            ? 'Ongoing'
+            : (isTrending ? 'Trending + Latest' : (classified.isHindi ? 'Hindi Dubbed' : 'Original Audio'));
+          this._appendLog({
+            action: 'imported',
+            title: finalTitle,
+            category,
+            section: sectionTarget,
+            qualities: (resolved.qualities || []).map(q => `${q.resolution}p`).join(', ')
+          });
+        }
+      }
+
+      if (contentMutated) {
+        adminService.writeContent(content);
+      }
+
+      if ((importedCount > 0 || contentMutated) && typeof this.onContentUpdated === 'function') {
+        try { this.onContentUpdated(); } catch (_) { }
+      }
+
+      const summary = {
+        ok: true,
+        importedCount,
+        updatedSeriesCount,
+        skippedDuplicate,
+        skippedInvalid,
+        durationMs: Date.now() - startedAt
+      };
+      this.settings.lastRunAt = new Date().toISOString();
+      this.settings.lastRunDurationMs = summary.durationMs;
+      this.settings.lastSummary = summary;
+      this._saveSettings();
+
+      console.log(`[AutoImport] Done in ${summary.durationMs}ms -> imported: ${importedCount}, updatedSeries: ${updatedSeriesCount}, dupSkipped: ${skippedDuplicate}`);
+      return summary;
+    } catch (err) {
+      console.error('[AutoImport] Sync error:', err.message);
+      this.settings.lastRunAt = new Date().toISOString();
+      this.settings.lastSummary = { ok: false, error: err.message };
+      this._saveSettings();
+      return { ok: false, error: err.message };
+    } finally {
+      this.isRunning = false;
+    }
+  }
+
+  startScheduler({ onContentUpdated } = {}) {
+    if (onContentUpdated) this.onContentUpdated = onContentUpdated;
+    const isPrimary = !process.env.NODE_APP_INSTANCE || process.env.NODE_APP_INSTANCE === '0';
+    if (!isPrimary) return;
+
+    if (this.timer) clearInterval(this.timer);
+    // Initial run 45s after boot
+    setTimeout(() => {
+      if (this.settings.enabled) this.runSync({ manual: false }).catch(() => { });
+    }, 45 * 1000);
+
+    this.timer = setInterval(() => {
+      if (this.settings.enabled) this.runSync({ manual: false }).catch(() => { });
+    }, INTERVAL_MS);
+    console.log('[AutoImport] 20-minute MovieBox scheduler active on primary worker.');
+  }
+}
+
+module.exports = new AutoImportService();
