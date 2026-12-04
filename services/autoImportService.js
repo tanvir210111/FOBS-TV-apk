@@ -308,8 +308,8 @@ class AutoImportService {
     const hasHindiDubTag = /\[\s*hindi\s*(dub|dubbed)?\s*\]|\(\s*hindi\s*(dub|dubbed)?\s*\)|\bhindi\s*dub(bed)?\b/i.test(tLower) || /\bhindi\b/i.test(ownLan);
     const hasRegionalNonHindiTag = /\b(telugu|tamil|malayalam|kannada|marathi|punjabi|gujarati|bhojpuri|english|japanese|chinese|spanish|arabic|indonesian)\b/i.test(`${tLower} ${ownLan}`);
 
-    // Reject any non-allowed dubbing (e.g. Arabic, Indonesian, Tagalog, Spanish, French, Russian, Portuguese, Vietnamese, etc.)
-    const hasDisallowedDub = /\b(arabic|indo|indonesian|malay|tagalog|filipino|spanish|french|portuguese|russian|vietnamese|thai\s*dub|khmer|burmese|persian|swahili)\b/i.test(`${tLower} ${ownLan}`);
+    // Reject any non-allowed dubbing (e.g. English dub, Arabic, Indonesian, Tagalog, Spanish, French, Russian, Portuguese, Vietnamese, etc.)
+    const hasDisallowedDub = /\b(english|eng\s*dub|arabic|indo|indonesian|malay|tagalog|filipino|spanish|french|portuguese|russian|vietnamese|thai\s*dub|khmer|burmese|persian|swahili)\b/i.test(`${tLower} ${ownLan}`);
     if (hasDisallowedDub && !hasBanglaTag && !hasUrduTag && !hasHindiDubTag) {
       return null;
     }
@@ -848,6 +848,16 @@ class AutoImportService {
     if (!isPrimary) return;
 
     if (this.timer) clearInterval(this.timer);
+    // If >= 20m has elapsed since lastRunAt (e.g. across PM2 reload), catch up 15s after boot
+    setTimeout(() => {
+      const s = this._loadSettings();
+      if (!s.enabled) return;
+      const lastMs = s.lastRunAt ? new Date(s.lastRunAt).getTime() : 0;
+      if (!lastMs || (Date.now() - lastMs) >= INTERVAL_MS) {
+        this.runSync({ manual: false }).catch(() => { });
+      }
+    }, 15 * 1000);
+
     this.timer = setInterval(() => {
       const latestSettings = this._loadSettings();
       if (latestSettings.enabled) this.runSync({ manual: false }).catch(() => { });

@@ -6243,6 +6243,55 @@ app.post('/api/admin/series/sync-all', adminService.authenticate, async (req, re
   }
 });
 
+// Sync Ongoing Series from Ongoing Tracker Panel (updates new episodes & adds ongoing titles)
+app.post('/api/admin/ongoing/sync', adminService.authenticate, async (req, res) => {
+  try {
+    const syncRes = await adminService.autoSyncAllSeries().catch(() => ({ updatedCount: 0 }));
+    const content = adminService.readContent();
+    const curOng = adminService.getOngoingRankings() || [];
+    const ongSet = new Set(curOng.map(o => String(o.id)));
+    let addedCount = 0;
+
+    // Add any series marked isOngoing=true in catalog that isn't yet in ongoing.json
+    for (const s of (content.series || [])) {
+      if (s && s.isOngoing === true && !ongSet.has(String(s.id))) {
+        const eps = (s.seasons || []).reduce((a, se) => a + (se.episodes?.length || 0), 0);
+        curOng.unshift({
+          id: s.id,
+          badgeLeft: 'Ongoing',
+          badgeRight: s.isHindi ? 'Hindi' : (s.dubLanguage || 'Original Audio'),
+          badgeBottom: eps > 0 ? `${eps} Episodes` : 'Ongoing'
+        });
+        ongSet.add(String(s.id));
+        addedCount++;
+      }
+    }
+
+    // Refresh episode counts on existing ongoing items
+    const seriesMap = new Map((content.series || []).map(s => [String(s.id), s]));
+    const refreshedOng = curOng.map(o => {
+      const s = seriesMap.get(String(o.id));
+      if (!s) return o;
+      const eps = (s.seasons || []).reduce((a, se) => a + (se.episodes?.length || 0), 0);
+      return {
+        ...o,
+        badgeBottom: eps > 0 ? `${eps} Episodes` : (o.badgeBottom || 'Ongoing')
+      };
+    });
+    adminService.saveOngoingRankings(refreshedOng);
+    invalidateContentApiCache();
+
+    res.json({
+      success: true,
+      updatedEpisodesSeries: syncRes?.updatedCount || 0,
+      addedOngoing: addedCount,
+      totalOngoing: refreshedOng.length
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // 20-Minute Automated MovieBox Latest Release Importer APIs
 app.get('/api/admin/auto-import/status', adminService.authenticate, (req, res) => {
   try {

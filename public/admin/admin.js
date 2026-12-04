@@ -6334,6 +6334,32 @@ function autoPopulateCuratorFromViews() {
 // ONGOING SERIES & MOVIES MANAGER
 // ============================================================
 
+async function syncOngoingFromAdmin() {
+  const btn = document.getElementById('btn-sync-ongoing');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Syncing...';
+  }
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/ongoing/sync`, { method: 'POST' });
+    const d = await res.json();
+    if (d && d.success) {
+      showToast(`✅ Ongoing Synced: +${d.addedOngoing || 0} added, ${d.updatedEpisodesSeries || 0} series episodes updated (Total: ${d.totalOngoing || 0})`);
+      if (typeof loadOngoingData === 'function') loadOngoingData();
+    } else {
+      showToast(d.error || 'Sync failed', 'error');
+    }
+  } catch (e) {
+    showToast('Ongoing sync failed', 'error');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fa-solid fa-rotate"></i> Sync Ongoing';
+    }
+  }
+}
+window.syncOngoingFromAdmin = syncOngoingFromAdmin;
+
 async function loadOngoingData() {
   const tbody = document.getElementById('ongoing-tbody');
   if (tbody) {
