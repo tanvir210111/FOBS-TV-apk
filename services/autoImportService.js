@@ -27,6 +27,7 @@ const adminService = require('./adminService');
 
 const TMDB_API_KEY = '6e766190399843a3e1d85b68eaa3de69';
 const SETTINGS_FILE = path.join(__dirname, '..', 'data', 'auto_import_settings.json');
+const BASELINE_FILE = path.join(__dirname, '..', 'data', 'auto_import_baseline.json');
 const INTERVAL_MS = 20 * 60 * 1000; // 20 minutes
 
 const DEFAULT_SETTINGS = {
@@ -118,12 +119,42 @@ class AutoImportService {
     }
   }
 
+  _loadBaseline() {
+    try {
+      if (fs.existsSync(BASELINE_FILE)) {
+        const parsed = JSON.parse(fs.readFileSync(BASELINE_FILE, 'utf8'));
+        return {
+          initialized: Boolean(parsed.initialized),
+          updatedAt: parsed.updatedAt || null,
+          knownSubjectIds: Array.isArray(parsed.knownSubjectIds) ? parsed.knownSubjectIds : []
+        };
+      }
+    } catch (_) { }
+    return { initialized: false, updatedAt: null, knownSubjectIds: [] };
+  }
+
+  _saveBaseline(baseline) {
+    try {
+      const dir = path.dirname(BASELINE_FILE);
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(BASELINE_FILE, JSON.stringify({
+        initialized: Boolean(baseline.initialized),
+        updatedAt: new Date().toISOString(),
+        knownSubjectIds: Array.from(new Set(baseline.knownSubjectIds || [])).slice(-15000)
+      }, null, 2), 'utf8');
+    } catch (e) {
+      console.error('[AutoImport] Failed saving baseline:', e.message);
+    }
+  }
+
   getStatus() {
+    // Always reload from disk so all PM2 cluster workers return identical state
+    this.settings = this._loadSettings();
     const items = this.getAutoImportedItems();
     return {
       enabled: this.settings.enabled,
       intervalMinutes: this.settings.intervalMinutes || 20,
-      maxPerRun: this.settings.maxPerRun || 12,
+      maxPerRun: this.settings.maxPerRun !== undefined ? Number(this.settings.maxPerRun) : 0,
       categories: this.settings.categories,
       isRunning: this.isRunning,
       lastRunAt: this.settings.lastRunAt,
@@ -176,10 +207,11 @@ class AutoImportService {
   }
 
   updateSettings(patch = {}) {
+    this.settings = this._loadSettings();
     if (typeof patch.enabled === 'boolean') this.settings.enabled = patch.enabled;
     if (patch.maxPerRun !== undefined) {
       const n = parseInt(patch.maxPerRun, 10);
-      if (n >= 1 && n <= 30) this.settings.maxPerRun = n;
+      if (n >= 0 && n <= 100) this.settings.maxPerRun = n;
     }
     if (patch.categories && typeof patch.categories === 'object') {
       this.settings.categories = { ...this.settings.categories, ...patch.categories };
@@ -429,6 +461,7 @@ class AutoImportService {
   }
 
   async runSync({ manual = false } = {}) {
+    this.settings = this._loadSettings();
     if (this.isRunning) {
       return { ok: false, skipped: true, reason: 'already_running' };
     }
@@ -498,6 +531,29 @@ class AutoImportService {
         uniqueCandidates.push({ sid, detailPath: c.item.detailPath || '', item: c.item, hint: c.hint });
       }
 
+      // 20-Minute Baseline Diff: On first initialization, snapshot existing MovieBox backlog without importing old items!
+      const baseline = this._loadBaseline();
+      const knownSet = new Set(baseline.knownSubjectIds || []);
+      if (!baseline.initialized) {
+        for (const c of uniqueCandidates) knownSet.add(c.sid);
+        this._saveBaseline({ initialized: true, knownSubjectIds: Array.from(knownSet) });
+        const summary = {
+          ok: true,
+          baselineSeeded: true,
+          importedCount: 0,
+          updatedSeriesCount: 0,
+          skippedDuplicate: uniqueCandidates.length,
+          skippedInvalid: 0,
+          durationMs: Date.now() - startedAt
+        };
+        this.settings.lastRunAt = new Date().toISOString();
+        this.settings.lastRunDurationMs = summary.durationMs;
+        this.settings.lastSummary = summary;
+        this._saveSettings();
+        console.log(`[AutoImport] Baseline seeded with ${knownSet.size} existing MovieBox IDs (zero old items imported).`);
+        return summary;
+      }
+
       let content = adminService.readContent();
       const buildExistingIndex = (cData) => {
         const sidSet = new Set();
@@ -533,6 +589,27 @@ class AutoImportService {
       for (let cIdx = 0; cIdx < uniqueCandidates.length; cIdx++) {
         const cand = uniqueCandidates[cIdx];
         if (maxPerRun > 0 && importedCount >= maxPerRun) break;
+
+        // If this subjectId was already seen in a previous 20-min snapshot:
+        // - If it's an existing series in our DB, still check for newly released episodes!
+        // - Otherwise skip it immediately so old backlog items are NEVER imported!
+        if (knownSet.has(cand.sid)) {
+          const existingSer = idx.seriesBySid.get(cand.sid);
+          if (existingSer) {
+            const dExist = await movieboxService.getDetail(cand.sid, cand.detailPath, { forceRefresh: true }).catch(() => null);
+            if (dExist) {
+              const epUpdated = await this._updateExistingSeriesIfNeeded(existingSer, dExist, cand.sid, cand.detailPath || dExist.detailPath || '');
+              if (epUpdated) {
+                contentMutated = true;
+                updatedSeriesCount++;
+                this._appendLog({ action: 'updated_episodes', itemId: existingSer.id, title: existingSer.title, category: existingSer.category, section: existingSer.isOngoing ? 'Ongoing' : 'Latest' });
+              }
+            }
+          }
+          skippedDuplicate++;
+          continue;
+        }
+        knownSet.add(cand.sid);
 
         const detail = await movieboxService.getDetail(cand.sid, cand.detailPath, { forceRefresh: true }).catch(() => null);
         if (!detail || !detail.title) {
@@ -728,6 +805,9 @@ class AutoImportService {
         adminService.writeContent(content);
       }
 
+      // Persist updated 20-min baseline so seen items aren't re-checked as new
+      this._saveBaseline({ initialized: true, knownSubjectIds: Array.from(knownSet) });
+
       if ((importedCount > 0 || contentMutated) && typeof this.onContentUpdated === 'function') {
         try { this.onContentUpdated(); } catch (_) { }
       }
@@ -764,13 +844,9 @@ class AutoImportService {
     if (!isPrimary) return;
 
     if (this.timer) clearInterval(this.timer);
-    // Initial run 45s after boot
-    setTimeout(() => {
-      if (this.settings.enabled) this.runSync({ manual: false }).catch(() => { });
-    }, 45 * 1000);
-
     this.timer = setInterval(() => {
-      if (this.settings.enabled) this.runSync({ manual: false }).catch(() => { });
+      const latestSettings = this._loadSettings();
+      if (latestSettings.enabled) this.runSync({ manual: false }).catch(() => { });
     }, INTERVAL_MS);
     console.log('[AutoImport] 20-minute MovieBox scheduler active on primary worker.');
   }
