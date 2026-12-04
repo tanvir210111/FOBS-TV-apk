@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.4.3 - Dynamic 3-Way Audio Pairing + Live TV Multi-Server Pills + Presence
+// FOBS TV Live OTA Patch v3.4.4 - Dynamic 4-Way Audio Pairing (Original/Hindi/Bangla/Urdu) + Live TV Multi-Server
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.4.3';
+  window.FOBS_LIVE_PATCH_VERSION = '3.4.4';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -1842,7 +1842,7 @@
     setTimeout(patchLiveTvFunctions, 800);
   }
 
-  // 1c. Dynamic 3-Way Audio Pairing (Original Audio <-> Hindi Dub <-> Bangla Dub)
+  // 1c. Dynamic 4-Way Audio Pairing (Original Audio <-> Hindi Dub <-> Bangla Dub <-> Urdu Dub)
   if (!window._fobsMultiAudioPairingPatch) {
     window._fobsMultiAudioPairingPatch = true;
     const getVariant = (item) => {
@@ -1851,12 +1851,13 @@
       const t = (item.title || '').toLowerCase();
       const d = (item.dubLanguage || item.selectedAudio || '').toLowerCase();
       if (item.isBangla === true || /bangla|bengali/i.test(t) || /bangla|bengali/i.test(d)) return 'bangla';
+      if (item.isUrdu === true || /\burdu\b/i.test(t) || /\burdu\b/i.test(d)) return 'urdu';
       if (item.isHindi === true || /\bhindi\b/i.test(t) || /\bhindi\b/i.test(d)) return 'hindi';
       return 'original';
     };
     const cleanTitle = (raw) => String(raw || '')
-      .replace(/\[.*?(?:hindi|bangla|bengali|orig|korean|english|dub|dual|cam).*?\]/gi, '')
-      .replace(/\(.*?(?:hindi|bangla|bengali|orig|korean|english|dub|dual|cam).*?\)/gi, '')
+      .replace(/\[.*?(?:hindi|bangla|bengali|urdu|orig|korean|english|dub|dual|cam).*?\]/gi, '')
+      .replace(/\(.*?(?:hindi|bangla|bengali|urdu|orig|korean|english|dub|dual|cam).*?\)/gi, '')
       .replace(/\bS\d+(?:-S?\d+)?\b/gi, '')
       .replace(/\s+/g, ' ')
       .trim().toLowerCase();
@@ -1864,7 +1865,7 @@
     window.findPairedMedia = function (media, targetLang) {
       if (!media || !media.title) return null;
       const tl = String(targetLang || '').toLowerCase();
-      const targetVariant = /bangla|bengali/i.test(tl) ? 'bangla' : (/hindi/i.test(tl) ? 'hindi' : 'original');
+      const targetVariant = /bangla|bengali/i.test(tl) ? 'bangla' : (/urdu/i.test(tl) ? 'urdu' : (/hindi/i.test(tl) ? 'hindi' : 'original'));
       const curClean = cleanTitle(media.title);
       const st = window.appState || {};
       const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-'));
@@ -1877,10 +1878,11 @@
       window.renderAudioTrackOptions = function (media) {
         if (!media || media.type === 'liveTv') return origRenderAudio.apply(this, arguments);
         const curVar = getVariant(media);
-        const curLbl = curVar === 'bangla' ? 'Bangla dub' : (curVar === 'hindi' ? 'Hindi dub' : 'Original audio');
+        const curLbl = curVar === 'bangla' ? 'Bangla dub' : (curVar === 'urdu' ? 'Urdu dub' : (curVar === 'hindi' ? 'Hindi dub' : 'Original audio'));
         const dyn = [curLbl];
         if (curVar !== 'hindi' && window.findPairedMedia(media, 'Hindi dub')) dyn.push('Hindi dub');
         if (curVar !== 'bangla' && window.findPairedMedia(media, 'Bangla dub')) dyn.push('Bangla dub');
+        if (curVar !== 'urdu' && window.findPairedMedia(media, 'Urdu dub')) dyn.push('Urdu dub');
         if (curVar !== 'original' && window.findPairedMedia(media, 'Original audio')) dyn.push('Original audio');
         if (dyn.length > 1) {
           media.audioTracks = [...new Set(dyn)];

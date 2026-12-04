@@ -13690,14 +13690,15 @@ function getMediaAudioVariant(item) {
   const t = (item.title || '').toLowerCase();
   const d = (item.dubLanguage || item.selectedAudio || '').toLowerCase();
   if (item.isBangla === true || /bangla|bengali/i.test(t) || /bangla|bengali/i.test(d)) return 'bangla';
+  if (item.isUrdu === true || /\burdu\b/i.test(t) || /\burdu\b/i.test(d)) return 'urdu';
   if (item.isHindi === true || /\bhindi\b/i.test(t) || /\bhindi\b/i.test(d)) return 'hindi';
   return 'original';
 }
 
 function cleanMediaTitleForPairing(rawTitle) {
   return String(rawTitle || '')
-    .replace(/\[.*?(?:hindi|bangla|bengali|orig|korean|english|dub|dual|cam).*?\]/gi, '')
-    .replace(/\(.*?(?:hindi|bangla|bengali|orig|korean|english|dub|dual|cam).*?\)/gi, '')
+    .replace(/\[.*?(?:hindi|bangla|bengali|urdu|orig|korean|english|dub|dual|cam).*?\]/gi, '')
+    .replace(/\(.*?(?:hindi|bangla|bengali|urdu|orig|korean|english|dub|dual|cam).*?\)/gi, '')
     .replace(/\bS\d+(?:-S?\d+)?\b/gi, '')
     .replace(/\s+/g, ' ')
     .trim().toLowerCase();
@@ -13706,7 +13707,7 @@ function cleanMediaTitleForPairing(rawTitle) {
 function findPairedMedia(media, targetLang) {
   if (!media || !media.title) return null;
   const tl = String(targetLang || '').toLowerCase();
-  const targetVariant = /bangla|bengali/i.test(tl) ? 'bangla' : (/hindi/i.test(tl) ? 'hindi' : 'original');
+  const targetVariant = /bangla|bengali/i.test(tl) ? 'bangla' : (/urdu/i.test(tl) ? 'urdu' : (/hindi/i.test(tl) ? 'hindi' : 'original'));
   const cleanCurTitle = cleanMediaTitleForPairing(media.title);
 
   const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-'));
@@ -13743,12 +13744,13 @@ function renderAudioTrackOptions(media) {
   }
 
   const curVariant = getMediaAudioVariant(media);
-  const currentTrackLabel = curVariant === 'bangla' ? 'Bangla dub' : (curVariant === 'hindi' ? 'Hindi dub' : 'Original audio');
+  const currentTrackLabel = curVariant === 'bangla' ? 'Bangla dub' : (curVariant === 'urdu' ? 'Urdu dub' : (curVariant === 'hindi' ? 'Hindi dub' : 'Original audio'));
 
-  // 1. Dynamically discover all paired audio variants in catalog (Original Audio, Hindi Dub, Bangla Dub)
+  // 1. Dynamically discover all paired audio variants in catalog (Original, Hindi, Bangla, Urdu)
   const dynamicTracks = [currentTrackLabel];
   if (curVariant !== 'hindi' && findPairedMedia(media, 'Hindi dub')) dynamicTracks.push('Hindi dub');
   if (curVariant !== 'bangla' && findPairedMedia(media, 'Bangla dub')) dynamicTracks.push('Bangla dub');
+  if (curVariant !== 'urdu' && findPairedMedia(media, 'Urdu dub')) dynamicTracks.push('Urdu dub');
   if (curVariant !== 'original' && findPairedMedia(media, 'Original audio')) dynamicTracks.push('Original audio');
 
   // 2. Check if this media or episode has separate servers with different audios

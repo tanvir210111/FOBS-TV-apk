@@ -54,6 +54,9 @@ function detectAudioVariant(obj = {}) {
   if (obj.isBangla === true || /bangla|bengali/i.test(title) || /bangla|bengali/i.test(dubLang)) {
     return 'bangla';
   }
+  if (obj.isUrdu === true || /\burdu\b/i.test(title) || /\burdu\b/i.test(dubLang)) {
+    return 'urdu';
+  }
   if (obj.isHindi === true || /\bhindi\b/i.test(title) || /\bhindi\b/i.test(dubLang)) {
     return 'hindi';
   }
@@ -269,10 +272,19 @@ class AutoImportService {
     const ownLan = String(ownDub?.lanName || ownDub?.language || feedHint.forceLang || '').toLowerCase();
 
     const hasBanglaTag = /\[\s*(bangla|bengali)\s*(dub|dubbed)?\s*\]|\(\s*(bangla|bengali)\s*(dub|dubbed)?\s*\)|\b(bangla|bengali)\s*dub(bed)?\b/i.test(tLower) || /bangla|bengali/i.test(ownLan);
+    const hasUrduTag = /\[\s*urdu\s*(dub|dubbed)?\s*\]|\(\s*urdu\s*(dub|dubbed)?\s*\)|\burdu\s*dub(bed)?\b/i.test(tLower) || /\burdu\b/i.test(ownLan);
     const hasHindiDubTag = /\[\s*hindi\s*(dub|dubbed)?\s*\]|\(\s*hindi\s*(dub|dubbed)?\s*\)|\bhindi\s*dub(bed)?\b/i.test(tLower) || /hindi/i.test(ownLan);
+
+    // Reject any non-allowed dubbing (e.g. Arabic, Indonesian, Tagalog, Spanish, French, Russian, Portuguese, Vietnamese, etc.)
+    const hasDisallowedDub = /\b(arabic|indo|indonesian|malay|tagalog|filipino|spanish|french|portuguese|russian|vietnamese|thai\s*dub|khmer|burmese|persian|swahili)\b/i.test(`${tLower} ${ownLan}`);
+    if (hasDisallowedDub && !hasBanglaTag && !hasUrduTag && !hasHindiDubTag) {
+      return null;
+    }
+
     const isBangla = Boolean(hasBanglaTag || feedHint.forceBangla);
-    const isHindi = Boolean(!isBangla && (hasHindiDubTag || detail?.isHindi || feedHint.forceHindi));
-    const audioVariant = isBangla ? 'bangla' : (isHindi ? 'hindi' : 'original');
+    const isUrdu = Boolean(!isBangla && (hasUrduTag || feedHint.forceUrdu));
+    const isHindi = Boolean(!isBangla && !isUrdu && (hasHindiDubTag || detail?.isHindi || feedHint.forceHindi));
+    const audioVariant = isBangla ? 'bangla' : (isUrdu ? 'urdu' : (isHindi ? 'hindi' : 'original'));
 
     const isAnime = genre.includes('animation') || genre.includes('anime') || industry === 'anime' || feedHint.bucket === 'animeHindiDub';
     const isKorean = country.includes('korea') || industry === 'korean' || feedHint.bucket === 'korean' || feedHint.bucket === 'koreanHindiDrama';
@@ -280,13 +292,13 @@ class AutoImportService {
     const isSouth = /tamil|telugu|malayalam|kannada|south/i.test(`${title} ${genre} ${industry} ${detail?.description || ''}`) || feedHint.bucket === 'southHindiMovies';
     const isBollywood = (country.includes('india') || industry === 'bollywood') && !isSouth;
 
-    // 1. Anime (Hindi Dubbed or paired Bangla/Hindi dub)
+    // 1. Anime (Hindi / Bangla / Urdu dubbed ONLY)
     if (isAnime) {
-      if (!cats.animeHindiDub || (!isHindi && !isBangla)) return null;
-      return { bucket: 'animeHindiDub', type, industry: 'Anime', isHindi, isBangla, audioVariant, isOngoing: false };
+      if (!cats.animeHindiDub || (!isHindi && !isBangla && !isUrdu)) return null;
+      return { bucket: 'animeHindiDub', type, industry: 'Anime', isHindi, isBangla, isUrdu, audioVariant, isOngoing: false };
     }
 
-    // 2. Korean Drama (Series) — Ongoing / Hindi Dub / Bangla Dub / Korean Original Audio
+    // 2. Korean Drama (Series) — Ongoing / Hindi / Bangla / Urdu / Korean Original Audio
     if (isKorean && type === 'series') {
       const seasons = Array.isArray(detail?.seasons) ? detail.seasons : [];
       const totalReleased = seasons.reduce((acc, s) => acc + (parseInt(s.maxEp, 10) || 0), 0);
@@ -296,36 +308,36 @@ class AutoImportService {
         (seasons.length > 0 && totalReleased > 0 && totalReleased < 24 && (String(detail?.year || '') === String(new Date().getFullYear()) || String(detail?.year || '') === String(new Date().getFullYear() - 1)))
       );
 
-      if ((isHindi || isBangla) && cats.koreanHindiDrama) {
-        return { bucket: 'koreanHindiDrama', type: 'series', industry: 'Korean', isHindi, isBangla, audioVariant, isOngoing };
+      if ((isHindi || isBangla || isUrdu) && cats.koreanHindiDrama) {
+        return { bucket: 'koreanHindiDrama', type: 'series', industry: 'Korean', isHindi, isBangla, isUrdu, audioVariant, isOngoing };
       }
-      if (!isHindi && !isBangla && cats.koreanOriginalAudio && (isOngoing ? cats.koreanOngoing : true)) {
-        return { bucket: isOngoing ? 'koreanOngoing' : 'koreanOriginalAudio', type: 'series', industry: 'Korean', isHindi: false, isBangla: false, audioVariant: 'original', isOngoing };
+      if (!isHindi && !isBangla && !isUrdu && cats.koreanOriginalAudio && (isOngoing ? cats.koreanOngoing : true)) {
+        return { bucket: isOngoing ? 'koreanOngoing' : 'koreanOriginalAudio', type: 'series', industry: 'Korean', isHindi: false, isBangla: false, isUrdu: false, audioVariant: 'original', isOngoing };
       }
       return null;
     }
 
-    // 3. Chinese Drama (Hindi Dubbed / Bangla Dubbed)
+    // 3. Chinese Drama (Hindi / Bangla / Urdu Dubbed ONLY)
     if (isChinese && type === 'series') {
-      if (!cats.chineseHindiDrama || (!isHindi && !isBangla)) return null;
-      return { bucket: 'chineseHindiDrama', type: 'series', industry: 'Chinese', isHindi, isBangla, audioVariant, isOngoing: false };
+      if (!cats.chineseHindiDrama || (!isHindi && !isBangla && !isUrdu)) return null;
+      return { bucket: 'chineseHindiDrama', type: 'series', industry: 'Chinese', isHindi, isBangla, isUrdu, audioVariant, isOngoing: false };
     }
 
-    // 4. South Indian Movies (Hindi Dubbed / Bangla Dubbed)
+    // 4. South Indian Movies (Hindi / Bangla / Urdu Dubbed ONLY)
     if (type === 'movie' && isSouth) {
-      if (!cats.southHindiMovies || (!isHindi && !isBangla)) return null;
-      return { bucket: 'southHindiMovies', type: 'movie', industry: 'South Indian', isHindi, isBangla, audioVariant, isOngoing: false };
+      if (!cats.southHindiMovies || (!isHindi && !isBangla && !isUrdu)) return null;
+      return { bucket: 'southHindiMovies', type: 'movie', industry: 'South Indian', isHindi, isBangla, isUrdu, audioVariant, isOngoing: false };
     }
 
-    // 5. Bollywood Movies (Original Hindi/Indian, Hindi Dub, or Bangla Dub)
+    // 5. Bollywood Movies (Original, Hindi, Bangla, or Urdu)
     if (type === 'movie' && isBollywood) {
       if (!cats.bollywoodMovies) return null;
-      return { bucket: 'bollywoodMovies', type: 'movie', industry: 'Bollywood', isHindi: isHindi || !isBangla, isBangla, audioVariant: isBangla ? 'bangla' : (isHindi ? 'hindi' : 'original'), isOngoing: false };
+      return { bucket: 'bollywoodMovies', type: 'movie', industry: 'Bollywood', isHindi: isHindi || (!isBangla && !isUrdu), isBangla, isUrdu, audioVariant, isOngoing: false };
     }
 
-    // Allow paired dub variants (Hindi / Bangla / Korean Original) spawned from an already-approved parent item
+    // Allow paired dub variants ONLY for the 4 allowed audios (Original, Hindi, Bangla, Urdu)
     if (feedHint.fromPairedDub) {
-      return { bucket: feedHint.bucket || 'pairedDub', type, industry: industry || 'Bollywood', isHindi, isBangla, audioVariant, isOngoing: Boolean(feedHint.isOngoing) };
+      return { bucket: feedHint.bucket || 'pairedDub', type, industry: industry || 'Bollywood', isHindi, isBangla, isUrdu, audioVariant, isOngoing: Boolean(feedHint.isOngoing) };
     }
 
     // Reject everything else (e.g. non-Korean Original Audio, English, Turkish, Thai, etc.)
@@ -521,16 +533,17 @@ class AutoImportService {
         const classified = this._classifyCandidate(cand.hint, detail, cand.item);
         if (!classified) continue;
 
-        // Dynamically enqueue any paired audio/dubbing variants from detail.dubs (Original, Hindi Dub, Bangla Dub)
+        // Dynamically enqueue ONLY the 4 allowed audio variants from detail.dubs (Original, Hindi, Bangla, Urdu)
         if (Array.isArray(detail.dubs) && detail.dubs.length > 0) {
           for (const d of detail.dubs) {
             const dSid = String(d?.subjectId || '').trim();
             const dLan = String(d?.lanName || d?.language || '').trim();
             if (!dSid || dSid === cand.sid || seenPoolIds.has(dSid)) continue;
-            const isD_Hindi = /hindi/i.test(dLan);
+            const isD_Hindi = /\bhindi\b/i.test(dLan);
             const isD_Bangla = /bangla|bengali/i.test(dLan);
-            const isD_Orig = /orig|korean/i.test(dLan) || (!isD_Hindi && !isD_Bangla && classified.industry === 'Korean');
-            if (isD_Hindi || isD_Bangla || (isD_Orig && (classified.industry === 'Korean' || classified.industry === 'Bollywood'))) {
+            const isD_Urdu = /\burdu\b/i.test(dLan);
+            const isD_Orig = /\boriginal\b|\bkorean\b/i.test(dLan);
+            if (isD_Hindi || isD_Bangla || isD_Urdu || (isD_Orig && (classified.industry === 'Korean' || classified.industry === 'Bollywood'))) {
               seenPoolIds.add(dSid);
               uniqueCandidates.push({
                 sid: dSid,
@@ -542,6 +555,7 @@ class AutoImportService {
                   forceLang: dLan,
                   forceHindi: isD_Hindi,
                   forceBangla: isD_Bangla,
+                  forceUrdu: isD_Urdu,
                   isOngoing: classified.isOngoing
                 }
               });
@@ -598,9 +612,11 @@ class AutoImportService {
         const cleanBaseTitle = String(detail.title || '').replace(/\[.*?\]/g, '').trim();
         const finalTitle = classified.isBangla
           ? (cleanBaseTitle.toLowerCase().includes('bangla') ? cleanBaseTitle : `${cleanBaseTitle} [Bangla]`)
-          : (classified.isHindi
-            ? (cleanBaseTitle.toLowerCase().includes('hindi') ? cleanBaseTitle : `${cleanBaseTitle} [Hindi]`)
-            : `${cleanBaseTitle} [Original Audio]`);
+          : (classified.isUrdu
+            ? (cleanBaseTitle.toLowerCase().includes('urdu') ? cleanBaseTitle : `${cleanBaseTitle} [Urdu]`)
+            : (classified.isHindi
+              ? (cleanBaseTitle.toLowerCase().includes('hindi') ? cleanBaseTitle : `${cleanBaseTitle} [Hindi]`)
+              : `${cleanBaseTitle} [Original Audio]`));
 
         const impRes = await adminService.importFromMovieBox({
           subjectId: cand.sid,
@@ -613,7 +629,7 @@ class AutoImportService {
           cover: safeBackdrop,
           category,
           industry: classified.industry,
-          audio: classified.isBangla ? 'Bangla dub' : (classified.isHindi ? 'Hindi dub' : 'Original Audio'),
+          audio: classified.isBangla ? 'Bangla dub' : (classified.isUrdu ? 'Urdu dub' : (classified.isHindi ? 'Hindi dub' : 'Original Audio')),
           isHindi: classified.isHindi,
           seasonMode: 'all',
           addToTrending: isTrending,
@@ -624,9 +640,9 @@ class AutoImportService {
           const importedItem = impRes.item || impRes.movie || impRes.series;
           const sectionTarget = classified.isOngoing
             ? 'Ongoing'
-            : (isTrending ? 'Trending + Latest' : (classified.isBangla ? 'Bangla Dubbed' : (classified.isHindi ? 'Hindi Dubbed' : 'Original Audio')));
-          const dubLangLabel = classified.isBangla ? 'Bangla' : (classified.isHindi ? 'Hindi' : 'Original Audio');
-          const audioTrackLabel = classified.isBangla ? 'Bangla dub' : (classified.isHindi ? 'Hindi dub' : 'Original audio');
+            : (isTrending ? 'Trending + Latest' : (classified.isBangla ? 'Bangla Dubbed' : (classified.isUrdu ? 'Urdu Dubbed' : (classified.isHindi ? 'Hindi Dubbed' : 'Original Audio'))));
+          const dubLangLabel = classified.isBangla ? 'Bangla' : (classified.isUrdu ? 'Urdu' : (classified.isHindi ? 'Hindi' : 'Original Audio'));
+          const audioTrackLabel = classified.isBangla ? 'Bangla dub' : (classified.isUrdu ? 'Urdu dub' : (classified.isHindi ? 'Hindi dub' : 'Original audio'));
 
           // Ensure proper flags on stored content (Ongoing, Multi-Audio Variant, Auto-Renewing Qualities)
           content = adminService.readContent();
@@ -643,6 +659,7 @@ class AutoImportService {
             target.cover = safeBackdrop;
             target.isHindi = classified.isHindi;
             target.isBangla = Boolean(classified.isBangla);
+            target.isUrdu = Boolean(classified.isUrdu);
             target.dubLanguage = dubLangLabel;
             target.badgeRight = dubLangLabel === 'Original Audio' ? 'Original' : dubLangLabel;
             target.audioTracks = [audioTrackLabel];
