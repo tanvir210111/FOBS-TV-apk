@@ -3967,25 +3967,29 @@ app.get('/api/download', async (req, res) => {
 
   let downloadFetchUrl = resolvedUrl;
   let response;
+  const attemptUpstreamDownload = async (targetStreamUrl) => {
+    const dlAc = new AbortController();
+    const dlTimer = setTimeout(() => dlAc.abort(), 25000);
+    try {
+      return await axios({
+        method: 'GET',
+        url: targetStreamUrl,
+        httpsAgent: streamHttpsAgent,
+        responseType: 'stream',
+        signal: dlAc.signal,
+        maxRedirects: 5,
+        timeout: 0,
+        headers: downloadHeaders,
+        validateStatus: (status) => (status >= 200 && status < 400) || status === 416
+      });
+    } finally {
+      clearTimeout(dlTimer);
+    }
+  };
+
   try {
     try {
-      const dlAc = new AbortController();
-      const dlTimer = setTimeout(() => dlAc.abort(), 7000);
-      try {
-        response = await axios({
-          method: 'GET',
-          url: downloadFetchUrl,
-          httpsAgent: streamHttpsAgent,
-          responseType: 'stream',
-          signal: dlAc.signal,
-          maxRedirects: 5,
-          timeout: 0,
-          headers: downloadHeaders,
-          validateStatus: (status) => (status >= 200 && status < 400) || status === 416
-        });
-      } finally {
-        clearTimeout(dlTimer);
-      }
+      response = await attemptUpstreamDownload(downloadFetchUrl);
     } catch (initialErr) {
       const isTimeout = initialErr.code === 'ECONNABORTED' || initialErr.code === 'ERR_CANCELED' || initialErr.code === 'ETIMEDOUT' || /timeout|aborted|canceled/i.test(initialErr.message || '');
       const isMb = (
@@ -4003,41 +4007,40 @@ app.get('/api/download', async (req, res) => {
         return res.redirect(302, downloadFetchUrl);
       }
       if (isMb) {
-        let freshUrl = null;
-        if (mbParams && mbParams.id) {
-          try {
-            const freshMedia = await movieboxService.resolveMedia(mbParams.id, mbParams.detailPath, mbParams.se, mbParams.ep, { forceRefresh: true });
-            if (freshMedia) {
-              if (mbParams.targetRes > 0 && Array.isArray(freshMedia.qualities) && freshMedia.qualities.length > 0) {
-                const matchedQ = freshMedia.qualities.find(q => parseInt(q.resolution, 10) === mbParams.targetRes)
-                  || freshMedia.qualities.find(q => parseInt(q.resolution, 10) <= mbParams.targetRes)
-                  || freshMedia.qualities[freshMedia.qualities.length - 1];
-                freshUrl = matchedQ?.url || freshMedia.streamUrl;
-              } else if (freshMedia.streamUrl) {
-                freshUrl = freshMedia.streamUrl;
+        let lastMbErr = initialErr;
+        for (let attempt = 1; attempt <= 3; attempt++) {
+          await new Promise(r => setTimeout(r, attempt * 1200));
+          let freshUrl = null;
+          if (mbParams && mbParams.id) {
+            try {
+              movieboxService.invalidateCache(mbParams.id);
+              const freshMedia = await movieboxService.resolveMedia(mbParams.id, mbParams.detailPath, mbParams.se, mbParams.ep, { forceRefresh: true });
+              if (freshMedia) {
+                if (mbParams.targetRes > 0 && Array.isArray(freshMedia.qualities) && freshMedia.qualities.length > 0) {
+                  const matchedQ = freshMedia.qualities.find(q => parseInt(q.resolution, 10) === mbParams.targetRes)
+                    || freshMedia.qualities.find(q => parseInt(q.resolution, 10) <= mbParams.targetRes)
+                    || freshMedia.qualities[freshMedia.qualities.length - 1];
+                  freshUrl = matchedQ?.url || freshMedia.streamUrl;
+                } else if (freshMedia.streamUrl) {
+                  freshUrl = freshMedia.streamUrl;
+                }
               }
-            }
-          } catch (e) { }
+            } catch (e) { }
+          }
+          if (!freshUrl) {
+            movieboxService.invalidateCache();
+            freshUrl = await resolveStreamUrl(targetUrl).catch(() => null);
+          }
+          if (freshUrl) downloadFetchUrl = freshUrl;
+          try {
+            response = await attemptUpstreamDownload(downloadFetchUrl);
+            lastMbErr = null;
+            break;
+          } catch (retryErr) {
+            lastMbErr = retryErr;
+          }
         }
-        if (!freshUrl) {
-          movieboxService.invalidateCache();
-          freshUrl = await resolveStreamUrl(targetUrl);
-        }
-        if (freshUrl && freshUrl !== downloadFetchUrl) {
-          downloadFetchUrl = freshUrl;
-          response = await axios({
-            method: 'GET',
-            url: downloadFetchUrl,
-            httpsAgent: streamHttpsAgent,
-            responseType: 'stream',
-            maxRedirects: 5,
-            timeout: 0,
-            headers: downloadHeaders,
-            validateStatus: (status) => (status >= 200 && status < 400) || status === 416
-          });
-        } else {
-          throw initialErr;
-        }
+        if (lastMbErr) throw lastMbErr;
       } else {
         throw initialErr;
       }

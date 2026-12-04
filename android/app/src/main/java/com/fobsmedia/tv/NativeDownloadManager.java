@@ -594,6 +594,11 @@ public class NativeDownloadManager {
                 conn.setRequestProperty("Accept", "video/mp4, video/*;q=0.9, */*;q=0.8");
                 conn.setRequestProperty("Connection", "Keep-Alive");
                 conn.setRequestProperty("Accept-Encoding", "identity");
+                String host = curUrl.getHost() != null ? curUrl.getHost().toLowerCase() : "";
+                if (host.contains("hakunaymatata") || host.contains("bcdnxw") || host.contains("haildrop") || host.contains("fogtwist") || host.contains("sunburst") || host.contains("stormshade")) {
+                    conn.setRequestProperty("Referer", "https://movieboxapp.in/");
+                    conn.setRequestProperty("Origin", "https://movieboxapp.in");
+                }
 
                 if (existingBytes > 0) {
                     conn.setRequestProperty("Range", "bytes=" + existingBytes + "-");

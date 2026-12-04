@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.5.1 - Fix 2nd-Video Freeze After Back + Subtitle Loop + Live TV 4-Btn
+// FOBS TV Live OTA Patch v3.5.2 - Multi-Episode Download Auto-Retry + 2nd-Video Fix + Subtitle Loop
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.5.1';
+  window.FOBS_LIVE_PATCH_VERSION = '3.5.2';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -754,6 +754,65 @@
         return origSelectSub.apply(this, arguments);
       };
     }
+  }
+
+  // 1h. Native Multi-Episode Download Auto-Retry & Clean Retry URL Rebuild (OTA)
+  if (!window._fobsDownloadQueueResiliencePatch) {
+    window._fobsDownloadQueueResiliencePatch = true;
+
+    const origRetry = window.retryDownload;
+    if (typeof origRetry === 'function') {
+      window.retryDownload = function (id, e) {
+        try {
+          const list = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+          const item = list.find(d => d && d.id === id);
+          if (item && item.options && item.options.subjectId) {
+            const o = item.options;
+            const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+            const qNum = o.resolution || parseInt(item.quality || o.quality || '480', 10) || 480;
+            const se = o.isSeries ? (o.season || 1) : 0;
+            const ep = o.isSeries ? (o.episode || 1) : 0;
+            item.url = `${apiBase}/api/download?id=${encodeURIComponent(o.subjectId)}&path=${encodeURIComponent(o.detailPath || '')}&se=${se}&ep=${ep}&q=${qNum}&_r=${Date.now()}`;
+            localStorage.setItem('fobs_downloads', JSON.stringify(list));
+          }
+        } catch (_) {}
+        return origRetry.apply(this, arguments);
+      };
+    }
+
+    window.onNativeDownloadError = function (id, err) {
+      let autoRetryId = null;
+      try {
+        const downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+        const item = downloads.find(d => d && (d.id === id || String(id).includes(d.id)));
+        if (item && item.status !== 'paused') {
+          const retries = Number(item._autoRetries || 0);
+          if (retries < 2) {
+            item._autoRetries = retries + 1;
+            item.status = 'downloading';
+            item.failed = false;
+            item._lastActivity = Date.now();
+            item.statusText = `Reconnecting (${item._autoRetries}/2)...`;
+            autoRetryId = item.id;
+          } else {
+            item.status = 'failed';
+            item.failed = true;
+            item.statusText = 'Download Failed • Tap Retry';
+          }
+          localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
+        }
+      } catch (_) {}
+      if (typeof window.renderDownloadsList === 'function') window.renderDownloadsList();
+      if (autoRetryId) {
+        setTimeout(() => {
+          if (typeof window.retryDownload === 'function') window.retryDownload(autoRetryId);
+        }, 2500);
+        return;
+      }
+      if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.processNext === 'function') {
+        setTimeout(() => window.fobsDownloadQueue.processNext(), 1000);
+      }
+    };
   }
 
   // 1h. Live Admin Announcement Popup (/api/announcements/popup) + Cross/Dismiss + Like/Dislike/Comments
@@ -2270,6 +2329,65 @@
         return origSelectSub.apply(this, arguments);
       };
     }
+  }
+
+  // 1h. Native Multi-Episode Download Auto-Retry & Clean Retry URL Rebuild (OTA)
+  if (!window._fobsDownloadQueueResiliencePatch) {
+    window._fobsDownloadQueueResiliencePatch = true;
+
+    const origRetry = window.retryDownload;
+    if (typeof origRetry === 'function') {
+      window.retryDownload = function (id, e) {
+        try {
+          const list = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+          const item = list.find(d => d && d.id === id);
+          if (item && item.options && item.options.subjectId) {
+            const o = item.options;
+            const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+            const qNum = o.resolution || parseInt(item.quality || o.quality || '480', 10) || 480;
+            const se = o.isSeries ? (o.season || 1) : 0;
+            const ep = o.isSeries ? (o.episode || 1) : 0;
+            item.url = `${apiBase}/api/download?id=${encodeURIComponent(o.subjectId)}&path=${encodeURIComponent(o.detailPath || '')}&se=${se}&ep=${ep}&q=${qNum}&_r=${Date.now()}`;
+            localStorage.setItem('fobs_downloads', JSON.stringify(list));
+          }
+        } catch (_) {}
+        return origRetry.apply(this, arguments);
+      };
+    }
+
+    window.onNativeDownloadError = function (id, err) {
+      let autoRetryId = null;
+      try {
+        const downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+        const item = downloads.find(d => d && (d.id === id || String(id).includes(d.id)));
+        if (item && item.status !== 'paused') {
+          const retries = Number(item._autoRetries || 0);
+          if (retries < 2) {
+            item._autoRetries = retries + 1;
+            item.status = 'downloading';
+            item.failed = false;
+            item._lastActivity = Date.now();
+            item.statusText = `Reconnecting (${item._autoRetries}/2)...`;
+            autoRetryId = item.id;
+          } else {
+            item.status = 'failed';
+            item.failed = true;
+            item.statusText = 'Download Failed • Tap Retry';
+          }
+          localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
+        }
+      } catch (_) {}
+      if (typeof window.renderDownloadsList === 'function') window.renderDownloadsList();
+      if (autoRetryId) {
+        setTimeout(() => {
+          if (typeof window.retryDownload === 'function') window.retryDownload(autoRetryId);
+        }, 2500);
+        return;
+      }
+      if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.processNext === 'function') {
+        setTimeout(() => window.fobsDownloadQueue.processNext(), 1000);
+      }
+    };
   }
 
   // 1o. Auto-Resume & Multi-Domain Failover for Failed Series/Movie In-App Downloads

@@ -13711,8 +13711,18 @@ async function retryDownload(id, e) {
   localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
   renderDownloadsList();
 
+  let retryUrl = item.url;
+  const opts = item.options || { quality: currentQuality };
+  if (opts.subjectId) {
+    const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+    const qNum = opts.resolution || parseInt(currentQuality, 10) || 480;
+    const se = opts.isSeries ? (opts.season || 1) : 0;
+    const ep = opts.isSeries ? (opts.episode || 1) : 0;
+    retryUrl = `${apiBase}/api/download?id=${encodeURIComponent(opts.subjectId)}&path=${encodeURIComponent(opts.detailPath || '')}&se=${se}&ep=${ep}&q=${qNum}&_r=${Date.now()}`;
+  }
+
   showToast(`🔄 ${currentQuality} এ যেখান থেকে থেমেছিল সেখান থেকেই ডাউনলোড চালু হচ্ছে (${progressPercent}%)...`);
-  downloadMedia(item.url, item.title, item.options || { quality: currentQuality }, id);
+  downloadMedia(retryUrl, item.title, opts, id);
 }
 window.retryDownload = retryDownload;
 
@@ -14298,17 +14308,36 @@ window.onNativeDownloadPaused = function(id) {
 };
 
 window.onNativeDownloadError = function(id, err) {
+  let shouldAutoRetry = false;
+  let retryItem = null;
   try {
     const downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
     const item = downloads.find(d => d && (d.id === id || String(id).includes(d.id)));
     if (item && item.status !== 'paused') {
-      item.status = 'failed';
-      item.failed = true;
-      item.statusText = 'Download Failed • Tap Retry';
+      const retries = Number(item._autoRetries || 0);
+      if (retries < 2) {
+        item._autoRetries = retries + 1;
+        item.status = 'downloading';
+        item.failed = false;
+        item._lastActivity = Date.now();
+        item.statusText = `Reconnecting (${item._autoRetries}/2)...`;
+        shouldAutoRetry = true;
+        retryItem = item;
+      } else {
+        item.status = 'failed';
+        item.failed = true;
+        item.statusText = 'Download Failed • Tap Retry';
+      }
       localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
     }
   } catch (_) {}
   if (typeof window.renderDownloadsList === 'function') window.renderDownloadsList();
+  if (shouldAutoRetry && retryItem) {
+    setTimeout(() => {
+      if (typeof window.retryDownload === 'function') window.retryDownload(retryItem.id);
+    }, 2500);
+    return;
+  }
   if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.processNext === 'function') {
     setTimeout(() => window.fobsDownloadQueue.processNext(), 1000);
   }
