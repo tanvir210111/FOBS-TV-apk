@@ -515,6 +515,7 @@ function renderMoviesTable(moviesList) {
         }
       </td>
       <td class="row-actions">
+        <button class="btn-action-icon edit" onclick="quickRenameTitle('${m.id}', 'movie')" title="Quick Rename Title" style="color:#38bdf8;"><i class="fa-solid fa-i-cursor"></i></button>
         <button class="btn-action-icon edit" onclick="openEditMovieModal('${m.id}')" title="Edit Movie"><i class="fa-solid fa-pen-to-square"></i></button>
         <button class="btn-action-icon danger" onclick="confirmDeleteMovie('${m.id}', '${escapeHtml(m.title)}')"><i class="fa-solid fa-trash-can"></i></button>
       </td>
@@ -853,7 +854,8 @@ function renderSeriesTable(seriesList) {
           <button class="btn-sm-primary" style="margin-right: 6px;" onclick="openEpisodesStudio('${s.id}')" title="Episodes Studio">
             <i class="fa-solid fa-clapperboard"></i> Studio
           </button>
-          <button class="btn-action-icon edit" onclick="openEditSeriesModal('${s.id}')"><i class="fa-solid fa-pen-to-square"></i></button>
+          <button class="btn-action-icon edit" onclick="quickRenameTitle('${s.id}', 'series')" title="Quick Rename Title" style="color:#38bdf8;"><i class="fa-solid fa-i-cursor"></i></button>
+          <button class="btn-action-icon edit" onclick="openEditSeriesModal('${s.id}')" title="Edit Series"><i class="fa-solid fa-pen-to-square"></i></button>
           <button class="btn-action-icon danger" onclick="confirmDeleteSeries('${s.id}', '${escapeHtml(s.title)}')"><i class="fa-solid fa-trash-can"></i></button>
         </td>
       </tr>
@@ -918,6 +920,35 @@ function openAddSeriesModal() {
   document.getElementById('series-modal-title').innerHTML = '<i class="fa-solid fa-tv"></i> Add New Series';
   openModal('series-modal');
 }
+
+async function quickRenameTitle(id, type) {
+  const list = type === 'series' ? (state.series || []) : (state.movies || []);
+  const item = list.find(x => x.id === id);
+  if (!item) return;
+  const nextTitle = prompt(`নতুন টাইটেল লিখুন (${type === 'series' ? 'Series' : 'Movie'}):`, item.title || '');
+  if (!nextTitle || !nextTitle.trim() || nextTitle.trim() === item.title) return;
+  try {
+    const ep = type === 'series' ? 'series' : 'movie';
+    const payload = { ...item, title: nextTitle.trim() };
+    const res = await authFetch(`${API_BASE}/api/admin/${ep}/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const d = await res.json();
+    if (d && d.success) {
+      item.title = nextTitle.trim();
+      showToast(`✅ টাইটেল আপডেট হয়েছে: ${nextTitle.trim()}`);
+      if (type === 'series' && typeof renderSeriesTable === 'function') renderSeriesTable(state.series);
+      else if (typeof renderMoviesTable === 'function') renderMoviesTable(state.movies);
+    } else {
+      showToast(d.error || 'Rename failed', 'error');
+    }
+  } catch (e) {
+    showToast('Rename failed', 'error');
+  }
+}
+window.quickRenameTitle = quickRenameTitle;
 
 function openEditSeriesModal(id) {
   const series = state.series.find(s => s.id === id);
