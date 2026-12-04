@@ -300,12 +300,9 @@ class AutoImportService {
 
     // 2. Korean Drama (Series) — Ongoing / Hindi / Bangla / Urdu / Korean Original Audio
     if (isKorean && type === 'series') {
-      const seasons = Array.isArray(detail?.seasons) ? detail.seasons : [];
-      const totalReleased = seasons.reduce((acc, s) => acc + (parseInt(s.maxEp, 10) || 0), 0);
       const isOngoing = Boolean(
-        detail?.isOngoing ||
-        /ongoing/i.test(String(detail?.status || '')) ||
-        (seasons.length > 0 && totalReleased > 0 && totalReleased < 24 && (String(detail?.year || '') === String(new Date().getFullYear()) || String(detail?.year || '') === String(new Date().getFullYear() - 1)))
+        detail?.isOngoing === true ||
+        /ongoing|airing/i.test(String(detail?.status || ''))
       );
 
       if ((isHindi || isBangla || isUrdu) && cats.koreanHindiDrama) {

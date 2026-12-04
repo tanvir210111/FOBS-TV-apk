@@ -8171,6 +8171,15 @@ async function setupSubtitlesForMedia(media) {
     const data = await res.json();
     if (subtitleState._loadToken !== loadToken) return;
     if (data && data.success && Array.isArray(data.subtitles)) {
+      const fobsCustomOnly = data.subtitles.filter(sub => sub && (sub.isFobsSpecial || (sub.isCustom && /fobs/i.test(sub.label || sub.language || ''))));
+      if (fobsCustomOnly.length > 0) {
+        tracks.length = 0;
+        fobsCustomOnly.forEach(sub => tracks.push(sub));
+        subtitleState.availableTracks = tracks;
+        renderSubtitleLists();
+        selectSubtitleTrack(tracks[0].id);
+        return;
+      }
       data.subtitles.forEach(sub => {
         // Allow English, Bangla, and Admin Custom Uploaded Subtitles
         if (!sub.isCustom && sub.langCode !== 'en' && sub.langCode !== 'bn') return;
@@ -8516,8 +8525,8 @@ async function selectSubtitleTrack(trackId) {
 
   if (subtitleState._trackToken !== trackLoadToken) return;
 
-  // Strict Bengali content validation: Reject stale/cached English subtitles if a Bangla track was requested
-  if (track.langCode === 'bn' || (track.language && track.language.includes('Bangla'))) {
+  // Strict Bengali content validation: Reject stale/cached English subtitles if a Bangla track was requested (never reject admin custom uploads)
+  if (!track.isCustom && !track.isFobsSpecial && (track.langCode === 'bn' || (track.language && track.language.includes('Bangla')))) {
     const bnCount = loadedCues.filter(c => /[\u0980-\u09FF]/.test(c.text)).length;
     if (loadedCues.length > 0 && bnCount < Math.max(1, loadedCues.length * 0.25)) {
       console.warn('Selected Bangla track contained insufficient Bengali text (likely stale English cache). Resetting cues to fetch fresh AI translation...');

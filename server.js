@@ -5110,28 +5110,19 @@ app.get('/api/subtitles', async (req, res) => {
     );
     const list = await subtitleService.getSubtitles(req.query);
 
-    // Strictly restrict FOBS Team Special items to ONLY "FOBS BSub" and "ESub"
-    if (adminService.isFobsSpecialItem(itemId, subjectId)) {
-      const fobsBSubs = (customSubs || []).map((s, idx) => ({
+    // Strictly restrict FOBS Team Special items with custom uploaded subtitles to ONLY "FOBS Team Special"
+    if (adminService.isFobsSpecialItem(itemId, subjectId) && Array.isArray(customSubs) && customSubs.length > 0) {
+      const fobsSpecialSubs = [customSubs[0]].map((s) => ({
         ...s,
-        label: 'FOBS BSub',
-        language: 'FOBS BSub',
-        source: 'FOBS BSub',
+        label: s.label || 'FOBS Team Special',
+        language: s.label || 'FOBS Team Special',
+        source: 'FOBS Team Special',
         langCode: 'bn',
-        isDefault: idx === 0,
+        isCustom: true,
+        isDefault: true,
         isFobsSpecial: true
       }));
-      const rawEn = (list || []).find(s => s && (s.langCode === 'en' || /english/i.test(s.language || '')) && !s.isAi)
-        || (list || []).find(s => s && (s.langCode === 'en' || /english/i.test(s.language || '')));
-      const eSub = rawEn ? [{
-        ...rawEn,
-        label: 'ESub',
-        language: 'ESub',
-        source: 'ESub',
-        langCode: 'en',
-        isDefault: fobsBSubs.length === 0
-      }] : [];
-      return res.json({ success: true, subtitles: [...fobsBSubs, ...eSub] });
+      return res.json({ success: true, subtitles: fobsSpecialSubs });
     }
 
     const combined = [...customSubs, ...(list || [])];

@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.4.4 - Dynamic 4-Way Audio Pairing (Original/Hindi/Bangla/Urdu) + Live TV Multi-Server
+// FOBS TV Live OTA Patch v3.4.5 - FOBS Team Special Custom Subtitles + 4-Way Audio + Live TV Multi-Server
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.4.4';
+  window.FOBS_LIVE_PATCH_VERSION = '3.4.5';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -1888,6 +1888,31 @@
           media.audioTracks = [...new Set(dyn)];
         }
         return origRenderAudio.apply(this, arguments);
+      };
+    }
+  }
+
+  // 1d. FOBS Team Special Custom Subtitle Enforcement (shows ONLY uploaded "FOBS Team Special" subtitle)
+  if (!window._fobsSpecialSubPatch) {
+    window._fobsSpecialSubPatch = true;
+    const origSetupSubs = window.setupSubtitlesForMedia;
+    if (typeof origSetupSubs === 'function') {
+      window.setupSubtitlesForMedia = async function (media) {
+        const res = await origSetupSubs.apply(this, arguments);
+        try {
+          if (!media || media.type === 'liveTv') return res;
+          const st = window.subtitleState;
+          if (!st || !Array.isArray(st.availableTracks)) return res;
+          const fobsOnly = st.availableTracks.filter(t => t && (t.isFobsSpecial || (t.isCustom && /fobs/i.test(t.label || t.language || ''))));
+          if (fobsOnly.length > 0) {
+            st.availableTracks = [fobsOnly[0]];
+            if (typeof window.renderSubtitleLists === 'function') window.renderSubtitleLists();
+            if (st.currentTrackId !== fobsOnly[0].id && typeof window.selectSubtitleTrack === 'function') {
+              await window.selectSubtitleTrack(fobsOnly[0].id);
+            }
+          }
+        } catch (_) {}
+        return res;
       };
     }
   }
