@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.4.9 - Latest-Added Homepage/All Sorting + Sync & Donation Logs
+// FOBS TV Live OTA Patch v3.5.0 - Subtitle Loop Fix + Live TV 4-Btn Layout + Latest Sorting
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.4.9';
+  window.FOBS_LIVE_PATCH_VERSION = '3.5.0';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -685,6 +685,58 @@
         }
       } catch (_) {}
     }, 900);
+  }
+
+  // 1g. Fix Subtitle Multi-Track Infinite Ping-Pong Loop + Live TV 4-Button Row CSS
+  if (!window._fobsSubLoopAndLiveLayoutPatch) {
+    window._fobsSubLoopAndLiveLayoutPatch = true;
+
+    const styleEl = document.createElement('style');
+    styleEl.id = 'fobsLiveTv4BtnStyle';
+    styleEl.textContent = `
+      body.is-livetv #btnSubManualSync { display: none !important; }
+      body.is-livetv .action-buttons-strip {
+        display: grid !important;
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        gap: 8px !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+      }
+      body.is-livetv .action-buttons-strip .action-strip-btn {
+        flex: initial !important;
+        width: 100% !important;
+        max-width: none !important;
+        min-width: 0 !important;
+        padding: 8px 2px !important;
+      }
+    `;
+    document.head.appendChild(styleEl);
+
+    const origSetup = window.setupSubtitlesForMedia;
+    if (typeof origSetup === 'function') {
+      window.setupSubtitlesForMedia = function () {
+        if (window.subtitleState) {
+          window.subtitleState._otaTriedTrackIds = new Set();
+        }
+        return origSetup.apply(this, arguments);
+      };
+    }
+    const origSelectSub = window.selectSubtitleTrack;
+    if (typeof origSelectSub === 'function') {
+      window.selectSubtitleTrack = function (trackId) {
+        const subSt = window.subtitleState;
+        if (subSt) {
+          if (!subSt._otaTriedTrackIds) subSt._otaTriedTrackIds = new Set();
+          if (trackId && subSt._otaTriedTrackIds.has(trackId) && subSt._otaIsFallbackCall) {
+            return;
+          }
+          if (trackId) subSt._otaTriedTrackIds.add(trackId);
+          subSt._otaIsFallbackCall = true;
+          setTimeout(() => { if (subSt) subSt._otaIsFallbackCall = false; }, 120);
+        }
+        return origSelectSub.apply(this, arguments);
+      };
+    }
   }
 
   // 1h. Live Admin Announcement Popup (/api/announcements/popup) + Cross/Dismiss + Like/Dislike/Comments
@@ -2149,6 +2201,58 @@
         }
       } catch (_) {}
     }, 900);
+  }
+
+  // 1g. Fix Subtitle Multi-Track Infinite Ping-Pong Loop + Live TV 4-Button Row CSS
+  if (!window._fobsSubLoopAndLiveLayoutPatch) {
+    window._fobsSubLoopAndLiveLayoutPatch = true;
+
+    const styleEl = document.createElement('style');
+    styleEl.id = 'fobsLiveTv4BtnStyle';
+    styleEl.textContent = `
+      body.is-livetv #btnSubManualSync { display: none !important; }
+      body.is-livetv .action-buttons-strip {
+        display: grid !important;
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        gap: 8px !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+      }
+      body.is-livetv .action-buttons-strip .action-strip-btn {
+        flex: initial !important;
+        width: 100% !important;
+        max-width: none !important;
+        min-width: 0 !important;
+        padding: 8px 2px !important;
+      }
+    `;
+    document.head.appendChild(styleEl);
+
+    const origSetup = window.setupSubtitlesForMedia;
+    if (typeof origSetup === 'function') {
+      window.setupSubtitlesForMedia = function () {
+        if (window.subtitleState) {
+          window.subtitleState._otaTriedTrackIds = new Set();
+        }
+        return origSetup.apply(this, arguments);
+      };
+    }
+    const origSelectSub = window.selectSubtitleTrack;
+    if (typeof origSelectSub === 'function') {
+      window.selectSubtitleTrack = function (trackId) {
+        const subSt = window.subtitleState;
+        if (subSt) {
+          if (!subSt._otaTriedTrackIds) subSt._otaTriedTrackIds = new Set();
+          if (trackId && subSt._otaTriedTrackIds.has(trackId) && subSt._otaIsFallbackCall) {
+            return;
+          }
+          if (trackId) subSt._otaTriedTrackIds.add(trackId);
+          subSt._otaIsFallbackCall = true;
+          setTimeout(() => { if (subSt) subSt._otaIsFallbackCall = false; }, 120);
+        }
+        return origSelectSub.apply(this, arguments);
+      };
+    }
   }
 
   // 1o. Auto-Resume & Multi-Domain Failover for Failed Series/Movie In-App Downloads

@@ -5987,6 +5987,8 @@ function selectEpisode(idx) {
   // Immediately reset subtitles for clean episode transition
   subtitleState.cues = [];
   subtitleState.availableTracks = [];
+  subtitleState._failedTrackIds = new Set();
+  subtitleState._triedDynAi = false;
   subtitleState._loadToken = `ep_${idx}_${Date.now()}`;
   subtitleState._trackToken = null;
   hideSubtitleOverlay();
@@ -8568,15 +8570,24 @@ async function selectSubtitleTrack(trackId) {
       return;
     }
 
-    // If a human Bangla track failed, try the AI Auto-Translate Bangla track (NEVER switch to English!)
+    // If a human Bangla track failed, try another untried Bangla track ONCE (never ping-pong loop!)
     if (track.langCode === 'bn') {
-      const altBnTrack = subtitleState.availableTracks.find(t => t.id !== track.id && t.langCode === 'bn');
+      if (!subtitleState._failedTrackIds) subtitleState._failedTrackIds = new Set();
+      subtitleState._failedTrackIds.add(track.id);
+      const altBnTrack = subtitleState.availableTracks.find(
+        t => t.id !== track.id && t.langCode === 'bn' && !subtitleState._failedTrackIds.has(t.id)
+      );
       if (altBnTrack) {
-        console.log('Human Bangla subtitle not ready, auto-activating AI Bangla:', altBnTrack.id);
-        showToast('⚡ বাংলা এআই সাবটাইটেল স্বয়ংক্রিয়ভাবে সক্রিয় হচ্ছে...');
+        console.log('Bangla subtitle not ready, trying alternate once:', altBnTrack.id);
+        showToast('⚡ বাংলা সাবটাইটেল সক্রিয় হচ্ছে...');
         selectSubtitleTrack(altBnTrack.id);
         return;
       }
+      if (subtitleState._triedDynAi) {
+        console.warn('All Bangla subtitle tracks already attempted; stopping fallback loop.');
+        return;
+      }
+      subtitleState._triedDynAi = true;
       // If no alternate Bangla track in list, dynamically generate AI Bangla
       const validEnTrack = subtitleState.availableTracks.find(t => t.langCode === 'en' && (t.url || t.downloadUrl) && !t.url?.includes('/generate')) || subtitleState.availableTracks[0];
       const enUrl = validEnTrack?.url || validEnTrack?.downloadUrl || '';

@@ -1761,6 +1761,7 @@ body.is-livetv .action-strip-btn[onclick*="openSubtitleModal"],
 body.is-livetv #playerSubtitleBtnLabel,
 body.is-livetv #actionSubIcon,
 body.is-livetv #btnSubAutoSync,
+body.is-livetv #btnSubManualSync,
 body.is-livetv .auto-sync-btn,
 body.is-livetv #btnActionDownload,
 body.is-livetv .action-strip-btn[onclick*="triggerDownload"],
@@ -1781,14 +1782,18 @@ body.is-livetv .quality-selector {
 }
 
 body.is-livetv .action-buttons-strip {
-  display: flex !important;
-  flex-direction: row !important;
-  gap: 10px !important;
-  justify-content: flex-start !important;
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
 }
 body.is-livetv .action-buttons-strip .action-strip-btn {
-  flex: 0 0 calc(33.333% - 7px) !important;
-  max-width: 120px !important;
+  flex: initial !important;
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  padding: 8px 2px !important;
 }
 
 .action-strip-btn {
