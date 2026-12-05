@@ -46,6 +46,9 @@ const DEFAULT_SETTINGS = {
   lastRunAt: null,
   lastRunDurationMs: 0,
   lastSummary: null,
+  isRunning: false,
+  runningStartedAt: null,
+  runHistory: [],
   logs: []
 };
 
@@ -102,7 +105,8 @@ class AutoImportService {
           ...DEFAULT_SETTINGS,
           ...parsed,
           categories: { ...DEFAULT_SETTINGS.categories, ...(parsed.categories || {}) },
-          logs: Array.isArray(parsed.logs) ? parsed.logs.slice(0, 60) : []
+          runHistory: Array.isArray(parsed.runHistory) ? parsed.runHistory.slice(0, 100) : [],
+          logs: Array.isArray(parsed.logs) ? parsed.logs.slice(0, 250) : []
         };
       }
     } catch (_) { }
@@ -151,17 +155,24 @@ class AutoImportService {
     // Always reload from disk so all PM2 cluster workers return identical state
     this.settings = this._loadSettings();
     const items = this.getAutoImportedItems();
+    const runningStale = this.settings.runningStartedAt && (Date.now() - new Date(this.settings.runningStartedAt).getTime() > 5 * 60 * 1000);
+    const activeRunning = Boolean(this.isRunning || (this.settings.isRunning && !runningStale));
+    const lastMs = this.settings.lastRunAt ? new Date(this.settings.lastRunAt).getTime() : 0;
+    const nextRunAt = (this.settings.enabled && lastMs) ? new Date(lastMs + INTERVAL_MS).toISOString() : null;
     return {
       enabled: this.settings.enabled,
       intervalMinutes: this.settings.intervalMinutes || 20,
       maxPerRun: this.settings.maxPerRun !== undefined ? Number(this.settings.maxPerRun) : 0,
       categories: this.settings.categories,
-      isRunning: this.isRunning,
+      isRunning: activeRunning,
       lastRunAt: this.settings.lastRunAt,
+      nextRunAt,
+      serverTime: new Date().toISOString(),
       lastRunDurationMs: this.settings.lastRunDurationMs,
       lastSummary: this.settings.lastSummary,
       totalAutoImported: items.length,
-      logs: (this.settings.logs || []).slice(0, 40)
+      runHistory: (this.settings.runHistory || []).slice(0, 100),
+      logs: (this.settings.logs || []).slice(0, 250)
     };
   }
 
@@ -226,7 +237,16 @@ class AutoImportService {
       ...entry,
       at: new Date().toISOString()
     });
-    this.settings.logs = this.settings.logs.slice(0, 60);
+    this.settings.logs = this.settings.logs.slice(0, 250);
+  }
+
+  _appendRunHistory(entry) {
+    if (!Array.isArray(this.settings.runHistory)) this.settings.runHistory = [];
+    this.settings.runHistory.unshift({
+      ...entry,
+      at: new Date().toISOString()
+    });
+    this.settings.runHistory = this.settings.runHistory.slice(0, 100);
   }
 
   /**
@@ -499,7 +519,8 @@ class AutoImportService {
 
   async runSync({ manual = false } = {}) {
     this.settings = this._loadSettings();
-    if (this.isRunning) {
+    const runningStale = this.settings.runningStartedAt && (Date.now() - new Date(this.settings.runningStartedAt).getTime() > 5 * 60 * 1000);
+    if (this.isRunning || (this.settings.isRunning && !runningStale)) {
       return { ok: false, skipped: true, reason: 'already_running' };
     }
     if (!manual && !this.settings.enabled) {
@@ -507,6 +528,9 @@ class AutoImportService {
     }
 
     this.isRunning = true;
+    this.settings.isRunning = true;
+    this.settings.runningStartedAt = new Date().toISOString();
+    this._saveSettings();
     const startedAt = Date.now();
     let importedCount = 0;
     let updatedSeriesCount = 0;
@@ -905,6 +929,8 @@ class AutoImportService {
 
       const summary = {
         ok: true,
+        manual: Boolean(manual),
+        candidatesChecked: uniqueCandidates.length,
         importedCount,
         updatedSeriesCount,
         skippedDuplicate,
@@ -914,6 +940,13 @@ class AutoImportService {
       this.settings.lastRunAt = new Date().toISOString();
       this.settings.lastRunDurationMs = summary.durationMs;
       this.settings.lastSummary = summary;
+      this._appendRunHistory(summary);
+      this._appendLog({
+        action: 'sync_run',
+        title: manual ? 'Manual Auto-Import Check' : '20m Scheduled Check',
+        category: `${uniqueCandidates.length} checked • ${skippedDuplicate} dup • ${skippedInvalid} skipped`,
+        section: `+${importedCount} New • ${updatedSeriesCount} Ep Updated (${Math.round(summary.durationMs / 1000)}s)`
+      });
       this._saveSettings();
 
       console.log(`[AutoImport] Done in ${summary.durationMs}ms -> imported: ${importedCount}, updatedSeries: ${updatedSeriesCount}, dupSkipped: ${skippedDuplicate}`);
@@ -922,10 +955,15 @@ class AutoImportService {
       console.error('[AutoImport] Sync error:', err.message);
       this.settings.lastRunAt = new Date().toISOString();
       this.settings.lastSummary = { ok: false, error: err.message };
+      this._appendRunHistory({ ok: false, manual: Boolean(manual), error: err.message, durationMs: Date.now() - startedAt });
+      this._appendLog({ action: 'sync_error', title: 'Auto-Import Error', category: err.message, section: 'Failed' });
       this._saveSettings();
       return { ok: false, error: err.message };
     } finally {
       this.isRunning = false;
+      this.settings.isRunning = false;
+      this.settings.runningStartedAt = null;
+      this._saveSettings();
     }
   }
 

@@ -5389,23 +5389,34 @@ async function loadAutoImportStatus() {
       badge.style.color = data.enabled ? '#34d399' : '#f87171';
     }
     if (txt) {
-      const lastStr = data.lastRunAt ? new Date(data.lastRunAt).toLocaleString() : 'Never yet';
-      const sum = data.lastSummary ? ` | Imported: ${data.lastSummary.importedCount || 0}, Ep Updated: ${data.lastSummary.updatedSeriesCount || 0}` : '';
-      txt.textContent = `Every 20 mins • Last check: ${lastStr}${sum}`;
+      const formatAiTime = (iso) => {
+        if (!iso) return 'Never yet';
+        const d = new Date(iso);
+        const diffMin = Math.max(0, Math.round((Date.now() - d.getTime()) / 60000));
+        const rel = diffMin < 1 ? 'Just now' : (diffMin < 60 ? `${diffMin}m ago` : `${Math.floor(diffMin / 60)}h ${diffMin % 60}m ago`);
+        return `${d.toLocaleString()} (${rel})`;
+      };
+      const lastStr = formatAiTime(data.lastRunAt);
+      const nextStr = data.nextRunAt ? ` • Next: ${new Date(data.nextRunAt).toLocaleTimeString()}` : '';
+      const sum = data.lastSummary ? ` | +${data.lastSummary.importedCount || 0} New, ${data.lastSummary.updatedSeriesCount || 0} Ep Updated` : '';
+      txt.textContent = `Every 20 mins • Last check: ${lastStr}${nextStr}${sum}`;
     }
     if (logsEl && Array.isArray(data.logs) && data.logs.length > 0) {
-      const importedLogs = data.logs.filter(l => l.action === 'imported').slice(0, 8);
-      const otherLogs = data.logs.filter(l => l.action !== 'imported').slice(0, 4);
-      const shownLogs = [...importedLogs, ...otherLogs];
+      const importedLogs = data.logs.filter(l => l.action === 'imported').slice(0, 6);
+      const syncLogs = data.logs.filter(l => l.action !== 'imported').slice(0, 6);
+      const shownLogs = [...importedLogs, ...syncLogs].sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0)).slice(0, 10);
       logsEl.style.display = 'block';
       logsEl.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-          <span style="color:#94a3b8; font-size:11px;">Recent Auto-Imports (Total: ${data.totalAutoImported || 0})</span>
-          <a href="#auto-import" onclick="if(typeof switchTab==='function')switchTab('auto-import');return false;" style="color:#00f2fe; font-size:11px; text-decoration:underline;">View All List →</a>
+          <span style="color:#94a3b8; font-size:11px;">Recent Sync Logs (Total Imported: ${data.totalAutoImported || 0})</span>
+          <a href="#auto-import" onclick="if(typeof switchTab==='function')switchTab('auto-import');return false;" style="color:#00f2fe; font-size:11px; text-decoration:underline;">View Full History →</a>
         </div>
-        ${shownLogs.map(l =>
-          `<div style="padding:3px 0; border-top:1px solid rgba(255,255,255,0.06);">• <b>${l.title}</b> — <span style="color:#38bdf8">${l.category || l.section}</span> <span style="color:${l.action === 'imported' ? '#34d399' : '#fbbf24'};">(${l.action === 'imported' ? 'New' : 'Ep Update'})</span></div>`
-        ).join('')}
+        ${shownLogs.map(l => {
+          const tStr = l.at ? new Date(l.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+          const actLabel = l.action === 'imported' ? 'New' : (l.action === 'updated_episodes' ? 'Ep Update' : (l.action === 'sync_error' ? 'Error' : '20m Check'));
+          const actColor = l.action === 'imported' ? '#34d399' : (l.action === 'sync_error' ? '#f87171' : (l.action === 'updated_episodes' ? '#fbbf24' : '#94a3b8'));
+          return `<div style="padding:3px 0; border-top:1px solid rgba(255,255,255,0.06);"><span style="color:#64748b;">[${tStr}]</span> <b>${l.title}</b> — <span style="color:#38bdf8">${l.section || l.category || ''}</span> <span style="color:${actColor};">(${actLabel})</span></div>`;
+        }).join('')}
       `;
     } else if (logsEl && data.totalAutoImported > 0) {
       logsEl.style.display = 'block';
@@ -5458,6 +5469,50 @@ async function runAutoImportNow(fromTab = false) {
 }
 
 state.autoImportedItems = [];
+state.autoImportLogs = [];
+state.autoImportLogFilter = 'all';
+
+function setAutoImportLogFilter(filter) {
+  state.autoImportLogFilter = filter || 'all';
+  document.querySelectorAll('#autoImportLogFilterBtns button').forEach(btn => {
+    const active = btn.getAttribute('data-log-filter') === state.autoImportLogFilter;
+    btn.style.borderColor = active ? '#00f2fe' : '';
+    btn.style.color = active ? '#00f2fe' : '';
+  });
+  renderAutoImportFullLogs();
+}
+window.setAutoImportLogFilter = setAutoImportLogFilter;
+
+function renderAutoImportFullLogs() {
+  const tbody = document.getElementById('autoImportFullLogsBody');
+  if (!tbody) return;
+  const f = state.autoImportLogFilter || 'all';
+  const logs = (state.autoImportLogs || []).filter(l => f === 'all' || l.action === f);
+  if (logs.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:24px; color:#94a3b8;">No matching auto-import logs yet.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = logs.map(l => {
+    const dt = l.at ? new Date(l.at).toLocaleString() : '—';
+    const actBadge = l.action === 'imported'
+      ? '<span style="padding:2px 8px; border-radius:99px; background:rgba(16,185,129,0.2); color:#34d399; font-size:11px;">New Import</span>'
+      : (l.action === 'updated_episodes'
+        ? '<span style="padding:2px 8px; border-radius:99px; background:rgba(251,191,36,0.2); color:#fbbf24; font-size:11px;">Ep Update</span>'
+        : (l.action === 'sync_error'
+          ? '<span style="padding:2px 8px; border-radius:99px; background:rgba(239,68,68,0.2); color:#f87171; font-size:11px;">Error</span>'
+          : '<span style="padding:2px 8px; border-radius:99px; background:rgba(56,189,248,0.18); color:#38bdf8; font-size:11px;">20m Check</span>'));
+    return `
+      <tr>
+        <td style="font-size:11.5px; color:#94a3b8; white-space:nowrap;">${dt}</td>
+        <td>${actBadge}</td>
+        <td style="font-weight:600; color:#fff;">${l.title || '—'}</td>
+        <td style="font-size:12px; color:#cbd5e1;">${l.category || '—'}</td>
+        <td style="font-size:12px; color:#38bdf8;">${l.section || '—'}</td>
+      </tr>
+    `;
+  }).join('');
+}
+window.renderAutoImportFullLogs = renderAutoImportFullLogs;
 
 async function loadAutoImportTab() {
   try {
@@ -5469,6 +5524,7 @@ async function loadAutoImportTab() {
     const itData = await itemsRes.json();
     const items = (itData && itData.success && Array.isArray(itData.items)) ? itData.items : [];
     state.autoImportedItems = items;
+    state.autoImportLogs = Array.isArray(st && st.logs) ? st.logs : [];
 
     const badge = document.getElementById('badge-auto-import-count');
     if (badge) badge.textContent = String(items.length);
@@ -5490,12 +5546,24 @@ async function loadAutoImportTab() {
       statusEl.textContent = st.isRunning ? 'SYNCING...' : (st.enabled ? 'ACTIVE (20m)' : 'PAUSED');
       statusEl.style.color = st.enabled ? '#34d399' : '#f87171';
     }
-    if (lastRunEl) lastRunEl.textContent = st.lastRunAt ? new Date(st.lastRunAt).toLocaleString() : 'Waiting first run';
+    if (lastRunEl) {
+      if (st.lastRunAt) {
+        const d = new Date(st.lastRunAt);
+        const diffMin = Math.max(0, Math.round((Date.now() - d.getTime()) / 60000));
+        const rel = diffMin < 1 ? 'Just now' : (diffMin < 60 ? `${diffMin}m ago` : `${Math.floor(diffMin / 60)}h ${diffMin % 60}m ago`);
+        const nextStr = st.nextRunAt ? `<div style="font-size:11px; color:#94a3b8; margin-top:2px;">Next: ${new Date(st.nextRunAt).toLocaleTimeString()}</div>` : '';
+        lastRunEl.innerHTML = `${d.toLocaleString()} <span style="color:#34d399;">(${rel})</span>${nextStr}`;
+      } else {
+        lastRunEl.textContent = 'Waiting first run';
+      }
+    }
     if (sumEl && st.lastSummary) {
-      sumEl.textContent = `+${st.lastSummary.importedCount || 0} New • ${st.lastSummary.updatedSeriesCount || 0} Ep Updated`;
+      const dur = st.lastSummary.durationMs ? ` (${Math.round(st.lastSummary.durationMs / 1000)}s)` : '';
+      sumEl.textContent = `+${st.lastSummary.importedCount || 0} New • ${st.lastSummary.updatedSeriesCount || 0} Ep Updated • ${st.lastSummary.skippedDuplicate || 0} Dup${dur}`;
     }
 
     renderAutoImportItemsTable();
+    renderAutoImportFullLogs();
   } catch (e) {
     console.error('loadAutoImportTab error:', e);
   }

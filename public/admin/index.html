@@ -1631,6 +1631,34 @@
             </table>
           </div>
         </div>
+
+        <div class="glass" style="margin-top:16px; padding:16px; border-radius:14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px;">
+            <h4 style="margin:0; color:#fff;"><i class="fa-solid fa-clock-rotate-left" style="color:#34d399;"></i> Full Auto-Import History &amp; Sync Logs</h4>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;" id="autoImportLogFilterBtns">
+              <button class="btn-secondary" onclick="setAutoImportLogFilter('all')" data-log-filter="all" style="padding:5px 10px; font-size:11.5px; border-color:#00f2fe; color:#00f2fe;">All Logs</button>
+              <button class="btn-secondary" onclick="setAutoImportLogFilter('imported')" data-log-filter="imported" style="padding:5px 10px; font-size:11.5px;">New Imports</button>
+              <button class="btn-secondary" onclick="setAutoImportLogFilter('updated_episodes')" data-log-filter="updated_episodes" style="padding:5px 10px; font-size:11.5px;">Ep Updates</button>
+              <button class="btn-secondary" onclick="setAutoImportLogFilter('sync_run')" data-log-filter="sync_run" style="padding:5px 10px; font-size:11.5px;">20m Checks</button>
+            </div>
+          </div>
+          <div style="overflow-x:auto; max-height:380px; overflow-y:auto;">
+            <table class="data-table" style="width:100%;">
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Action</th>
+                  <th>Title / Check</th>
+                  <th>Details / Category</th>
+                  <th>Result / Section</th>
+                </tr>
+              </thead>
+              <tbody id="autoImportFullLogsBody">
+                <tr><td colspan="5" style="text-align:center; padding:24px; color:#94a3b8;">Loading sync history &amp; logs...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </section>
 
       <!-- TAB: LATEST MOVIEBOX ADDITIONS -->
