@@ -232,7 +232,6 @@ function switchAdminTab(tabName) {
     users: { title: 'v3.3.4 Verified Audience', sub: 'Active devices and registered members running FOBS TV v3.3.4' },
     requests: { title: 'User Requests & Pre-Bookings', sub: 'Viewer submitted requests for movies and series' },
     'latest-mb': { title: 'Latest MovieBox Add', sub: 'Real-time monitor of latest titles, new ongoing episodes & new dubbing on MovieBox' },
-    'auto-import': { title: 'Auto Import (20m Sync)', sub: 'Manage 20-minute automated MovieBox imports, ON/OFF toggle, and full imported list with actions' },
     'sub-sync-logs': { title: 'Auto & Manual Sync Logs', sub: 'See which user synced which drama/movie and exact seconds shifted' },
     'donation-logs': { title: 'Donation Click Logs', sub: 'See which users opened Donation or copied the bKash number' },
     importer: { title: 'MovieBox 1-Click Importer', sub: 'Import trending titles with auto-renewing streams' },
@@ -254,9 +253,6 @@ function switchAdminTab(tabName) {
       break;
     case 'latest-mb':
       loadLatestMovieBoxAdd();
-      break;
-    case 'auto-import':
-      loadAutoImportTab();
       break;
     case 'sub-sync-logs':
       loadSubSyncLogsTab();
@@ -5859,11 +5855,8 @@ async function loadDonationLogsTab() {
 window.loadSubSyncLogsTab = loadSubSyncLogsTab;
 window.switchSubSyncSubTab = switchSubSyncSubTab;
 window.loadDonationLogsTab = loadDonationLogsTab;
-window.toggleAutoImportEnabled = toggleAutoImportEnabled;
-window.runAutoImportNow = runAutoImportNow;
 
 async function loadLatestMovieBoxAdd(force = false) {
-  loadAutoImportStatus();
   const grid = document.getElementById('latest-mb-grid');
   if (!grid) return;
 

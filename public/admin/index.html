@@ -120,11 +120,6 @@
           <span>MovieBox Latest Feed</span>
           <span id="badge-latest-mb-count" class="badge-pill live" style="margin-left:auto; display:none;">New</span>
         </a>
-        <a href="#auto-import" class="nav-item highlight-cyan" data-tab="auto-import">
-          <i class="fa-solid fa-robot" style="color: #10b981;"></i>
-          <span>Auto Import</span>
-          <span id="badge-auto-import-count" class="badge-count" style="background:rgba(16,185,129,0.2); color:#34d399;">0</span>
-        </a>
         <a href="#sub-sync-logs" class="nav-item" data-tab="sub-sync-logs">
           <i class="fa-solid fa-sliders" style="color: #00f2fe;"></i>
           <span>Auto &amp; Manual Sync</span>
@@ -1566,101 +1561,6 @@
         </div>
       </section>
 
-      <!-- TAB: DEDICATED AUTO IMPORT -->
-      <section id="tab-auto-import" class="tab-content">
-        <div class="section-top-bar glass">
-          <div class="section-desc">
-            <h3><i class="fa-solid fa-robot" style="color: #10b981;"></i> Auto Import (20-Min MovieBox Sync)</h3>
-            <p>Automatically imports Bollywood, South Hindi Dub, K-Drama (Ongoing/Hindi/Original), C-Drama Hindi &amp; Anime Hindi every 20 minutes.</p>
-          </div>
-          <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
-            <label style="display:flex; align-items:center; gap:8px; cursor:pointer; background:rgba(255,255,255,0.06); padding:8px 14px; border-radius:10px; border:1px solid rgba(255,255,255,0.1);">
-              <input type="checkbox" id="autoImportMainToggle" onchange="toggleAutoImportEnabled(this.checked)" style="width:18px; height:18px; accent-color:#10b981; cursor:pointer;" />
-              <span id="autoImportToggleLabel" style="font-weight:700; font-size:13px; color:#34d399;">ON (20m)</span>
-            </label>
-            <button class="btn-secondary" onclick="loadAutoImportTab()">
-              <i class="fa-solid fa-rotate"></i> Refresh
-            </button>
-            <button id="btnRunAutoImportTabNow" class="btn-primary glow" onclick="runAutoImportNow(true)">
-              <i class="fa-solid fa-play"></i> Auto-Import Now
-            </button>
-          </div>
-        </div>
-
-        <div class="stats-grid" style="margin-top:16px; display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px;">
-          <div class="glass" style="padding:14px 16px; border-radius:12px;">
-            <div style="font-size:12px; color:#94a3b8;">Total Auto-Imported</div>
-            <div id="aiStatTotal" style="font-size:24px; font-weight:800; color:#fff; margin-top:4px;">0</div>
-          </div>
-          <div class="glass" style="padding:14px 16px; border-radius:12px;">
-            <div style="font-size:12px; color:#94a3b8;">Engine Status</div>
-            <div id="aiStatStatus" style="font-size:18px; font-weight:700; color:#34d399; margin-top:6px;">ACTIVE</div>
-          </div>
-          <div class="glass" style="padding:14px 16px; border-radius:12px;">
-            <div style="font-size:12px; color:#94a3b8;">Last Auto-Check</div>
-            <div id="aiStatLastRun" style="font-size:13px; font-weight:600; color:#e2e8f0; margin-top:8px;">Checking...</div>
-          </div>
-          <div class="glass" style="padding:14px 16px; border-radius:12px;">
-            <div style="font-size:12px; color:#94a3b8;">Last Run Result</div>
-            <div id="aiStatSummary" style="font-size:13px; font-weight:600; color:#38bdf8; margin-top:8px;">—</div>
-          </div>
-        </div>
-
-        <div class="glass" style="margin-top:16px; padding:16px; border-radius:14px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px;">
-            <h4 style="margin:0; color:#fff;"><i class="fa-solid fa-list-check" style="color:#00f2fe;"></i> Auto-Imported Content List</h4>
-            <input type="text" id="autoImportSearchInput" oninput="renderAutoImportItemsTable()" placeholder="Search title, category, or section..." style="padding:8px 12px; border-radius:8px; border:1px solid rgba(255,255,255,0.12); background:rgba(15,23,42,0.7); color:#fff; min-width:240px;" />
-          </div>
-          <div style="overflow-x:auto;">
-            <table class="data-table" style="width:100%;">
-              <thead>
-                <tr>
-                  <th>Poster</th>
-                  <th>Title</th>
-                  <th>Type</th>
-                  <th>Category</th>
-                  <th>Section</th>
-                  <th>Qualities</th>
-                  <th>Added At</th>
-                  <th style="text-align:right;">Actions</th>
-                </tr>
-              </thead>
-              <tbody id="autoImportItemsBody">
-                <tr><td colspan="8" style="text-align:center; padding:30px; color:#94a3b8;">Loading auto-imported items...</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="glass" style="margin-top:16px; padding:16px; border-radius:14px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px;">
-            <h4 style="margin:0; color:#fff;"><i class="fa-solid fa-clock-rotate-left" style="color:#34d399;"></i> Full Auto-Import History &amp; Sync Logs</h4>
-            <div style="display:flex; gap:6px; flex-wrap:wrap;" id="autoImportLogFilterBtns">
-              <button class="btn-secondary" onclick="setAutoImportLogFilter('all')" data-log-filter="all" style="padding:5px 10px; font-size:11.5px; border-color:#00f2fe; color:#00f2fe;">All Logs</button>
-              <button class="btn-secondary" onclick="setAutoImportLogFilter('imported')" data-log-filter="imported" style="padding:5px 10px; font-size:11.5px;">New Imports</button>
-              <button class="btn-secondary" onclick="setAutoImportLogFilter('updated_episodes')" data-log-filter="updated_episodes" style="padding:5px 10px; font-size:11.5px;">Ep Updates</button>
-              <button class="btn-secondary" onclick="setAutoImportLogFilter('sync_run')" data-log-filter="sync_run" style="padding:5px 10px; font-size:11.5px;">20m Checks</button>
-            </div>
-          </div>
-          <div style="overflow-x:auto; max-height:380px; overflow-y:auto;">
-            <table class="data-table" style="width:100%;">
-              <thead>
-                <tr>
-                  <th>Time</th>
-                  <th>Action</th>
-                  <th>Title / Check</th>
-                  <th>Details / Category</th>
-                  <th>Result / Section</th>
-                </tr>
-              </thead>
-              <tbody id="autoImportFullLogsBody">
-                <tr><td colspan="5" style="text-align:center; padding:24px; color:#94a3b8;">Loading sync history &amp; logs...</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
       <!-- TAB: LATEST MOVIEBOX ADDITIONS -->
       <section id="tab-latest-mb" class="tab-content">
         <div class="section-top-bar glass">
@@ -1673,30 +1573,6 @@
               <i class="fa-solid fa-rotate"></i> Check Latest Now
             </button>
           </div>
-        </div>
-
-        <!-- 20-MINUTE AUTO-IMPORT SCHEDULER BAR -->
-        <div class="glass" id="autoImportControlCard" style="margin-top:12px; padding:14px 18px; border:1px solid rgba(0,242,254,0.22); border-radius:14px;">
-          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;">
-            <div>
-              <div style="font-weight:700; color:#fff; font-size:14.5px;">
-                <i class="fa-solid fa-robot" style="color:#00f2fe;"></i> 20-Min Auto-Import Engine
-                <span id="autoImportBadge" style="margin-left:8px; font-size:11px; padding:2px 8px; border-radius:99px; background:rgba(16,185,129,0.2); color:#34d399;">ACTIVE</span>
-              </div>
-              <div id="autoImportStatusText" style="font-size:12px; color:#94a3b8; margin-top:4px;">
-                Auto-imports Bollywood, South Hindi, K-Drama (Ongoing/Hindi/Original), C-Drama Hindi &amp; Anime Hindi every 20 mins.
-              </div>
-            </div>
-            <div style="display:flex; align-items:center; gap:10px;">
-              <button id="btnToggleAutoImport" class="btn-secondary" onclick="toggleAutoImportEnabled()" style="padding:8px 14px; font-size:12.5px;">
-                <i class="fa-solid fa-power-off"></i> Toggle ON/OFF
-              </button>
-              <button id="btnRunAutoImportNow" class="btn-primary" onclick="runAutoImportNow()" style="padding:8px 14px; font-size:12.5px;">
-                <i class="fa-solid fa-play"></i> Auto-Import Now
-              </button>
-            </div>
-          </div>
-          <div id="autoImportLogsList" style="margin-top:10px; max-height:110px; overflow-y:auto; font-size:11.5px; color:#cbd5e1; display:none;"></div>
         </div>
 
         <!-- 3 MAIN AUDIO BAGS / TABS -->

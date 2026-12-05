@@ -6937,7 +6937,4 @@ setTimeout(async () => {
   } catch (_) { }
 }, 5000);
 
-// Start 20-minute MovieBox Auto-Import Scheduler (primary worker only)
-autoImportService.startScheduler({ onContentUpdated: invalidateContentApiCache });
-
 module.exports = app;
