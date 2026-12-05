@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.5.5 - Notice Comment Replies, Request Approval Popup, Report Reply Popup & Fast WiFi
+// FOBS TV Live OTA Patch v3.5.6 - Persistent Re-Bind (Immune to app.js Overwrite), Notice Replies, Request Popup
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.5.5';
+  window.FOBS_LIVE_PATCH_VERSION = '3.5.6';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -842,9 +842,10 @@
 
   // 1h. Live Admin Announcement Popup (/api/announcements/popup) + Cross/Dismiss + Like/Dislike/Comments
   // Versioned guard so hot-reloading a new OTA version re-runs immediately in the same session!
-  if (window._fobsAnnPopupEngineVer !== '3.3.2') {
-    window._fobsAnnPopupEngineVer = '3.3.2';
-      const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+  if (window._fobsAnnPopupEngineVer !== '3.5.6') {
+    window._fobsAnnPopupEngineVer = '3.5.6';
+      let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+      if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
       const getUid = () => {
         try {
           if (window.appState?.currentUser?.id) return String(window.appState.currentUser.id);
@@ -991,6 +992,17 @@
         ov.style.setProperty('z-index', '2147483645', 'important');
         ov.classList.add('open');
       };
+      const _patchedShowAnn = window.showAnnouncementPopup;
+      const rebindAnnPopup = () => {
+        if (!window.showAnnouncementPopup || !window.showAnnouncementPopup._fobsAnn356) {
+          window.showAnnouncementPopup = _patchedShowAnn;
+          window.showAnnouncementPopup._fobsAnn356 = true;
+        }
+      };
+      rebindAnnPopup();
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', rebindAnnPopup);
+      setTimeout(rebindAnnPopup, 300);
+      setTimeout(rebindAnnPopup, 1200);
 
       window.reactToCurrentAnnouncement = async function (type) {
         const ann = window._fobsCurrentAnnouncement;
@@ -2910,9 +2922,9 @@
   setTimeout(showLegacyForcePopup, 2000);
   setTimeout(showLegacyForcePopup, 9000);
 
-  // 1q. Running Notice Comment Replies + Request Approval Popup + Video Report Reply Popup (OTA v3.5.5)
-  if (window._fobsSocialSyncVer !== '3.5.5') {
-    window._fobsSocialSyncVer = '3.5.5';
+  // 1q. Running Notice Comment Replies + Request Approval Popup + Video Report Reply Popup (OTA v3.5.6)
+  if (window._fobsSocialSyncVer !== '3.5.6') {
+    window._fobsSocialSyncVer = '3.5.6';
     const esc = (s) => String(s || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
     const getApi = () => {
       let b = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
@@ -2940,7 +2952,7 @@
     };
 
     // Upgrade Running Notice comments renderer to show Admin Replies on existing APKs
-    window.loadRunningNoticeComments = async function (noticeId) {
+    const patchedLoadRunningNoticeComments = async function (noticeId) {
       const listEl = document.getElementById('noticeCommentsList');
       if (!listEl || !noticeId) return;
       try {
@@ -2982,7 +2994,7 @@
     };
 
     // Upgrade submitMediaRequest on existing APKs so every request reaches Admin Panel & tracks user ID/deviceId
-    window.submitMediaRequest = async function (e) {
+    const patchedSubmitMediaRequest = async function (e) {
       if (e && e.preventDefault) e.preventDefault();
       const titleInput = document.getElementById('reqTitleInput');
       const yearInput = document.getElementById('reqYearInput');
@@ -3025,6 +3037,25 @@
       if (yearInput) yearInput.value = '';
       if (typeof window.closeMediaRequestModal === 'function') window.closeMediaRequestModal();
     };
+
+    // Re-bind after app.js finishes parsing (app.js runs applyCachedLivePatch() at line 582 before defining lines 1420 & 17447!)
+    const rebindSocialPatches = () => {
+      if (!window.loadRunningNoticeComments || !window.loadRunningNoticeComments._fobs356) {
+        window.loadRunningNoticeComments = patchedLoadRunningNoticeComments;
+        window.loadRunningNoticeComments._fobs356 = true;
+      }
+      if (!window.submitMediaRequest || !window.submitMediaRequest._fobs356) {
+        window.submitMediaRequest = patchedSubmitMediaRequest;
+        window.submitMediaRequest._fobs356 = true;
+      }
+    };
+    rebindSocialPatches();
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', rebindSocialPatches);
+    }
+    setTimeout(rebindSocialPatches, 300);
+    setTimeout(rebindSocialPatches, 1200);
+    setTimeout(rebindSocialPatches, 2500);
 
     const showUserReplyPopup = (opts) => {
       const id = 'fobsUserReplyPopupOverlay';

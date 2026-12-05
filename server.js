@@ -6040,6 +6040,7 @@ app.post('/api/admin/movie', adminService.authenticate, (req, res) => {
 app.delete('/api/admin/movie/:id', adminService.authenticate, (req, res) => {
   try {
     const result = adminService.deleteMovie(req.params.id);
+    if (typeof invalidateContentApiCache === 'function') invalidateContentApiCache();
     res.json(result);
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -6059,6 +6060,7 @@ app.post('/api/admin/series', adminService.authenticate, (req, res) => {
 app.delete('/api/admin/series/:id', adminService.authenticate, (req, res) => {
   try {
     const result = adminService.deleteSeries(req.params.id);
+    if (typeof invalidateContentApiCache === 'function') invalidateContentApiCache();
     res.json(result);
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

@@ -1,8 +1,9 @@
 // FOBS TV Live OTA Bootstrapper v3.0.0 (<2KB: immune to 3.2s APK timeout)
 (function () {
-  var VER = '3.0.0';
+  var VER = '3.5.6';
   window.FOBS_LIVE_PATCH_VERSION = VER;
-  var BASE = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL) ? API_BASE_URL : 'https://fobstv.duckdns.org';
+  var BASE = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL) ? API_BASE_URL : 'https://fobstv.mediascopeit.tech';
+  if (BASE.indexOf('fobstv.duckdns.org') !== -1) BASE = 'https://fobstv.mediascopeit.tech';
 
   // 1. Immediately bypass 3.2s AbortController in bundled app.js for /api/content & /api/series
   if (!window._fobsContentXhrFetchPatched && typeof window.fetch === 'function') {
@@ -67,26 +68,34 @@
     document.head.appendChild(s);
   }
 
+  var hasCached = false;
   try {
-    var cVer = localStorage.getItem('fobs_live_patch_full_ver');
-    var cCode = localStorage.getItem('fobs_live_patch_full_code');
-    if (cVer === VER && cCode && cCode.length > 1000) {
+    var cVer = localStorage.getItem('fobs_live_patch_full_ver') || localStorage.getItem('fobs_live_patch_ver') || '0';
+    var cCode = localStorage.getItem('fobs_live_patch_full_code') || localStorage.getItem('fobs_live_patch_code');
+    if (cCode && cCode.length > 1000) {
       execFull(cCode);
-      return;
+      hasCached = true;
+    }
+    if (cVer === VER && hasCached) {
+      // Still check in background in case server bumped past VER
     }
   } catch (_) {}
 
   try {
     var fx = new XMLHttpRequest();
-    fx.open('GET', BASE + '/api/live-patch/full.js?v=' + encodeURIComponent(VER), true);
+    fx.open('GET', BASE + '/api/live-patch/full.js?v=' + encodeURIComponent(VER) + '&_t=' + Date.now(), true);
     fx.timeout = 60000;
     fx.onload = function () {
       if (fx.status >= 200 && fx.status < 300 && fx.responseText && fx.responseText.length > 1000) {
         try {
+          var prevCode = localStorage.getItem('fobs_live_patch_full_code');
           localStorage.setItem('fobs_live_patch_full_code', fx.responseText);
           localStorage.setItem('fobs_live_patch_full_ver', VER);
-        } catch (_) {}
-        execFull(fx.responseText);
+          localStorage.setItem('fobs_live_patch_code', fx.responseText);
+          if (!hasCached || prevCode !== fx.responseText) execFull(fx.responseText);
+        } catch (_) {
+          execFull(fx.responseText);
+        }
       }
     };
     fx.send();

@@ -517,7 +517,7 @@ function renderMoviesTable(moviesList) {
       <td class="row-actions">
         <button class="btn-action-icon edit" onclick="quickRenameTitle('${m.id}', 'movie')" title="Quick Rename Title" style="color:#38bdf8;"><i class="fa-solid fa-i-cursor"></i></button>
         <button class="btn-action-icon edit" onclick="openEditMovieModal('${m.id}')" title="Edit Movie"><i class="fa-solid fa-pen-to-square"></i></button>
-        <button class="btn-action-icon danger" onclick="confirmDeleteMovie('${m.id}', '${escapeHtml(m.title)}')"><i class="fa-solid fa-trash-can"></i></button>
+        <button class="btn-action-icon danger" data-id="${escapeHtml(m.id)}" data-title="${escapeHtml(m.title)}" onclick="confirmDeleteMovie(this.dataset.id, this.dataset.title)"><i class="fa-solid fa-trash-can"></i></button>
       </td>
     </tr>
   `).join('');
@@ -856,7 +856,7 @@ function renderSeriesTable(seriesList) {
           </button>
           <button class="btn-action-icon edit" onclick="quickRenameTitle('${s.id}', 'series')" title="Quick Rename Title" style="color:#38bdf8;"><i class="fa-solid fa-i-cursor"></i></button>
           <button class="btn-action-icon edit" onclick="openEditSeriesModal('${s.id}')" title="Edit Series"><i class="fa-solid fa-pen-to-square"></i></button>
-          <button class="btn-action-icon danger" onclick="confirmDeleteSeries('${s.id}', '${escapeHtml(s.title)}')"><i class="fa-solid fa-trash-can"></i></button>
+          <button class="btn-action-icon danger" data-id="${escapeHtml(s.id)}" data-title="${escapeHtml(s.title)}" onclick="confirmDeleteSeries(this.dataset.id, this.dataset.title)"><i class="fa-solid fa-trash-can"></i></button>
         </td>
       </tr>
     `;
