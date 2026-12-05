@@ -31,7 +31,7 @@ const BASELINE_FILE = path.join(__dirname, '..', 'data', 'auto_import_baseline.j
 const INTERVAL_MS = 20 * 60 * 1000; // 20 minutes
 
 const DEFAULT_SETTINGS = {
-  enabled: true,
+  enabled: false,
   intervalMinutes: 20,
   maxPerRun: 0, // 0 = unlimited (import all new items in allowed categories every 20 mins)
   categories: {
@@ -219,7 +219,7 @@ class AutoImportService {
 
   updateSettings(patch = {}) {
     this.settings = this._loadSettings();
-    if (typeof patch.enabled === 'boolean') this.settings.enabled = patch.enabled;
+    this.settings.enabled = false;
     if (patch.maxPerRun !== undefined) {
       const n = parseInt(patch.maxPerRun, 10);
       if (n >= 0 && n <= 100) this.settings.maxPerRun = n;
@@ -523,8 +523,8 @@ class AutoImportService {
     if (this.isRunning || (this.settings.isRunning && !runningStale)) {
       return { ok: false, skipped: true, reason: 'already_running' };
     }
-    if (!manual && !this.settings.enabled) {
-      return { ok: false, skipped: true, reason: 'disabled' };
+    if (!manual) {
+      return { ok: false, skipped: true, reason: 'permanently_disabled' };
     }
 
     this.isRunning = true;
@@ -969,25 +969,19 @@ class AutoImportService {
 
   startScheduler({ onContentUpdated } = {}) {
     if (onContentUpdated) this.onContentUpdated = onContentUpdated;
-    const isPrimary = !process.env.NODE_APP_INSTANCE || process.env.NODE_APP_INSTANCE === '0';
-    if (!isPrimary) return;
-
     if (this.timer) clearInterval(this.timer);
-    // If >= 20m has elapsed since lastRunAt (e.g. across PM2 reload), catch up 15s after boot
-    setTimeout(() => {
-      const s = this._loadSettings();
-      if (!s.enabled) return;
-      const lastMs = s.lastRunAt ? new Date(s.lastRunAt).getTime() : 0;
-      if (!lastMs || (Date.now() - lastMs) >= INTERVAL_MS) {
-        this.runSync({ manual: false }).catch(() => { });
-      }
-    }, 15 * 1000);
-
-    this.timer = setInterval(() => {
-      const latestSettings = this._loadSettings();
-      if (latestSettings.enabled) this.runSync({ manual: false }).catch(() => { });
-    }, INTERVAL_MS);
-    console.log('[AutoImport] 20-minute MovieBox scheduler active on primary worker.');
+    this.timer = null;
+    this.settings = this._loadSettings();
+    if (this.settings.enabled) {
+      this.settings.enabled = false;
+      this.settings.isRunning = false;
+      this.settings.runningStartedAt = null;
+      this._saveSettings();
+    }
+    const isPrimary = !process.env.NODE_APP_INSTANCE || process.env.NODE_APP_INSTANCE === '0';
+    if (isPrimary) {
+      console.log('[AutoImport] 20-minute MovieBox scheduler is permanently disabled.');
+    }
   }
 }
 
