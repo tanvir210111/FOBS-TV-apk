@@ -1799,6 +1799,9 @@ function renderRunningNotices(list) {
         </td>
         <td style="text-align: right; vertical-align: middle;">
           <div style="display: flex; align-items: center; justify-content: flex-end; gap: 6px;">
+            <button class="btn-sm-secondary" onclick="openRunningNoticeCommentsModal('${item.id}')" title="View &amp; Reply Comments" style="padding: 6px 10px; border-radius: 6px; background: rgba(56,189,248,0.18); color: #38bdf8; border: 1px solid rgba(56,189,248,0.3); cursor: pointer;">
+              <i class="fa-solid fa-comments"></i> ${Array.isArray(item.comments) ? item.comments.length : 0}
+            </button>
             <button class="btn-sm-secondary" onclick="openEditRunningNoticeModal('${item.id}')" title="Edit Notice" style="padding: 6px 10px; border-radius: 6px; background: rgba(255,255,255,0.08); color: #fff; border: none; cursor: pointer;">
               <i class="fa-solid fa-pen-to-square"></i>
             </button>
@@ -1811,6 +1814,120 @@ function renderRunningNotices(list) {
     `;
   }).join('');
 }
+
+function openRunningNoticeCommentsModal(noticeId) {
+  const notice = (state.runningNotices || []).find(n => n.id === noticeId);
+  if (!notice) return;
+  let modal = document.getElementById('running-notice-comments-modal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'running-notice-comments-modal';
+    modal.className = 'modal-overlay';
+    modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.75);display:none;align-items:center;justify-content:center;z-index:9999;padding:16px;';
+    modal.innerHTML = `
+      <div class="glass" style="width:100%;max-width:600px;max-height:85vh;overflow-y:auto;border-radius:16px;padding:20px;border:1px solid rgba(255,255,255,0.12);background:#0f172a;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+          <h3 id="rnCommentsModalTitle" style="margin:0;color:#fff;font-size:16px;">Running Notice Comments</h3>
+          <button onclick="document.getElementById('running-notice-comments-modal').style.display='none'" style="background:none;border:none;color:#94a3b8;font-size:20px;cursor:pointer;">&times;</button>
+        </div>
+        <div id="rnCommentsModalBody"></div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+  }
+  document.getElementById('rnCommentsModalTitle').textContent = `Comments: ${notice.title || 'Running Notice'}`;
+  renderRunningNoticeCommentsModalBody(notice);
+  modal.style.display = 'flex';
+}
+window.openRunningNoticeCommentsModal = openRunningNoticeCommentsModal;
+
+function renderRunningNoticeCommentsModalBody(notice) {
+  const body = document.getElementById('rnCommentsModalBody');
+  if (!body) return;
+  const comments = Array.isArray(notice.comments) ? notice.comments : [];
+  if (comments.length === 0) {
+    body.innerHTML = '<div style="text-align:center;padding:30px;color:#94a3b8;">No comments on this running notice yet.</div>';
+    return;
+  }
+  body.innerHTML = comments.slice().reverse().map(c => {
+    const repliesHtml = Array.isArray(c.replies) && c.replies.length > 0
+      ? c.replies.map(r => `
+          <div style="margin-top:6px;padding:7px 10px;border-radius:8px;background:rgba(0,242,254,0.1);border-left:3px solid #00f2fe;">
+            <div style="font-size:11px;color:#00f2fe;font-weight:700;">${escapeHtml(r.author || 'FOBS TV Admin')} <span style="color:#64748b;font-weight:400;">• ${formatDate(r.createdAt)}</span></div>
+            <div style="font-size:12.5px;color:#f1f5f9;margin-top:2px;">${escapeHtml(r.text || '')}</div>
+          </div>
+        `).join('')
+      : '';
+    return `
+      <div style="padding:12px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);margin-bottom:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong style="color:#38bdf8;font-size:13px;">${escapeHtml(c.name || 'FOBS Member')}</strong>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="font-size:11px;color:#64748b;">${formatDate(c.createdAt)}</span>
+            <button onclick="deleteRunningNoticeAdminComment('${notice.id}','${c.id}')" style="background:rgba(239,68,68,0.18);color:#f87171;border:none;border-radius:5px;padding:3px 7px;cursor:pointer;font-size:11px;" title="Delete"><i class="fa-solid fa-trash"></i></button>
+          </div>
+        </div>
+        <div style="color:#e2e8f0;font-size:13px;margin:6px 0;">${escapeHtml(c.text || '')}</div>
+        ${repliesHtml}
+        <div style="display:flex;gap:8px;margin-top:8px;">
+          <input type="text" id="rn-reply-input-${c.id}" placeholder="Write admin reply..." style="flex:1;padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.14);background:rgba(15,23,42,0.8);color:#fff;font-size:12.5px;" />
+          <button onclick="sendRunningNoticeCommentReply('${notice.id}','${c.id}')" class="btn-primary" style="padding:6px 12px;font-size:12px;">Reply</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+async function sendRunningNoticeCommentReply(noticeId, commentId) {
+  const input = document.getElementById(`rn-reply-input-${commentId}`);
+  const replyText = input ? input.value.trim() : '';
+  if (!replyText) { showToast('Please type a reply message', 'warning'); return; }
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/running-notices/${encodeURIComponent(noticeId)}/comments/${encodeURIComponent(commentId)}/reply`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reply: replyText, author: 'FOBS TV Admin' })
+    });
+    const data = await res.json();
+    if (data.success) {
+      showToast('Running notice reply sent!');
+      const notice = (state.runningNotices || []).find(n => n.id === noticeId);
+      if (notice && Array.isArray(notice.comments)) {
+        const c = notice.comments.find(x => x.id === commentId);
+        if (c) {
+          if (!Array.isArray(c.replies)) c.replies = [];
+          c.replies.push(data.reply);
+          renderRunningNoticeCommentsModalBody(notice);
+        }
+      }
+    } else {
+      showToast(data.error || 'Failed to reply', 'error');
+    }
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+window.sendRunningNoticeCommentReply = sendRunningNoticeCommentReply;
+
+async function deleteRunningNoticeAdminComment(noticeId, commentId) {
+  if (!confirm('Delete this comment?')) return;
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/running-notices/${encodeURIComponent(noticeId)}/comments/${encodeURIComponent(commentId)}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (data.success) {
+      showToast('Comment deleted');
+      const notice = (state.runningNotices || []).find(n => n.id === noticeId);
+      if (notice && Array.isArray(notice.comments)) {
+        notice.comments = notice.comments.filter(x => x.id !== commentId);
+        renderRunningNoticeCommentsModalBody(notice);
+        renderRunningNotices(state.runningNotices);
+      }
+    }
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+window.deleteRunningNoticeAdminComment = deleteRunningNoticeAdminComment;
 
 function openNewRunningNoticeModal() {
   const form = document.getElementById('running-notice-form');

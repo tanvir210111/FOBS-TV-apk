@@ -1503,6 +1503,9 @@ async function saveMediaRequest(data) {
   const doc = {
     id: `req_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     googleId: data.googleId || 'guest',
+    userId: data.userId || '',
+    deviceId: data.deviceId || '',
+    userEmail: data.userEmail || '',
     userName: data.userName || data.userEmail || 'FOBS TV App User',
     title: data.title,
     type: data.type || 'Movie',
@@ -1510,6 +1513,7 @@ async function saveMediaRequest(data) {
     language: data.language || 'Hindi Dubbed',
     notes: data.notes || '',
     status: 'Pending',
+    popupPending: false,
     createdAt: new Date().toISOString()
   };
 

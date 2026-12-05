@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.5.4 - Fast WiFi Download Routing, Unified Retry, Auto-Import & 2nd-Video Fix
+// FOBS TV Live OTA Patch v3.5.5 - Notice Comment Replies, Request Approval Popup, Report Reply Popup & Fast WiFi
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.5.4';
+  window.FOBS_LIVE_PATCH_VERSION = '3.5.5';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -887,15 +887,25 @@
           box.innerHTML = '<div style="font-size:12px;color:#94a3b8;text-align:center;padding:8px;">এখনো কোনো কমেন্ট নেই। প্রথম কমেন্ট করুন!</div>';
           return;
         }
-        box.innerHTML = list.map(c => `
+        box.innerHTML = list.map(c => {
+          const replies = Array.isArray(c.replies) ? c.replies : [];
+          const repliesHtml = replies.map(r => `
+            <div style="margin-top:6px;padding:6px 9px;border-radius:8px;background:rgba(0,242,254,0.1);border-left:2px solid #00f2fe;">
+              <div style="font-size:10.5px;color:#00f2fe;font-weight:700;">🛡️ ${escAnn(r.author || 'FOBS TV Admin')} <span style="color:#64748b;font-weight:400;">• ${r.createdAt ? new Date(r.createdAt).toLocaleDateString() : ''}</span></div>
+              <div style="color:#f1f5f9;font-size:12px;margin-top:2px;line-height:1.4;">${escAnn(r.text || '')}</div>
+            </div>
+          `).join('');
+          return `
           <div class="announcement-comment-item" style="padding:8px 10px;border-radius:10px;background:rgba(255,255,255,0.04);margin-bottom:6px;">
             <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:3px;">
               <strong style="color:#38bdf8;">${escAnn(c.userName || c.name || 'Viewer')}</strong>
               <span style="color:#64748b;font-size:10px;">${c.createdAt ? new Date(c.createdAt).toLocaleDateString() : ''}</span>
             </div>
             <div style="color:#e2e8f0;font-size:12.5px;line-height:1.4;">${escAnn(c.text || c.comment || '')}</div>
+            ${repliesHtml}
           </div>
-        `).join('');
+        `;
+        }).join('');
       };
 
       window.showAnnouncementPopup = function (popup) {
@@ -2899,4 +2909,222 @@
 
   setTimeout(showLegacyForcePopup, 2000);
   setTimeout(showLegacyForcePopup, 9000);
+
+  // 1q. Running Notice Comment Replies + Request Approval Popup + Video Report Reply Popup (OTA v3.5.5)
+  if (window._fobsSocialSyncVer !== '3.5.5') {
+    window._fobsSocialSyncVer = '3.5.5';
+    const esc = (s) => String(s || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    const getApi = () => {
+      let b = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+      if (/fobstv\.duckdns\.org/i.test(b)) b = 'https://fobstv.mediascopeit.tech';
+      return b;
+    };
+    const getUserMeta = () => {
+      let u = {};
+      try { u = (typeof window.currentUser !== 'undefined' && window.currentUser) ? window.currentUser : JSON.parse(localStorage.getItem('fobs_user') || '{}'); } catch (_) {}
+      let devId = '';
+      try {
+        devId = localStorage.getItem('fobs_device_id') || '';
+        if (!devId) {
+          devId = 'dev_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+          localStorage.setItem('fobs_device_id', devId);
+        }
+      } catch (_) {}
+      return {
+        userId: u.id || u.googleId || '',
+        googleId: u.googleId || u.id || 'guest',
+        deviceId: devId,
+        userName: u.name || 'Viewer',
+        userEmail: u.email || ''
+      };
+    };
+
+    // Upgrade Running Notice comments renderer to show Admin Replies on existing APKs
+    window.loadRunningNoticeComments = async function (noticeId) {
+      const listEl = document.getElementById('noticeCommentsList');
+      if (!listEl || !noticeId) return;
+      try {
+        const res = await fetch(`${getApi()}/api/running-notices/${encodeURIComponent(noticeId)}/comments?_t=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        const comments = (data && Array.isArray(data.comments)) ? data.comments : [];
+        const countEl = document.getElementById('noticeCommentsCount');
+        if (countEl) countEl.innerText = String(comments.length);
+        if (window.activeRunningNoticeData) window.activeRunningNoticeData.commentsCount = comments.length;
+        if (comments.length === 0) {
+          listEl.innerHTML = '<div style="font-size:12px;color:#94a3b8;text-align:center;padding:12px 0;">এখনো কোনো মন্তব্য নেই। প্রথম মন্তব্যটি আপনি করুন!</div>';
+          return;
+        }
+        listEl.innerHTML = comments.slice().reverse().map(c => {
+          const repliesHtml = Array.isArray(c.replies) && c.replies.length > 0
+            ? c.replies.map(r => `
+                <div style="margin-top:6px;padding:6px 9px;border-radius:8px;background:rgba(0,242,254,0.1);border-left:2px solid #00f2fe;">
+                  <div style="font-size:10.5px;color:#00f2fe;font-weight:700;">🛡️ ${esc(r.author || 'FOBS TV Admin')}</div>
+                  <div style="font-size:12px;color:#f1f5f9;margin-top:2px;">${esc(r.text || '')}</div>
+                </div>
+              `).join('')
+            : '';
+          return `
+            <div class="announcement-comment-item">
+              <img class="announcement-comment-avatar" src="${esc(c.avatar || ('https://api.dicebear.com/7.x/bottts/svg?seed=' + encodeURIComponent(c.name || 'User')))}" alt="">
+              <div class="announcement-comment-content">
+                <div style="display:flex;align-items:center;justify-content:space-between;">
+                  <span class="announcement-comment-user">${esc(c.name || 'FOBS Member')}</span>
+                  <span class="announcement-comment-time" style="font-size:10px;color:#64748b;">${c.createdAt ? new Date(c.createdAt).toLocaleDateString() : ''}</span>
+                </div>
+                <div class="announcement-comment-text">${esc(c.text || '')}</div>
+                ${repliesHtml}
+              </div>
+            </div>
+          `;
+        }).join('');
+      } catch (_) {}
+    };
+
+    // Upgrade submitMediaRequest on existing APKs so every request reaches Admin Panel & tracks user ID/deviceId
+    window.submitMediaRequest = async function (e) {
+      if (e && e.preventDefault) e.preventDefault();
+      const titleInput = document.getElementById('reqTitleInput');
+      const yearInput = document.getElementById('reqYearInput');
+      const title = titleInput ? titleInput.value.trim() : '';
+      const year = yearInput ? yearInput.value.trim() : '';
+      if (!title) {
+        if (typeof window.showToast === 'function') window.showToast('⚠️ অনুগ্রহ করে মুভি বা সিরিজের নাম লিখুন');
+        if (titleInput) titleInput.focus();
+        return;
+      }
+      const meta = getUserMeta();
+      const activePill = document.querySelector('.req-type-pill.active');
+      const reqType = (activePill && (activePill.dataset.type || activePill.textContent.trim())) || 'Movie';
+      try {
+        const res = await fetch(`${getApi()}/api/requests`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title,
+            year,
+            type: reqType,
+            userId: meta.userId,
+            googleId: meta.googleId,
+            deviceId: meta.deviceId,
+            userName: meta.userName,
+            userEmail: meta.userEmail
+          })
+        });
+        const data = await res.json().catch(() => null);
+        if (data && data.request && data.request.id) {
+          const prev = JSON.parse(localStorage.getItem('fobs_submitted_requests') || '[]');
+          if (!prev.includes(data.request.id)) {
+            prev.unshift(data.request.id);
+            localStorage.setItem('fobs_submitted_requests', JSON.stringify(prev.slice(0, 50)));
+          }
+        }
+      } catch (_) {}
+      if (typeof window.showToast === 'function') window.showToast('🎉 ধন্যবাদ! আপনার রিকোয়েস্ট সফলভাবে জমা হয়েছে।');
+      if (titleInput) titleInput.value = '';
+      if (yearInput) yearInput.value = '';
+      if (typeof window.closeMediaRequestModal === 'function') window.closeMediaRequestModal();
+    };
+
+    const showUserReplyPopup = (opts) => {
+      const id = 'fobsUserReplyPopupOverlay';
+      const old = document.getElementById(id);
+      if (old) old.remove();
+      const wrap = document.createElement('div');
+      wrap.id = id;
+      wrap.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.78);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;z-index:2147483646;padding:18px;';
+      wrap.innerHTML = `
+        <div style="width:100%;max-width:380px;background:linear-gradient(145deg,#0f172a,#1e293b);border:1px solid rgba(0,242,254,0.35);border-radius:18px;padding:20px;color:#fff;box-shadow:0 20px 50px rgba(0,0,0,0.6);">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+            <span style="font-size:11px;font-weight:800;padding:3px 10px;border-radius:99px;background:rgba(0,242,254,0.16);color:#00f2fe;">${esc(opts.badge)}</span>
+            <button id="fobsReplyPopClose" style="background:none;border:none;color:#94a3b8;font-size:20px;cursor:pointer;">&times;</button>
+          </div>
+          <h3 style="margin:0 0 8px 0;font-size:17px;color:#fff;">${esc(opts.title)}</h3>
+          <div style="font-size:13.5px;color:#e2e8f0;line-height:1.5;background:rgba(0,0,0,0.3);padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,0.08);margin-bottom:14px;">
+            ${opts.bodyHtml}
+          </div>
+          <div style="display:flex;gap:10px;">
+            ${opts.actionLabel ? `<button id="fobsReplyPopAction" style="flex:1;padding:10px;border-radius:10px;border:none;background:linear-gradient(135deg,#00f2fe,#4facfe);color:#06121e;font-weight:800;font-size:13px;cursor:pointer;">${esc(opts.actionLabel)}</button>` : ''}
+            <button id="fobsReplyPopOk" style="flex:1;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.08);color:#fff;font-weight:700;font-size:13px;cursor:pointer;">ঠিক আছে</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(wrap);
+      const close = () => { wrap.remove(); if (opts.onClose) opts.onClose(); };
+      document.getElementById('fobsReplyPopClose').onclick = close;
+      document.getElementById('fobsReplyPopOk').onclick = close;
+      if (opts.actionLabel && document.getElementById('fobsReplyPopAction')) {
+        document.getElementById('fobsReplyPopAction').onclick = () => {
+          close();
+          if (opts.onAction) opts.onAction();
+        };
+      }
+    };
+
+    const checkUserNotificationsAndUpdates = async () => {
+      try {
+        const meta = getUserMeta();
+        const api = getApi();
+        const reqIds = localStorage.getItem('fobs_submitted_requests') || '[]';
+        const repIds = localStorage.getItem('fobs_submitted_reports') || '[]';
+        const qBase = new URLSearchParams();
+        if (meta.userId) qBase.append('userId', meta.userId);
+        if (meta.googleId && meta.googleId !== 'guest') qBase.append('googleId', meta.googleId);
+        if (meta.deviceId) qBase.append('deviceId', meta.deviceId);
+        if (meta.userEmail) qBase.append('userEmail', meta.userEmail);
+        if (meta.userName && meta.userName !== 'Viewer') qBase.append('userName', meta.userName);
+
+        const reqParams = new URLSearchParams(qBase.toString());
+        if (reqIds && reqIds !== '[]') reqParams.append('requestIds', reqIds);
+
+        const repParams = new URLSearchParams(qBase.toString());
+        if (repIds && repIds !== '[]') repParams.append('reportIds', repIds);
+
+        const [reqRes, repRes] = await Promise.allSettled([
+          fetch(`${api}/api/requests/my-updates?${reqParams.toString()}&_t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json()),
+          fetch(`${api}/api/reports/unread-replies?${repParams.toString()}&_t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json())
+        ]);
+
+        const reqUpdates = (reqRes.status === 'fulfilled' && Array.isArray(reqRes.value?.updates)) ? reqRes.value.updates : [];
+        if (reqUpdates.length > 0) {
+          const rItem = reqUpdates[0];
+          const isAdded = String(rItem.status || '').toLowerCase() === 'added';
+          showUserReplyPopup({
+            badge: isAdded ? '✅ REQUEST ADDED' : '👍 REQUEST APPROVED',
+            title: isAdded ? 'আপনার রিকোয়েস্ট করা কনটেন্ট যুক্ত হয়েছে!' : 'আপনার রিকোয়েস্ট অ্যাপ্রুভ করা হয়েছে!',
+            bodyHtml: `<div><b>${esc(rItem.title)}</b> (${esc(rItem.type || 'Movie')})</div><div style="margin-top:6px;color:#34d399;font-size:12.5px;">${isAdded ? 'অ্যাপে এখনই সার্চ করে দেখতে পারবেন।' : 'খুব শীঘ্রই অ্যাপে আপলোড করা হবে।'}</div>`,
+            actionLabel: 'সার্চ করে দেখুন',
+            onAction: () => {
+              const sInp = document.getElementById('searchInput');
+              if (typeof window.switchMainTab === 'function') window.switchMainTab('search');
+              if (sInp) {
+                sInp.value = rItem.title;
+                sInp.dispatchEvent(new Event('input', { bubbles: true }));
+              }
+            },
+            onClose: () => {
+              fetch(`${api}/api/requests/${encodeURIComponent(rItem.id)}/ack`, { method: 'POST' }).catch(() => {});
+            }
+          });
+          return;
+        }
+
+        const repUnread = (repRes.status === 'fulfilled' && Array.isArray(repRes.value?.replies)) ? repRes.value.replies : [];
+        if (repUnread.length > 0) {
+          const rep = repUnread[0];
+          const repId = rep._id || rep.id;
+          showUserReplyPopup({
+            badge: '💬 VIDEO REPORT REPLY',
+            title: `রিপোর্ট আপডেট: ${rep.mediaTitle || 'Video'}`,
+            bodyHtml: `<div style="font-size:12px;color:#fb7185;margin-bottom:6px;">আপনার রিপোর্ট: ${esc(rep.reason || 'Issue')}</div><div>🛡️ <b>${esc(rep.replyAdminName || 'Admin')}:</b> ${esc(rep.adminReply || '')}</div>`,
+            onClose: () => {
+              fetch(`${api}/api/reports/${encodeURIComponent(repId)}/ack-reply`, { method: 'POST' }).catch(() => {});
+            }
+          });
+        }
+      } catch (_) {}
+    };
+
+    setTimeout(checkUserNotificationsAndUpdates, 2800);
+  }
 })();

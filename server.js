@@ -4808,13 +4808,16 @@ app.post('/api/feedback', async (req, res) => {
 // 5b. Movie & Series Request Endpoint (Express 5 compatible)
 const handleMediaRequestPost = async (req, res) => {
   try {
-    const { title, type, year, language, notes, googleId, userName, userEmail } = req.body || {};
+    const { title, type, year, language, notes, googleId, userId, deviceId, userName, userEmail } = req.body || {};
     if (!title || !title.trim()) {
       return res.status(400).json({ error: 'Title is required' });
     }
 
     const saved = await dbService.saveMediaRequest({
-      googleId: googleId || 'guest',
+      googleId: googleId || userId || 'guest',
+      userId: userId || '',
+      deviceId: deviceId || req.headers['x-device-id'] || '',
+      userEmail: userEmail || '',
       userName: userName || userEmail || 'FOBS TV App User',
       title: title.trim(),
       type: type || 'Movie',
@@ -4845,6 +4848,36 @@ app.post('/api/request', handleMediaRequestPost);
 app.post('/api/requests', handleMediaRequestPost);
 app.get('/api/requests', handleMediaRequestGet);
 app.get('/api/request', handleMediaRequestGet);
+
+app.get('/api/requests/my-updates', (req, res) => {
+  try {
+    const { userId, googleId, deviceId, userEmail, userName, requestIds } = req.query;
+    let parsedIds = [];
+    if (requestIds) {
+      try { parsedIds = JSON.parse(requestIds); } catch (_) { parsedIds = String(requestIds).split(',').map(s => s.trim()).filter(Boolean); }
+    }
+    const updates = adminService.getMyRequestUpdates({
+      userId: userId || req.headers['x-user-id'],
+      googleId,
+      deviceId: deviceId || req.headers['x-device-id'],
+      userEmail: userEmail || req.headers['x-user-email'],
+      userName: userName || req.headers['x-user-name'],
+      requestIds: parsedIds
+    });
+    res.json({ success: true, updates });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/requests/:id/ack', (req, res) => {
+  try {
+    const result = adminService.ackRequestUpdate(req.params.id);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
 
 // 6. Get Broadcast System Notifications (Live from Admin Panel Announcements)
 app.get('/api/notifications', (req, res) => {
@@ -6128,6 +6161,28 @@ app.patch('/api/admin/running-notices/:id/toggle', adminService.authenticate, (r
   try {
     const forced = (req.body && req.body.isActive !== undefined) ? req.body.isActive : null;
     const result = adminService.toggleRunningNotice(req.params.id, forced);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Admin reply to a running notice comment
+app.post('/api/admin/running-notices/:id/comments/:commentId/reply', adminService.authenticate, (req, res) => {
+  try {
+    const { reply, author } = req.body;
+    if (!reply) return res.status(400).json({ success: false, error: 'Reply text is required' });
+    const result = adminService.addRunningNoticeCommentReply(req.params.id, req.params.commentId, reply, author);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Admin delete a running notice comment
+app.delete('/api/admin/running-notices/:id/comments/:commentId', adminService.authenticate, (req, res) => {
+  try {
+    const result = adminService.deleteRunningNoticeComment(req.params.id, req.params.commentId);
     res.json(result);
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

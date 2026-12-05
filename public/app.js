@@ -1437,7 +1437,16 @@ async function loadRunningNoticeComments(noticeId) {
       return;
     }
 
-    listEl.innerHTML = comments.slice().reverse().map(c => `
+    listEl.innerHTML = comments.slice().reverse().map(c => {
+      const repliesHtml = Array.isArray(c.replies) && c.replies.length > 0
+        ? c.replies.map(r => `
+            <div style="margin-top:6px;padding:6px 9px;border-radius:8px;background:rgba(0,242,254,0.1);border-left:2px solid #00f2fe;">
+              <div style="font-size:10.5px;color:#00f2fe;font-weight:700;">🛡️ ${escapeHtml(r.author || 'FOBS TV Admin')} <span style="color:#64748b;font-weight:400;">• ${formatNoticeCommentTime(r.createdAt)}</span></div>
+              <div style="font-size:12px;color:#f1f5f9;margin-top:2px;">${escapeHtml(r.text || '')}</div>
+            </div>
+          `).join('')
+        : '';
+      return `
       <div class="announcement-comment-item">
         <img class="announcement-comment-avatar" src="${c.avatar || 'https://api.dicebear.com/7.x/bottts/svg?seed=' + encodeURIComponent(c.name || 'User')}" alt="">
         <div class="announcement-comment-content">
@@ -1446,9 +1455,11 @@ async function loadRunningNoticeComments(noticeId) {
             <span class="announcement-comment-time" style="font-size: 10px; color: #64748b;">${formatNoticeCommentTime(c.createdAt)}</span>
           </div>
           <div class="announcement-comment-text">${escapeHtml(c.text || '')}</div>
+          ${repliesHtml}
         </div>
       </div>
-    `).join('');
+    `;
+    }).join('');
   } catch (err) {
     console.warn('Failed to load notice comments:', err.message);
   }
@@ -17459,17 +17470,35 @@ async function submitMediaRequest(e) {
 
   try {
     const user = (typeof currentUser !== 'undefined' && currentUser) ? currentUser : JSON.parse(localStorage.getItem('fobs_user') || '{}');
-    await fetch(`${API_BASE_URL}/api/requests`, {
+    let deviceId = localStorage.getItem('fobs_device_id') || '';
+    if (!deviceId) {
+      deviceId = 'dev_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+      localStorage.setItem('fobs_device_id', deviceId);
+    }
+    let reqApi = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (typeof API_BASE_URL !== 'undefined' ? API_BASE_URL : 'https://fobstv.mediascopeit.tech');
+    if (/fobstv\.duckdns\.org/i.test(reqApi)) reqApi = 'https://fobstv.mediascopeit.tech';
+    const resp = await fetch(`${reqApi}/api/requests`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         title,
         year,
         type: currentReqType,
+        userId: user.id || user.googleId || '',
+        googleId: user.googleId || user.id || 'guest',
+        deviceId,
         userName: user.name || 'Viewer',
         userEmail: user.email || ''
       })
     });
+    const rData = await resp.json().catch(() => null);
+    if (rData && rData.request && rData.request.id) {
+      const prev = JSON.parse(localStorage.getItem('fobs_submitted_requests') || '[]');
+      if (!prev.includes(rData.request.id)) {
+        prev.unshift(rData.request.id);
+        localStorage.setItem('fobs_submitted_requests', JSON.stringify(prev.slice(0, 50)));
+      }
+    }
   } catch (_) {}
 
   showToast('🎉 ধন্যবাদ! আপনার রিকোয়েস্ট সফলভাবে জমা হয়েছে।');

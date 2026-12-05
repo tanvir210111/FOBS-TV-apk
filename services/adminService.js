@@ -540,14 +540,15 @@ function writeRunningNotices(list) {
 
 function readRequests() {
   try {
-    if (fs.existsSync(REQUESTS_LOCAL_FILE)) {
-      const localData = JSON.parse(fs.readFileSync(REQUESTS_LOCAL_FILE, 'utf8'));
-      if (Array.isArray(localData) && localData.length > 0) return localData;
+    if (fs.existsSync(REQUESTS_FILE)) {
+      const data = JSON.parse(fs.readFileSync(REQUESTS_FILE, 'utf8'));
+      if (Array.isArray(data)) return data;
     }
   } catch (e) { }
   try {
-    if (fs.existsSync(REQUESTS_FILE)) {
-      return JSON.parse(fs.readFileSync(REQUESTS_FILE, 'utf8'));
+    if (fs.existsSync(REQUESTS_LOCAL_FILE)) {
+      const localData = JSON.parse(fs.readFileSync(REQUESTS_LOCAL_FILE, 'utf8'));
+      if (Array.isArray(localData) && localData.length > 0) return localData;
     }
   } catch (e) { }
   return dbService.getMediaRequests() || [];
@@ -3308,12 +3309,52 @@ class AdminService {
     const list = readRequests();
     const idx = list.findIndex(r => r.id === id || String(r._id) === String(id));
     if (idx >= 0) {
+      const stLower = String(status || '').toLowerCase();
       list[idx].status = status;
       list[idx].updatedAt = new Date().toISOString();
+      if (stLower === 'approved' || stLower === 'added') {
+        list[idx].popupPending = true;
+        list[idx].approvedAt = new Date().toISOString();
+      }
       writeRequests(list);
       return { success: true, request: list[idx] };
     }
     throw new Error('Request not found');
+  }
+
+  getMyRequestUpdates({ userId, googleId, deviceId, userEmail, userName, requestIds } = {}) {
+    const list = readRequests();
+    const idList = Array.isArray(requestIds) ? requestIds.map(String) : [];
+    const uId = userId ? String(userId).trim() : '';
+    const gId = googleId && googleId !== 'guest' ? String(googleId).trim() : '';
+    const dId = deviceId ? String(deviceId).trim() : '';
+    const email = userEmail ? String(userEmail).trim().toLowerCase() : '';
+    const name = userName ? String(userName).trim().toLowerCase() : '';
+
+    return list.filter(r => {
+      const st = String(r.status || '').toLowerCase();
+      if ((st !== 'approved' && st !== 'added') || r.popupPending !== true) return false;
+      const rId = String(r.id || '');
+      if (idList.length > 0 && idList.includes(rId)) return true;
+      if (email && r.userEmail && String(r.userEmail).trim().toLowerCase() === email) return true;
+      if (gId && r.googleId && String(r.googleId) === gId) return true;
+      if (uId && r.userId && String(r.userId) === uId) return true;
+      if (dId && r.deviceId && String(r.deviceId) === dId) return true;
+      if (name && name !== 'viewer' && name !== 'guest' && r.userName && String(r.userName).trim().toLowerCase() === name) return true;
+      return false;
+    });
+  }
+
+  ackRequestUpdate(id) {
+    const list = readRequests();
+    const idx = list.findIndex(r => String(r.id) === String(id) || String(r._id) === String(id));
+    if (idx >= 0) {
+      list[idx].popupPending = false;
+      list[idx].popupAckAt = new Date().toISOString();
+      writeRequests(list);
+      return { success: true };
+    }
+    return { success: false, error: 'Request not found' };
   }
 
   /**
@@ -3482,6 +3523,46 @@ class AdminService {
       comment: newComment,
       commentsCount: item.comments.length
     };
+  }
+
+  addRunningNoticeCommentReply(id, commentId, replyText, author = 'FOBS TV Admin') {
+    if (!id || !commentId || !replyText) {
+      return { success: false, error: 'Notice ID, comment ID, and reply text are required' };
+    }
+    const list = readRunningNotices();
+    const item = list.find(n => n.id === id);
+    if (!item) return { success: false, error: 'Running notice not found' };
+
+    const comment = (item.comments || []).find(c => c.id === commentId);
+    if (!comment) return { success: false, error: 'Comment not found' };
+
+    if (!Array.isArray(comment.replies)) comment.replies = [];
+    const replyObj = {
+      id: `rep_${Date.now()}_${Math.random().toString(36).substring(2, 5)}`,
+      author: author || 'FOBS TV Admin',
+      role: 'admin',
+      text: replyText.trim(),
+      createdAt: new Date().toISOString()
+    };
+    comment.replies.push(replyObj);
+    writeRunningNotices(list);
+    return {
+      success: true,
+      reply: replyObj,
+      comment
+    };
+  }
+
+  deleteRunningNoticeComment(id, commentId) {
+    const list = readRunningNotices();
+    const item = list.find(n => n.id === id);
+    if (!item) return { success: false, error: 'Running notice not found' };
+    const before = (item.comments || []).length;
+    item.comments = (item.comments || []).filter(c => c.id !== commentId);
+    if (item.comments.length !== before) {
+      writeRunningNotices(list);
+    }
+    return { success: true, commentsCount: item.comments.length };
   }
 
   saveRunningNotice(notice) {
