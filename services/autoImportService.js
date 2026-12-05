@@ -230,16 +230,17 @@ class AutoImportService {
   }
 
   /**
-   * Fetch and strictly validate TMDB poster/backdrop so wrong movie/series images are never attached.
+   * Fetch and strictly validate full TMDB metadata (poster, backdrop, overview, genres, year, rating, country, lang)
+   * so wrong movie/series info is never attached.
    */
-  async _fetchValidatedTmdbArt(title, type, year) {
+  async _fetchValidatedTmdbData(title, type, year) {
     const clean = String(title || '').replace(/\[[^\]]*\]|\([^)]*\)/g, '').replace(/\bS\d+(?:-S?\d+)?\b/gi, '').trim();
     if (!clean) return null;
     try {
       const tmdbType = type === 'series' ? 'tv' : 'movie';
       const res = await axios.get(
         `https://api.themoviedb.org/3/search/${tmdbType}?api_key=${TMDB_API_KEY}&query=${encodeURIComponent(clean)}`,
-        { timeout: 3500 }
+        { timeout: 4000 }
       );
       const candidates = res.data?.results || [];
       const targetYear = parseInt(String(year || '').slice(0, 4), 10) || 0;
@@ -252,12 +253,36 @@ class AutoImportService {
         const exactNorm = normalizeTitle(clean) === normalizeTitle(candTitle) || normalizeTitle(clean) === normalizeTitle(candOrig);
         if (!exactNorm && score < 0.7) continue;
 
-        const candYear = parseInt(String(c.release_date || c.first_air_date || '').slice(0, 4), 10) || 0;
+        const candDate = String(c.release_date || c.first_air_date || '');
+        const candYear = parseInt(candDate.slice(0, 4), 10) || 0;
         if (targetYear > 1950 && candYear > 1950 && Math.abs(targetYear - candYear) > 2) continue;
 
+        let full = null;
+        try {
+          const detRes = await axios.get(
+            `https://api.themoviedb.org/3/${tmdbType}/${c.id}?api_key=${TMDB_API_KEY}`,
+            { timeout: 4000 }
+          );
+          full = detRes.data || null;
+        } catch (_) {}
+
+        const genresArr = Array.isArray(full?.genres) ? full.genres.map(g => g.name).filter(Boolean) : [];
+        const originCountries = Array.isArray(full?.origin_country)
+          ? full.origin_country
+          : (Array.isArray(full?.production_countries) ? full.production_countries.map(pc => pc.iso_3166_1).filter(Boolean) : []);
+        const voteAvg = Number(full?.vote_average ?? c.vote_average ?? 0);
+
         return {
+          tmdbId: c.id,
           poster: `https://image.tmdb.org/t/p/w500${c.poster_path}`,
-          backdrop: c.backdrop_path ? `https://image.tmdb.org/t/p/w1280${c.backdrop_path}` : `https://image.tmdb.org/t/p/w500${c.poster_path}`
+          backdrop: c.backdrop_path ? `https://image.tmdb.org/t/p/w1280${c.backdrop_path}` : `https://image.tmdb.org/t/p/w500${c.poster_path}`,
+          overview: String(full?.overview || c.overview || '').trim(),
+          genres: genresArr.join(', '),
+          year: candYear > 1900 ? String(candYear) : '',
+          rating: voteAvg > 0 ? voteAvg.toFixed(1) : '',
+          originCountry: originCountries,
+          originalLanguage: String(full?.original_language || c.original_language || '').toLowerCase(),
+          status: String(full?.status || '')
         };
       }
     } catch (_) { }
@@ -369,15 +394,26 @@ class AutoImportService {
     }
 
     // 6. Any other Hindi/Bangla/Urdu dubbed movie OR series from ANY country/industry (strictly genuine Hindi/Bangla/Urdu audio only!)
+    const resolveNonIndianIndustry = () => {
+      if (country.includes('turkey') || industry === 'turkish') return 'Turkish';
+      if (country.includes('thailand') || industry === 'thai') return 'Thai';
+      if (country.includes('pakistan') || industry === 'pakistani') return 'Pakistani';
+      if (country.includes('japan') || industry === 'japanese') return 'Japanese';
+      if (country.includes('china') || industry === 'chinese') return 'Chinese';
+      if (country.includes('korea') || industry === 'korean') return 'Korean';
+      if (/india/i.test(country)) return isSouth ? 'South Indian' : 'Bollywood';
+      return 'Hollywood';
+    };
+
     if (isHindi || isBangla || isUrdu) {
-      const detInd = /india/i.test(country) ? 'Bollywood' : (detail?.industry || (country ? country.replace(/\b\w/g, c => c.toUpperCase()) : 'Hollywood'));
+      const detInd = resolveNonIndianIndustry();
       const isOngoing = type === 'series' && Boolean(detail?.isOngoing === true || /ongoing|airing/i.test(String(detail?.status || '')));
       return { bucket: feedHint.bucket || 'dubbed', type, industry: detInd, isHindi, isBangla, isUrdu, audioVariant, isOngoing };
     }
 
     // Allow paired dub variants ONLY for the 4 allowed audios
     if (feedHint.fromPairedDub && (isHindi || isBangla || isUrdu)) {
-      return { bucket: feedHint.bucket || 'pairedDub', type, industry: industry || 'Bollywood', isHindi, isBangla, isUrdu, audioVariant, isOngoing: Boolean(feedHint.isOngoing) };
+      return { bucket: feedHint.bucket || 'pairedDub', type, industry: resolveNonIndianIndustry(), isHindi, isBangla, isUrdu, audioVariant, isOngoing: Boolean(feedHint.isOngoing) };
     }
 
     // Reject everything else (e.g. non-Korean Original Audio, English, Turkish, Thai, etc.)
@@ -484,8 +520,10 @@ class AutoImportService {
       const [
         homepageSections,
         bollyMovies,
-        hindiMovies,
-        hindiSeries,
+        hindiMoviesP1,
+        hindiMoviesP2,
+        hindiSeriesP1,
+        hindiSeriesP2,
         koreaMovies,
         koreaSeries,
         koreaHindiSeries,
@@ -493,15 +531,19 @@ class AutoImportService {
         animeHindiSeries
       ] = await Promise.all([
         movieboxService.getHomepage().catch(() => []),
-        movieboxService.fetchFilter({ channelId: 1, country: 'India', sort: 'Latest', page: 1, perPage: 25 }).catch(() => []),
-        movieboxService.fetchFilter({ channelId: 1, classify: 'Hindi dub', sort: 'Latest', page: 1, perPage: 25 }).catch(() => []),
-        movieboxService.fetchFilter({ channelId: 2, classify: 'Hindi dub', sort: 'Latest', page: 1, perPage: 25 }).catch(() => []),
-        movieboxService.fetchFilter({ channelId: 1, country: 'Korea', sort: 'Latest', page: 1, perPage: 25 }).catch(() => []),
-        movieboxService.fetchFilter({ channelId: 2, country: 'Korea', sort: 'Latest', page: 1, perPage: 25 }).catch(() => []),
-        movieboxService.fetchFilter({ channelId: 2, country: 'Korea', classify: 'Hindi dub', sort: 'Latest', page: 1, perPage: 25 }).catch(() => []),
-        movieboxService.fetchFilter({ channelId: 2, country: 'China', classify: 'Hindi dub', sort: 'Latest', page: 1, perPage: 25 }).catch(() => []),
-        movieboxService.fetchFilter({ channelId: 2, country: 'Japan', genre: 'Animation', classify: 'Hindi dub', sort: 'Latest', page: 1, perPage: 25 }).catch(() => [])
+        movieboxService.fetchFilter({ channelId: 1, country: 'India', sort: 'Latest', page: 1, perPage: 40 }).catch(() => []),
+        movieboxService.fetchFilter({ channelId: 1, classify: 'Hindi dub', sort: 'Latest', page: 1, perPage: 40 }).catch(() => []),
+        movieboxService.fetchFilter({ channelId: 1, classify: 'Hindi dub', sort: 'Latest', page: 2, perPage: 40 }).catch(() => []),
+        movieboxService.fetchFilter({ channelId: 2, classify: 'Hindi dub', sort: 'Latest', page: 1, perPage: 40 }).catch(() => []),
+        movieboxService.fetchFilter({ channelId: 2, classify: 'Hindi dub', sort: 'Latest', page: 2, perPage: 40 }).catch(() => []),
+        movieboxService.fetchFilter({ channelId: 1, country: 'Korea', sort: 'Latest', page: 1, perPage: 40 }).catch(() => []),
+        movieboxService.fetchFilter({ channelId: 2, country: 'Korea', sort: 'Latest', page: 1, perPage: 40 }).catch(() => []),
+        movieboxService.fetchFilter({ channelId: 2, country: 'Korea', classify: 'Hindi dub', sort: 'Latest', page: 1, perPage: 40 }).catch(() => []),
+        movieboxService.fetchFilter({ channelId: 2, country: 'China', classify: 'Hindi dub', sort: 'Latest', page: 1, perPage: 40 }).catch(() => []),
+        movieboxService.fetchFilter({ channelId: 2, country: 'Japan', genre: 'Animation', classify: 'Hindi dub', sort: 'Latest', page: 1, perPage: 40 }).catch(() => [])
       ]);
+      const hindiMovies = [...(hindiMoviesP1 || []), ...(hindiMoviesP2 || [])];
+      const hindiSeries = [...(hindiSeriesP1 || []), ...(hindiSeriesP2 || [])];
 
       // Track MovieBox Trending subjectIds
       const trendingIds = new Set();
@@ -562,14 +604,19 @@ class AutoImportService {
       const buildExistingIndex = (cData) => {
         const sidSet = new Set();
         const titleVariantSet = new Set();
+        const titleAnySet = new Set();
         const seriesBySid = new Map();
         const seriesByTitleVariant = new Map();
+        const seriesByTitle = new Map();
         for (const m of (cData.movies || [])) {
           if (m.subjectId) sidSet.add(String(m.subjectId));
           if (m.id) sidSet.add(String(m.id).replace(/^mb-m-/, ''));
           const nt = normalizeTitle(m.title);
           const av = m.audioVariant || detectAudioVariant(m);
-          if (nt) titleVariantSet.add(`movie:${nt}:${av}`);
+          if (nt) {
+            titleVariantSet.add(`movie:${nt}:${av}`);
+            titleAnySet.add(`movie:${nt}`);
+          }
         }
         for (const s of (cData.series || [])) {
           const sid = String(s.subjectId || String(s.id || '').replace(/^mb-s-/, ''));
@@ -581,10 +628,12 @@ class AutoImportService {
           const nt = normalizeTitle(s.title);
           if (nt) {
             titleVariantSet.add(`series:${nt}:${av}`);
+            titleAnySet.add(`series:${nt}`);
             seriesByTitleVariant.set(`${nt}:${av}`, s);
+            if (!seriesByTitle.has(nt)) seriesByTitle.set(nt, s);
           }
         }
-        return { sidSet, titleVariantSet, seriesBySid, seriesByTitleVariant };
+        return { sidSet, titleVariantSet, titleAnySet, seriesBySid, seriesByTitleVariant, seriesByTitle };
       };
 
       const idx = buildExistingIndex(content);
@@ -657,11 +706,14 @@ class AutoImportService {
         const normTitle = normalizeTitle(detail.title);
         const alreadyBySid = idx.sidSet.has(cand.sid);
         const alreadyByTitleVariant = idx.titleVariantSet.has(`${classified.type}:${normTitle}:${classified.audioVariant}`);
+        const alreadyByAnyTitle = idx.titleAnySet.has(`${classified.type}:${normTitle}`);
 
-        if (alreadyBySid || alreadyByTitleVariant) {
-          // If it's an existing series of the same audio variant, check for new episodes!
+        if (alreadyBySid || alreadyByTitleVariant || alreadyByAnyTitle) {
+          // If it's an existing series, check for new episodes!
           if (classified.type === 'series') {
-            const existingSer = idx.seriesBySid.get(cand.sid) || idx.seriesByTitleVariant.get(`${normTitle}:${classified.audioVariant}`);
+            const existingSer = idx.seriesBySid.get(cand.sid)
+              || idx.seriesByTitleVariant.get(`${normTitle}:${classified.audioVariant}`)
+              || idx.seriesByTitle.get(normTitle);
             if (existingSer) {
               const epUpdated = await this._updateExistingSeriesIfNeeded(existingSer, detail, cand.sid, cand.detailPath || detail.detailPath || '');
               if (epUpdated) {
@@ -672,6 +724,15 @@ class AutoImportService {
             }
           }
           skippedDuplicate++;
+          continue;
+        }
+
+        // Validated full TMDB metadata (poster, backdrop, overview, genres, year, rating, country, language)
+        const tmdbData = await this._fetchValidatedTmdbData(detail.title, classified.type, detail.year);
+        const resolvedYear = parseInt((tmdbData && tmdbData.year) || detail.year || cand.item.year || '0', 10) || 0;
+        // Skip old backlog movies/completed shows (before 2025) that only surfaced because MovieBox re-tagged a dub
+        if (!classified.isOngoing && resolvedYear > 1900 && resolvedYear < 2025) {
+          skippedInvalid++;
           continue;
         }
 
@@ -689,16 +750,36 @@ class AutoImportService {
           continue;
         }
 
-        // Validated TMDB artwork (fallback to MovieBox poster if TMDB mismatches)
-        const tmdbArt = await this._fetchValidatedTmdbArt(detail.title, classified.type, detail.year);
-        const safePoster = (tmdbArt && tmdbArt.poster) || detail.poster || cand.item.poster || '';
-        const safeBackdrop = (tmdbArt && tmdbArt.backdrop) || detail.cover || safePoster;
+        const safePoster = (tmdbData && tmdbData.poster) || detail.poster || cand.item.poster || '';
+        const safeBackdrop = (tmdbData && tmdbData.backdrop) || detail.cover || safePoster;
         if (!safePoster || safePoster.includes('undefined')) {
           skippedInvalid++;
           continue;
         }
 
-        const category = adminService.detectCategory(classified.industry, classified.type, classified.isHindi, classified.isBangla);
+        // Refine industry using TMDB originCountry + originalLanguage so non-Bollywood/regional shows are never misclassified
+        let finalIndustry = classified.industry;
+        if (tmdbData) {
+          const origLang = tmdbData.originalLanguage || '';
+          const origCountries = Array.isArray(tmdbData.originCountry) ? tmdbData.originCountry : [];
+          if (origLang === 'bn') finalIndustry = 'Bengali';
+          else if (['ta', 'te', 'ml', 'kn'].includes(origLang)) finalIndustry = 'South Indian';
+          else if (origLang === 'ko' || origCountries.includes('KR')) finalIndustry = 'Korean';
+          else if (origLang === 'ja' && /anime|animation/i.test(tmdbData.genres || detail.genre || '')) finalIndustry = 'Anime';
+          else if (origLang === 'ja' || origCountries.includes('JP')) finalIndustry = 'Japanese';
+          else if (origLang === 'zh' || origCountries.includes('CN')) finalIndustry = 'Chinese';
+          else if (origLang === 'tr' || origCountries.includes('TR')) finalIndustry = 'Turkish';
+          else if (origLang === 'th' || origCountries.includes('TH')) finalIndustry = 'Thai';
+          else if (origCountries.some(cc => ['US', 'GB', 'AU', 'CA', 'NZ', 'IE', 'ES', 'FR', 'DE', 'IT', 'MX', 'BR'].includes(cc))) finalIndustry = 'Hollywood';
+          else if (origCountries.includes('IN') && finalIndustry === 'Hollywood') finalIndustry = 'Bollywood';
+        }
+
+        const finalYear = (tmdbData && tmdbData.year) || detail.year || '2026';
+        const finalRating = (tmdbData && tmdbData.rating) || detail.rating || '7.5';
+        const finalOverview = (tmdbData && tmdbData.overview) || detail.description || '';
+        const finalGenre = (tmdbData && tmdbData.genres) || detail.genre || '';
+
+        const category = adminService.detectCategory(finalIndustry, classified.type, classified.isHindi, classified.isBangla);
         const isTrending = trendingIds.has(cand.sid);
         const cleanBaseTitle = String(detail.title || '').replace(/\[.*?\]/g, '').trim();
         const finalTitle = classified.isBangla
@@ -714,12 +795,12 @@ class AutoImportService {
           detailPath: cand.detailPath || detail.detailPath || '',
           title: finalTitle,
           type: classified.type,
-          year: detail.year || '2026',
-          rating: detail.rating || '8.0',
+          year: finalYear,
+          rating: finalRating,
           poster: safePoster,
           cover: safeBackdrop,
           category,
-          industry: classified.industry,
+          industry: finalIndustry,
           audio: classified.isBangla ? 'Bangla dub' : (classified.isUrdu ? 'Urdu dub' : (classified.isHindi ? 'Hindi dub' : 'Original Audio')),
           isHindi: classified.isHindi,
           seasonMode: 'all',
@@ -735,7 +816,7 @@ class AutoImportService {
           const dubLangLabel = classified.isBangla ? 'Bangla' : (classified.isUrdu ? 'Urdu' : (classified.isHindi ? 'Hindi' : 'Original Audio'));
           const audioTrackLabel = classified.isBangla ? 'Bangla dub' : (classified.isUrdu ? 'Urdu dub' : (classified.isHindi ? 'Hindi dub' : 'Original audio'));
 
-          // Ensure proper flags on stored content (Ongoing, Multi-Audio Variant, Auto-Renewing Qualities)
+          // Ensure proper flags & TMDB metadata on stored content (Ongoing, Multi-Audio Variant, Auto-Renewing Qualities)
           content = adminService.readContent();
           const list = classified.type === 'series' ? (content.series || []) : (content.movies || []);
           const target = list.find(x => x.id === (importedItem && importedItem.id));
@@ -749,8 +830,13 @@ class AutoImportService {
             target.autoImportBucket = classified.bucket;
             target.autoImportSection = sectionTarget;
             target.audioVariant = classified.audioVariant;
-            target.industry = classified.industry;
+            target.industry = finalIndustry;
             target.category = category;
+            target.year = finalYear;
+            target.rating = finalRating;
+            if (finalOverview) target.description = finalOverview;
+            if (finalGenre) target.genre = finalGenre;
+            if (tmdbData && tmdbData.tmdbId) target.tmdbId = tmdbData.tmdbId;
             target.poster = safePoster;
             target.backdrop = safeBackdrop;
             target.cover = safeBackdrop;
@@ -790,6 +876,7 @@ class AutoImportService {
 
           idx.sidSet.add(cand.sid);
           idx.titleVariantSet.add(`${classified.type}:${normTitle}:${classified.audioVariant}`);
+          idx.titleAnySet.add(`${classified.type}:${normTitle}`);
           importedCount++;
           this._appendLog({
             action: 'imported',

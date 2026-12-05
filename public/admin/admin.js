@@ -5379,6 +5379,10 @@ async function loadAutoImportStatus() {
     const badge = document.getElementById('autoImportBadge');
     const txt = document.getElementById('autoImportStatusText');
     const logsEl = document.getElementById('autoImportLogsList');
+    const navCountBadge = document.getElementById('badge-auto-import-count');
+    if (navCountBadge && typeof data.totalAutoImported === 'number') {
+      navCountBadge.textContent = String(data.totalAutoImported);
+    }
     if (badge) {
       badge.textContent = data.isRunning ? 'SYNCING...' : (data.enabled ? 'ACTIVE (20m)' : 'PAUSED');
       badge.style.background = data.enabled ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.2)';
@@ -5390,10 +5394,22 @@ async function loadAutoImportStatus() {
       txt.textContent = `Every 20 mins • Last check: ${lastStr}${sum}`;
     }
     if (logsEl && Array.isArray(data.logs) && data.logs.length > 0) {
+      const importedLogs = data.logs.filter(l => l.action === 'imported').slice(0, 8);
+      const otherLogs = data.logs.filter(l => l.action !== 'imported').slice(0, 4);
+      const shownLogs = [...importedLogs, ...otherLogs];
       logsEl.style.display = 'block';
-      logsEl.innerHTML = data.logs.slice(0, 8).map(l =>
-        `<div style="padding:3px 0; border-top:1px solid rgba(255,255,255,0.06);">• <b>${l.title}</b> — <span style="color:#38bdf8">${l.section || l.category}</span> (${l.action})</div>`
-      ).join('');
+      logsEl.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+          <span style="color:#94a3b8; font-size:11px;">Recent Auto-Imports (Total: ${data.totalAutoImported || 0})</span>
+          <a href="#auto-import" onclick="if(typeof switchTab==='function')switchTab('auto-import');return false;" style="color:#00f2fe; font-size:11px; text-decoration:underline;">View All List →</a>
+        </div>
+        ${shownLogs.map(l =>
+          `<div style="padding:3px 0; border-top:1px solid rgba(255,255,255,0.06);">• <b>${l.title}</b> — <span style="color:#38bdf8">${l.category || l.section}</span> <span style="color:${l.action === 'imported' ? '#34d399' : '#fbbf24'};">(${l.action === 'imported' ? 'New' : 'Ep Update'})</span></div>`
+        ).join('')}
+      `;
+    } else if (logsEl && data.totalAutoImported > 0) {
+      logsEl.style.display = 'block';
+      logsEl.innerHTML = `<div style="padding:3px 0; color:#94a3b8;">Total Auto-Imported: <b>${data.totalAutoImported}</b> — <a href="#auto-import" onclick="if(typeof switchTab==='function')switchTab('auto-import');return false;" style="color:#00f2fe; text-decoration:underline;">Open Auto Import Tab →</a></div>`;
     }
   } catch (_) {}
 }

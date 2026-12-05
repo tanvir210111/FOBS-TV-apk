@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.5.3 - MovieBox CDN Proxy + Multi-Episode Download Auto-Retry + 2nd-Video Fix
+// FOBS TV Live OTA Patch v3.5.4 - Fast WiFi Download Routing, Unified Retry, Auto-Import & 2nd-Video Fix
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.5.3';
+  window.FOBS_LIVE_PATCH_VERSION = '3.5.4';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -761,9 +761,12 @@
     window._fobsDownloadQueueResiliencePatch = true;
 
     const toProxiedMbDownloadUrl = (rawUrl, options = {}, title = '') => {
-      const u = String(rawUrl || '').trim();
-      if (!u || !/hakunaymatata|bcdnxw|haildrop|fogtwist|sunburst|stormshade/i.test(u)) return rawUrl;
-      const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+      let u = String(rawUrl || '').trim();
+      if (!u) return rawUrl;
+      let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+      if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
+      u = u.replace(/https?:\/\/fobstv\.duckdns\.org/gi, 'https://fobstv.mediascopeit.tech');
+      if (!/hakunaymatata|bcdnxw|haildrop|fogtwist|sunburst|stormshade/i.test(u)) return u;
       const qNum = options.resolution || parseInt(options.quality || '480', 10) || 480;
       const cleanSafeTitle = (title || 'video').replace(/[^a-zA-Z0-9_\-\u0980-\u09FF]/g, '_');
       if (options.subjectId) {
@@ -2358,9 +2361,12 @@
     window._fobsDownloadQueueResiliencePatch = true;
 
     const toProxiedMbDownloadUrl = (rawUrl, options = {}, title = '') => {
-      const u = String(rawUrl || '').trim();
-      if (!u || !/hakunaymatata|bcdnxw|haildrop|fogtwist|sunburst|stormshade/i.test(u)) return rawUrl;
-      const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+      let u = String(rawUrl || '').trim();
+      if (!u) return rawUrl;
+      let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+      if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
+      u = u.replace(/https?:\/\/fobstv\.duckdns\.org/gi, 'https://fobstv.mediascopeit.tech');
+      if (!/hakunaymatata|bcdnxw|haildrop|fogtwist|sunburst|stormshade/i.test(u)) return u;
       const qNum = options.resolution || parseInt(options.quality || '480', 10) || 480;
       const cleanSafeTitle = (title || 'video').replace(/[^a-zA-Z0-9_\-\u0980-\u09FF]/g, '_');
       if (options.subjectId) {
@@ -2434,9 +2440,9 @@
     };
   }
 
-  // 1o. Auto-Resume & Multi-Domain Failover for Failed Series/Movie In-App Downloads
-  if (window._fobsDlAutoRetryVer !== '3.4.0') {
-    window._fobsDlAutoRetryVer = '3.4.0';
+  // 1o. Unified Multi-Domain Failover for Failed Series/Movie In-App Downloads
+  if (window._fobsDlAutoRetryVer !== '3.5.4') {
+    window._fobsDlAutoRetryVer = '3.5.4';
     const normalizeDlUrl = (rawUrl, hostBase, item) => {
       let u = String(rawUrl || '').trim();
       if (!u) return '';
@@ -2459,62 +2465,75 @@
       if (item && item.title && !u.includes('title=')) {
         u += (u.includes('?') ? '&' : '?') + 'title=' + encodeURIComponent(item.title);
       }
+      u = u.replace(/([?&])_r=\d+/g, '').replace(/[?&]$/, '');
+      u += (u.includes('?') ? '&' : '?') + '_r=' + Date.now();
       return u;
     };
-    if (typeof window.onNativeDownloadError === 'function' && !window.onNativeDownloadError._fobsAutoRetryV2) {
-      const _origDlErr = window.onNativeDownloadError;
+    if (!window.onNativeDownloadError || !window.onNativeDownloadError._fobsAutoRetryV3) {
       window.onNativeDownloadError = function (id, err) {
+        let autoRetryItem = null;
+        let retryCount = 0;
+        let nextHost = 'https://fobstv.mediascopeit.tech';
         try {
           const downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
           const item = downloads.find(d => d && (d.id === id || String(id).includes(d.id)));
           if (item && item.status !== 'paused') {
             window._fobsDlRetries = window._fobsDlRetries || {};
-            const count = (window._fobsDlRetries[item.id] || 0) + 1;
-            window._fobsDlRetries[item.id] = count;
-            if (count <= 3) {
-              const hostBase = count === 1 ? 'https://fobstv.duckdns.org' : (count === 2 ? 'https://fobstv.mediascopeit.tech' : 'https://tv.mediascopeit.tech');
-              item.url = normalizeDlUrl(item.url, hostBase, item);
+            retryCount = (window._fobsDlRetries[item.id] || 0) + 1;
+            window._fobsDlRetries[item.id] = retryCount;
+            if (retryCount <= 3) {
+              nextHost = retryCount === 1 ? 'https://fobstv.mediascopeit.tech' : (retryCount === 2 ? 'https://tv.mediascopeit.tech' : 'https://fobstv.duckdns.org');
+              item.url = normalizeDlUrl(item.url, nextHost, item);
               item.status = 'downloading';
               item.failed = false;
-              item.statusText = `Retrying (${count}/3)...`;
+              item.statusText = `Reconnecting (${retryCount}/3)...`;
               item._lastActivity = Date.now();
-              localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
-              if (typeof window.renderDownloadsList === 'function') window.renderDownloadsList();
-              setTimeout(() => {
-                if (window.AndroidApp && typeof window.AndroidApp.startNativeDownload === 'function') {
-                  const opt = item.options || {};
-                  const subId = opt.subjectId || (item.mediaId ? String(item.mediaId).replace(/^mb-[sm]-/, '') : '');
-                  const dPath = opt.detailPath || '';
-                  const se = item.season || opt.season || 0;
-                  const ep = item.episode || opt.episode || 0;
-                  const isSer = !!(item.isSeries || opt.isSeries || se || ep);
-                  const cleanT = String(item.title || '').replace(/\s*-\s*S\d+\s*Ep\s*\d+.*/i, '').replace(/\[.*?\]|\(.*?\)/g, '').trim();
-                  const bnSub = `${hostBase}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${se}&episode=${ep}&subjectId=${encodeURIComponent(subId)}&detailPath=${encodeURIComponent(dPath)}&type=${isSer ? 'series' : 'movie'}&lang=bn`;
-                  const enSub = `${hostBase}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${se}&episode=${ep}&subjectId=${encodeURIComponent(subId)}&detailPath=${encodeURIComponent(dPath)}&type=${isSer ? 'series' : 'movie'}&lang=en`;
-                  window.AndroidApp.startNativeDownload(
-                    item.id,
-                    item.url,
-                    item.title || 'Video',
-                    item.poster || '',
-                    item.quality || '480P',
-                    se,
-                    ep,
-                    isSer,
-                    bnSub,
-                    enSub,
-                    JSON.stringify(item)
-                  );
-                } else if (typeof window.downloadMedia === 'function') {
-                  window.downloadMedia(item.url, item.title, item.options || {}, item.id);
-                }
-              }, 1800);
-              return;
+              autoRetryItem = item;
+            } else {
+              item.status = 'failed';
+              item.failed = true;
+              item.statusText = 'Download Failed • Tap Retry';
             }
+            localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
           }
         } catch (_) {}
-        return _origDlErr.apply(this, arguments);
+        if (typeof window.renderDownloadsList === 'function') window.renderDownloadsList();
+        if (autoRetryItem) {
+          setTimeout(() => {
+            if (window.AndroidApp && typeof window.AndroidApp.startNativeDownload === 'function') {
+              const opt = autoRetryItem.options || {};
+              const subId = opt.subjectId || (autoRetryItem.mediaId ? String(autoRetryItem.mediaId).replace(/^mb-[sm]-/, '') : '');
+              const dPath = opt.detailPath || '';
+              const se = autoRetryItem.season || opt.season || 0;
+              const ep = autoRetryItem.episode || opt.episode || 0;
+              const isSer = !!(autoRetryItem.isSeries || opt.isSeries || se || ep);
+              const cleanT = String(autoRetryItem.title || '').replace(/\s*-\s*S\d+\s*Ep\s*\d+.*/i, '').replace(/\[.*?\]|\(.*?\)/g, '').trim();
+              const bnSub = `${nextHost}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${se}&episode=${ep}&subjectId=${encodeURIComponent(subId)}&detailPath=${encodeURIComponent(dPath)}&type=${isSer ? 'series' : 'movie'}&lang=bn`;
+              const enSub = `${nextHost}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${se}&episode=${ep}&subjectId=${encodeURIComponent(subId)}&detailPath=${encodeURIComponent(dPath)}&type=${isSer ? 'series' : 'movie'}&lang=en`;
+              window.AndroidApp.startNativeDownload(
+                autoRetryItem.id,
+                autoRetryItem.url,
+                autoRetryItem.title || 'Video',
+                autoRetryItem.poster || '',
+                autoRetryItem.quality || '480P',
+                se,
+                ep,
+                isSer,
+                bnSub,
+                enSub,
+                JSON.stringify(autoRetryItem)
+              );
+            } else if (typeof window.downloadMedia === 'function') {
+              window.downloadMedia(autoRetryItem.url, autoRetryItem.title, autoRetryItem.options || {}, autoRetryItem.id);
+            }
+          }, 2000);
+          return;
+        }
+        if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.processNext === 'function') {
+          setTimeout(() => window.fobsDownloadQueue.processNext(), 800);
+        }
       };
-      window.onNativeDownloadError._fobsAutoRetryV2 = true;
+      window.onNativeDownloadError._fobsAutoRetryV3 = true;
     }
   }
 

@@ -5186,7 +5186,8 @@ function openPlayerById(type, id) {
     if (hist) {
       const isSer = (type === 'series') || (hist.type === 'series');
       const cleanSub = String(hist.subjectId || hist.mediaId || id).replace(/^mb-[s|m]-/, '').replace(/-hindi$/, '');
-      const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+      let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+    if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
       item = {
         id: hist.mediaId || id,
         subjectId: cleanSub,
@@ -5225,7 +5226,8 @@ function openPlayerById(type, id) {
 
   // Lazy server lookup if catalog hasn't finished syncing yet
   if (id) {
-    const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+    let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+    if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
     fetch(`${apiBase}/api/media/${encodeURIComponent(id)}`)
       .then(r => (r && r.ok ? r.json() : null))
       .then(d => {
@@ -5788,7 +5790,8 @@ window.getMediaDisplayCountry = getMediaDisplayCountry;
       const dPath = media?.detailPath || media?.mbDetailPath || '';
 
       if (sId) {
-        const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+        let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+    if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
         initialUrl = `${apiBase}/api/moviebox/stream?id=${encodeURIComponent(sId)}&path=${encodeURIComponent(dPath)}&se=0&ep=0&q=480`;
         appState.currentQuality = '480p';
       } else {
@@ -6356,7 +6359,8 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
 
   // MovieBox dynamic stream redirect handler: Instant zero-delay playback + background quality discovery
   if (playableUrl.includes('/api/moviebox/stream')) {
-    const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+    let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+    if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
     const fullUrl = playableUrl.startsWith('http') ? playableUrl : (apiBase + (playableUrl.startsWith('/') ? '' : '/') + playableUrl);
     const jsonUrl = fullUrl.includes('?') ? (fullUrl + '&json=1') : (fullUrl + '?json=1');
 
@@ -11496,7 +11500,8 @@ function setupVideoListeners() {
       const resumeTime = videoPlayer._lastPlayhead || appState.pendingSeekTime || (videoPlayer.currentTime > 0 ? videoPlayer.currentTime : 0);
       console.log(`[Auto-Renew Stream] Retrying at ${resumeTime.toFixed(1)}s (attempt ${videoPlayer._retryCount}/3)...`);
 
-      const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+      let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+    if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
       let targetUrl = rawUrl ? (rawUrl.startsWith('http') ? rawUrl : `${apiBase}${rawUrl.startsWith('/') ? '' : '/'}${rawUrl}`) : '';
 
       // Moviebox Dynamic Token Self-Renewal Handler: strictly validates numeric 15-21 digit subject IDs
@@ -12928,7 +12933,8 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
   if (window.AndroidApp && typeof window.AndroidApp.startNativeDownload === 'function') {
     const cleanSafeTitle = (title || 'video').replace(/[^a-zA-Z0-9_\-\u0980-\u09FF]/g, '_');
     const qNum = options.resolution || parseInt(quality, 10) || 480;
-    const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+    let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+    if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
     let proxiedDownloadUrl = url;
     const isDirectMbCdn = /hakunaymatata|bcdnxw|haildrop|fogtwist|sunburst|stormshade/i.test(proxiedDownloadUrl);
     if (isDirectMbCdn) {
@@ -13135,7 +13141,8 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
     // Construct robust server-proxied download URL to completely bypass CORS, Referer and SSL handshake hangs
     const cleanSafeTitle = (title || 'video').replace(/[^a-zA-Z0-9_\-\u0980-\u09FF]/g, '_');
     const qNum = options.resolution || parseInt(quality, 10) || 480;
-    const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+    let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+    if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
 
     let proxiedDownloadUrl;
     if (url.includes('/api/download')) {
@@ -14131,7 +14138,8 @@ async function playDownloadedMedia(id) {
       if (offlineTracks.length === 0) {
         (async () => {
           try {
-            const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+            let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+    if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
             const cleanT = (offlineItem?.title || storedItem?.title || '')
               .replace(/\s*-\s*S\d+\s*Ep\s*\d+.*/i, '')
               .replace(/\s*-\s*Episode\s*\d+.*/i, '')

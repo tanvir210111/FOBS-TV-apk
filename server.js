@@ -3955,8 +3955,9 @@ app.get('/api/download', async (req, res) => {
     downloadHeaders['Referer'] = 'https://pkembed.site/';
   }
 
-  // Allow Nginx 16MB RAM proxy_buffering (proxy_max_temp_file_size 0) to absorb Wi-Fi jitter and keep full throughput
+  // Disable Nginx proxy buffering so Wi-Fi clients receive chunks immediately without 16MB buffer stalls
   res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('X-Accel-Buffering', 'no');
 
   if (req.socket && typeof req.socket.setNoDelay === 'function') {
     try { req.socket.setNoDelay(true); } catch (e) { }
@@ -3978,7 +3979,7 @@ app.get('/api/download', async (req, res) => {
         responseType: 'stream',
         signal: dlAc.signal,
         maxRedirects: 5,
-        timeout: 0,
+        timeout: 25000,
         headers: downloadHeaders,
         validateStatus: (status) => (status >= 200 && status < 400) || status === 416
       });
