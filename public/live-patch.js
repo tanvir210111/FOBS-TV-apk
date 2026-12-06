@@ -1,8 +1,48 @@
-// FOBS TV Live OTA Patch v3.6.2 - Isolated Top-Level Content.st Interception + Map + Cache Bust
+// FOBS TV Live OTA Patch v3.6.3 - Isolated Top-Level Content.st Interception + Clean Iframe UI + Map + Cache Bust
 (function () {
   try {
-    if (window._fobsContentStPlayerVer === '3.6.2') return;
-    window._fobsContentStPlayerVer = '3.6.2';
+    if (window._fobsContentStPlayerVer === '3.6.3') return;
+    window._fobsContentStPlayerVer = '3.6.3';
+
+    // Inject clean CSS so FOBS portrait/landscape player bars NEVER sit on top of Content.st iframe
+    if (!document.getElementById('fobsCstIframeCleanStyle')) {
+      const cstStyle = document.createElement('style');
+      cstStyle.id = 'fobsCstIframeCleanStyle';
+      cstStyle.textContent = `
+        .video-container.has-iframe-active #mainEmbedPlayer {
+          display: block !important;
+          z-index: 20 !important;
+          pointer-events: auto !important;
+        }
+        .video-container.has-iframe-active #mainVideoPlayer,
+        .video-container.has-iframe-active #portraitBottomBar,
+        .video-container.has-iframe-active .portrait-bottom-bar,
+        .video-container.has-iframe-active #landscapePlayerUI,
+        .video-container.has-iframe-active .ls-player-ui,
+        .video-container.has-iframe-active #playerTapDetector,
+        .video-container.has-iframe-active #playerGestureHud,
+        .video-container.has-iframe-active #doubleTapLeft,
+        .video-container.has-iframe-active #doubleTapRight,
+        .video-container.has-iframe-active #playerBrightnessOverlay,
+        .video-container.has-iframe-active #playerSeekHud,
+        .video-container.has-iframe-active #playerSpeedHud,
+        .video-container.has-iframe-active #customSubtitleOverlay,
+        .video-container.has-iframe-active #inVideoSubContainer {
+          display: none !important;
+          pointer-events: none !important;
+        }
+        .video-container.has-iframe-active #playerTopHeader {
+          z-index: 30 !important;
+          background: transparent !important;
+          pointer-events: none !important;
+        }
+        .video-container.has-iframe-active #playerTopHeader .player-nav-btn,
+        .video-container.has-iframe-active #playerTopHeader .player-header-actions {
+          pointer-events: auto !important;
+        }
+      `;
+      (document.head || document.documentElement).appendChild(cstStyle);
+    }
 
     if (!window._fobsContentStMap) {
       window._fobsContentStMap = { byId: {}, bySubject: {} };
@@ -71,13 +111,13 @@
     refreshContentStMap();
 
     try {
-      if (localStorage.getItem('fobs_cst_cache_bust') !== '3.6.2') {
+      if (localStorage.getItem('fobs_cst_cache_bust') !== '3.6.3') {
         Object.keys(localStorage).forEach(k => {
           if (k && (k.startsWith('fobs_tv_content_cache') || k === 'fobs_content_cache' || k === 'fobs_tv_last_sync_time')) {
             localStorage.removeItem(k);
           }
         });
-        localStorage.setItem('fobs_cst_cache_bust', '3.6.2');
+        localStorage.setItem('fobs_cst_cache_bust', '3.6.3');
         setTimeout(() => {
           if (typeof window.fetchAndRenderContent === 'function') window.fetchAndRenderContent(true);
           else if (typeof window.loadContent === 'function') window.loadContent();
@@ -100,13 +140,15 @@
       if (vc) vc.classList.add('has-iframe-active');
       const lsUi = document.getElementById('landscapePlayerUI');
       if (lsUi) { lsUi.classList.add('is-iframe-hidden'); lsUi.style.display = 'none'; }
-      ['playerGestureHud', 'doubleTapLeft', 'doubleTapRight', 'playerBrightnessOverlay', 'playerTapDetector'].forEach(eid => {
+      ['playerGestureHud', 'doubleTapLeft', 'doubleTapRight', 'playerBrightnessOverlay', 'playerTapDetector', 'portraitBottomBar', 'playerSeekHud', 'playerSpeedHud'].forEach(eid => {
         const el = document.getElementById(eid);
         if (el) el.style.display = 'none';
       });
       embedFrame.setAttribute('allow', 'autoplay; fullscreen; picture-in-picture; encrypted-media');
       embedFrame.setAttribute('allowfullscreen', 'true');
       embedFrame.style.display = 'block';
+      embedFrame.style.zIndex = '20';
+      embedFrame.style.pointerEvents = 'auto';
       if (embedFrame.src !== cstUrl) embedFrame.src = cstUrl;
       const topHeader = document.getElementById('playerTopHeader');
       if (topHeader) { topHeader.style.display = 'flex'; topHeader.classList.remove('controls-hidden'); }
@@ -222,7 +264,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.6.2';
+  window.FOBS_LIVE_PATCH_VERSION = '3.6.3';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {

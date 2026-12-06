@@ -3096,6 +3096,8 @@ body.is-livetv .action-buttons-strip .action-strip-btn {
 
 .ls-player-ui.is-iframe-hidden,
 .video-container.has-iframe-active .ls-player-ui,
+.video-container.has-iframe-active .portrait-bottom-bar,
+.video-container.has-iframe-active .player-tap-detector,
 .video-container.has-iframe-active .player-gesture-hud,
 .video-container.has-iframe-active .player-double-tap-indicator,
 .video-container.has-iframe-active .player-brightness-overlay,
