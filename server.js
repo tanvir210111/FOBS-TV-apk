@@ -3597,6 +3597,53 @@ app.post('/api/running-notices/:id/comments', (req, res) => {
 // ZERO-APK LIVE UPDATE & REMOTE SCRIPT ENGINE (OTA API)
 // Allows instant UI/bug fixes live from server without rebuilding APK!
 // ============================================================
+// Lightweight Content.st Embed Map for instant OTA lookup without waiting for 20MB /api/content
+app.get('/api/content-st/map', (req, res) => {
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  try {
+    const content = loadContent();
+    const byId = {};
+    const bySubject = {};
+    const isCst = (u) => typeof u === 'string' && (u.includes('content.st/e/') || u.includes('content.st/v/'));
+    const cleanSub = (id) => String(id || '').replace(/^mb-[sm]-/i, '').replace(/-hindi$/i, '').trim();
+
+    (content.movies || []).forEach(m => {
+      if (!m) return;
+      const cstUrl = isCst(m.contentStEmbedUrl) ? m.contentStEmbedUrl : (isCst(m.streamUrl) ? m.streamUrl : '');
+      if (!cstUrl) return;
+      if (m.id) byId[String(m.id)] = cstUrl;
+      const sub = cleanSub(m.subjectId || m.mbSubjectId || m.id);
+      if (sub) {
+        bySubject[sub] = cstUrl;
+        bySubject[`${sub}:0:0`] = cstUrl;
+      }
+    });
+
+    (content.series || []).forEach(s => {
+      if (!s) return;
+      const sub = cleanSub(s.subjectId || s.mbSubjectId || s.id);
+      const seasons = Array.isArray(s.seasons) && s.seasons.length > 0
+        ? s.seasons
+        : (Array.isArray(s.episodes) ? [{ seasonNumber: 1, episodes: s.episodes }] : []);
+      seasons.forEach((seObj, sIdx) => {
+        const sNum = seObj?.seasonNumber || (sIdx + 1);
+        (seObj?.episodes || []).forEach((ep, eIdx) => {
+          if (!ep) return;
+          const cstUrl = isCst(ep.contentStEmbedUrl) ? ep.contentStEmbedUrl : (isCst(ep.streamUrl) ? ep.streamUrl : '');
+          if (!cstUrl) return;
+          const eNum = ep.episode ?? ep.episodeNumber ?? ep.number ?? (eIdx + 1);
+          if (s.id) byId[`${s.id}:${sNum}:${eNum}`] = cstUrl;
+          if (sub) bySubject[`${sub}:${sNum}:${eNum}`] = cstUrl;
+        });
+      });
+    });
+
+    res.json({ ok: true, byId, bySubject });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
 let livePatchConfig = {
   enabled: true,
   version: "2.2.1",
