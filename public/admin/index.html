@@ -2514,6 +2514,33 @@
   </div>
 
   <!-- ======================================================== -->
+  <!-- MODAL: POLL VOTERS DETAILS                              -->
+  <!-- ======================================================== -->
+  <div id="poll-voters-modal" class="modal-backdrop">
+    <div class="modal-card glass modal-lg" style="max-width: 680px;">
+      <div class="modal-header">
+        <h3 id="poll-voters-modal-title"><i class="fa-solid fa-square-poll-vertical" style="color:#00f2fe;"></i> Poll Voters List</h3>
+        <button class="modal-close-btn" onclick="closeModal('poll-voters-modal')"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div id="poll-voters-summary" style="padding: 12px 20px 0;"></div>
+      <div style="padding: 14px 20px 20px; max-height: 60vh; overflow-y: auto;">
+        <table class="data-table" style="width:100%;">
+          <thead>
+            <tr>
+              <th>Voter Name / ID</th>
+              <th>Voted Option</th>
+              <th>Time</th>
+            </tr>
+          </thead>
+          <tbody id="poll-voters-tbody">
+            <tr><td colspan="3" style="text-align:center; padding:24px; color:#94a3b8;">No votes yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================== -->
   <!-- MODAL: VIEW ANNOUNCEMENT COMMENTS & REACTIONS -->
   <!-- ======================================================== -->
   <div id="notice-comments-modal" class="modal-backdrop">

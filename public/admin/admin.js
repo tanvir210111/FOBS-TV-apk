@@ -1601,7 +1601,9 @@ function renderAnnouncements(list) {
 
           <div class="announcement-reactions-row">
             ${hasPoll ? `
-              <span class="reaction-pill-badge like" style="background:rgba(0,242,254,0.14); color:#00f2fe;"><i class="fa-solid fa-square-poll-vertical"></i> ${totalVotes} Votes</span>
+              <span class="reaction-pill-badge like" onclick="openPollVotersModal('${item.id}')" style="cursor:pointer; background:rgba(0,242,254,0.14); color:#00f2fe;" title="Click to see who voted for which option">
+                <i class="fa-solid fa-square-poll-vertical"></i> ${totalVotes} Votes (View Voters)
+              </span>
             ` : `
               <span class="reaction-pill-badge like"><i class="fa-solid fa-thumbs-up"></i> ${likes} Likes</span>
               <span class="reaction-pill-badge dislike"><i class="fa-solid fa-thumbs-down"></i> ${dislikes} Dislikes</span>
@@ -1668,6 +1670,51 @@ function renderAdminPollOptions(options = []) {
 
 window.toggleAdminPollFields = toggleAdminPollFields;
 window.addAdminPollOptionInput = addAdminPollOptionInput;
+
+function openPollVotersModal(notifId) {
+  const notif = (state.announcements || []).find(n => n.id === notifId);
+  if (!notif || !notif.poll) return;
+
+  const titleEl = document.getElementById('poll-voters-modal-title');
+  if (titleEl) titleEl.innerHTML = `<i class="fa-solid fa-square-poll-vertical" style="color:#00f2fe;"></i> Voters: ${escapeHtml(notif.poll.question || notif.title || 'Poll')}`;
+
+  const opts = Array.isArray(notif.poll.options) ? notif.poll.options : [];
+  const optMap = {};
+  opts.forEach(o => { optMap[o.id] = o.text; });
+
+  const userVotes = (notif.poll.userVotes && typeof notif.poll.userVotes === 'object') ? notif.poll.userVotes : {};
+  const entries = Object.entries(userVotes).map(([uid, val]) => {
+    const optId = typeof val === 'string' ? val : val?.optionId;
+    const uName = typeof val === 'object' && val?.userName ? val.userName : 'Viewer';
+    const at = typeof val === 'object' && val?.at ? val.at : '';
+    return { uid, uName, optId, optText: optMap[optId] || optId || 'Unknown', at };
+  }).sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0));
+
+  const sumEl = document.getElementById('poll-voters-summary');
+  if (sumEl) {
+    sumEl.innerHTML = `<div style="display:flex; flex-wrap:wrap; gap:8px;">` + opts.map(o =>
+      `<span style="padding:4px 10px; border-radius:99px; background:rgba(0,242,254,0.12); border:1px solid rgba(0,242,254,0.28); color:#e2e8f0; font-size:12px;">${escapeHtml(o.text)}: <strong style="color:#00f2fe;">${Number(o.votes) || 0}</strong></span>`
+    ).join('') + `</div>`;
+  }
+
+  const tbody = document.getElementById('poll-voters-tbody');
+  if (tbody) {
+    if (entries.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="3" style="text-align:center; padding:24px; color:#94a3b8;">No votes recorded yet.</td></tr>';
+    } else {
+      tbody.innerHTML = entries.map(e => `
+        <tr>
+          <td style="color:#fff; font-weight:600;">${escapeHtml(e.uName)} <span style="color:#64748b; font-size:11px;">(${escapeHtml(e.uid)})</span></td>
+          <td><span style="padding:3px 10px; border-radius:99px; background:rgba(56,189,248,0.16); color:#38bdf8; font-size:12px; font-weight:600;">${escapeHtml(e.optText)}</span></td>
+          <td style="font-size:11.5px; color:#94a3b8;">${e.at ? new Date(e.at).toLocaleString() : '—'}</td>
+        </tr>
+      `).join('');
+    }
+  }
+
+  openModal('poll-voters-modal');
+}
+window.openPollVotersModal = openPollVotersModal;
 
 function openAddNotificationModal() {
   document.getElementById('notification-form').reset();

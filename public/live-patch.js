@@ -1,6 +1,221 @@
-// FOBS TV Live OTA Patch v3.6.0 - Separate Popup Notice (Like/Dislike/Comment) & Poll (Vote/Comment/Admin Reply)
+// FOBS TV Live OTA Patch v3.6.1 - Isolated Top-Level Poll System (Mandatory Vote Lock + Comments + Admin Reply)
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.6.0';
+  window.FOBS_LIVE_PATCH_VERSION = '3.6.1';
+  try {
+    if (window._fobsIsolatedPollVer === '3.6.1') return;
+    window._fobsIsolatedPollVer = '3.6.1';
+
+    const getApiBaseP = () => {
+      let b = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
+      if (/fobstv\.duckdns\.org/i.test(b)) b = 'https://fobstv.mediascopeit.tech';
+      return b;
+    };
+    const getPollUid = () => {
+      try {
+        if (window.appState?.currentUser?.id) return String(window.appState.currentUser.id);
+        const u = JSON.parse(localStorage.getItem('fobs_user') || 'null');
+        if (u && (u.id || u.googleId || u.email)) return String(u.id || u.googleId || u.email);
+        let g = localStorage.getItem('fobs_guest_uid');
+        if (!g) { g = 'guest_' + Math.random().toString(36).slice(2, 10); localStorage.setItem('fobs_guest_uid', g); }
+        return g;
+      } catch (_) { return 'guest_viewer'; }
+    };
+    const getPollUName = () => {
+      try {
+        if (window.appState?.currentUser?.name) return String(window.appState.currentUser.name);
+        const u = JSON.parse(localStorage.getItem('fobs_user') || 'null');
+        return (u && (u.name || u.email)) ? String(u.name || u.email) : 'FOBS Viewer';
+      } catch (_) { return 'FOBS Viewer'; }
+    };
+    const escP = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+    const applyPollUiToOverlay = (popup) => {
+      const ov = document.getElementById('announcementPopupOverlay');
+      if (!ov || !popup) return;
+      window._fobsCurrentAnnouncement = popup;
+
+      const isPoll = !!(popup.poll && popup.poll.enabled && Array.isArray(popup.poll.options) && popup.poll.options.length >= 2);
+      const likeBtn = document.getElementById('btnAnnounceLike');
+      const dislikeBtn = document.getElementById('btnAnnounceDislike');
+      const closeBtn = ov.querySelector('.announcement-close-btn');
+      const dismissBtn = ov.querySelector('.announcement-dismiss-btn');
+      const msgEl = document.getElementById('announcementMessage');
+
+      let pollWrap = document.getElementById('announcementPollContainer');
+      if (!pollWrap && msgEl && msgEl.parentNode) {
+        pollWrap = document.createElement('div');
+        pollWrap.id = 'announcementPollContainer';
+        msgEl.parentNode.insertBefore(pollWrap, msgEl.nextSibling);
+      }
+
+      const updateVoteLock = (pollObj) => {
+        const locked = !!(isPoll && (!pollObj || !pollObj.myVote));
+        window._fobsPollVoteLocked = locked;
+        if (closeBtn) {
+          closeBtn.style.setProperty('display', locked ? 'none' : 'flex', 'important');
+        }
+        if (dismissBtn) {
+          dismissBtn.style.setProperty('display', locked ? 'none' : 'flex', 'important');
+        }
+        let lockNote = document.getElementById('announcementPollLockNote');
+        if (locked) {
+          if (!lockNote && pollWrap && pollWrap.parentNode) {
+            lockNote = document.createElement('div');
+            lockNote.id = 'announcementPollLockNote';
+            lockNote.style.cssText = 'margin:6px 0 4px; padding:7px 10px; border-radius:8px; background:rgba(239,68,68,0.14); border:1px solid rgba(239,68,68,0.35); color:#fca5a5; font-size:11.5px; font-weight:600; text-align:center;';
+            lockNote.textContent = 'ভোট না দিয়ে এই পপআপ বন্ধ করা যাবে না — একটি অপশন সিলেক্ট করুন।';
+            pollWrap.parentNode.insertBefore(lockNote, pollWrap.nextSibling);
+          }
+        } else if (lockNote) {
+          lockNote.remove();
+        }
+      };
+
+      if (!isPoll) {
+        if (pollWrap) { pollWrap.style.display = 'none'; pollWrap.innerHTML = ''; }
+        if (likeBtn) likeBtn.style.removeProperty('display');
+        if (dislikeBtn) dislikeBtn.style.removeProperty('display');
+        updateVoteLock(null);
+        return;
+      }
+
+      if (likeBtn) likeBtn.style.setProperty('display', 'none', 'important');
+      if (dislikeBtn) dislikeBtn.style.setProperty('display', 'none', 'important');
+
+      const renderPollOpts = (pollObj) => {
+        if (!pollWrap) return;
+        const total = Number(pollObj.totalVotes) || pollObj.options.reduce((a, b) => a + (Number(b.votes) || 0), 0);
+        const hasVoted = !!pollObj.myVote;
+        pollWrap.style.cssText = 'display:block; margin:12px 0; padding:12px; border-radius:12px; background:rgba(15,23,42,0.82); border:1px solid rgba(56,189,248,0.32);';
+        pollWrap.innerHTML = `
+          <div style="font-size:13px; font-weight:700; color:#e2e8f0; margin-bottom:10px; display:flex; align-items:center; justify-content:space-between; gap:8px;">
+            <span><i class="fa-solid fa-square-poll-vertical" style="color:#00f2fe; margin-right:6px;"></i>${escP(pollObj.question || 'Cast Your Vote')}</span>
+            <span style="font-size:11px; color:#94a3b8; font-weight:600; white-space:nowrap;">${total} ${total === 1 ? 'vote' : 'votes'}</span>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            ${pollObj.options.map(opt => {
+              const isMine = pollObj.myVote === opt.id;
+              const pct = Number(opt.percent) || (total > 0 ? Math.round(((Number(opt.votes) || 0) / total) * 100) : 0);
+              return `
+                <button type="button" class="fobs-ann-poll-opt" data-opt-id="${escP(opt.id)}"
+                  style="position:relative; width:100%; text-align:left; padding:10px 12px; border-radius:10px; overflow:hidden; cursor:pointer; background:rgba(255,255,255,0.06); border:1px solid ${isMine ? '#00f2fe' : 'rgba(255,255,255,0.14)'}; color:#f8fafc; font-size:13px; font-weight:${isMine ? '700' : '500'}; display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                  <span style="position:absolute; left:0; top:0; bottom:0; width:${hasVoted ? pct : 0}%; background:${isMine ? 'rgba(0,242,254,0.24)' : 'rgba(148,163,184,0.16)'}; transition:width 0.35s ease; pointer-events:none;"></span>
+                  <span style="position:relative; z-index:1; display:flex; align-items:center; gap:7px;">
+                    <i class="fa-solid ${isMine ? 'fa-circle-check' : 'fa-circle'}" style="font-size:12px; color:${isMine ? '#00f2fe' : '#64748b'};"></i>
+                    <span>${escP(opt.text)}</span>
+                  </span>
+                  <span style="position:relative; z-index:1; font-size:12px; font-weight:700; color:${isMine ? '#00f2fe' : '#cbd5e1'};">${hasVoted ? (pct + '%') : ''}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        `;
+        updateVoteLock(pollObj);
+
+        pollWrap.querySelectorAll('.fobs-ann-poll-opt').forEach(btn => {
+          btn.onclick = async (e) => {
+            if (e) e.stopPropagation();
+            const optId = btn.getAttribute('data-opt-id');
+            if (!optId || !popup.id) return;
+            try {
+              const r = await fetch(`${getApiBaseP()}/api/announcements/${encodeURIComponent(popup.id)}/poll-vote`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ optionId: optId, userId: getPollUid(), userName: getPollUName() })
+              });
+              const d = await r.json();
+              if (d && d.success && d.poll) {
+                popup.poll = d.poll;
+                renderPollOpts(d.poll);
+                if (typeof window.showToast === 'function') window.showToast('আপনার ভোট নেওয়া হয়েছে!');
+              }
+            } catch (_) {}
+          };
+        });
+      };
+
+      renderPollOpts(popup.poll);
+    };
+
+    const guardCloseFns = () => {
+      if (typeof window.closeAnnouncementPopup === 'function' && !window.closeAnnouncementPopup._fobsPollLock) {
+        const origClose = window.closeAnnouncementPopup;
+        const lockedClose = function () {
+          if (window._fobsPollVoteLocked) {
+            if (typeof window.showToast === 'function') window.showToast('ভোট না দিয়ে বন্ধ করা যাবে না!');
+            return;
+          }
+          return origClose.apply(this, arguments);
+        };
+        lockedClose._fobsPollLock = true;
+        window.closeAnnouncementPopup = lockedClose;
+      }
+      if (typeof window.dismissAnnouncementPopup === 'function' && !window.dismissAnnouncementPopup._fobsPollLock) {
+        const origDismiss = window.dismissAnnouncementPopup;
+        const lockedDismiss = function () {
+          if (window._fobsPollVoteLocked) {
+            if (typeof window.showToast === 'function') window.showToast('ভোট না দিয়ে বন্ধ করা যাবে না!');
+            return;
+          }
+          return origDismiss.apply(this, arguments);
+        };
+        lockedDismiss._fobsPollLock = true;
+        window.dismissAnnouncementPopup = lockedDismiss;
+      }
+    };
+
+    // Always fetch latest popup directly (immune to app.js local calls or earlier OTA errors)
+    const fetchAndAttachPollPopup = () => {
+      fetch(`${getApiBaseP()}/api/announcements/popup?userId=${encodeURIComponent(getPollUid())}&_t=${Date.now()}`, { cache: 'no-store' })
+        .then(r => (r && r.ok ? r.json() : null))
+        .then(d => {
+          const ann = d && d.announcement;
+          if (!ann || !ann.id) return;
+          window._fobsLatestServerPopup = ann;
+          const ov = document.getElementById('announcementPopupOverlay');
+          const isOpen = ov && (ov.classList.contains('open') || ov.style.display === 'flex');
+          const dismissed = localStorage.getItem('fobs_dismissed_popup_v2_' + ann.id) || localStorage.getItem('fobs_dismissed_popup_' + ann.id);
+          if (isOpen) {
+            applyPollUiToOverlay(ann);
+          } else if (!dismissed && typeof window.showAnnouncementPopup === 'function') {
+            window.showAnnouncementPopup(ann);
+            applyPollUiToOverlay(ann);
+          }
+          guardCloseFns();
+        })
+        .catch(() => {});
+    };
+
+    const hookOverlayObserver = () => {
+      const ov = document.getElementById('announcementPopupOverlay');
+      if (ov && !ov._fobsPollObserved) {
+        ov._fobsPollObserved = true;
+        const obs = new MutationObserver(() => {
+          const isOpen = ov.classList.contains('open') || ov.style.display === 'flex';
+          if (isOpen) {
+            const p = window._fobsCurrentAnnouncement || window._fobsLatestServerPopup;
+            if (p && p.poll && p.poll.enabled) {
+              applyPollUiToOverlay(p);
+              guardCloseFns();
+            } else {
+              fetchAndAttachPollPopup();
+            }
+          }
+        });
+        obs.observe(ov, { attributes: true, attributeFilter: ['class', 'style'] });
+      }
+      guardCloseFns();
+    };
+
+    hookOverlayObserver();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', hookOverlayObserver);
+    setTimeout(fetchAndAttachPollPopup, 1200);
+    setTimeout(hookOverlayObserver, 1500);
+  } catch (_) {}
+})();
+
+(function () {
+  window.FOBS_LIVE_PATCH_VERSION = '3.6.1';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
