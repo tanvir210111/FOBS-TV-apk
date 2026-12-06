@@ -3601,7 +3601,7 @@ app.post('/api/running-notices/:id/comments', (req, res) => {
 app.get('/api/content-st/map', (req, res) => {
   res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
   try {
-    const content = loadContent();
+    const content = getContentData();
     const byId = {};
     const bySubject = {};
     const isCst = (u) => typeof u === 'string' && (u.includes('content.st/e/') || u.includes('content.st/v/'));
