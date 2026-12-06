@@ -5785,9 +5785,7 @@ window.getMediaDisplayCountry = getMediaDisplayCountry;
       u.includes('autoembed') ||
       u.includes('multiembed') ||
       u.includes('vidsrc') ||
-      u.includes('streamimdb') ||
-      u.includes('content.st/e/') ||
-      u.includes('content.st/v/')
+      u.includes('streamimdb')
     );
 
     let initialUrl = null;
@@ -6120,9 +6118,7 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
     url.includes('streamimdb.ru') ||
     url.includes('irada438esc.com') ||
     url.includes('hdfriday2.casa') ||
-    url.includes('hdfriday') ||
-    url.includes('content.st/e/') ||
-    url.includes('content.st/v/')
+    url.includes('hdfriday')
   );
 
   if (isIframeEmbed && embedFrame) {

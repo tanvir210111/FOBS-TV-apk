@@ -120,11 +120,6 @@
           <span>MovieBox Latest Feed</span>
           <span id="badge-latest-mb-count" class="badge-pill live" style="margin-left:auto; display:none;">New</span>
         </a>
-        <a href="#content-st" class="nav-item highlight-cyan" data-tab="content-st">
-          <i class="fa-solid fa-sack-dollar" style="color: #a3e635;"></i>
-          <span>Content.st Earn</span>
-          <span id="badge-content-st-bal" class="badge-count" style="background:rgba(163,230,53,0.18); color:#a3e635;">$0</span>
-        </a>
         <a href="#sub-sync-logs" class="nav-item" data-tab="sub-sync-logs">
           <i class="fa-solid fa-sliders" style="color: #00f2fe;"></i>
           <span>Auto &amp; Manual Sync</span>
@@ -1563,87 +1558,6 @@
               <tr><td colspan="4" style="text-align:center; padding:30px; color:#94a3b8;">Loading donation logs...</td></tr>
             </tbody>
           </table>
-        </div>
-      </section>
-
-      <!-- TAB: CONTENT.ST MONETIZATION -->
-      <section id="tab-content-st" class="tab-content">
-        <div class="section-top-bar glass">
-          <div class="section-desc">
-            <h3><i class="fa-solid fa-sack-dollar" style="color: #a3e635;"></i> Content.st Monetization (Hindi / Urdu / Bangla / Bollywood)</h3>
-            <p>Automatically uploads Hindi, Urdu, Bangla Dubbed &amp; Bollywood titles to content.st. Original Audio stays on FOBS Player with full Sub Sync.</p>
-          </div>
-          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-            <button class="btn-secondary" onclick="loadContentStTab()"><i class="fa-solid fa-rotate"></i> Refresh</button>
-            <button class="btn-secondary" onclick="stopContentStBatch()" style="color:#f87171; border-color:rgba(239,68,68,0.3);"><i class="fa-solid fa-stop"></i> Stop Queue</button>
-            <button class="btn-primary glow" onclick="startContentStBatch()"><i class="fa-solid fa-cloud-arrow-up"></i> Sync All Eligible</button>
-          </div>
-        </div>
-
-        <div class="stats-grid" style="margin-top:16px; display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px;">
-          <div class="glass" style="padding:14px 16px; border-radius:12px;">
-            <div style="font-size:12px; color:#94a3b8;">Balance / Total Earned</div>
-            <div id="cstBalanceVal" style="font-size:22px; font-weight:800; color:#a3e635; margin-top:4px;">$0.00 / $0.00</div>
-          </div>
-          <div class="glass" style="padding:14px 16px; border-radius:12px;">
-            <div style="font-size:12px; color:#94a3b8;">Eligible Movies Synced</div>
-            <div id="cstMoviesVal" style="font-size:22px; font-weight:800; color:#38bdf8; margin-top:4px;">0 / 0</div>
-          </div>
-          <div class="glass" style="padding:14px 16px; border-radius:12px;">
-            <div style="font-size:12px; color:#94a3b8;">Eligible Series Synced</div>
-            <div id="cstSeriesVal" style="font-size:22px; font-weight:800; color:#f472b6; margin-top:4px;">0 / 0</div>
-          </div>
-          <div class="glass" style="padding:14px 16px; border-radius:12px;">
-            <div style="font-size:12px; color:#94a3b8;">Upload Queue Status</div>
-            <div id="cstQueueVal" style="font-size:14px; font-weight:700; color:#34d399; margin-top:8px;">Idle</div>
-          </div>
-        </div>
-
-        <div class="glass" style="margin-top:16px; padding:18px; border-radius:14px;">
-          <h4 style="margin:0 0 12px 0; color:#fff;"><i class="fa-solid fa-sliders" style="color:#00f2fe;"></i> Content.st Settings</h4>
-          <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:14px; align-items:end;">
-            <div>
-              <label style="display:block; font-size:12px; color:#94a3b8; margin-bottom:6px;">New API Key (leave blank to keep current: <span id="cstApiKeyMask">—</span>)</label>
-              <input type="text" id="cstApiKeyInput" placeholder="Paste new content.st API key..." style="width:100%; padding:9px 12px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(15,23,42,0.7); color:#fff;" />
-            </div>
-            <div style="display:flex; gap:16px; align-items:center; flex-wrap:wrap; padding-bottom:6px;">
-              <label style="display:flex; align-items:center; gap:8px; cursor:pointer; color:#e2e8f0; font-size:13px;">
-                <input type="checkbox" id="cstEnabledChk" checked style="width:17px; height:17px; accent-color:#a3e635;" /> Enable Content.st
-              </label>
-              <label style="display:flex; align-items:center; gap:8px; cursor:pointer; color:#e2e8f0; font-size:13px;">
-                <input type="checkbox" id="cstAutoOnImportChk" checked style="width:17px; height:17px; accent-color:#00f2fe;" /> Auto-Upload on Import / Sync
-              </label>
-            </div>
-            <div>
-              <button class="btn-primary" onclick="saveContentStSettings()" style="width:100%;"><i class="fa-solid fa-floppy-disk"></i> Save Settings</button>
-            </div>
-          </div>
-          <div id="cstTaskInfo" style="margin-top:12px; font-size:12.5px; color:#94a3b8;"></div>
-        </div>
-
-        <div class="glass" style="margin-top:16px; padding:18px; border-radius:14px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px;">
-            <h4 style="margin:0; color:#fff;"><i class="fa-solid fa-clock-rotate-left" style="color:#a3e635;"></i> Content.st Uploaded Movies &amp; Series History (Accurate Views)</h4>
-            <input type="text" id="cstHistorySearch" oninput="renderContentStHistory()" placeholder="Search uploaded title or file code..." style="padding:8px 12px; border-radius:8px; border:1px solid rgba(255,255,255,0.12); background:rgba(15,23,42,0.7); color:#fff; min-width:240px;" />
-          </div>
-          <div style="overflow-x:auto;">
-            <table class="data-table" style="width:100%;">
-              <thead>
-                <tr>
-                  <th>Poster</th>
-                  <th>Title &amp; Category</th>
-                  <th>Type / Eps</th>
-                  <th>File Code</th>
-                  <th>Status</th>
-                  <th>Accurate Views</th>
-                  <th>Uploaded</th>
-                </tr>
-              </thead>
-              <tbody id="cstHistoryBody">
-                <tr><td colspan="7" style="text-align:center; padding:28px; color:#94a3b8;">Loading content.st history...</td></tr>
-              </tbody>
-            </table>
-          </div>
         </div>
       </section>
 
