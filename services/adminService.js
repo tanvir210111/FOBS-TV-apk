@@ -3365,7 +3365,8 @@ class AdminService {
   }
 
   saveNotification(notif) {
-    if (!notif.title || !notif.message) throw new Error('Notification title and message required');
+    const isPoll = !!(notif.poll && notif.poll.enabled);
+    if (!notif.title || (!notif.message && !isPoll)) throw new Error('Title and message (or poll options) are required');
     const list = readNotifications();
     const id = notif.id || `notif_${Date.now()}`;
     const existingIndex = list.findIndex(n => n.id === id);
@@ -3405,7 +3406,7 @@ class AdminService {
     const newNotif = {
       id,
       title: notif.title.trim(),
-      message: notif.message.trim(),
+      message: (notif.message || '').trim(),
       tag: notif.tag || 'Notice',
       isPopup: notif.isPopup !== undefined ? !!notif.isPopup : true,
       image: (notif.image || '').trim(),

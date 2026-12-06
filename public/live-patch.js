@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.5.8 - Popup Notice Poll System + Remove Donation + Auto/Manual Sync
+// FOBS TV Live OTA Patch v3.5.9 - Popup Poll System (Vote + Comments + Admin Reply, No Like/Dislike)
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.5.8';
+  window.FOBS_LIVE_PATCH_VERSION = '3.5.9';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -1048,14 +1048,9 @@
         const sendBtn = ov.querySelector('.announcement-comment-send');
         const dismissBtn = ov.querySelector('.announcement-dismiss-btn');
 
-        if (likeBtn) {
-          likeBtn.classList.toggle('active-like', popup.myReaction === 'like');
-          likeBtn.onclick = (e) => { if (e) e.stopPropagation(); window.reactToCurrentAnnouncement('like'); };
-        }
-        if (dislikeBtn) {
-          dislikeBtn.classList.toggle('active-dislike', popup.myReaction === 'dislike');
-          dislikeBtn.onclick = (e) => { if (e) e.stopPropagation(); window.reactToCurrentAnnouncement('dislike'); };
-        }
+        // Hide Like & Dislike buttons (Polls use Vote + Comments + Admin Reply only)
+        if (likeBtn) likeBtn.style.setProperty('display', 'none', 'important');
+        if (dislikeBtn) dislikeBtn.style.setProperty('display', 'none', 'important');
         if (cmtBtn) {
           cmtBtn.onclick = (e) => { if (e) e.stopPropagation(); window.toggleAnnouncementComments(); };
         }
