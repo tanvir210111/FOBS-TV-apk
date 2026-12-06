@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.5.9 - Popup Poll System (Vote + Comments + Admin Reply, No Like/Dislike)
+// FOBS TV Live OTA Patch v3.6.0 - Separate Popup Notice (Like/Dislike/Comment) & Poll (Vote/Comment/Admin Reply)
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.5.9';
+  window.FOBS_LIVE_PATCH_VERSION = '3.6.0';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -1042,15 +1042,29 @@
         if (cmtCnt) cmtCnt.textContent = String(popup.commentsCount || (popup.comments ? popup.comments.length : 0));
         renderAnnComments(popup.comments || []);
 
+        const isPollPopup = !!(popup.poll && popup.poll.enabled && Array.isArray(popup.poll.options) && popup.poll.options.length >= 2);
         const likeBtn = document.getElementById('btnAnnounceLike');
         const dislikeBtn = document.getElementById('btnAnnounceDislike');
         const cmtBtn = document.getElementById('btnAnnounceCommentsToggle');
         const sendBtn = ov.querySelector('.announcement-comment-send');
         const dismissBtn = ov.querySelector('.announcement-dismiss-btn');
 
-        // Hide Like & Dislike buttons (Polls use Vote + Comments + Admin Reply only)
-        if (likeBtn) likeBtn.style.setProperty('display', 'none', 'important');
-        if (dislikeBtn) dislikeBtn.style.setProperty('display', 'none', 'important');
+        // For Poll popups: hide Like/Dislike (Vote + Comments + Admin Reply only). For Normal Notices: show Like/Dislike.
+        if (isPollPopup) {
+          if (likeBtn) likeBtn.style.setProperty('display', 'none', 'important');
+          if (dislikeBtn) dislikeBtn.style.setProperty('display', 'none', 'important');
+        } else {
+          if (likeBtn) {
+            likeBtn.style.removeProperty('display');
+            likeBtn.classList.toggle('active-like', popup.myReaction === 'like');
+            likeBtn.onclick = (e) => { if (e) e.stopPropagation(); window.reactToCurrentAnnouncement('like'); };
+          }
+          if (dislikeBtn) {
+            dislikeBtn.style.removeProperty('display');
+            dislikeBtn.classList.toggle('active-dislike', popup.myReaction === 'dislike');
+            dislikeBtn.onclick = (e) => { if (e) e.stopPropagation(); window.reactToCurrentAnnouncement('dislike'); };
+          }
+        }
         if (cmtBtn) {
           cmtBtn.onclick = (e) => { if (e) e.stopPropagation(); window.toggleAnnouncementComments(); };
         }

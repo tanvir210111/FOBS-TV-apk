@@ -1141,13 +1141,19 @@
       <section id="tab-announcements" class="tab-content">
         <div class="section-top-bar glass">
           <div class="section-desc">
-            <h3><i class="fa-solid fa-square-poll-vertical" style="color:#00f2fe;"></i> In-App Polls &amp; Popup Manager</h3>
-            <p>Create interactive polls that appear as a popup on FOBS TV app launch. Monitor live votes and reply to viewer comments.</p>
+            <h3><i class="fa-solid fa-bullhorn"></i> In-App Popups, Notices &amp; Polls Manager</h3>
+            <p>Create instant popup notices (with likes, dislikes &amp; comments) or interactive polls (with votes, comments &amp; admin replies).</p>
           </div>
-          <button class="btn-primary glow" onclick="openAddNotificationModal()">
-            <i class="fa-solid fa-plus"></i>
-            <span>Create Poll</span>
-          </button>
+          <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <button class="btn-secondary" style="border-color:rgba(0,242,254,0.45); color:#00f2fe;" onclick="openAddPollModal()">
+              <i class="fa-solid fa-square-poll-vertical"></i>
+              <span>Create Poll</span>
+            </button>
+            <button class="btn-primary glow" onclick="openAddNotificationModal()">
+              <i class="fa-solid fa-plus"></i>
+              <span>Create New Notice</span>
+            </button>
+          </div>
         </div>
 
         <div id="announcements-cards-grid" class="announcements-grid">
@@ -2441,7 +2447,7 @@
 
         <div class="modal-footer">
           <button type="button" class="btn-secondary" onclick="closeModal('notification-modal')">Cancel</button>
-          <button type="submit" class="btn-primary glow"><i class="fa-solid fa-paper-plane"></i> Publish Poll</button>
+          <button type="submit" id="notif-submit-btn" class="btn-primary glow"><i class="fa-solid fa-paper-plane"></i> Publish Notice</button>
         </div>
       </form>
     </div>

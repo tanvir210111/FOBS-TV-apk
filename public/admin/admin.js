@@ -226,7 +226,7 @@ function switchAdminTab(tabName) {
     series: { title: 'Series & TV Studio', sub: 'Manage seasons, episode streams, and subtitles' },
     livetv: { title: 'Live TV Channels', sub: 'Manage regional, sports, and international streaming channels' },
     reports: { title: 'Video Issue Reports & Diagnostics', sub: 'Live player stream issue reports submitted by viewers' },
-    announcements: { title: 'Popup Polls & Notices', sub: 'Create polls, monitor live votes, and reply to viewer comments' },
+    announcements: { title: 'Popup Notices & Polls', sub: 'Create popup notices (likes, dislikes & comments) or interactive polls (votes & comments)' },
     'running-notices': { title: 'রানিং নোটিশ (Running Notice)', sub: 'অ্যাপের শীর্ষে লাইভ নোটিশ বার ও বিস্তারিত পপআপ নিয়ন্ত্রণ' },
     comments: { title: 'User Comments & Community', sub: 'Moderate viewer comments across movies and series' },
     users: { title: 'v3.3.4 Verified Audience', sub: 'Active devices and registered members running FOBS TV v3.3.4' },
@@ -1557,6 +1557,8 @@ function renderAnnouncements(list) {
   }
 
   container.innerHTML = list.map(item => {
+    const likes = item.likes || 0;
+    const dislikes = item.dislikes || 0;
     const commentsCount = Array.isArray(item.comments) ? item.comments.length : 0;
     const isPopup = !!item.isPopup;
     const hasPoll = !!(item.poll && item.poll.enabled && Array.isArray(item.poll.options));
@@ -1573,36 +1575,39 @@ function renderAnnouncements(list) {
           <h4>${escapeHtml(item.title)}</h4>
           ${item.message ? `<p>${escapeHtml(item.message)}</p>` : ''}
 
-          ${hasPoll ? (() => {
-            return `
-              <div style="margin: 10px 0; padding: 10px 12px; border-radius: 10px; background: rgba(0,242,254,0.06); border: 1px solid rgba(0,242,254,0.2);">
-                <div style="font-size: 12px; font-weight: 700; color: #00f2fe; margin-bottom: 8px; display:flex; justify-content:space-between;">
-                  <span><i class="fa-solid fa-square-poll-vertical"></i> ${escapeHtml(item.poll.question || 'Viewer Poll')}</span>
-                  <span style="color:#94a3b8; font-weight:600;">${totalVotes} votes</span>
-                </div>
-                ${item.poll.options.map(opt => {
-                  const v = Number(opt.votes) || 0;
-                  const pct = totalVotes > 0 ? Math.round((v / totalVotes) * 100) : 0;
-                  return `
-                    <div style="margin-bottom: 6px;">
-                      <div style="display:flex; justify-content:space-between; font-size:11.5px; color:#e2e8f0; margin-bottom:2px;">
-                        <span>${escapeHtml(opt.text)}</span>
-                        <span style="color:#38bdf8; font-weight:600;">${pct}% (${v})</span>
-                      </div>
-                      <div style="height:6px; border-radius:99px; background:rgba(255,255,255,0.08); overflow:hidden;">
-                        <div style="height:100%; width:${pct}%; background:linear-gradient(90deg,#00f2fe,#4facfe); border-radius:99px;"></div>
-                      </div>
-                    </div>
-                  `;
-                }).join('')}
+          ${hasPoll ? `
+            <div style="margin: 10px 0; padding: 10px 12px; border-radius: 10px; background: rgba(0,242,254,0.06); border: 1px solid rgba(0,242,254,0.2);">
+              <div style="font-size: 12px; font-weight: 700; color: #00f2fe; margin-bottom: 8px; display:flex; justify-content:space-between;">
+                <span><i class="fa-solid fa-square-poll-vertical"></i> ${escapeHtml(item.poll.question || 'Viewer Poll')}</span>
+                <span style="color:#94a3b8; font-weight:600;">${totalVotes} votes</span>
               </div>
-            `;
-          })() : ''}
+              ${item.poll.options.map(opt => {
+                const v = Number(opt.votes) || 0;
+                const pct = totalVotes > 0 ? Math.round((v / totalVotes) * 100) : 0;
+                return `
+                  <div style="margin-bottom: 6px;">
+                    <div style="display:flex; justify-content:space-between; font-size:11.5px; color:#e2e8f0; margin-bottom:2px;">
+                      <span>${escapeHtml(opt.text)}</span>
+                      <span style="color:#38bdf8; font-weight:600;">${pct}% (${v})</span>
+                    </div>
+                    <div style="height:6px; border-radius:99px; background:rgba(255,255,255,0.08); overflow:hidden;">
+                      <div style="height:100%; width:${pct}%; background:linear-gradient(90deg,#00f2fe,#4facfe); border-radius:99px;"></div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : ''}
 
           <div class="announcement-reactions-row">
-            ${hasPoll ? `<span class="reaction-pill-badge like" style="background:rgba(0,242,254,0.14); color:#00f2fe;"><i class="fa-solid fa-square-poll-vertical"></i> ${totalVotes} Votes</span>` : ''}
+            ${hasPoll ? `
+              <span class="reaction-pill-badge like" style="background:rgba(0,242,254,0.14); color:#00f2fe;"><i class="fa-solid fa-square-poll-vertical"></i> ${totalVotes} Votes</span>
+            ` : `
+              <span class="reaction-pill-badge like"><i class="fa-solid fa-thumbs-up"></i> ${likes} Likes</span>
+              <span class="reaction-pill-badge dislike"><i class="fa-solid fa-thumbs-down"></i> ${dislikes} Dislikes</span>
+            `}
             <span class="reaction-pill-badge comments" onclick="openNoticeCommentsModal('${item.id}')" title="Click to view & reply to comments">
-              <i class="fa-solid fa-comments"></i> ${commentsCount} Comments &amp; Reply
+              <i class="fa-solid fa-comments"></i> ${commentsCount} Comments${hasPoll ? ' &amp; Reply' : ''}
             </span>
           </div>
         </div>
@@ -1611,7 +1616,7 @@ function renderAnnouncements(list) {
           <label class="toggle-control" title="Toggle active popup on app launch">
             <input type="checkbox" ${isPopup ? 'checked' : ''} onchange="toggleNoticePopup('${item.id}')">
             <span class="toggle-slider"></span>
-            <span class="toggle-label" style="font-size: 11.5px;">${isPopup ? 'Active Popup' : 'Paused'}</span>
+            <span class="toggle-label" style="font-size: 11.5px;">${isPopup ? (hasPoll ? 'Active Poll' : 'Active Popup') : (hasPoll ? 'Closed Poll' : 'Normal Notice')}</span>
           </label>
           <div style="display: flex; gap: 6px;">
             <button class="btn-action-icon edit" onclick="openEditNotificationModal('${item.id}')" title="Edit"><i class="fa-solid fa-pen-to-square"></i></button>
@@ -1667,6 +1672,23 @@ window.addAdminPollOptionInput = addAdminPollOptionInput;
 function openAddNotificationModal() {
   document.getElementById('notification-form').reset();
   document.getElementById('notif-id').value = '';
+  document.getElementById('notif-tag').value = 'NOTICE';
+  document.getElementById('notif-ispopup').checked = true;
+  const pollChk = document.getElementById('notif-poll-enabled');
+  if (pollChk) pollChk.checked = false;
+  const pollQ = document.getElementById('notif-poll-question');
+  if (pollQ) pollQ.value = '';
+  renderAdminPollOptions([]);
+  toggleAdminPollFields(false);
+  const subBtn = document.getElementById('notif-submit-btn');
+  if (subBtn) subBtn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Publish Notice';
+  document.getElementById('notification-modal-title').innerHTML = '<i class="fa-solid fa-bullhorn"></i> Create In-App Popup Notice';
+  openModal('notification-modal');
+}
+
+function openAddPollModal() {
+  document.getElementById('notification-form').reset();
+  document.getElementById('notif-id').value = '';
   document.getElementById('notif-tag').value = 'POLL';
   document.getElementById('notif-ispopup').checked = true;
   const pollChk = document.getElementById('notif-poll-enabled');
@@ -1675,9 +1697,12 @@ function openAddNotificationModal() {
   if (pollQ) pollQ.value = '';
   renderAdminPollOptions([]);
   toggleAdminPollFields(true);
+  const subBtn = document.getElementById('notif-submit-btn');
+  if (subBtn) subBtn.innerHTML = '<i class="fa-solid fa-square-poll-vertical"></i> Publish Poll';
   document.getElementById('notification-modal-title').innerHTML = '<i class="fa-solid fa-square-poll-vertical" style="color:#00f2fe;"></i> Create In-App Poll';
   openModal('notification-modal');
 }
+window.openAddPollModal = openAddPollModal;
 
 function openEditNotificationModal(id) {
   const notif = state.announcements.find(n => n.id === id);
