@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.5.8 - Prefer Content.st Embed Player + Persistent Re-Bind + Notice Replies
+// FOBS TV Live OTA Patch v3.5.9 - Intercept HTMLMediaElement.src for Content.st Embed + Cache Bust + Notice Replies
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.5.8';
+  window.FOBS_LIVE_PATCH_VERSION = '3.5.9';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -3159,61 +3159,107 @@
     setTimeout(checkUserNotificationsAndUpdates, 2800);
   }
 
-  // 1r. Content.st Embed Player Support on Existing APKs (OTA v3.5.8)
-  if (window._fobsContentStPlayerVer !== '3.5.8') {
-    window._fobsContentStPlayerVer = '3.5.8';
-    const rebindContentStPlayer = () => {
-      if (typeof window.playStreamUrl === 'function' && !window.playStreamUrl._fobsCst358) {
-        const _origPlay = window.playStreamUrl;
-        const wrappedPlay = async function (url, audioIndex = null, seekTime = null) {
-          try {
-            const ep = window.appState?.currentEpisode;
-            const curM = window.appState?.currentMedia;
-            const cstUrl = (ep && (ep.contentStEmbedUrl || (String(ep.streamUrl || '').includes('content.st/e/') ? ep.streamUrl : '')))
-              || (!ep && curM && (curM.contentStEmbedUrl || (String(curM.streamUrl || '').includes('content.st/e/') ? curM.streamUrl : '')));
-            if (cstUrl && String(url || '').indexOf('content.st/e/') === -1) {
-              url = cstUrl;
-            }
-          } catch (_) {}
-          if (typeof url === 'string' && (url.includes('content.st/e/') || url.includes('content.st/v/'))) {
-            const loader = document.getElementById('videoLoader');
-            const videoPlayer = document.getElementById('mainVideoPlayer');
-            const embedFrame = document.getElementById('mainEmbedPlayer');
-            if (typeof window.isUserLoggedIn === 'function' && !window.isUserLoggedIn()) {
-              if (window.appState) window.appState.pendingPlay = { url, audioIndex, seekTime };
-              if (typeof window.openSimpleLoginModal === 'function') window.openSimpleLoginModal();
-              if (loader) loader.classList.remove('active');
-              return;
-            }
-            if (embedFrame) {
-              if (videoPlayer) {
-                videoPlayer._ignoreErrors = true;
-                try { videoPlayer.pause(); } catch (_) {}
-                videoPlayer.style.display = 'none';
-                videoPlayer.removeAttribute('src');
-                try { videoPlayer.load(); } catch (_) {}
-              }
-              const vc = document.getElementById('videoContainer');
-              if (vc) vc.classList.add('has-iframe-active');
-              const lsUi = document.getElementById('landscapePlayerUI');
-              if (lsUi) { lsUi.classList.add('is-iframe-hidden'); lsUi.style.display = 'none'; }
-              ['playerGestureHud', 'doubleTapLeft', 'doubleTapRight', 'playerBrightnessOverlay'].forEach(eid => {
-                const el = document.getElementById(eid);
-                if (el) el.style.display = 'none';
-              });
-              embedFrame.setAttribute('allow', 'autoplay; fullscreen; picture-in-picture; encrypted-media');
-              embedFrame.setAttribute('allowfullscreen', 'true');
-              embedFrame.style.display = 'block';
-              embedFrame.src = url;
-              const topHeader = document.getElementById('playerTopHeader');
-              if (topHeader) { topHeader.style.display = 'flex'; topHeader.classList.remove('controls-hidden'); }
-              if (loader) loader.classList.remove('active');
+  // 1r. Content.st Embed Player Support on Existing APKs (OTA v3.5.9 - Intercepts local playStreamUrl via HTMLMediaElement.src!)
+  if (window._fobsContentStPlayerVer !== '3.5.9') {
+    window._fobsContentStPlayerVer = '3.5.9';
+
+    // Bust stale content cache once so newly synced content.st movies/series load immediately
+    try {
+      if (localStorage.getItem('fobs_cst_cache_bust') !== '3.5.9') {
+        localStorage.removeItem('fobs_content_cache');
+        localStorage.removeItem('fobs_tv_content_cache_v1');
+        localStorage.setItem('fobs_cst_cache_bust', '3.5.9');
+      }
+    } catch (_) {}
+
+    const activateContentStIframe = (cstUrl) => {
+      const loader = document.getElementById('videoLoader');
+      const videoPlayer = document.getElementById('mainVideoPlayer');
+      const embedFrame = document.getElementById('mainEmbedPlayer');
+      if (!embedFrame) return false;
+      if (videoPlayer) {
+        videoPlayer._ignoreErrors = true;
+        try { videoPlayer.pause(); } catch (_) {}
+        videoPlayer.style.display = 'none';
+        videoPlayer.removeAttribute('src');
+      }
+      const vc = document.getElementById('videoContainer');
+      if (vc) vc.classList.add('has-iframe-active');
+      const lsUi = document.getElementById('landscapePlayerUI');
+      if (lsUi) { lsUi.classList.add('is-iframe-hidden'); lsUi.style.display = 'none'; }
+      ['playerGestureHud', 'doubleTapLeft', 'doubleTapRight', 'playerBrightnessOverlay'].forEach(eid => {
+        const el = document.getElementById(eid);
+        if (el) el.style.display = 'none';
+      });
+      embedFrame.setAttribute('allow', 'autoplay; fullscreen; picture-in-picture; encrypted-media');
+      embedFrame.setAttribute('allowfullscreen', 'true');
+      embedFrame.style.display = 'block';
+      if (embedFrame.src !== cstUrl) embedFrame.src = cstUrl;
+      const topHeader = document.getElementById('playerTopHeader');
+      if (topHeader) { topHeader.style.display = 'flex'; topHeader.classList.remove('controls-hidden'); }
+      if (loader) loader.classList.remove('active');
+      return true;
+    };
+
+    const getActiveContentStUrl = (rawUrl) => {
+      if (typeof rawUrl === 'string' && (rawUrl.includes('content.st/e/') || rawUrl.includes('content.st/v/'))) {
+        return rawUrl;
+      }
+      try {
+        const ep = window.appState?.currentEpisode;
+        const curM = window.appState?.currentMedia;
+        if (ep && (ep.contentStEmbedUrl || String(ep.streamUrl || '').includes('content.st/e/'))) {
+          return ep.contentStEmbedUrl || ep.streamUrl;
+        }
+        if (!ep && curM && (curM.contentStEmbedUrl || String(curM.streamUrl || '').includes('content.st/e/'))) {
+          return curM.contentStEmbedUrl || curM.streamUrl;
+        }
+      } catch (_) {}
+      return '';
+    };
+
+    // Intercept HTMLMediaElement.prototype.src so even local (non-window) playStreamUrl() calls in bundled app.js switch to content.st iframe!
+    try {
+      const desc = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src');
+      if (desc && desc.set && !desc.set._fobsCst359) {
+        const origSet = desc.set;
+        const patchedSet = function (val) {
+          if (this && this.id === 'mainVideoPlayer' && val) {
+            const cstUrl = getActiveContentStUrl(String(val));
+            if (cstUrl) {
+              activateContentStIframe(cstUrl);
               return;
             }
           }
+          return origSet.call(this, val);
+        };
+        patchedSet._fobsCst359 = true;
+        Object.defineProperty(HTMLMediaElement.prototype, 'src', {
+          get: desc.get,
+          set: patchedSet,
+          configurable: true
+        });
+      }
+    } catch (_) {}
+
+    const rebindContentStPlayer = () => {
+      if (typeof window.playStreamUrl === 'function' && !window.playStreamUrl._fobsCst359) {
+        const _origPlay = window.playStreamUrl;
+        const wrappedPlay = async function (url, audioIndex = null, seekTime = null) {
+          const cstUrl = getActiveContentStUrl(url);
+          if (cstUrl) {
+            if (typeof window.isUserLoggedIn === 'function' && !window.isUserLoggedIn()) {
+              if (window.appState) window.appState.pendingPlay = { url: cstUrl, audioIndex, seekTime };
+              if (typeof window.openSimpleLoginModal === 'function') window.openSimpleLoginModal();
+              const loader = document.getElementById('videoLoader');
+              if (loader) loader.classList.remove('active');
+              return;
+            }
+            if (activateContentStIframe(cstUrl)) return;
+          }
           return _origPlay.apply(this, arguments);
         };
-        wrappedPlay._fobsCst358 = true;
+        wrappedPlay._fobsCst359 = true;
         window.playStreamUrl = wrappedPlay;
       }
     };
