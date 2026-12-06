@@ -5531,11 +5531,10 @@ app.post('/api/app-ping', async (req, res) => {
       }).catch(() => { });
     }
 
-    // Check for pending in-app alerts sent by Admin
+    // Check for pending in-app alerts sent by Admin (cluster-safe across all IDs)
     let pendingAlerts = [];
     if (typeof dbService.popPendingAlerts === 'function') {
-      if (userId) pendingAlerts = pendingAlerts.concat(dbService.popPendingAlerts(userId));
-      if (vId) pendingAlerts = pendingAlerts.concat(dbService.popPendingAlerts(vId));
+      pendingAlerts = dbService.popPendingAlerts([userId, vId, userEmail]);
     }
 
     res.json({
@@ -5546,6 +5545,30 @@ app.post('/api/app-ping', async (req, res) => {
     });
   } catch (e) {
     res.json({ success: true });
+  }
+});
+
+// Direct Message Fetch & User Reply Endpoints
+app.get('/api/user/direct-messages', (req, res) => {
+  try {
+    const { userId, viewerId, userEmail } = req.query || {};
+    const alerts = typeof dbService.popPendingAlerts === 'function'
+      ? dbService.popPendingAlerts([userId, viewerId, userEmail])
+      : [];
+    res.json({ success: true, alerts });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/user/direct-messages/:id/reply', (req, res) => {
+  try {
+    const { id } = req.params;
+    const { reply, text, userId, userName } = req.body || {};
+    const result = dbService.replyToUserAlert(id, { text: reply || text, userId, userName });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
   }
 });
 
@@ -5608,11 +5631,22 @@ app.get('/api/admin/live-presence-stream', adminService.authenticate, (req, res)
 // Admin Direct In-App Alert to Specific User
 app.post('/api/admin/users/:id/alert', adminService.authenticate, async (req, res) => {
   try {
-    const { title, message, type } = req.body;
+    const { title, message, type, extraTargets, targetName } = req.body;
     if (!message) return res.status(400).json({ success: false, error: 'Message content is required' });
     const targetId = req.params.id;
-    const alertItem = dbService.sendUserAlert(targetId, { title, message, type });
+    const alertItem = dbService.sendUserAlert(targetId, { title, message, type, extraTargets, targetName });
     res.json({ success: true, alert: alertItem });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Admin Get Direct Message Thread & User Replies for a User
+app.get('/api/admin/users/:id/alerts', adminService.authenticate, (req, res) => {
+  try {
+    const extra = String(req.query.extra || '').split(',').filter(Boolean);
+    const messages = dbService.getUserAlertsHistory([req.params.id, ...extra]);
+    res.json({ success: true, messages });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }

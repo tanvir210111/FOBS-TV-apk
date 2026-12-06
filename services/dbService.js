@@ -109,29 +109,107 @@ setInterval(() => {
   }
 }, 10000);
 
+const DIRECT_MESSAGES_FILE = path.join(DATA_DIR, 'user_direct_messages.json');
+
+function readDirectMessages() {
+  try {
+    if (fs.existsSync(DIRECT_MESSAGES_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(DIRECT_MESSAGES_FILE, 'utf8'));
+      return Array.isArray(parsed) ? parsed : [];
+    }
+  } catch (_) {}
+  return [];
+}
+
+function writeDirectMessages(list) {
+  try {
+    if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(DIRECT_MESSAGES_FILE, JSON.stringify((list || []).slice(0, 500), null, 2));
+  } catch (_) {}
+}
+
 function sendUserAlert(targetId, alertObj) {
   if (!targetId || !alertObj) return false;
-  const tid = String(targetId).trim();
-  const list = userAlertsMap.get(tid) || [];
+  const rawTargets = [
+    targetId,
+    ...(Array.isArray(alertObj.extraTargets) ? alertObj.extraTargets : [])
+  ]
+    .map(x => String(x || '').trim().toLowerCase())
+    .filter(x => x && x !== 'undefined' && x !== 'null');
+  const targets = Array.from(new Set(rawTargets));
+  if (targets.length === 0) return false;
+
+  const list = readDirectMessages();
   const item = {
     id: `alt_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-    title: alertObj.title || 'FOBS TV Notification',
+    targets,
+    targetId: String(targetId).trim(),
+    targetName: String(alertObj.targetName || '').trim(),
+    title: alertObj.title || 'Message from FOBS TV Admin',
     message: alertObj.message || '',
     type: alertObj.type || 'info',
+    delivered: false,
+    replies: [],
     createdAt: new Date().toISOString()
   };
-  list.push(item);
-  userAlertsMap.set(tid, list);
+  list.unshift(item);
+  writeDirectMessages(list);
   return item;
 }
 
-function popPendingAlerts(targetId) {
-  if (!targetId) return [];
-  const tid = String(targetId).trim();
-  if (!userAlertsMap.has(tid)) return [];
-  const list = userAlertsMap.get(tid);
-  userAlertsMap.delete(tid);
-  return list;
+function popPendingAlerts(targetIds) {
+  const keys = (Array.isArray(targetIds) ? targetIds : [targetIds])
+    .map(x => String(x || '').trim().toLowerCase())
+    .filter(x => x && x !== 'undefined' && x !== 'null');
+  if (keys.length === 0) return [];
+  const keySet = new Set(keys);
+  const list = readDirectMessages();
+  const matched = [];
+  let changed = false;
+  for (const item of list) {
+    if (!item || item.delivered) continue;
+    const itemTargets = Array.isArray(item.targets) ? item.targets : [String(item.targetId || '').toLowerCase()];
+    if (itemTargets.some(t => keySet.has(String(t || '').toLowerCase()))) {
+      item.delivered = true;
+      item.deliveredAt = new Date().toISOString();
+      matched.push(item);
+      changed = true;
+    }
+  }
+  if (changed) writeDirectMessages(list);
+  return matched;
+}
+
+function replyToUserAlert(alertId, replyData = {}) {
+  const text = String(replyData.text || replyData.reply || '').trim();
+  if (!alertId || !text) return { success: false, error: 'Reply message is required' };
+  const list = readDirectMessages();
+  const item = list.find(m => m.id === alertId);
+  if (!item) return { success: false, error: 'Message not found' };
+  if (!Array.isArray(item.replies)) item.replies = [];
+  const replyObj = {
+    id: `dmr_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+    text,
+    userId: String(replyData.userId || '').trim(),
+    userName: String(replyData.userName || 'Viewer').trim(),
+    at: new Date().toISOString()
+  };
+  item.replies.push(replyObj);
+  item.delivered = true;
+  writeDirectMessages(list);
+  return { success: true, reply: replyObj, alert: item };
+}
+
+function getUserAlertsHistory(targetIds) {
+  const keys = (Array.isArray(targetIds) ? targetIds : [targetIds])
+    .map(x => String(x || '').trim().toLowerCase())
+    .filter(x => x && x !== 'undefined' && x !== 'null');
+  if (keys.length === 0) return [];
+  const keySet = new Set(keys);
+  return readDirectMessages().filter(item => {
+    const itemTargets = Array.isArray(item.targets) ? item.targets : [String(item.targetId || '').toLowerCase()];
+    return itemTargets.some(t => keySet.has(String(t || '').toLowerCase()));
+  });
 }
 
 function toggleBlockUser(id, blocked = true, reason = 'Administrative action') {
@@ -2668,6 +2746,8 @@ module.exports = {
   recordLeave,
   sendUserAlert,
   popPendingAlerts,
+  replyToUserAlert,
+  getUserAlertsHistory,
   toggleBlockUser,
   isBlocked,
   getUserHistory,

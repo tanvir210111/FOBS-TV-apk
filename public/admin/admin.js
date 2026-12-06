@@ -3233,11 +3233,51 @@ function initPresenceStream() {
   } catch (e) {}
 }
 
+let _activeAlertExtraTargets = [];
+
+async function loadUserAlertThread() {
+  const targetId = document.getElementById('alert-target-id')?.value || '';
+  const box = document.getElementById('alert-thread-box');
+  if (!box || !targetId) return;
+  try {
+    const extraParam = encodeURIComponent(_activeAlertExtraTargets.join(','));
+    const res = await authFetch(`${API_BASE}/api/admin/users/${encodeURIComponent(targetId)}/alerts?extra=${extraParam}`);
+    const data = await res.json();
+    const list = (data && data.success && Array.isArray(data.messages)) ? data.messages : [];
+    if (list.length === 0) {
+      box.innerHTML = '<div style="color:#64748b; text-align:center; padding:10px;">No direct messages sent to this user yet.</div>';
+      return;
+    }
+    box.innerHTML = list.map(m => {
+      const replies = Array.isArray(m.replies) ? m.replies : [];
+      return `
+        <div style="padding:9px 11px; border-radius:10px; background:rgba(15,23,42,0.75); border:1px solid rgba(56,189,248,0.2);">
+          <div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:4px;">
+            <strong style="color:#e2e8f0;">${escapeHtml(m.title || 'Admin Message')}</strong>
+            <span style="font-size:10.5px; color:${m.delivered ? '#34d399' : '#fbbf24'};">${m.delivered ? 'Delivered' : 'Pending'}</span>
+          </div>
+          <div style="color:#cbd5e1; margin-bottom:6px;">${escapeHtml(m.message || '')}</div>
+          ${replies.length > 0 ? replies.map(r => `
+            <div style="margin-top:6px; padding:6px 9px; border-radius:8px; background:rgba(16,185,129,0.12); border-left:3px solid #10b981;">
+              <div style="font-size:11px; font-weight:700; color:#34d399;">User Reply (${escapeHtml(r.userName || 'Viewer')}):</div>
+              <div style="color:#f8fafc;">${escapeHtml(r.text || '')}</div>
+            </div>
+          `).join('') : '<div style="font-size:11px; color:#64748b;">No reply yet</div>'}
+        </div>
+      `;
+    }).join('');
+  } catch (_) {
+    box.innerHTML = '<div style="color:#f87171;">Failed to load messages.</div>';
+  }
+}
+window.loadUserAlertThread = loadUserAlertThread;
+
 function openSendUserAlertModal(userId) {
   const modal = document.getElementById('modal-user-alert');
   if (!modal) return;
   const u = (state.users || []).find(x => String(x.id) === String(userId) || String(x.googleId) === String(userId)) || {};
   const targetName = u.name || (u.email ? u.email.split('@')[0] : (u.deviceModel || 'Viewer'));
+  _activeAlertExtraTargets = [u.id, u.googleId, u.email, u.deviceId, u.viewerId].filter(Boolean).map(String);
   const targetIdInput = document.getElementById('alert-target-id');
   const targetNameInput = document.getElementById('alert-target-name');
   const titleInput = document.getElementById('alert-msg-title');
@@ -3247,6 +3287,7 @@ function openSendUserAlertModal(userId) {
   if (titleInput) titleInput.value = '';
   if (bodyInput) bodyInput.value = '';
   openModal('modal-user-alert');
+  loadUserAlertThread();
 }
 window.openSendUserAlertModal = openSendUserAlertModal;
 
@@ -3257,6 +3298,7 @@ window.closeUserAlertModal = closeUserAlertModal;
 
 async function submitSendUserAlert() {
   const targetId = document.getElementById('alert-target-id').value;
+  const targetName = document.getElementById('alert-target-name')?.value || '';
   const title = (document.getElementById('alert-msg-title').value || '').trim();
   const message = (document.getElementById('alert-msg-body').value || '').trim();
   const type = document.getElementById('alert-msg-type').value;
@@ -3270,12 +3312,13 @@ async function submitSendUserAlert() {
     const res = await authFetch(`${API_BASE}/api/admin/users/${encodeURIComponent(targetId)}/alert`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, message, type })
+      body: JSON.stringify({ title, message, type, extraTargets: _activeAlertExtraTargets, targetName })
     });
     const data = await res.json();
     if (data.success) {
       showToast('Notification sent! It will pop up directly in their app. 🚀', 'success');
-      closeUserAlertModal();
+      document.getElementById('alert-msg-body').value = '';
+      loadUserAlertThread();
     } else {
       showToast(data.error || 'Failed to send alert', 'error');
     }
