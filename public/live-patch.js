@@ -1,9 +1,9 @@
-// FOBS TV Live OTA Patch v3.6.1 - Isolated Top-Level Poll System (Mandatory Vote Lock + Comments + Admin Reply)
+// FOBS TV Live OTA Patch v3.6.2 - Isolated Top-Level Poll System (Post-Intro + Mandatory Vote Lock + Comments + Admin Reply)
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.6.1';
+  window.FOBS_LIVE_PATCH_VERSION = '3.6.2';
   try {
-    if (window._fobsIsolatedPollVer === '3.6.1') return;
-    window._fobsIsolatedPollVer = '3.6.1';
+    if (window._fobsIsolatedPollVer === '3.6.2') return;
+    window._fobsIsolatedPollVer = '3.6.2';
 
     const getApiBaseP = () => {
       let b = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
@@ -164,7 +164,38 @@
       }
     };
 
-    // Always fetch latest popup directly (immune to app.js local calls or earlier OTA errors)
+    const isIntroStillPlaying = () => {
+      try {
+        if (window._introFinished === true) return false;
+        if (document.body && document.body.classList.contains('intro-active')) return true;
+        const introOv = document.getElementById('appIntroOverlay');
+        if (introOv) {
+          const st = window.getComputedStyle ? window.getComputedStyle(introOv) : introOv.style;
+          if (st && st.display !== 'none' && st.visibility !== 'hidden' && st.opacity !== '0' && !introOv.classList.contains('hidden')) {
+            return true;
+          }
+        }
+      } catch (_) {}
+      return false;
+    };
+
+    const showPendingPollAfterIntro = () => {
+      const ann = window._fobsLatestServerPopup;
+      if (!ann || !ann.id) return;
+      if (isIntroStillPlaying()) return;
+      const ov = document.getElementById('announcementPopupOverlay');
+      const isOpen = ov && (ov.classList.contains('open') || ov.style.display === 'flex');
+      const dismissed = localStorage.getItem('fobs_dismissed_popup_v2_' + ann.id) || localStorage.getItem('fobs_dismissed_popup_' + ann.id);
+      if (isOpen) {
+        applyPollUiToOverlay(ann);
+      } else if (!dismissed && typeof window.showAnnouncementPopup === 'function') {
+        window.showAnnouncementPopup(ann);
+        applyPollUiToOverlay(ann);
+      }
+      guardCloseFns();
+    };
+
+    // Always fetch latest popup directly, but NEVER display it until intro video finishes!
     const fetchAndAttachPollPopup = () => {
       fetch(`${getApiBaseP()}/api/announcements/popup?userId=${encodeURIComponent(getPollUid())}&_t=${Date.now()}`, { cache: 'no-store' })
         .then(r => (r && r.ok ? r.json() : null))
@@ -172,19 +203,31 @@
           const ann = d && d.announcement;
           if (!ann || !ann.id) return;
           window._fobsLatestServerPopup = ann;
-          const ov = document.getElementById('announcementPopupOverlay');
-          const isOpen = ov && (ov.classList.contains('open') || ov.style.display === 'flex');
-          const dismissed = localStorage.getItem('fobs_dismissed_popup_v2_' + ann.id) || localStorage.getItem('fobs_dismissed_popup_' + ann.id);
-          if (isOpen) {
-            applyPollUiToOverlay(ann);
-          } else if (!dismissed && typeof window.showAnnouncementPopup === 'function') {
-            window.showAnnouncementPopup(ann);
-            applyPollUiToOverlay(ann);
+          if (isIntroStillPlaying()) {
+            const waitTimer = setInterval(() => {
+              if (!isIntroStillPlaying()) {
+                clearInterval(waitTimer);
+                setTimeout(showPendingPollAfterIntro, 350);
+              }
+            }, 350);
+            setTimeout(() => { try { clearInterval(waitTimer); } catch (_) {} }, 25000);
+          } else {
+            showPendingPollAfterIntro();
           }
-          guardCloseFns();
         })
         .catch(() => {});
     };
+
+    if (typeof window.finishIntroAndShowApp === 'function' && !window.finishIntroAndShowApp._fobsPollWait) {
+      const origFinishIntro = window.finishIntroAndShowApp;
+      const wrappedFinishIntro = function () {
+        const res = origFinishIntro.apply(this, arguments);
+        setTimeout(showPendingPollAfterIntro, 350);
+        return res;
+      };
+      wrappedFinishIntro._fobsPollWait = true;
+      window.finishIntroAndShowApp = wrappedFinishIntro;
+    }
 
     const hookOverlayObserver = () => {
       const ov = document.getElementById('announcementPopupOverlay');
@@ -215,7 +258,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.6.1';
+  window.FOBS_LIVE_PATCH_VERSION = '3.6.2';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
