@@ -487,7 +487,161 @@ const subtitleService = require('./services/subtitleService');
 const adminService = require('./services/adminService');
 const autoImportService = require('./services/autoImportService');
 
-app.use(cors());
+const ALLOWED_API_HOSTS = new Set([
+  'localhost',
+  '127.0.0.1',
+  'fobstv.duckdns.org',
+  'www.fobstv.duckdns.org',
+  'fobstv.mediascopeit.tech',
+  'www.fobstv.mediascopeit.tech'
+]);
+
+const ALLOWED_API_ORIGINS = new Set([
+  'http://localhost',
+  'https://localhost',
+  'capacitor://localhost',
+  'ionic://localhost',
+  'http://localhost:7000',
+  'http://127.0.0.1:7000',
+  'https://fobstv.duckdns.org',
+  'http://fobstv.duckdns.org',
+  'https://www.fobstv.duckdns.org',
+  'https://fobstv.mediascopeit.tech',
+  'http://fobstv.mediascopeit.tech',
+  'https://www.fobstv.mediascopeit.tech',
+  'file://'
+]);
+
+function isAllowedOriginHeader(origin) {
+  if (!origin) return true;
+  const o = String(origin).trim();
+  if (ALLOWED_API_ORIGINS.has(o)) return true;
+  try {
+    const u = new URL(o);
+    return ALLOWED_API_HOSTS.has(u.hostname.toLowerCase());
+  } catch (_) {
+    return false;
+  }
+}
+
+function isAllowedRefererHeader(referer) {
+  if (!referer) return true;
+  try {
+    const u = new URL(String(referer).trim());
+    return ALLOWED_API_HOSTS.has(u.hostname.toLowerCase());
+  } catch (_) {
+    return false;
+  }
+}
+
+function getAllowedCorsOrigin(req) {
+  const origin = req && req.headers ? req.headers.origin : '';
+  if (origin && isAllowedOriginHeader(origin)) return origin;
+  return '';
+}
+
+function applySafeCorsHeaders(req, res) {
+  const allowed = getAllowedCorsOrigin(req);
+  if (allowed) {
+    res.setHeader('Access-Control-Allow-Origin', allowed);
+    res.setHeader('Vary', 'Origin');
+  }
+}
+
+app.use(cors({
+  origin: function (origin, callback) {
+    if (!origin || isAllowedOriginHeader(origin)) {
+      return callback(null, true);
+    }
+    return callback(null, false);
+  },
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'Range', 'Accept', 'Origin', 'X-Requested-With', 'X-FOBS-Client', 'X-Viewer-Id', 'X-App-Version', 'X-User-Id']
+}));
+
+// Global Security Headers + Anti-Scraping & Third-Party API Abuse Shield
+const _apiRateBuckets = new Map();
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, b] of _apiRateBuckets.entries()) {
+    if (now > b.resetAt) _apiRateBuckets.delete(k);
+  }
+}, 60000).unref();
+
+function checkApiRateLimit(ip, bucketKey, maxReq, windowMs) {
+  const key = `${bucketKey}:${ip}`;
+  const now = Date.now();
+  let b = _apiRateBuckets.get(key);
+  if (!b || now > b.resetAt) {
+    b = { count: 1, resetAt: now + windowMs };
+    _apiRateBuckets.set(key, b);
+    return true;
+  }
+  b.count++;
+  return b.count <= maxReq;
+}
+
+const SCRAPER_UA_REGEX = /curl\/|wget\/|python-requests|python-urllib|aiohttp|httpx|scrapy|puppeteer|playwright|selenium|headlesschrome|phantomjs|go-http-client|axios\/|node-fetch|undici|postmanruntime|insomnia|libwww-perl|httrack|webcopier|sqlmap|nikto/i;
+
+app.use((req, res, next) => {
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+
+  const p = req.path || '';
+  if (!p.startsWith('/api') && p !== '/health') {
+    return next();
+  }
+
+  const rawIp = String(req.headers['x-forwarded-for'] || req.ip || req.connection?.remoteAddress || '').split(',')[0].trim();
+  const isLocalServer = rawIp === '127.0.0.1' || rawIp === '::1' || rawIp === '::ffff:127.0.0.1';
+  if (isLocalServer) return next();
+
+  const origin = req.headers.origin || '';
+  const referer = req.headers.referer || '';
+  const secFetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+  const ua = String(req.headers['user-agent'] || '');
+
+  // 1. Block unauthorized Origin (blocks external sites like byzar.freedev.app)
+  if (origin && !isAllowedOriginHeader(origin)) {
+    return res.status(403).json({ success: false, error: 'Forbidden: unauthorized origin' });
+  }
+
+  // 2. Block unauthorized Referer
+  if (referer && !isAllowedRefererHeader(referer)) {
+    return res.status(403).json({ success: false, error: 'Forbidden: unauthorized referer' });
+  }
+
+  // 3. Block third-party sites that strip Referer (<meta name="referrer" content="no-referrer">)
+  if (secFetchSite === 'cross-site' && !origin && !referer) {
+    return res.status(403).json({ success: false, error: 'Forbidden: cross-site hotlinking blocked' });
+  }
+
+  // 4. Block automated scrapers / CLI tools / headless browsers
+  if (SCRAPER_UA_REGEX.test(ua)) {
+    return res.status(403).json({ success: false, error: 'Forbidden: automated scraping blocked' });
+  }
+
+  // 5. Per-IP Sliding-Window Rate Limiting
+  if (p === '/api/content') {
+    if (!checkApiRateLimit(rawIp, 'content', 15, 5 * 60 * 1000)) {
+      return res.status(429).json({ success: false, error: 'Too many requests' });
+    }
+  } else if (p.startsWith('/api/moviebox/stream') || p.startsWith('/api/subtitles')) {
+    if (!checkApiRateLimit(rawIp, 'mbstream', 80, 60 * 1000)) {
+      return res.status(429).json({ success: false, error: 'Too many requests' });
+    }
+  } else if (p.startsWith('/api/stream') || p.startsWith('/api/live-proxy') || p.startsWith('/api/speedo')) {
+    if (!checkApiRateLimit(rawIp, 'streamproxy', 200, 60 * 1000)) {
+      return res.status(429).json({ success: false, error: 'Too many requests' });
+    }
+  } else if (p.startsWith('/api/search') || p.startsWith('/api/media') || p.startsWith('/api/series')) {
+    if (!checkApiRateLimit(rawIp, 'catalog', 70, 60 * 1000)) {
+      return res.status(429).json({ success: false, error: 'Too many requests' });
+    }
+  }
+
+  next();
+});
 app.use(compression({
   threshold: 1024,
   level: 6,
@@ -2666,8 +2820,9 @@ async function streamMediaDirect(req, res, inputTargetUrl, mbContext = null) {
   }
 
   let targetUrl = inputTargetUrl || req.query.url;
+  const allowedOrigin = getAllowedCorsOrigin(req);
   const standardStreamCorsHeaders = {
-    'Access-Control-Allow-Origin': '*',
+    ...(allowedOrigin ? { 'Access-Control-Allow-Origin': allowedOrigin, 'Vary': 'Origin' } : {}),
     'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
     'Access-Control-Allow-Headers': 'Range, Content-Type, Accept, X-Requested-With, Origin, Authorization',
     'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges, Content-Type, X-Stream-Resolution',
@@ -3464,9 +3619,9 @@ app.all('/api/live-proxy', async (req, res) => {
   let targetUrl = req.query.url;
   if (!targetUrl) return res.status(400).send('Missing url parameter');
 
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  applySafeCorsHeaders(req, res);
   res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', '*');
+  res.setHeader('Access-Control-Allow-Headers', 'Range, Content-Type, Accept, Origin');
   res.setHeader('X-Accel-Buffering', 'no');
 
   if (req.method === 'OPTIONS') return res.status(200).end();
@@ -4048,12 +4203,14 @@ app.get('/api/download', async (req, res) => {
     }
 
     if (response.status === 416) {
-      res.writeHead(416, {
+      const h416 = {
         'Content-Type': response.headers['content-type'] || 'video/mp4',
         'Content-Range': response.headers['content-range'] || 'bytes */*',
-        'Content-Length': '0',
-        'Access-Control-Allow-Origin': '*'
-      });
+        'Content-Length': '0'
+      };
+      const ao416 = getAllowedCorsOrigin(req);
+      if (ao416) { h416['Access-Control-Allow-Origin'] = ao416; h416['Vary'] = 'Origin'; }
+      res.writeHead(416, h416);
       try { response.data.destroy(); } catch (e) { }
       return res.end();
     }
@@ -6754,7 +6911,7 @@ app.get('/api/bili/cached-mpd/:filename', (req, res) => {
   if (!mpd) {
     return res.status(404).send('MPD expired');
   }
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  applySafeCorsHeaders(req, res);
   res.setHeader('Content-Type', 'application/dash+xml');
   res.setHeader('Cache-Control', 'no-cache');
   res.send(mpd);
@@ -6814,7 +6971,7 @@ app.get('/api/speedo/playlist.m3u8', async (req, res) => {
       const abs = t.startsWith('http') ? t : new URL(t, baseUrl).href;
       return `/api/speedo/seg?url=${encodeURIComponent(abs)}`;
     }).join('\n');
-    res.setHeader('Access-Control-Allow-Origin', '*');
+    applySafeCorsHeaders(req, res);
     res.setHeader('Content-Type', 'application/vnd.apple.mpegurl');
     res.setHeader('Cache-Control', 'no-cache');
     res.send(rewritten);
@@ -6835,7 +6992,7 @@ app.get('/api/speedo/seg', async (req, res) => {
       },
       timeout: 20000
     });
-    res.setHeader('Access-Control-Allow-Origin', '*');
+    applySafeCorsHeaders(req, res);
     if (r.headers['content-type']) res.setHeader('Content-Type', r.headers['content-type']);
     if (r.headers['content-length']) res.setHeader('Content-Length', r.headers['content-length']);
     r.data.pipe(res);
@@ -6880,7 +7037,7 @@ app.get('/api/speedo/:id', async (req, res) => {
       const abs = t.startsWith('http') ? t : new URL(t, baseUrl).href;
       return `/api/speedo/playlist.m3u8?url=${encodeURIComponent(abs)}`;
     }).join('\n');
-    res.setHeader('Access-Control-Allow-Origin', '*');
+    applySafeCorsHeaders(req, res);
     res.setHeader('Content-Type', 'application/vnd.apple.mpegurl');
     res.setHeader('Cache-Control', 'no-cache');
     res.send(rewritten);
