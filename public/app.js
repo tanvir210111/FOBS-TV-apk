@@ -5785,7 +5785,9 @@ window.getMediaDisplayCountry = getMediaDisplayCountry;
       u.includes('autoembed') ||
       u.includes('multiembed') ||
       u.includes('vidsrc') ||
-      u.includes('streamimdb')
+      u.includes('streamimdb') ||
+      u.includes('content.st/e/') ||
+      u.includes('content.st/v/')
     );
 
     let initialUrl = null;

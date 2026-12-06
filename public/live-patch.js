@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.5.9 - Intercept HTMLMediaElement.src for Content.st Embed + Cache Bust + Notice Replies
+// FOBS TV Live OTA Patch v3.6.0 - Clear v83 Cache + Intercept Content.st Embed in openPlayer & HTMLMediaElement.src
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.5.9';
+  window.FOBS_LIVE_PATCH_VERSION = '3.6.0';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -3159,16 +3159,23 @@
     setTimeout(checkUserNotificationsAndUpdates, 2800);
   }
 
-  // 1r. Content.st Embed Player Support on Existing APKs (OTA v3.5.9 - Intercepts local playStreamUrl via HTMLMediaElement.src!)
-  if (window._fobsContentStPlayerVer !== '3.5.9') {
-    window._fobsContentStPlayerVer = '3.5.9';
+  // 1r. Content.st Embed Player Support on Existing APKs (OTA v3.6.0 - Busts fobs_tv_content_cache_v83 & Intercepts local playStreamUrl)
+  if (window._fobsContentStPlayerVer !== '3.6.0') {
+    window._fobsContentStPlayerVer = '3.6.0';
 
-    // Bust stale content cache once so newly synced content.st movies/series load immediately
+    // Bust stale fobs_tv_content_cache_v83 & old content caches once so newly synced content.st titles load immediately
     try {
-      if (localStorage.getItem('fobs_cst_cache_bust') !== '3.5.9') {
-        localStorage.removeItem('fobs_content_cache');
-        localStorage.removeItem('fobs_tv_content_cache_v1');
-        localStorage.setItem('fobs_cst_cache_bust', '3.5.9');
+      if (localStorage.getItem('fobs_cst_cache_bust') !== '3.6.0') {
+        Object.keys(localStorage).forEach(k => {
+          if (k && (k.startsWith('fobs_tv_content_cache') || k === 'fobs_content_cache' || k === 'fobs_tv_last_sync_time')) {
+            localStorage.removeItem(k);
+          }
+        });
+        localStorage.setItem('fobs_cst_cache_bust', '3.6.0');
+        setTimeout(() => {
+          if (typeof window.fetchAndRenderContent === 'function') window.fetchAndRenderContent(true);
+          else if (typeof window.loadContent === 'function') window.loadContent();
+        }, 400);
       }
     } catch (_) {}
 
