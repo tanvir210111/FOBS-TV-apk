@@ -233,7 +233,6 @@ function switchAdminTab(tabName) {
     requests: { title: 'User Requests & Pre-Bookings', sub: 'Viewer submitted requests for movies and series' },
     'latest-mb': { title: 'Latest MovieBox Add', sub: 'Real-time monitor of latest titles, new ongoing episodes & new dubbing on MovieBox' },
     'sub-sync-logs': { title: 'Auto & Manual Sync Logs', sub: 'See which user synced which drama/movie and exact seconds shifted' },
-    'donation-logs': { title: 'Donation Click Logs', sub: 'See which users opened Donation or copied the bKash number' },
     importer: { title: 'MovieBox 1-Click Importer', sub: 'Import trending titles with auto-renewing streams' },
     curator: { title: 'Top 30 Trending & Ranking Curator', sub: 'Manually sort and rank Top 30 Movies, Series, Anime & Home Screen in FOBS TV' },
     organize: { title: 'App Layout & Categories', sub: 'Dynamically control, reorder and customize homepage sections and categories' },
@@ -256,9 +255,6 @@ function switchAdminTab(tabName) {
       break;
     case 'sub-sync-logs':
       loadSubSyncLogsTab();
-      break;
-    case 'donation-logs':
-      loadDonationLogsTab();
       break;
     case 'movies':
       loadMovies();
@@ -5819,42 +5815,8 @@ function renderSubSyncLogsTable() {
   }).join('');
 }
 
-async function loadDonationLogsTab() {
-  try {
-    const res = await authFetch(`${API_BASE}/api/admin/activity/donation-logs`);
-    const data = await res.json();
-    const list = (data && data.success && Array.isArray(data.logs)) ? data.logs : [];
-    const badgeEl = document.getElementById('badge-donation-count');
-    if (badgeEl) badgeEl.textContent = String(list.length);
-    const tbody = document.getElementById('donationLogsBody');
-    if (!tbody) return;
-    if (list.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:30px; color:#94a3b8;">No donation clicks recorded yet.</td></tr>';
-      return;
-    }
-    tbody.innerHTML = list.map(l => {
-      const dt = l.at ? new Date(l.at).toLocaleString() : '—';
-      const userDisplay = l.userEmail ? `${l.userName} <span style="color:#94a3b8; font-size:11px;">(${l.userEmail})</span>` : (l.userName || 'Guest');
-      const actBadge = l.action === 'copy_bkash'
-        ? '<span style="padding:2px 8px; border-radius:99px; background:rgba(16,185,129,0.18); color:#34d399; font-size:11px;">Copied bKash Number</span>'
-        : '<span style="padding:2px 8px; border-radius:99px; background:rgba(226,19,110,0.2); color:#ff6b9d; font-size:11px;">Opened Donation</span>';
-      return `
-        <tr>
-          <td style="color:#fff; font-weight:600;">${userDisplay}</td>
-          <td>${actBadge}</td>
-          <td style="color:#cbd5e1;">${l.mediaTitle || '—'}</td>
-          <td style="font-size:11.5px; color:#94a3b8;">${dt}</td>
-        </tr>
-      `;
-    }).join('');
-  } catch (e) {
-    console.error('loadDonationLogsTab error:', e);
-  }
-}
-
 window.loadSubSyncLogsTab = loadSubSyncLogsTab;
 window.switchSubSyncSubTab = switchSubSyncSubTab;
-window.loadDonationLogsTab = loadDonationLogsTab;
 
 async function loadLatestMovieBoxAdd(force = false) {
   const grid = document.getElementById('latest-mb-grid');

@@ -1,6 +1,19 @@
-// FOBS TV Live OTA Patch v3.5.6 - Persistent Re-Bind (Immune to app.js Overwrite), Notice Replies, Request Popup
+// FOBS TV Live OTA Patch v3.5.7 - Remove Donation Button & Keep Auto/Manual Sync + Re-Bind
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.5.6';
+  window.FOBS_LIVE_PATCH_VERSION = '3.5.7';
+  try {
+    if (!document.getElementById('fobsHideDonationStyle')) {
+      const ds = document.createElement('style');
+      ds.id = 'fobsHideDonationStyle';
+      ds.textContent = '#btnDonateSupport, #fobsDonationModal { display: none !important; }';
+      (document.head || document.documentElement).appendChild(ds);
+    }
+    const existingDn = document.getElementById('btnDonateSupport');
+    if (existingDn) existingDn.remove();
+    const existingDm = document.getElementById('fobsDonationModal');
+    if (existingDm) existingDm.remove();
+    window.openDonationModal = function () {};
+  } catch (_) {}
   try {
     if (localStorage.getItem('fobs_cst_map') || localStorage.getItem('fobs_cst_cache_bust')) {
       localStorage.removeItem('fobs_cst_map');
@@ -672,16 +685,8 @@
         ms.innerHTML = '<i class="fa-solid fa-sliders" style="color: #38bdf8;"></i><span>Manual Sync</span>';
         reportBtn.parentNode.insertBefore(ms, reportBtn.nextSibling);
       }
-      if (!document.getElementById('btnDonateSupport')) {
-        const dn = document.createElement('button');
-        dn.className = 'action-strip-btn';
-        dn.id = 'btnDonateSupport';
-        dn.setAttribute('onclick', 'openDonationModal()');
-        dn.style.cssText = 'background: rgba(226, 19, 110, 0.14); border-color: rgba(226, 19, 110, 0.4);';
-        dn.innerHTML = '<i class="fa-solid fa-heart" style="color: #e2136e;"></i><span style="color: #ff6b9d; font-weight: 600;">Donation</span>';
-        const afterEl = document.getElementById('btnSubManualSync') || reportBtn;
-        afterEl.parentNode.insertBefore(dn, afterEl.nextSibling);
-      }
+      const dnEl = document.getElementById('btnDonateSupport');
+      if (dnEl) dnEl.remove();
     };
     injectActionStripBtns();
     setTimeout(injectActionStripBtns, 1000);
@@ -2294,16 +2299,8 @@
         ms.innerHTML = '<i class="fa-solid fa-sliders" style="color: #38bdf8;"></i><span>Manual Sync</span>';
         reportBtn.parentNode.insertBefore(ms, reportBtn.nextSibling);
       }
-      if (!document.getElementById('btnDonateSupport')) {
-        const dn = document.createElement('button');
-        dn.className = 'action-strip-btn';
-        dn.id = 'btnDonateSupport';
-        dn.setAttribute('onclick', 'openDonationModal()');
-        dn.style.cssText = 'background: rgba(226, 19, 110, 0.14); border-color: rgba(226, 19, 110, 0.4);';
-        dn.innerHTML = '<i class="fa-solid fa-heart" style="color: #e2136e;"></i><span style="color: #ff6b9d; font-weight: 600;">Donation</span>';
-        const afterEl = document.getElementById('btnSubManualSync') || reportBtn;
-        afterEl.parentNode.insertBefore(dn, afterEl.nextSibling);
-      }
+      const dnEl = document.getElementById('btnDonateSupport');
+      if (dnEl) dnEl.remove();
     };
     injectActionStripBtns();
     setTimeout(injectActionStripBtns, 1000);
