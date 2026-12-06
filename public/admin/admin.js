@@ -511,7 +511,9 @@ function renderMoviesTable(moviesList) {
       <td>
         ${m.isComingSoon || (!m.streamUrl && (!m.servers || m.servers.length === 0))
           ? '<span class="badge-tag coming-soon"><i class="fa-solid fa-hourglass-half"></i> Coming Soon</span>'
-          : `<span class="badge-tag permanent" style="background: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.3);"><i class="fa-solid fa-shield-check"></i> ${m.streamUrl && (m.streamUrl.includes('hakunaymatata') || m.streamUrl.includes('moviebox') || m.streamUrl.includes('bcdn')) ? 'CDN' : 'Permanent'}</span>`
+          : (String(m.streamUrl || '').includes('content.st/e/') || m.contentStCode
+            ? `<span class="badge-tag permanent" style="background: rgba(163, 230, 53, 0.18); color: #a3e635; border: 1px solid rgba(163, 230, 53, 0.4);"><i class="fa-solid fa-sack-dollar"></i> Content.st</span>`
+            : `<span class="badge-tag permanent" style="background: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.3);"><i class="fa-solid fa-shield-check"></i> ${m.streamUrl && (m.streamUrl.includes('hakunaymatata') || m.streamUrl.includes('moviebox') || m.streamUrl.includes('bcdn')) ? 'CDN' : 'Permanent'}</span>`)
         }
       </td>
       <td class="row-actions">
@@ -843,6 +845,9 @@ function renderSeriesTable(seriesList) {
               (Array.isArray(s.seasons) && s.seasons.some(sn => Array.isArray(sn.episodes) && sn.episodes.length > 0));
             if (s.isComingSoon || !hasEps) {
               return '<span class="badge-tag coming-soon"><i class="fa-solid fa-hourglass-half"></i> Coming Soon</span>';
+            }
+            if (s.contentStSynced || (s.streamUrl && s.streamUrl.includes('content.st/e/'))) {
+              return '<span class="badge-tag permanent" style="background: rgba(163, 230, 53, 0.18); color: #a3e635; border: 1px solid rgba(163, 230, 53, 0.4);"><i class="fa-solid fa-sack-dollar"></i> Content.st</span>';
             }
             const isCDN = s.streamUrl && (s.streamUrl.includes('hakunaymatata') || s.streamUrl.includes('moviebox') || s.streamUrl.includes('bcdn'));
             return `<span class="badge-tag permanent" style="background: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.3);"><i class="fa-solid fa-shield-check"></i> ${isCDN ? 'Permanent (CDN)' : 'Permanent'}</span>`;
@@ -5863,6 +5868,48 @@ window.switchSubSyncSubTab = switchSubSyncSubTab;
 window.loadDonationLogsTab = loadDonationLogsTab;
 
 let _cstPollTimer = null;
+state.cstHistory = [];
+
+function renderContentStHistory() {
+  const tbody = document.getElementById('cstHistoryBody');
+  if (!tbody) return;
+  const q = (document.getElementById('cstHistorySearch')?.value || '').trim().toLowerCase();
+  const list = (state.cstHistory || []).filter(h => {
+    if (!q) return true;
+    return `${h.title} ${h.category} ${h.fileCode} ${h.type}`.toLowerCase().includes(q);
+  });
+  if (list.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:28px; color:#94a3b8;">No movies or series uploaded to content.st yet.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = list.map(h => {
+    const dt = h.syncedAt ? new Date(h.syncedAt).toLocaleString() : '—';
+    const stBadge = h.remoteStatus === 'ready'
+      ? '<span class="badge-tag" style="background:rgba(16,185,129,0.18); color:#34d399;">Ready</span>'
+      : (h.remoteStatus === 'processing'
+        ? '<span class="badge-tag" style="background:rgba(251,191,36,0.18); color:#fbbf24;">Processing</span>'
+        : `<span class="badge-tag">${escapeHtml(h.remoteStatus || 'Synced')}</span>`);
+    const typeText = h.type === 'series'
+      ? `<span class="badge-tag quality">Series (${h.episodesSynced}/${h.episodesTotal} Eps)</span>`
+      : '<span class="badge-tag">Movie</span>';
+    return `
+      <tr>
+        <td><img class="table-poster" src="${h.poster || 'assets/fobs_logo.png'}" onerror="this.src='assets/fobs_logo.png'" alt=""></td>
+        <td>
+          <div class="table-title-bold">${escapeHtml(h.title)}</div>
+          <div class="table-meta-sub">${escapeHtml(h.category || '')}</div>
+        </td>
+        <td>${typeText}</td>
+        <td><a href="${h.embedUrl}" target="_blank" style="color:#38bdf8; font-family:monospace; font-size:12px;">${escapeHtml(h.fileCode || '—')}</a></td>
+        <td>${stBadge}</td>
+        <td style="font-weight:800; color:#a3e635; font-size:14px;"><i class="fa-solid fa-eye" style="margin-right:4px;"></i> ${(Number(h.views || 0)).toLocaleString()}</td>
+        <td style="font-size:11.5px; color:#94a3b8;">${dt}</td>
+      </tr>
+    `;
+  }).join('');
+}
+window.renderContentStHistory = renderContentStHistory;
+
 async function loadContentStTab() {
   try {
     const res = await authFetch(`${API_BASE}/api/admin/content-st/status`);
@@ -5897,6 +5944,8 @@ async function loadContentStTab() {
       const err = d.stats && d.stats.lastError ? `<div style="color:#f87171;margin-top:4px;">Last Error: ${escapeHtml(d.stats.lastError)}</div>` : '';
       infoEl.innerHTML = `${cur}${st}${err}`;
     }
+    state.cstHistory = Array.isArray(d.history) ? d.history : [];
+    renderContentStHistory();
     if (d.isQueueRunning) {
       clearTimeout(_cstPollTimer);
       _cstPollTimer = setTimeout(() => {

@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.5.7 - Content.st Embed Player + Persistent Re-Bind + Notice Replies + Fast WiFi
+// FOBS TV Live OTA Patch v3.5.8 - Prefer Content.st Embed Player + Persistent Re-Bind + Notice Replies
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.5.7';
+  window.FOBS_LIVE_PATCH_VERSION = '3.5.8';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -3159,13 +3159,22 @@
     setTimeout(checkUserNotificationsAndUpdates, 2800);
   }
 
-  // 1r. Content.st Embed Player Support on Existing APKs (OTA v3.5.7)
-  if (window._fobsContentStPlayerVer !== '3.5.7') {
-    window._fobsContentStPlayerVer = '3.5.7';
+  // 1r. Content.st Embed Player Support on Existing APKs (OTA v3.5.8)
+  if (window._fobsContentStPlayerVer !== '3.5.8') {
+    window._fobsContentStPlayerVer = '3.5.8';
     const rebindContentStPlayer = () => {
-      if (typeof window.playStreamUrl === 'function' && !window.playStreamUrl._fobsCst357) {
+      if (typeof window.playStreamUrl === 'function' && !window.playStreamUrl._fobsCst358) {
         const _origPlay = window.playStreamUrl;
         const wrappedPlay = async function (url, audioIndex = null, seekTime = null) {
+          try {
+            const ep = window.appState?.currentEpisode;
+            const curM = window.appState?.currentMedia;
+            const cstUrl = (ep && (ep.contentStEmbedUrl || (String(ep.streamUrl || '').includes('content.st/e/') ? ep.streamUrl : '')))
+              || (!ep && curM && (curM.contentStEmbedUrl || (String(curM.streamUrl || '').includes('content.st/e/') ? curM.streamUrl : '')));
+            if (cstUrl && String(url || '').indexOf('content.st/e/') === -1) {
+              url = cstUrl;
+            }
+          } catch (_) {}
           if (typeof url === 'string' && (url.includes('content.st/e/') || url.includes('content.st/v/'))) {
             const loader = document.getElementById('videoLoader');
             const videoPlayer = document.getElementById('mainVideoPlayer');
@@ -3204,7 +3213,7 @@
           }
           return _origPlay.apply(this, arguments);
         };
-        wrappedPlay._fobsCst357 = true;
+        wrappedPlay._fobsCst358 = true;
         window.playStreamUrl = wrappedPlay;
       }
     };

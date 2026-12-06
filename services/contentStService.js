@@ -230,6 +230,8 @@ class ContentStService {
       item.contentStCode = res.file_code;
       item.contentStEmbedUrl = res.embedUrl;
       item.streamUrl = res.embedUrl;
+      item.directStreamUrl = '';
+      item.contentStSyncedAt = new Date().toISOString();
       item.servers = [{ name: 'FOBS Player (HD)', url: res.embedUrl, quality: 'HD', isEmbed: true, isContentSt: true }];
       item.updatedAt = new Date().toISOString();
       uploadedCount = 1;
@@ -258,6 +260,8 @@ class ContentStService {
           ep.contentStCode = res.file_code;
           ep.contentStEmbedUrl = res.embedUrl;
           ep.streamUrl = res.embedUrl;
+          ep.directStreamUrl = '';
+          ep.contentStSyncedAt = new Date().toISOString();
           ep.servers = [{ name: 'FOBS Player (HD)', url: res.embedUrl, quality: 'HD', isEmbed: true, isContentSt: true }];
           uploadedCount++;
           this.stats.uploadedEpisodes++;
@@ -359,25 +363,111 @@ class ContentStService {
     }
   }
 
+  async getRemoteFilesMap() {
+    const map = new Map();
+    try {
+      for (let page = 1; page <= 5; page++) {
+        const res = await axios.get(`${API_BASE}/file/list`, {
+          headers: this._headers(),
+          params: { page, per_page: 100 },
+          timeout: 12000
+        });
+        const files = res.data?.result?.files || [];
+        for (const f of files) {
+          if (f && f.file_code) map.set(String(f.file_code), f);
+        }
+        const totalPages = parseInt(res.data?.result?.pages || 1, 10) || 1;
+        if (page >= totalPages || files.length === 0) break;
+      }
+    } catch (e) {
+      console.warn('[ContentSt] getRemoteFilesMap warning:', e.message);
+    }
+    return map;
+  }
+
   async getStatus() {
     this.settings = this._loadSettings();
     const content = adminService.readContent();
+    const [account, remoteFilesMap] = await Promise.all([
+      this.getAccountInfo(),
+      this.getRemoteFilesMap()
+    ]);
+
+    const extractCode = (u) => {
+      const m = String(u || '').match(/content\.st\/(?:e|v)\/([a-zA-Z0-9_-]+)/i);
+      return m ? m[1] : '';
+    };
+
     let eligibleMovies = 0, syncedMovies = 0, eligibleSeries = 0, syncedSeries = 0;
+    const history = [];
+
     for (const m of (content.movies || [])) {
-      if (isEligibleForContentSt(m)) {
-        eligibleMovies++;
-        if (String(m.streamUrl || '').includes('content.st/e/')) syncedMovies++;
+      const isElig = isEligibleForContentSt(m);
+      if (isElig) eligibleMovies++;
+      const code = m.contentStCode || extractCode(m.streamUrl);
+      if (code) {
+        if (isElig) syncedMovies++;
+        const rf = remoteFilesMap.get(code);
+        history.push({
+          id: m.id,
+          type: 'movie',
+          title: m.title,
+          poster: m.poster || '',
+          category: m.category || '',
+          fileCode: code,
+          embedUrl: `https://content.st/e/${code}`,
+          episodesSynced: 1,
+          episodesTotal: 1,
+          views: rf ? Number(rf.views || 0) : 0,
+          remoteStatus: rf ? (rf.status || 'ready') : 'synced',
+          syncedAt: (rf && rf.uploaded) || m.contentStSyncedAt || m.updatedAt || ''
+        });
       }
     }
+
     for (const s of (content.series || [])) {
-      if (isEligibleForContentSt(s)) {
-        eligibleSeries++;
-        const seasons = Array.isArray(s.seasons) && s.seasons.length > 0 ? s.seasons : [{ episodes: s.episodes || [] }];
-        const allSynced = seasons.every(se => (se.episodes || []).length > 0 && (se.episodes || []).every(ep => String(ep.streamUrl || '').includes('content.st/e/')));
-        if (allSynced) syncedSeries++;
+      const isElig = isEligibleForContentSt(s);
+      if (isElig) eligibleSeries++;
+      const seasons = Array.isArray(s.seasons) && s.seasons.length > 0 ? s.seasons : [{ episodes: s.episodes || [] }];
+      let totalEps = 0, syncedEps = 0, totalViews = 0;
+      let firstCode = '', latestAt = s.updatedAt || '', lastStatus = 'ready';
+      for (const se of seasons) {
+        for (const ep of (se.episodes || [])) {
+          totalEps++;
+          const code = ep.contentStCode || extractCode(ep.streamUrl);
+          if (code) {
+            syncedEps++;
+            if (!firstCode) firstCode = code;
+            const rf = remoteFilesMap.get(code);
+            if (rf) {
+              totalViews += Number(rf.views || 0);
+              if (rf.uploaded && (!latestAt || rf.uploaded > latestAt)) latestAt = rf.uploaded;
+              if (rf.status === 'processing') lastStatus = 'processing';
+            }
+          }
+        }
+      }
+      if (syncedEps > 0) {
+        if (isElig && syncedEps >= totalEps) syncedSeries++;
+        history.push({
+          id: s.id,
+          type: 'series',
+          title: s.title,
+          poster: s.poster || '',
+          category: s.category || '',
+          fileCode: firstCode,
+          embedUrl: firstCode ? `https://content.st/e/${firstCode}` : '',
+          episodesSynced: syncedEps,
+          episodesTotal: totalEps,
+          views: totalViews,
+          remoteStatus: lastStatus,
+          syncedAt: latestAt
+        });
       }
     }
-    const account = await this.getAccountInfo();
+
+    history.sort((a, b) => new Date(b.syncedAt || 0).getTime() - new Date(a.syncedAt || 0).getTime());
+
     return {
       success: true,
       enabled: this.settings.enabled,
@@ -389,7 +479,8 @@ class ContentStService {
       queueLength: this.queue.length,
       currentTask: this.currentTask,
       stats: this.stats,
-      counts: { eligibleMovies, syncedMovies, eligibleSeries, syncedSeries }
+      counts: { eligibleMovies, syncedMovies, eligibleSeries, syncedSeries },
+      history
     };
   }
 }
