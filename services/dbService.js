@@ -109,7 +109,8 @@ setInterval(() => {
   }
 }, 10000);
 
-const DIRECT_MESSAGES_FILE = path.join(DATA_DIR, 'user_direct_messages.json');
+const DM_DATA_DIR = path.join(__dirname, '..', 'data');
+const DIRECT_MESSAGES_FILE = path.join(DM_DATA_DIR, 'user_direct_messages.json');
 
 function readDirectMessages() {
   try {
@@ -123,7 +124,7 @@ function readDirectMessages() {
 
 function writeDirectMessages(list) {
   try {
-    if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+    if (!fs.existsSync(DM_DATA_DIR)) fs.mkdirSync(DM_DATA_DIR, { recursive: true });
     fs.writeFileSync(DIRECT_MESSAGES_FILE, JSON.stringify((list || []).slice(0, 500), null, 2));
   } catch (_) {}
 }
