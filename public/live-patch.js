@@ -1,6 +1,228 @@
-// FOBS TV Live OTA Patch v3.6.1 - Content.st Map + Cache Bust + Intercept openPlayer & HTMLMediaElement.src
+// FOBS TV Live OTA Patch v3.6.2 - Isolated Top-Level Content.st Interception + Map + Cache Bust
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.6.1';
+  try {
+    if (window._fobsContentStPlayerVer === '3.6.2') return;
+    window._fobsContentStPlayerVer = '3.6.2';
+
+    if (!window._fobsContentStMap) {
+      window._fobsContentStMap = { byId: {}, bySubject: {} };
+      try {
+        const rawMap = localStorage.getItem('fobs_cst_map');
+        if (rawMap) {
+          const parsedMap = JSON.parse(rawMap);
+          if (parsedMap && parsedMap.byId && parsedMap.bySubject) {
+            window._fobsContentStMap = parsedMap;
+          }
+        }
+      } catch (_) {}
+    }
+
+    const hydrateContentCatalog = (map) => {
+      try {
+        if (!map || !window.appState || !window.appState.content) return;
+        const cleanSub = (id) => String(id || '').replace(/^mb-[sm]-/i, '').replace(/-hindi$/i, '').trim();
+        (window.appState.content.movies || []).forEach(m => {
+          if (!m) return;
+          const u = (m.id && map.byId[String(m.id)]) || map.bySubject[cleanSub(m.subjectId || m.mbSubjectId || m.id)];
+          if (u) {
+            m.contentStEmbedUrl = u;
+            m.streamUrl = u;
+          }
+        });
+        (window.appState.content.series || []).forEach(s => {
+          if (!s) return;
+          const sub = cleanSub(s.subjectId || s.mbSubjectId || s.id);
+          const seasons = Array.isArray(s.seasons) && s.seasons.length > 0
+            ? s.seasons
+            : (Array.isArray(s.episodes) ? [{ seasonNumber: 1, episodes: s.episodes }] : []);
+          seasons.forEach((seObj, sIdx) => {
+            const sNum = seObj?.seasonNumber || (sIdx + 1);
+            (seObj?.episodes || []).forEach((ep, eIdx) => {
+              if (!ep) return;
+              const eNum = ep.episode ?? ep.episodeNumber ?? ep.number ?? (eIdx + 1);
+              const u = (s.id && map.byId[`${s.id}:${sNum}:${eNum}`]) || (sub && map.bySubject[`${sub}:${sNum}:${eNum}`]);
+              if (u) {
+                ep.contentStEmbedUrl = u;
+                ep.streamUrl = u;
+              }
+            });
+          });
+        });
+      } catch (_) {}
+    };
+
+    const refreshContentStMap = () => {
+      try {
+        let apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
+        if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
+        window._fobsContentStMapPromise = fetch(`${apiBase}/api/content-st/map?_t=${Date.now()}`, { cache: 'no-store' })
+          .then(r => (r && r.ok ? r.json() : null))
+          .then(d => {
+            if (d && d.ok && d.byId && d.bySubject) {
+              window._fobsContentStMap = { byId: d.byId, bySubject: d.bySubject };
+              try { localStorage.setItem('fobs_cst_map', JSON.stringify(window._fobsContentStMap)); } catch (_) {}
+              hydrateContentCatalog(window._fobsContentStMap);
+            }
+            return window._fobsContentStMap;
+          })
+          .catch(() => window._fobsContentStMap);
+      } catch (_) {}
+    };
+    refreshContentStMap();
+
+    try {
+      if (localStorage.getItem('fobs_cst_cache_bust') !== '3.6.2') {
+        Object.keys(localStorage).forEach(k => {
+          if (k && (k.startsWith('fobs_tv_content_cache') || k === 'fobs_content_cache' || k === 'fobs_tv_last_sync_time')) {
+            localStorage.removeItem(k);
+          }
+        });
+        localStorage.setItem('fobs_cst_cache_bust', '3.6.2');
+        setTimeout(() => {
+          if (typeof window.fetchAndRenderContent === 'function') window.fetchAndRenderContent(true);
+          else if (typeof window.loadContent === 'function') window.loadContent();
+        }, 400);
+      }
+    } catch (_) {}
+
+    const activateContentStIframe = (cstUrl) => {
+      const loader = document.getElementById('videoLoader');
+      const videoPlayer = document.getElementById('mainVideoPlayer');
+      const embedFrame = document.getElementById('mainEmbedPlayer');
+      if (!embedFrame) return false;
+      if (videoPlayer) {
+        videoPlayer._ignoreErrors = true;
+        try { videoPlayer.pause(); } catch (_) {}
+        videoPlayer.style.display = 'none';
+        videoPlayer.removeAttribute('src');
+      }
+      const vc = document.getElementById('videoContainer');
+      if (vc) vc.classList.add('has-iframe-active');
+      const lsUi = document.getElementById('landscapePlayerUI');
+      if (lsUi) { lsUi.classList.add('is-iframe-hidden'); lsUi.style.display = 'none'; }
+      ['playerGestureHud', 'doubleTapLeft', 'doubleTapRight', 'playerBrightnessOverlay', 'playerTapDetector'].forEach(eid => {
+        const el = document.getElementById(eid);
+        if (el) el.style.display = 'none';
+      });
+      embedFrame.setAttribute('allow', 'autoplay; fullscreen; picture-in-picture; encrypted-media');
+      embedFrame.setAttribute('allowfullscreen', 'true');
+      embedFrame.style.display = 'block';
+      if (embedFrame.src !== cstUrl) embedFrame.src = cstUrl;
+      const topHeader = document.getElementById('playerTopHeader');
+      if (topHeader) { topHeader.style.display = 'flex'; topHeader.classList.remove('controls-hidden'); }
+      if (loader) loader.classList.remove('active');
+      return true;
+    };
+
+    const getActiveContentStUrl = (rawUrl) => {
+      const rawStr = typeof rawUrl === 'string' ? rawUrl : '';
+      if (rawStr && (rawStr.includes('content.st/e/') || rawStr.includes('content.st/v/'))) {
+        return rawStr;
+      }
+      try {
+        const ep = window.appState?.currentEpisode;
+        const curM = window.appState?.currentMedia;
+        if (ep && (ep.contentStEmbedUrl || String(ep.streamUrl || '').includes('content.st/e/'))) {
+          return ep.contentStEmbedUrl || ep.streamUrl;
+        }
+        if (!ep && curM && (curM.contentStEmbedUrl || String(curM.streamUrl || '').includes('content.st/e/'))) {
+          return curM.contentStEmbedUrl || curM.streamUrl;
+        }
+        const map = window._fobsContentStMap;
+        if (map && map.byId && map.bySubject) {
+          if (rawStr.includes('/api/moviebox/stream')) {
+            try {
+              const uObj = new URL(rawStr, window.location.origin);
+              const qId = String(uObj.searchParams.get('id') || '').replace(/^mb-[sm]-/i, '').replace(/-hindi$/i, '').trim();
+              const qSe = uObj.searchParams.get('se') || '0';
+              const qEp = uObj.searchParams.get('ep') || '0';
+              if (qId) {
+                if (map.bySubject[`${qId}:${qSe}:${qEp}`]) return map.bySubject[`${qId}:${qSe}:${qEp}`];
+                if (qSe === '0' && qEp === '0' && map.bySubject[qId]) return map.bySubject[qId];
+              }
+            } catch (_) {}
+          }
+          if (curM && ep) {
+            const sNum = window.appState?.currentSeason || 1;
+            const eNum = ep.episode ?? ep.episodeNumber ?? ep.number ?? ((window.appState?.currentEpisodeIndex || 0) + 1);
+            const sub = String(curM.subjectId || curM.mbSubjectId || curM.id || '').replace(/^mb-[sm]-/i, '').replace(/-hindi$/i, '').trim();
+            if (curM.id && map.byId[`${curM.id}:${sNum}:${eNum}`]) return map.byId[`${curM.id}:${sNum}:${eNum}`];
+            if (sub && map.bySubject[`${sub}:${sNum}:${eNum}`]) return map.bySubject[`${sub}:${sNum}:${eNum}`];
+          } else if (curM && !ep) {
+            if (curM.id && map.byId[String(curM.id)]) return map.byId[String(curM.id)];
+            const sub = String(curM.subjectId || curM.mbSubjectId || curM.id || '').replace(/^mb-[sm]-/i, '').replace(/-hindi$/i, '').trim();
+            if (sub && map.bySubject[sub]) return map.bySubject[sub];
+          }
+        }
+      } catch (_) {}
+      return '';
+    };
+
+    try {
+      const desc = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src');
+      if (desc && desc.set && !desc.set._fobsCst359) {
+        const origSet = desc.set;
+        const patchedSet = function (val) {
+          if (this && this.id === 'mainVideoPlayer' && val) {
+            const rawVal = String(val);
+            const cstUrl = getActiveContentStUrl(rawVal);
+            if (cstUrl) {
+              activateContentStIframe(cstUrl);
+              return;
+            }
+            if (window._fobsContentStMapPromise && rawVal.includes('/api/moviebox/stream')) {
+              const targetEl = this;
+              window._fobsContentStMapPromise.then(() => {
+                const po = document.getElementById('playerOverlay');
+                if (!po || !po.classList.contains('open')) return;
+                const delayedUrl = getActiveContentStUrl(rawVal);
+                if (delayedUrl && targetEl && targetEl.id === 'mainVideoPlayer') {
+                  activateContentStIframe(delayedUrl);
+                }
+              }).catch(() => {});
+            }
+          }
+          return origSet.call(this, val);
+        };
+        patchedSet._fobsCst359 = true;
+        Object.defineProperty(HTMLMediaElement.prototype, 'src', {
+          get: desc.get,
+          set: patchedSet,
+          configurable: true
+        });
+      }
+    } catch (_) {}
+
+    const rebindContentStPlayer = () => {
+      if (typeof window.playStreamUrl === 'function' && !window.playStreamUrl._fobsCst359) {
+        const _origPlay = window.playStreamUrl;
+        const wrappedPlay = async function (url, audioIndex = null, seekTime = null) {
+          const cstUrl = getActiveContentStUrl(url);
+          if (cstUrl) {
+            if (typeof window.isUserLoggedIn === 'function' && !window.isUserLoggedIn()) {
+              if (window.appState) window.appState.pendingPlay = { url: cstUrl, audioIndex, seekTime };
+              if (typeof window.openSimpleLoginModal === 'function') window.openSimpleLoginModal();
+              const loader = document.getElementById('videoLoader');
+              if (loader) loader.classList.remove('active');
+              return;
+            }
+            if (activateContentStIframe(cstUrl)) return;
+          }
+          return _origPlay.apply(this, arguments);
+        };
+        wrappedPlay._fobsCst359 = true;
+        window.playStreamUrl = wrappedPlay;
+      }
+    };
+    rebindContentStPlayer();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', rebindContentStPlayer);
+    setTimeout(rebindContentStPlayer, 350);
+    setTimeout(rebindContentStPlayer, 1300);
+  } catch (_) {}
+})();
+
+(function () {
+  window.FOBS_LIVE_PATCH_VERSION = '3.6.2';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -3157,230 +3379,5 @@
     };
 
     setTimeout(checkUserNotificationsAndUpdates, 2800);
-  }
-
-  // 1r. Content.st Embed Player Support on Existing APKs (OTA v3.6.1 - Fast /api/content-st/map + Cache Bust + Local Interception)
-  if (window._fobsContentStPlayerVer !== '3.6.1') {
-    window._fobsContentStPlayerVer = '3.6.1';
-
-    // Load cached Content.st map synchronously, then refresh lightweight map (<2KB) in background
-    if (!window._fobsContentStMap) {
-      window._fobsContentStMap = { byId: {}, bySubject: {} };
-      try {
-        const rawMap = localStorage.getItem('fobs_cst_map');
-        if (rawMap) {
-          const parsedMap = JSON.parse(rawMap);
-          if (parsedMap && parsedMap.byId && parsedMap.bySubject) {
-            window._fobsContentStMap = parsedMap;
-          }
-        }
-      } catch (_) {}
-    }
-
-    const hydrateContentCatalog = (map) => {
-      try {
-        if (!map || !window.appState || !window.appState.content) return;
-        const cleanSub = (id) => String(id || '').replace(/^mb-[sm]-/i, '').replace(/-hindi$/i, '').trim();
-        (window.appState.content.movies || []).forEach(m => {
-          if (!m) return;
-          const u = (m.id && map.byId[String(m.id)]) || map.bySubject[cleanSub(m.subjectId || m.mbSubjectId || m.id)];
-          if (u) {
-            m.contentStEmbedUrl = u;
-            m.streamUrl = u;
-          }
-        });
-        (window.appState.content.series || []).forEach(s => {
-          if (!s) return;
-          const sub = cleanSub(s.subjectId || s.mbSubjectId || s.id);
-          const seasons = Array.isArray(s.seasons) && s.seasons.length > 0
-            ? s.seasons
-            : (Array.isArray(s.episodes) ? [{ seasonNumber: 1, episodes: s.episodes }] : []);
-          seasons.forEach((seObj, sIdx) => {
-            const sNum = seObj?.seasonNumber || (sIdx + 1);
-            (seObj?.episodes || []).forEach((ep, eIdx) => {
-              if (!ep) return;
-              const eNum = ep.episode ?? ep.episodeNumber ?? ep.number ?? (eIdx + 1);
-              const u = (s.id && map.byId[`${s.id}:${sNum}:${eNum}`]) || (sub && map.bySubject[`${sub}:${sNum}:${eNum}`]);
-              if (u) {
-                ep.contentStEmbedUrl = u;
-                ep.streamUrl = u;
-              }
-            });
-          });
-        });
-      } catch (_) {}
-    };
-
-    const refreshContentStMap = () => {
-      try {
-        const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
-        window._fobsContentStMapPromise = fetch(`${apiBase}/api/content-st/map?_t=${Date.now()}`, { cache: 'no-store' })
-          .then(r => (r && r.ok ? r.json() : null))
-          .then(d => {
-            if (d && d.ok && d.byId && d.bySubject) {
-              window._fobsContentStMap = { byId: d.byId, bySubject: d.bySubject };
-              try { localStorage.setItem('fobs_cst_map', JSON.stringify(window._fobsContentStMap)); } catch (_) {}
-              hydrateContentCatalog(window._fobsContentStMap);
-            }
-            return window._fobsContentStMap;
-          })
-          .catch(() => window._fobsContentStMap);
-      } catch (_) {}
-    };
-    refreshContentStMap();
-
-    // Bust stale fobs_tv_content_cache_v83 & old content caches once so newly synced content.st titles load immediately
-    try {
-      if (localStorage.getItem('fobs_cst_cache_bust') !== '3.6.1') {
-        Object.keys(localStorage).forEach(k => {
-          if (k && (k.startsWith('fobs_tv_content_cache') || k === 'fobs_content_cache' || k === 'fobs_tv_last_sync_time')) {
-            localStorage.removeItem(k);
-          }
-        });
-        localStorage.setItem('fobs_cst_cache_bust', '3.6.1');
-        setTimeout(() => {
-          if (typeof window.fetchAndRenderContent === 'function') window.fetchAndRenderContent(true);
-          else if (typeof window.loadContent === 'function') window.loadContent();
-        }, 400);
-      }
-    } catch (_) {}
-
-    const activateContentStIframe = (cstUrl) => {
-      const loader = document.getElementById('videoLoader');
-      const videoPlayer = document.getElementById('mainVideoPlayer');
-      const embedFrame = document.getElementById('mainEmbedPlayer');
-      if (!embedFrame) return false;
-      if (videoPlayer) {
-        videoPlayer._ignoreErrors = true;
-        try { videoPlayer.pause(); } catch (_) {}
-        videoPlayer.style.display = 'none';
-        videoPlayer.removeAttribute('src');
-      }
-      const vc = document.getElementById('videoContainer');
-      if (vc) vc.classList.add('has-iframe-active');
-      const lsUi = document.getElementById('landscapePlayerUI');
-      if (lsUi) { lsUi.classList.add('is-iframe-hidden'); lsUi.style.display = 'none'; }
-      ['playerGestureHud', 'doubleTapLeft', 'doubleTapRight', 'playerBrightnessOverlay'].forEach(eid => {
-        const el = document.getElementById(eid);
-        if (el) el.style.display = 'none';
-      });
-      embedFrame.setAttribute('allow', 'autoplay; fullscreen; picture-in-picture; encrypted-media');
-      embedFrame.setAttribute('allowfullscreen', 'true');
-      embedFrame.style.display = 'block';
-      if (embedFrame.src !== cstUrl) embedFrame.src = cstUrl;
-      const topHeader = document.getElementById('playerTopHeader');
-      if (topHeader) { topHeader.style.display = 'flex'; topHeader.classList.remove('controls-hidden'); }
-      if (loader) loader.classList.remove('active');
-      return true;
-    };
-
-    const getActiveContentStUrl = (rawUrl) => {
-      const rawStr = typeof rawUrl === 'string' ? rawUrl : '';
-      if (rawStr && (rawStr.includes('content.st/e/') || rawStr.includes('content.st/v/'))) {
-        return rawStr;
-      }
-      try {
-        const ep = window.appState?.currentEpisode;
-        const curM = window.appState?.currentMedia;
-        if (ep && (ep.contentStEmbedUrl || String(ep.streamUrl || '').includes('content.st/e/'))) {
-          return ep.contentStEmbedUrl || ep.streamUrl;
-        }
-        if (!ep && curM && (curM.contentStEmbedUrl || String(curM.streamUrl || '').includes('content.st/e/'))) {
-          return curM.contentStEmbedUrl || curM.streamUrl;
-        }
-        const map = window._fobsContentStMap;
-        if (map && map.byId && map.bySubject) {
-          // Match by /api/moviebox/stream?id=...&se=...&ep=...
-          if (rawStr.includes('/api/moviebox/stream')) {
-            try {
-              const uObj = new URL(rawStr, window.location.origin);
-              const qId = String(uObj.searchParams.get('id') || '').replace(/^mb-[sm]-/i, '').replace(/-hindi$/i, '').trim();
-              const qSe = uObj.searchParams.get('se') || '0';
-              const qEp = uObj.searchParams.get('ep') || '0';
-              if (qId) {
-                if (map.bySubject[`${qId}:${qSe}:${qEp}`]) return map.bySubject[`${qId}:${qSe}:${qEp}`];
-                if (qSe === '0' && qEp === '0' && map.bySubject[qId]) return map.bySubject[qId];
-              }
-            } catch (_) {}
-          }
-          // Match by appState.currentMedia / currentEpisode
-          if (curM && ep) {
-            const sNum = window.appState?.currentSeason || 1;
-            const eNum = ep.episode ?? ep.episodeNumber ?? ep.number ?? ((window.appState?.currentEpisodeIndex || 0) + 1);
-            const sub = String(curM.subjectId || curM.mbSubjectId || curM.id || '').replace(/^mb-[sm]-/i, '').replace(/-hindi$/i, '').trim();
-            if (curM.id && map.byId[`${curM.id}:${sNum}:${eNum}`]) return map.byId[`${curM.id}:${sNum}:${eNum}`];
-            if (sub && map.bySubject[`${sub}:${sNum}:${eNum}`]) return map.bySubject[`${sub}:${sNum}:${eNum}`];
-          } else if (curM && !ep) {
-            if (curM.id && map.byId[String(curM.id)]) return map.byId[String(curM.id)];
-            const sub = String(curM.subjectId || curM.mbSubjectId || curM.id || '').replace(/^mb-[sm]-/i, '').replace(/-hindi$/i, '').trim();
-            if (sub && map.bySubject[sub]) return map.bySubject[sub];
-          }
-        }
-      } catch (_) {}
-      return '';
-    };
-
-    // Intercept HTMLMediaElement.prototype.src so even local (non-window) playStreamUrl() calls in bundled app.js switch to content.st iframe!
-    try {
-      const desc = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src');
-      if (desc && desc.set && !desc.set._fobsCst359) {
-        const origSet = desc.set;
-        const patchedSet = function (val) {
-          if (this && this.id === 'mainVideoPlayer' && val) {
-            const rawVal = String(val);
-            const cstUrl = getActiveContentStUrl(rawVal);
-            if (cstUrl) {
-              activateContentStIframe(cstUrl);
-              return;
-            }
-            // If map is still fetching on cold start, hot-swap once it finishes
-            if (window._fobsContentStMapPromise && rawVal.includes('/api/moviebox/stream')) {
-              const targetEl = this;
-              window._fobsContentStMapPromise.then(() => {
-                const po = document.getElementById('playerOverlay');
-                if (!po || !po.classList.contains('open')) return;
-                const delayedUrl = getActiveContentStUrl(rawVal);
-                if (delayedUrl && targetEl && targetEl.id === 'mainVideoPlayer') {
-                  activateContentStIframe(delayedUrl);
-                }
-              }).catch(() => {});
-            }
-          }
-          return origSet.call(this, val);
-        };
-        patchedSet._fobsCst359 = true;
-        Object.defineProperty(HTMLMediaElement.prototype, 'src', {
-          get: desc.get,
-          set: patchedSet,
-          configurable: true
-        });
-      }
-    } catch (_) {}
-
-    const rebindContentStPlayer = () => {
-      if (typeof window.playStreamUrl === 'function' && !window.playStreamUrl._fobsCst359) {
-        const _origPlay = window.playStreamUrl;
-        const wrappedPlay = async function (url, audioIndex = null, seekTime = null) {
-          const cstUrl = getActiveContentStUrl(url);
-          if (cstUrl) {
-            if (typeof window.isUserLoggedIn === 'function' && !window.isUserLoggedIn()) {
-              if (window.appState) window.appState.pendingPlay = { url: cstUrl, audioIndex, seekTime };
-              if (typeof window.openSimpleLoginModal === 'function') window.openSimpleLoginModal();
-              const loader = document.getElementById('videoLoader');
-              if (loader) loader.classList.remove('active');
-              return;
-            }
-            if (activateContentStIframe(cstUrl)) return;
-          }
-          return _origPlay.apply(this, arguments);
-        };
-        wrappedPlay._fobsCst359 = true;
-        window.playStreamUrl = wrappedPlay;
-      }
-    };
-    rebindContentStPlayer();
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', rebindContentStPlayer);
-    setTimeout(rebindContentStPlayer, 350);
-    setTimeout(rebindContentStPlayer, 1300);
   }
 })();
