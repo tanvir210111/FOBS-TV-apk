@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.5.6 - Persistent Re-Bind (Immune to app.js Overwrite), Notice Replies, Request Popup
+// FOBS TV Live OTA Patch v3.5.7 - Content.st Embed Player + Persistent Re-Bind + Notice Replies + Fast WiFi
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.5.6';
+  window.FOBS_LIVE_PATCH_VERSION = '3.5.7';
   let vc = 0, vn = '';
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
@@ -3157,5 +3157,60 @@
     };
 
     setTimeout(checkUserNotificationsAndUpdates, 2800);
+  }
+
+  // 1r. Content.st Embed Player Support on Existing APKs (OTA v3.5.7)
+  if (window._fobsContentStPlayerVer !== '3.5.7') {
+    window._fobsContentStPlayerVer = '3.5.7';
+    const rebindContentStPlayer = () => {
+      if (typeof window.playStreamUrl === 'function' && !window.playStreamUrl._fobsCst357) {
+        const _origPlay = window.playStreamUrl;
+        const wrappedPlay = async function (url, audioIndex = null, seekTime = null) {
+          if (typeof url === 'string' && (url.includes('content.st/e/') || url.includes('content.st/v/'))) {
+            const loader = document.getElementById('videoLoader');
+            const videoPlayer = document.getElementById('mainVideoPlayer');
+            const embedFrame = document.getElementById('mainEmbedPlayer');
+            if (typeof window.isUserLoggedIn === 'function' && !window.isUserLoggedIn()) {
+              if (window.appState) window.appState.pendingPlay = { url, audioIndex, seekTime };
+              if (typeof window.openSimpleLoginModal === 'function') window.openSimpleLoginModal();
+              if (loader) loader.classList.remove('active');
+              return;
+            }
+            if (embedFrame) {
+              if (videoPlayer) {
+                videoPlayer._ignoreErrors = true;
+                try { videoPlayer.pause(); } catch (_) {}
+                videoPlayer.style.display = 'none';
+                videoPlayer.removeAttribute('src');
+                try { videoPlayer.load(); } catch (_) {}
+              }
+              const vc = document.getElementById('videoContainer');
+              if (vc) vc.classList.add('has-iframe-active');
+              const lsUi = document.getElementById('landscapePlayerUI');
+              if (lsUi) { lsUi.classList.add('is-iframe-hidden'); lsUi.style.display = 'none'; }
+              ['playerGestureHud', 'doubleTapLeft', 'doubleTapRight', 'playerBrightnessOverlay'].forEach(eid => {
+                const el = document.getElementById(eid);
+                if (el) el.style.display = 'none';
+              });
+              embedFrame.setAttribute('allow', 'autoplay; fullscreen; picture-in-picture; encrypted-media');
+              embedFrame.setAttribute('allowfullscreen', 'true');
+              embedFrame.style.display = 'block';
+              embedFrame.src = url;
+              const topHeader = document.getElementById('playerTopHeader');
+              if (topHeader) { topHeader.style.display = 'flex'; topHeader.classList.remove('controls-hidden'); }
+              if (loader) loader.classList.remove('active');
+              return;
+            }
+          }
+          return _origPlay.apply(this, arguments);
+        };
+        wrappedPlay._fobsCst357 = true;
+        window.playStreamUrl = wrappedPlay;
+      }
+    };
+    rebindContentStPlayer();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', rebindContentStPlayer);
+    setTimeout(rebindContentStPlayer, 350);
+    setTimeout(rebindContentStPlayer, 1300);
   }
 })();

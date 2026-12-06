@@ -486,6 +486,7 @@ const authService = require('./services/authService');
 const subtitleService = require('./services/subtitleService');
 const adminService = require('./services/adminService');
 const autoImportService = require('./services/autoImportService');
+const contentStService = require('./services/contentStService');
 
 app.use(cors());
 app.use(compression({
@@ -5780,6 +5781,10 @@ app.post('/api/admin/moviebox/import', adminService.authenticate, async (req, re
       const itemType = req.body.type === 'series' ? 'series' : 'movie';
       if (req.body.addToBanglaSubtitle) adminService.addItemToSpecialSection('banglaSubtitle', itemId, itemType);
       if (req.body.addToFobsSpecial) adminService.addItemToSpecialSection('fobsSpecial', itemId, itemType);
+      const impObj = result.item || result.movie || result.series || req.body;
+      if (contentStService.isEligibleForContentSt(impObj)) {
+        contentStService.enqueueItem(itemId, itemType, impObj.title || req.body.title);
+      }
       _contentApiCache = { payload: null, etag: null, timestamp: 0 };
     }
     res.json(result);
@@ -5832,6 +5837,9 @@ app.post('/api/admin/moviebox/quick-import', adminService.authenticate, async (r
         const sid = result.item?.id || result.series?.id || `mb-s-${item.subjectId}`;
         if (item.addToBanglaSubtitle) adminService.addItemToSpecialSection('banglaSubtitle', sid, 'series');
         if (item.addToFobsSpecial) adminService.addItemToSpecialSection('fobsSpecial', sid, 'series');
+        if (contentStService.isEligibleForContentSt(result.item || result.series || item)) {
+          contentStService.enqueueItem(sid, 'series', item.title);
+        }
         _contentApiCache = { payload: null, etag: null, timestamp: 0 };
       }
       return res.json(result);
@@ -5892,6 +5900,9 @@ app.post('/api/admin/moviebox/quick-import', adminService.authenticate, async (r
     const saveResult = adminService.saveMovie(movieObj);
     if (item.addToBanglaSubtitle) adminService.addItemToSpecialSection('banglaSubtitle', movieObj.id, 'movie');
     if (item.addToFobsSpecial) adminService.addItemToSpecialSection('fobsSpecial', movieObj.id, 'movie');
+    if (contentStService.isEligibleForContentSt(movieObj)) {
+      contentStService.enqueueItem(movieObj.id, 'movie', movieObj.title);
+    }
     _contentApiCache = { payload: null, etag: null, timestamp: 0 };
     res.json({ success: true, item: movieObj, saveResult });
   } catch (err) {
@@ -6338,6 +6349,16 @@ app.post('/api/admin/ongoing/sync', adminService.authenticate, async (req, res) 
     });
     adminService.saveOngoingRankings(refreshedOng);
     invalidateContentApiCache();
+
+    // Queue eligible ongoing series episodes (Hindi/Urdu/Bangla/Bollywood) to content.st
+    for (const o of refreshedOng) {
+      const s = seriesMap.get(String(o.id));
+      if (s && contentStService.isEligibleForContentSt(s)) {
+        const seasons = Array.isArray(s.seasons) && s.seasons.length > 0 ? s.seasons : [{ episodes: s.episodes || [] }];
+        const hasPending = seasons.some(se => (se.episodes || []).some(ep => !String(ep.streamUrl || '').includes('content.st/e/')));
+        if (hasPending) contentStService.enqueueItem(s.id, 'series', s.title);
+      }
+    }
 
     res.json({
       success: true,
@@ -6936,5 +6957,57 @@ setTimeout(async () => {
     }
   } catch (_) { }
 }, 5000);
+
+// ==========================================
+// CONTENT.ST MONETIZATION & AUTO-UPLOAD APIs
+// ==========================================
+contentStService.init({ onContentUpdated: invalidateContentApiCache });
+
+app.get('/api/admin/content-st/status', adminService.authenticate, async (req, res) => {
+  try {
+    const status = await contentStService.getStatus();
+    res.json(status);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/content-st/settings', adminService.authenticate, (req, res) => {
+  try {
+    const settings = contentStService.updateSettings(req.body || {});
+    res.json({ success: true, settings: { ...settings, apiKey: undefined, hasApiKey: Boolean(settings.apiKey) } });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/content-st/sync-item', adminService.authenticate, async (req, res) => {
+  try {
+    const { id, type } = req.body || {};
+    if (!id) return res.status(400).json({ success: false, error: 'id is required' });
+    const queued = contentStService.enqueueItem(id, type === 'series' ? 'series' : 'movie', req.body.title || '');
+    res.json({ success: true, queued, message: 'Queued for content.st upload' });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/content-st/batch-start', adminService.authenticate, (req, res) => {
+  try {
+    const result = contentStService.startBatchSync();
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/content-st/batch-stop', adminService.authenticate, (req, res) => {
+  try {
+    const result = contentStService.stopBatchSync();
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
 
 module.exports = app;

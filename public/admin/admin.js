@@ -232,6 +232,7 @@ function switchAdminTab(tabName) {
     users: { title: 'v3.3.4 Verified Audience', sub: 'Active devices and registered members running FOBS TV v3.3.4' },
     requests: { title: 'User Requests & Pre-Bookings', sub: 'Viewer submitted requests for movies and series' },
     'latest-mb': { title: 'Latest MovieBox Add', sub: 'Real-time monitor of latest titles, new ongoing episodes & new dubbing on MovieBox' },
+    'content-st': { title: 'Content.st Monetization', sub: 'Automated upload & embed playback for Hindi, Urdu, Bangla Dubbed & Bollywood titles' },
     'sub-sync-logs': { title: 'Auto & Manual Sync Logs', sub: 'See which user synced which drama/movie and exact seconds shifted' },
     'donation-logs': { title: 'Donation Click Logs', sub: 'See which users opened Donation or copied the bKash number' },
     importer: { title: 'MovieBox 1-Click Importer', sub: 'Import trending titles with auto-renewing streams' },
@@ -253,6 +254,9 @@ function switchAdminTab(tabName) {
       break;
     case 'latest-mb':
       loadLatestMovieBoxAdd();
+      break;
+    case 'content-st':
+      loadContentStTab();
       break;
     case 'sub-sync-logs':
       loadSubSyncLogsTab();
@@ -511,6 +515,7 @@ function renderMoviesTable(moviesList) {
         }
       </td>
       <td class="row-actions">
+        <button class="btn-action-icon edit" data-id="${escapeHtml(m.id)}" data-title="${escapeHtml(m.title)}" onclick="syncItemToContentSt(this.dataset.id, 'movie', this.dataset.title)" title="${String(m.streamUrl || '').includes('content.st/e/') ? 'Synced to content.st' : 'Upload to content.st'}" style="color:${String(m.streamUrl || '').includes('content.st/e/') ? '#a3e635' : '#fbbf24'};"><i class="fa-solid fa-sack-dollar"></i></button>
         <button class="btn-action-icon edit" onclick="quickRenameTitle('${m.id}', 'movie')" title="Quick Rename Title" style="color:#38bdf8;"><i class="fa-solid fa-i-cursor"></i></button>
         <button class="btn-action-icon edit" onclick="openEditMovieModal('${m.id}')" title="Edit Movie"><i class="fa-solid fa-pen-to-square"></i></button>
         <button class="btn-action-icon danger" data-id="${escapeHtml(m.id)}" data-title="${escapeHtml(m.title)}" onclick="confirmDeleteMovie(this.dataset.id, this.dataset.title)"><i class="fa-solid fa-trash-can"></i></button>
@@ -850,6 +855,7 @@ function renderSeriesTable(seriesList) {
           <button class="btn-sm-primary" style="margin-right: 6px;" onclick="openEpisodesStudio('${s.id}')" title="Episodes Studio">
             <i class="fa-solid fa-clapperboard"></i> Studio
           </button>
+          <button class="btn-action-icon edit" data-id="${escapeHtml(s.id)}" data-title="${escapeHtml(s.title)}" onclick="syncItemToContentSt(this.dataset.id, 'series', this.dataset.title)" title="Upload to content.st" style="color:${s.contentStSynced ? '#a3e635' : '#fbbf24'};"><i class="fa-solid fa-sack-dollar"></i></button>
           <button class="btn-action-icon edit" onclick="quickRenameTitle('${s.id}', 'series')" title="Quick Rename Title" style="color:#38bdf8;"><i class="fa-solid fa-i-cursor"></i></button>
           <button class="btn-action-icon edit" onclick="openEditSeriesModal('${s.id}')" title="Edit Series"><i class="fa-solid fa-pen-to-square"></i></button>
           <button class="btn-action-icon danger" data-id="${escapeHtml(s.id)}" data-title="${escapeHtml(s.title)}" onclick="confirmDeleteSeries(this.dataset.id, this.dataset.title)"><i class="fa-solid fa-trash-can"></i></button>
@@ -5855,6 +5861,116 @@ async function loadDonationLogsTab() {
 window.loadSubSyncLogsTab = loadSubSyncLogsTab;
 window.switchSubSyncSubTab = switchSubSyncSubTab;
 window.loadDonationLogsTab = loadDonationLogsTab;
+
+let _cstPollTimer = null;
+async function loadContentStTab() {
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/content-st/status`);
+    const d = await res.json();
+    if (!d || !d.success) return;
+    const acc = d.account || {};
+    const bal = Number(acc.balance || 0).toFixed(2);
+    const earned = Number(acc.total_earned || 0).toFixed(2);
+    const balBadge = document.getElementById('badge-content-st-bal');
+    if (balBadge) balBadge.textContent = `$${bal}`;
+    const balEl = document.getElementById('cstBalanceVal');
+    if (balEl) balEl.textContent = `$${bal} / $${earned}`;
+    const movEl = document.getElementById('cstMoviesVal');
+    if (movEl && d.counts) movEl.textContent = `${d.counts.syncedMovies} / ${d.counts.eligibleMovies}`;
+    const serEl = document.getElementById('cstSeriesVal');
+    if (serEl && d.counts) serEl.textContent = `${d.counts.syncedSeries} / ${d.counts.eligibleSeries}`;
+    const qEl = document.getElementById('cstQueueVal');
+    if (qEl) {
+      qEl.textContent = d.isQueueRunning ? `Uploading (${d.queueLength} left)` : 'Idle';
+      qEl.style.color = d.isQueueRunning ? '#38bdf8' : '#34d399';
+    }
+    const maskEl = document.getElementById('cstApiKeyMask');
+    if (maskEl) maskEl.textContent = d.apiKeyMasked || 'Not set';
+    const enChk = document.getElementById('cstEnabledChk');
+    if (enChk) enChk.checked = Boolean(d.enabled);
+    const autoChk = document.getElementById('cstAutoOnImportChk');
+    if (autoChk) autoChk.checked = Boolean(d.autoUploadOnImport);
+    const infoEl = document.getElementById('cstTaskInfo');
+    if (infoEl) {
+      const cur = d.currentTask ? `Currently uploading: <b>${escapeHtml(d.currentTask.title || d.currentTask.id)}</b>` : 'No active upload right now.';
+      const st = d.stats ? ` • Processed: ${d.stats.processed}, Episodes Uploaded: ${d.stats.uploadedEpisodes}, Failed: ${d.stats.failed}` : '';
+      const err = d.stats && d.stats.lastError ? `<div style="color:#f87171;margin-top:4px;">Last Error: ${escapeHtml(d.stats.lastError)}</div>` : '';
+      infoEl.innerHTML = `${cur}${st}${err}`;
+    }
+    if (d.isQueueRunning) {
+      clearTimeout(_cstPollTimer);
+      _cstPollTimer = setTimeout(() => {
+        if (document.getElementById('tab-content-st')?.classList.contains('active')) loadContentStTab();
+      }, 6000);
+    }
+  } catch (e) {
+    console.error('loadContentStTab error:', e);
+  }
+}
+
+async function startContentStBatch() {
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/content-st/batch-start`, { method: 'POST' });
+    const d = await res.json();
+    if (d && d.success) {
+      showToast(`Queued ${d.queued} eligible titles for content.st upload!`);
+      loadContentStTab();
+    } else {
+      showToast(d.error || 'Failed to start batch', 'error');
+    }
+  } catch (e) { showToast(e.message, 'error'); }
+}
+
+async function stopContentStBatch() {
+  try {
+    await authFetch(`${API_BASE}/api/admin/content-st/batch-stop`, { method: 'POST' });
+    showToast('Content.st upload queue stopped');
+    loadContentStTab();
+  } catch (e) { showToast(e.message, 'error'); }
+}
+
+async function saveContentStSettings() {
+  try {
+    const apiKey = (document.getElementById('cstApiKeyInput')?.value || '').trim();
+    const enabled = Boolean(document.getElementById('cstEnabledChk')?.checked);
+    const autoUploadOnImport = Boolean(document.getElementById('cstAutoOnImportChk')?.checked);
+    const payload = { enabled, autoUploadOnImport };
+    if (apiKey) payload.apiKey = apiKey;
+    const res = await authFetch(`${API_BASE}/api/admin/content-st/settings`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const d = await res.json();
+    if (d && d.success) {
+      if (document.getElementById('cstApiKeyInput')) document.getElementById('cstApiKeyInput').value = '';
+      showToast('Content.st settings saved!');
+      loadContentStTab();
+    }
+  } catch (e) { showToast(e.message, 'error'); }
+}
+
+async function syncItemToContentSt(id, type, title) {
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/content-st/sync-item`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, type, title })
+    });
+    const d = await res.json();
+    if (d && d.success) {
+      showToast(`Queued "${title || id}" for content.st upload!`);
+    } else {
+      showToast(d.error || 'Queue failed', 'error');
+    }
+  } catch (e) { showToast(e.message, 'error'); }
+}
+
+window.loadContentStTab = loadContentStTab;
+window.startContentStBatch = startContentStBatch;
+window.stopContentStBatch = stopContentStBatch;
+window.saveContentStSettings = saveContentStSettings;
+window.syncItemToContentSt = syncItemToContentSt;
 
 async function loadLatestMovieBoxAdd(force = false) {
   const grid = document.getElementById('latest-mb-grid');
