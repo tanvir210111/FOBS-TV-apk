@@ -158,27 +158,34 @@ function sendUserAlert(targetId, alertObj) {
   return item;
 }
 
-function popPendingAlerts(targetIds) {
+function getPendingAlerts(targetIds) {
   const keys = (Array.isArray(targetIds) ? targetIds : [targetIds])
     .map(x => String(x || '').trim().toLowerCase())
     .filter(x => x && x !== 'undefined' && x !== 'null');
   if (keys.length === 0) return [];
   const keySet = new Set(keys);
-  const list = readDirectMessages();
-  const matched = [];
-  let changed = false;
-  for (const item of list) {
-    if (!item || item.delivered) continue;
+  return readDirectMessages().filter(item => {
+    if (!item || item.acked) return false;
     const itemTargets = Array.isArray(item.targets) ? item.targets : [String(item.targetId || '').toLowerCase()];
-    if (itemTargets.some(t => keySet.has(String(t || '').toLowerCase()))) {
-      item.delivered = true;
-      item.deliveredAt = new Date().toISOString();
-      matched.push(item);
-      changed = true;
-    }
-  }
-  if (changed) writeDirectMessages(list);
-  return matched;
+    return itemTargets.some(t => keySet.has(String(t || '').toLowerCase()));
+  });
+}
+
+function popPendingAlerts(targetIds) {
+  return getPendingAlerts(targetIds);
+}
+
+function ackUserAlert(alertId) {
+  if (!alertId) return { success: false };
+  const list = readDirectMessages();
+  const item = list.find(m => m.id === alertId);
+  if (!item) return { success: false };
+  item.delivered = true;
+  item.acked = true;
+  item.deliveredAt = item.deliveredAt || new Date().toISOString();
+  item.ackedAt = new Date().toISOString();
+  writeDirectMessages(list);
+  return { success: true };
 }
 
 function replyToUserAlert(alertId, replyData = {}) {
@@ -2747,6 +2754,8 @@ module.exports = {
   recordLeave,
   sendUserAlert,
   popPendingAlerts,
+  getPendingAlerts,
+  ackUserAlert,
   replyToUserAlert,
   getUserAlertsHistory,
   toggleBlockUser,

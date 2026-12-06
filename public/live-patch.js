@@ -1,9 +1,9 @@
-// FOBS TV Live OTA Patch v3.6.3 - Isolated Top-Level Poll System + Direct Admin Message Popup & User Reply
+// FOBS TV Live OTA Patch v3.6.4 - Isolated Top-Level Poll System + Direct Admin Message Popup & User Reply
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.6.3';
+  window.FOBS_LIVE_PATCH_VERSION = '3.6.4';
   try {
-    if (window._fobsIsolatedPollVer === '3.6.3') return;
-    window._fobsIsolatedPollVer = '3.6.3';
+    if (window._fobsIsolatedPollVer === '3.6.4') return;
+    window._fobsIsolatedPollVer = '3.6.4';
 
     const getApiBaseP = () => {
       let b = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
@@ -306,6 +306,9 @@
         </div>
       `;
       document.body.appendChild(ov);
+      try {
+        fetch(`${getApiBaseP()}/api/user/direct-messages/${encodeURIComponent(alertItem.id)}/ack`, { method: 'POST' }).catch(() => {});
+      } catch (_) {}
 
       const closeDm = () => {
         try { localStorage.setItem('fobs_dm_done_' + alertItem.id, '1'); } catch (_) {}
@@ -358,7 +361,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.6.3';
+  window.FOBS_LIVE_PATCH_VERSION = '3.6.4';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');

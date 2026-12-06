@@ -5552,10 +5552,21 @@ app.post('/api/app-ping', async (req, res) => {
 app.get('/api/user/direct-messages', (req, res) => {
   try {
     const { userId, viewerId, userEmail } = req.query || {};
-    const alerts = typeof dbService.popPendingAlerts === 'function'
-      ? dbService.popPendingAlerts([userId, viewerId, userEmail])
+    const alerts = typeof dbService.getPendingAlerts === 'function'
+      ? dbService.getPendingAlerts([userId, viewerId, userEmail])
       : [];
     res.json({ success: true, alerts });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/user/direct-messages/:id/ack', (req, res) => {
+  try {
+    const result = typeof dbService.ackUserAlert === 'function'
+      ? dbService.ackUserAlert(req.params.id)
+      : { success: true };
+    res.json(result);
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
