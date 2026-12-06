@@ -3371,6 +3371,37 @@ class AdminService {
     const existingIndex = list.findIndex(n => n.id === id);
     const existing = existingIndex !== -1 ? list[existingIndex] : null;
 
+    let pollData = null;
+    if (notif.poll && notif.poll.enabled && Array.isArray(notif.poll.options)) {
+      const cleanOpts = notif.poll.options
+        .map((o, idx) => ({
+          id: String(o?.id || `opt_${idx + 1}`).trim(),
+          text: String(typeof o === 'string' ? o : (o?.text || '')).trim()
+        }))
+        .filter(o => o.text.length > 0)
+        .slice(0, 6);
+      if (cleanOpts.length >= 2) {
+        const prevUserVotes = (existing?.poll?.userVotes && typeof existing.poll.userVotes === 'object') ? existing.poll.userVotes : {};
+        const validIds = new Set(cleanOpts.map(o => o.id));
+        const filteredUserVotes = {};
+        const counts = {};
+        cleanOpts.forEach(o => { counts[o.id] = 0; });
+        Object.entries(prevUserVotes).forEach(([uid, v]) => {
+          const optId = typeof v === 'string' ? v : v?.optionId;
+          if (optId && validIds.has(optId)) {
+            filteredUserVotes[uid] = v;
+            counts[optId] = (counts[optId] || 0) + 1;
+          }
+        });
+        pollData = {
+          enabled: true,
+          question: String(notif.poll.question || '').trim(),
+          options: cleanOpts.map(o => ({ id: o.id, text: o.text, votes: counts[o.id] || 0 })),
+          userVotes: filteredUserVotes
+        };
+      }
+    }
+
     const newNotif = {
       id,
       title: notif.title.trim(),
@@ -3380,6 +3411,7 @@ class AdminService {
       image: (notif.image || '').trim(),
       link: (notif.link || '').trim(),
       linkText: (notif.linkText || '').trim(),
+      poll: pollData,
       active: notif.active !== undefined ? !!notif.active : true,
       likes: existing?.likes || 0,
       dislikes: existing?.dislikes || 0,
@@ -3777,6 +3809,62 @@ class AdminService {
     return { success: true };
   }
 
+  _formatPollForClient(poll, userId = null) {
+    if (!poll || !poll.enabled || !Array.isArray(poll.options)) return null;
+    const totalVotes = poll.options.reduce((sum, o) => sum + (Number(o.votes) || 0), 0);
+    const rawVote = (userId && poll.userVotes && poll.userVotes[userId]) ? poll.userVotes[userId] : null;
+    const myVote = typeof rawVote === 'string' ? rawVote : (rawVote?.optionId || null);
+    return {
+      enabled: true,
+      question: poll.question || '',
+      totalVotes,
+      myVote,
+      options: poll.options.map(o => {
+        const v = Number(o.votes) || 0;
+        return {
+          id: o.id,
+          text: o.text,
+          votes: v,
+          percent: totalVotes > 0 ? Math.round((v / totalVotes) * 100) : 0
+        };
+      })
+    };
+  }
+
+  voteNotificationPoll(id, userId, optionId, userName = '') {
+    if (!id || !userId || !optionId) {
+      return { success: false, error: 'Invalid poll vote parameters' };
+    }
+    const list = readNotifications();
+    const item = list.find(n => n.id === id);
+    if (!item || !item.poll || !item.poll.enabled || !Array.isArray(item.poll.options)) {
+      return { success: false, error: 'Poll not found on this notice' };
+    }
+    const targetOpt = item.poll.options.find(o => o.id === optionId);
+    if (!targetOpt) {
+      return { success: false, error: 'Poll option not found' };
+    }
+    if (!item.poll.userVotes) item.poll.userVotes = {};
+    const prevRaw = item.poll.userVotes[userId];
+    const prevOptId = typeof prevRaw === 'string' ? prevRaw : prevRaw?.optionId;
+    if (prevOptId !== optionId) {
+      item.poll.userVotes[userId] = {
+        optionId,
+        userName: userName || 'Viewer',
+        at: new Date().toISOString()
+      };
+      const counts = {};
+      item.poll.options.forEach(o => { counts[o.id] = 0; });
+      Object.values(item.poll.userVotes).forEach(v => {
+        const oid = typeof v === 'string' ? v : v?.optionId;
+        if (oid && counts[oid] !== undefined) counts[oid]++;
+      });
+      item.poll.options.forEach(o => { o.votes = counts[o.id] || 0; });
+      writeNotifications(list);
+    }
+    return { success: true, poll: this._formatPollForClient(item.poll, userId) };
+  }
+
   getActivePopupNotification(userId = null) {
     const list = readNotifications();
     const item = list.find(n => n.isPopup && n.active !== false);
@@ -3796,6 +3884,7 @@ class AdminService {
         image: item.image || '',
         link: item.link || '',
         linkText: item.linkText || '',
+        poll: this._formatPollForClient(item.poll, userId),
         likes: item.likes || 0,
         dislikes: item.dislikes || 0,
         myReaction,

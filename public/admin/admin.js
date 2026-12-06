@@ -1573,6 +1573,33 @@ function renderAnnouncements(list) {
           <h4>${escapeHtml(item.title)}</h4>
           <p>${escapeHtml(item.message)}</p>
 
+          ${item.poll && item.poll.enabled && Array.isArray(item.poll.options) ? (() => {
+            const total = item.poll.options.reduce((s, o) => s + (Number(o.votes) || 0), 0);
+            return `
+              <div style="margin: 10px 0; padding: 10px 12px; border-radius: 10px; background: rgba(0,242,254,0.06); border: 1px solid rgba(0,242,254,0.2);">
+                <div style="font-size: 12px; font-weight: 700; color: #00f2fe; margin-bottom: 8px; display:flex; justify-content:space-between;">
+                  <span><i class="fa-solid fa-square-poll-vertical"></i> ${escapeHtml(item.poll.question || 'Viewer Poll')}</span>
+                  <span style="color:#94a3b8; font-weight:600;">${total} votes</span>
+                </div>
+                ${item.poll.options.map(opt => {
+                  const v = Number(opt.votes) || 0;
+                  const pct = total > 0 ? Math.round((v / total) * 100) : 0;
+                  return `
+                    <div style="margin-bottom: 6px;">
+                      <div style="display:flex; justify-content:space-between; font-size:11.5px; color:#e2e8f0; margin-bottom:2px;">
+                        <span>${escapeHtml(opt.text)}</span>
+                        <span style="color:#38bdf8; font-weight:600;">${pct}% (${v})</span>
+                      </div>
+                      <div style="height:6px; border-radius:99px; background:rgba(255,255,255,0.08); overflow:hidden;">
+                        <div style="height:100%; width:${pct}%; background:linear-gradient(90deg,#00f2fe,#4facfe); border-radius:99px;"></div>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `;
+          })() : ''}
+
           <div class="announcement-reactions-row">
             <span class="reaction-pill-badge like"><i class="fa-solid fa-thumbs-up"></i> ${likes} Likes</span>
             <span class="reaction-pill-badge dislike"><i class="fa-solid fa-thumbs-down"></i> ${dislikes} Dislikes</span>
@@ -1598,11 +1625,58 @@ function renderAnnouncements(list) {
   }).join('');
 }
 
+function toggleAdminPollFields(enabled) {
+  const builder = document.getElementById('notif-poll-builder');
+  if (!builder) return;
+  builder.style.display = enabled ? 'block' : 'none';
+  if (enabled) {
+    const listEl = document.getElementById('notif-poll-options-list');
+    if (listEl && listEl.children.length < 2) {
+      renderAdminPollOptions([]);
+    }
+  }
+}
+
+function addAdminPollOptionInput(value = '', optId = '') {
+  const listEl = document.getElementById('notif-poll-options-list');
+  if (!listEl) return;
+  if (listEl.children.length >= 6) {
+    showToast('Maximum 6 poll options allowed', 'error');
+    return;
+  }
+  const idx = listEl.children.length + 1;
+  const row = document.createElement('div');
+  row.className = 'admin-poll-opt-row';
+  row.style.cssText = 'display:flex; gap:8px; align-items:center;';
+  row.innerHTML = `
+    <input type="text" class="admin-poll-opt-input" data-opt-id="${escapeHtml(optId || ('opt_' + Date.now() + '_' + idx))}" value="${escapeHtml(value)}" placeholder="Option ${idx}" style="flex:1;">
+    <button type="button" class="btn-action-icon danger" onclick="this.parentElement.remove()" title="Remove Option"><i class="fa-solid fa-xmark"></i></button>
+  `;
+  listEl.appendChild(row);
+}
+
+function renderAdminPollOptions(options = []) {
+  const listEl = document.getElementById('notif-poll-options-list');
+  if (!listEl) return;
+  listEl.innerHTML = '';
+  const items = Array.isArray(options) && options.length >= 2 ? options : [{ text: '' }, { text: '' }];
+  items.slice(0, 6).forEach((o, i) => addAdminPollOptionInput(o.text || '', o.id || `opt_${i + 1}`));
+}
+
+window.toggleAdminPollFields = toggleAdminPollFields;
+window.addAdminPollOptionInput = addAdminPollOptionInput;
+
 function openAddNotificationModal() {
   document.getElementById('notification-form').reset();
   document.getElementById('notif-id').value = '';
   document.getElementById('notif-tag').value = 'NOTICE';
   document.getElementById('notif-ispopup').checked = true;
+  const pollChk = document.getElementById('notif-poll-enabled');
+  if (pollChk) pollChk.checked = false;
+  const pollQ = document.getElementById('notif-poll-question');
+  if (pollQ) pollQ.value = '';
+  renderAdminPollOptions([]);
+  toggleAdminPollFields(false);
   document.getElementById('notification-modal-title').innerHTML = '<i class="fa-solid fa-bullhorn"></i> Create In-App Popup Notice';
   openModal('notification-modal');
 }
@@ -1620,6 +1694,14 @@ function openEditNotificationModal(id) {
   document.getElementById('notif-link').value = notif.link || '';
   document.getElementById('notif-ispopup').checked = !!notif.isPopup;
 
+  const pollEnabled = !!(notif.poll && notif.poll.enabled && Array.isArray(notif.poll.options) && notif.poll.options.length >= 2);
+  const pollChk = document.getElementById('notif-poll-enabled');
+  if (pollChk) pollChk.checked = pollEnabled;
+  const pollQ = document.getElementById('notif-poll-question');
+  if (pollQ) pollQ.value = pollEnabled ? (notif.poll.question || '') : '';
+  renderAdminPollOptions(pollEnabled ? notif.poll.options : []);
+  toggleAdminPollFields(pollEnabled);
+
   document.getElementById('notification-modal-title').innerHTML = '<i class="fa-solid fa-pen-to-square"></i> Edit Popup Notice';
   openModal('notification-modal');
 }
@@ -1627,6 +1709,22 @@ function openEditNotificationModal(id) {
 async function handleNotificationSubmit(e) {
   e.preventDefault();
   const id = document.getElementById('notif-id').value.trim();
+  const pollEnabled = !!document.getElementById('notif-poll-enabled')?.checked;
+  let poll = null;
+  if (pollEnabled) {
+    const q = (document.getElementById('notif-poll-question')?.value || '').trim();
+    const opts = Array.from(document.querySelectorAll('#notif-poll-options-list .admin-poll-opt-input'))
+      .map((inp, idx) => ({
+        id: inp.dataset.optId || `opt_${idx + 1}`,
+        text: inp.value.trim()
+      }))
+      .filter(o => o.text.length > 0);
+    if (opts.length < 2) {
+      showToast('Please enter at least 2 poll options', 'error');
+      return;
+    }
+    poll = { enabled: true, question: q, options: opts };
+  }
   const payload = {
     id: id || `notif_${Date.now()}`,
     title: document.getElementById('notif-title').value.trim(),
@@ -1635,6 +1733,7 @@ async function handleNotificationSubmit(e) {
     image: document.getElementById('notif-image').value.trim(),
     linkText: document.getElementById('notif-linktext').value.trim(),
     link: document.getElementById('notif-link').value.trim(),
+    poll,
     isPopup: document.getElementById('notif-ispopup').checked,
     active: true
   };

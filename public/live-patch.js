@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.5.7 - Remove Donation Button & Keep Auto/Manual Sync + Re-Bind
+// FOBS TV Live OTA Patch v3.5.8 - Popup Notice Poll System + Remove Donation + Auto/Manual Sync
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.5.7';
+  window.FOBS_LIVE_PATCH_VERSION = '3.5.8';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -944,6 +944,77 @@
         if (msgEl) msgEl.textContent = popup.message || '';
         if (tagEl) tagEl.textContent = String(popup.tag || 'NOTICE').toUpperCase();
         if (timeEl) timeEl.textContent = popup.createdAt ? new Date(popup.createdAt).toLocaleDateString() : 'Just now';
+
+        // Render interactive Poll inside Popup Notice
+        let pollWrap = document.getElementById('announcementPollContainer');
+        if (!pollWrap && msgEl && msgEl.parentNode) {
+          pollWrap = document.createElement('div');
+          pollWrap.id = 'announcementPollContainer';
+          msgEl.parentNode.insertBefore(pollWrap, msgEl.nextSibling);
+        }
+        const renderPopupPoll = (pollObj) => {
+          if (!pollWrap) return;
+          if (!pollObj || !pollObj.enabled || !Array.isArray(pollObj.options) || pollObj.options.length < 2) {
+            pollWrap.style.display = 'none';
+            pollWrap.innerHTML = '';
+            return;
+          }
+          const escP = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          const total = Number(pollObj.totalVotes) || pollObj.options.reduce((a, b) => a + (Number(b.votes) || 0), 0);
+          const hasVoted = !!pollObj.myVote;
+          pollWrap.style.cssText = 'display:block; margin:12px 0; padding:12px; border-radius:12px; background:rgba(15,23,42,0.75); border:1px solid rgba(56,189,248,0.28);';
+          pollWrap.innerHTML = `
+            <div style="font-size:13px; font-weight:700; color:#e2e8f0; margin-bottom:10px; display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <span><i class="fa-solid fa-square-poll-vertical" style="color:#00f2fe; margin-right:6px;"></i>${escP(pollObj.question || 'Cast Your Vote')}</span>
+              <span style="font-size:11px; color:#94a3b8; font-weight:600; white-space:nowrap;">${total} ${total === 1 ? 'vote' : 'votes'}</span>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:8px;">
+              ${pollObj.options.map(opt => {
+                const isMine = pollObj.myVote === opt.id;
+                const pct = Number(opt.percent) || (total > 0 ? Math.round(((Number(opt.votes) || 0) / total) * 100) : 0);
+                return `
+                  <button type="button" class="fobs-ann-poll-opt" data-opt-id="${escP(opt.id)}"
+                    style="position:relative; width:100%; text-align:left; padding:10px 12px; border-radius:10px; overflow:hidden; cursor:pointer; background:rgba(255,255,255,0.05); border:1px solid ${isMine ? '#00f2fe' : 'rgba(255,255,255,0.12)'}; color:#f8fafc; font-size:13px; font-weight:${isMine ? '700' : '500'}; display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                    <span style="position:absolute; left:0; top:0; bottom:0; width:${hasVoted ? pct : 0}%; background:${isMine ? 'rgba(0,242,254,0.22)' : 'rgba(148,163,184,0.15)'}; transition:width 0.35s ease; pointer-events:none;"></span>
+                    <span style="position:relative; z-index:1; display:flex; align-items:center; gap:7px;">
+                      <i class="fa-solid ${isMine ? 'fa-circle-check' : 'fa-circle'}" style="font-size:12px; color:${isMine ? '#00f2fe' : '#64748b'};"></i>
+                      <span>${escP(opt.text)}</span>
+                    </span>
+                    <span style="position:relative; z-index:1; font-size:12px; font-weight:700; color:${isMine ? '#00f2fe' : '#cbd5e1'};">${hasVoted ? (pct + '%') : ''}</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          `;
+          pollWrap.querySelectorAll('.fobs-ann-poll-opt').forEach(btn => {
+            btn.onclick = async (e) => {
+              if (e) e.stopPropagation();
+              const optId = btn.getAttribute('data-opt-id');
+              if (!optId || !popup.id) return;
+              try {
+                const u = typeof window.getCurrentUser === 'function' ? window.getCurrentUser() : null;
+                let uid = u ? (u.id || u.googleId || u.email) : localStorage.getItem('fobs_guest_uid');
+                if (!uid) {
+                  uid = 'guest_' + Math.random().toString(36).slice(2, 10);
+                  try { localStorage.setItem('fobs_guest_uid', uid); } catch (_) {}
+                }
+                const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
+                const r = await fetch(`${apiBase}/api/announcements/${encodeURIComponent(popup.id)}/poll-vote`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ optionId: optId, userId: uid, userName: u ? (u.name || u.email || 'Viewer') : 'Viewer' })
+                });
+                const d = await r.json();
+                if (d && d.success && d.poll) {
+                  popup.poll = d.poll;
+                  renderPopupPoll(d.poll);
+                  if (typeof window.showToast === 'function') window.showToast('Vote recorded!');
+                }
+              } catch (_) {}
+            };
+          });
+        };
+        renderPopupPoll(popup.poll);
 
         if (bannerWrap && bannerImg) {
           if (popup.image) {

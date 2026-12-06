@@ -4928,6 +4928,19 @@ app.post('/api/announcements/:id/react', (req, res) => {
   }
 });
 
+// Vote on Announcement Poll
+app.post('/api/announcements/:id/poll-vote', (req, res) => {
+  try {
+    const { id } = req.params;
+    const { optionId, userId, userName } = req.body || {};
+    const effectiveUserId = userId || req.headers['x-user-id'] || req.ip;
+    const result = adminService.voteNotificationPoll(id, effectiveUserId, optionId, userName);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // Get comments for an announcement
 app.get('/api/announcements/:id/comments', (req, res) => {
   try {

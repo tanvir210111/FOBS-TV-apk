@@ -2405,6 +2405,30 @@
           </div>
         </div>
 
+        <div class="form-group highlight-box" style="margin-bottom: 12px;">
+          <label class="toggle-control">
+            <input type="checkbox" id="notif-poll-enabled" onchange="toggleAdminPollFields(this.checked)">
+            <span class="toggle-slider"></span>
+            <div>
+              <strong class="toggle-label"><i class="fa-solid fa-square-poll-vertical" style="color:#00f2fe;"></i> Add Interactive Poll in Popup Notice</strong>
+              <div style="font-size: 12px; color: #94a3b8;">Allow app viewers to vote on options directly inside this popup notice.</div>
+            </div>
+          </label>
+          <div id="notif-poll-builder" style="display: none; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08);">
+            <div class="form-group" style="margin-bottom: 10px;">
+              <label>Poll Question (Optional)</label>
+              <input type="text" id="notif-poll-question" placeholder="e.g. Which movie/drama should we add next?">
+            </div>
+            <div class="form-group" style="margin-bottom: 6px;">
+              <label>Poll Options (Min 2, Max 6)</label>
+              <div id="notif-poll-options-list" style="display: flex; flex-direction: column; gap: 8px;"></div>
+            </div>
+            <button type="button" class="btn-secondary" style="padding: 6px 12px; font-size: 12px;" onclick="addAdminPollOptionInput('')">
+              <i class="fa-solid fa-plus"></i> Add Option
+            </button>
+          </div>
+        </div>
+
         <div class="form-group highlight-box">
           <label class="toggle-control">
             <input type="checkbox" id="notif-ispopup" checked>
