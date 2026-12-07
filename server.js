@@ -493,7 +493,8 @@ const ALLOWED_API_HOSTS = new Set([
   'fobstv.duckdns.org',
   'www.fobstv.duckdns.org',
   'fobstv.mediascopeit.tech',
-  'www.fobstv.mediascopeit.tech'
+  'www.fobstv.mediascopeit.tech',
+  'tv.mediascopeit.tech'
 ]);
 
 const ALLOWED_API_ORIGINS = new Set([
@@ -509,6 +510,8 @@ const ALLOWED_API_ORIGINS = new Set([
   'https://fobstv.mediascopeit.tech',
   'http://fobstv.mediascopeit.tech',
   'https://www.fobstv.mediascopeit.tech',
+  'https://tv.mediascopeit.tech',
+  'http://tv.mediascopeit.tech',
   'file://'
 ]);
 
@@ -611,8 +614,10 @@ app.use((req, res, next) => {
     return res.status(403).json({ success: false, error: 'Forbidden: unauthorized referer' });
   }
 
-  // 3. Block third-party sites that strip Referer (<meta name="referrer" content="no-referrer">)
-  if (secFetchSite === 'cross-site' && !origin && !referer) {
+  // 3. Block third-party sites that strip Referer (<meta name="referrer" content="no-referrer">) on JSON/API endpoints
+  // (Allow media stream endpoints if Referer was omitted by Android WebView/ExoPlayer native <video> stack)
+  const isMediaStreamRoute = p.startsWith('/api/moviebox/stream') || p.startsWith('/api/stream') || p.startsWith('/api/live-proxy') || p.startsWith('/api/speedo');
+  if (secFetchSite === 'cross-site' && !origin && !referer && !isMediaStreamRoute) {
     return res.status(403).json({ success: false, error: 'Forbidden: cross-site hotlinking blocked' });
   }
 

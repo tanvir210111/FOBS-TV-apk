@@ -1,9 +1,12 @@
-// FOBS TV Live OTA Patch v3.6.5 - Isolated Poll + Direct Message + Video Report Reply Popup & User Reply
+// FOBS TV Live OTA Patch v3.6.6 - Dead Tunnel Recovery + Poll + Direct Message + Video Report Reply
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.6.5';
+  window.FOBS_LIVE_PATCH_VERSION = '3.6.6';
   try {
-    if (window._fobsIsolatedPollVer === '3.6.5') return;
-    window._fobsIsolatedPollVer = '3.6.5';
+    if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com/i.test(window.API_BASE_URL)) {
+      window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
+    }
+    if (window._fobsIsolatedPollVer === '3.6.6') return;
+    window._fobsIsolatedPollVer = '3.6.6';
 
     const getApiBaseP = () => {
       let b = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
@@ -453,7 +456,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.6.5';
+  window.FOBS_LIVE_PATCH_VERSION = '3.6.6';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
