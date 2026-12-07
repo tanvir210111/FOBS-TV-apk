@@ -1,9 +1,9 @@
-// FOBS TV Live OTA Patch v3.6.4 - Isolated Top-Level Poll System + Direct Admin Message Popup & User Reply
+// FOBS TV Live OTA Patch v3.6.5 - Isolated Poll + Direct Message + Video Report Reply Popup & User Reply
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.6.4';
+  window.FOBS_LIVE_PATCH_VERSION = '3.6.5';
   try {
-    if (window._fobsIsolatedPollVer === '3.6.4') return;
-    window._fobsIsolatedPollVer = '3.6.4';
+    if (window._fobsIsolatedPollVer === '3.6.5') return;
+    window._fobsIsolatedPollVer = '3.6.5';
 
     const getApiBaseP = () => {
       let b = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
@@ -357,11 +357,103 @@
     };
     setTimeout(checkDirectAdminMessages, 4500);
     setInterval(checkDirectAdminMessages, 15000);
+
+    // Video Report Admin Reply Popup + User Reply System
+    const showReportReplyPopup = (rep) => {
+      const repId = rep && (rep._id || rep.id);
+      if (!repId) return;
+      const replyVerKey = 'fobs_rep_done_' + repId + '_' + (rep.adminReplyAt || rep.adminReply || '').slice(0, 24);
+      try {
+        if (localStorage.getItem(replyVerKey)) return;
+      } catch (_) {}
+      if (isIntroStillPlaying()) {
+        setTimeout(() => showReportReplyPopup(rep), 600);
+        return;
+      }
+      let ov = document.getElementById('fobsReportReplyPopupOverlay');
+      if (ov) ov.remove();
+
+      ov = document.createElement('div');
+      ov.id = 'fobsReportReplyPopupOverlay';
+      ov.style.cssText = 'position:fixed; inset:0; z-index:2147483646; background:rgba(2,6,23,0.82); backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; padding:18px;';
+      ov.innerHTML = `
+        <div style="width:100%; max-width:420px; border-radius:18px; background:linear-gradient(160deg,#0f172a,#1e293b); border:1px solid #10b981; box-shadow:0 20px 50px rgba(0,0,0,0.65); padding:18px; color:#f8fafc; font-family:inherit;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px;">
+            <span style="padding:4px 10px; border-radius:99px; background:rgba(16,185,129,0.16); color:#34d399; font-size:11px; font-weight:800; letter-spacing:0.6px;">
+              <i class="fa-solid fa-comment-dots" style="margin-right:5px;"></i>VIDEO REPORT REPLY
+            </span>
+            <button type="button" id="fobsRepCloseBtn" style="width:32px; height:32px; border-radius:50%; border:none; background:rgba(255,255,255,0.1); color:#fff; cursor:pointer; font-size:15px;">✕</button>
+          </div>
+          <h3 style="margin:0 0 6px; font-size:16px; font-weight:800; color:#fff;">${escP(rep.mediaTitle || 'Video Report Update')}</h3>
+          <div style="font-size:12px; color:#fb7185; margin-bottom:8px;">আপনার রিপোর্ট: ${escP(rep.reason || 'Issue')}</div>
+          <div style="font-size:13.5px; line-height:1.55; color:#e2e8f0; background:rgba(16,185,129,0.1); border:1px solid rgba(16,185,129,0.28); border-radius:12px; padding:11px 12px; margin-bottom:12px; white-space:pre-wrap;">🛡️ <b>${escP(rep.replyAdminName || 'Admin')}:</b> ${escP(rep.adminReply || '')}</div>
+          <div style="margin-bottom:10px;">
+            <label style="display:block; font-size:11.5px; color:#94a3b8; margin-bottom:6px; font-weight:600;">Reply to Admin:</label>
+            <textarea id="fobsRepReplyInput" rows="2" placeholder="Write your reply here..." style="width:100%; box-sizing:border-box; border-radius:10px; border:1px solid rgba(255,255,255,0.16); background:rgba(2,6,23,0.65); color:#fff; padding:9px 11px; font-size:13px; resize:none; outline:none;"></textarea>
+          </div>
+          <div style="display:flex; gap:8px; justify-content:flex-end;">
+            <button type="button" id="fobsRepDismissBtn" style="padding:9px 14px; border-radius:10px; border:1px solid rgba(255,255,255,0.15); background:transparent; color:#cbd5e1; font-size:13px; font-weight:600; cursor:pointer;">Close</button>
+            <button type="button" id="fobsRepSendReplyBtn" style="padding:9px 16px; border-radius:10px; border:none; background:linear-gradient(135deg,#10b981,#34d399); color:#020617; font-size:13px; font-weight:800; cursor:pointer;">Send Reply</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(ov);
+
+      const ackAndClose = () => {
+        try { localStorage.setItem(replyVerKey, '1'); } catch (_) {}
+        fetch(`${getApiBaseP()}/api/reports/${encodeURIComponent(repId)}/ack-reply`, { method: 'POST' }).catch(() => {});
+        ov.remove();
+      };
+      document.getElementById('fobsRepCloseBtn').onclick = ackAndClose;
+      document.getElementById('fobsRepDismissBtn').onclick = ackAndClose;
+      document.getElementById('fobsRepSendReplyBtn').onclick = async () => {
+        const txt = (document.getElementById('fobsRepReplyInput')?.value || '').trim();
+        if (!txt) {
+          if (typeof window.showToast === 'function') window.showToast('Please write a reply first');
+          return;
+        }
+        const btn = document.getElementById('fobsRepSendReplyBtn');
+        if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
+        try {
+          const r = await fetch(`${getApiBaseP()}/api/reports/${encodeURIComponent(repId)}/user-reply`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ reply: txt, userId: getPollUid(), userName: getPollUName() })
+          });
+          const d = await r.json();
+          if (d && d.success) {
+            if (typeof window.showToast === 'function') window.showToast('Reply sent to Admin!');
+            ackAndClose();
+          } else {
+            if (btn) { btn.disabled = false; btn.textContent = 'Send Reply'; }
+          }
+        } catch (_) {
+          if (btn) { btn.disabled = false; btn.textContent = 'Send Reply'; }
+        }
+      };
+    };
+
+    const checkVideoReportReplies = () => {
+      if (isIntroStillPlaying()) return;
+      let localIds = '[]';
+      try { localIds = localStorage.getItem('fobs_my_report_ids') || '[]'; } catch (_) {}
+      const qs = `userId=${encodeURIComponent(getPollUid())}&deviceId=${encodeURIComponent(getDmViewerId())}&userEmail=${encodeURIComponent(getDmEmail())}&userName=${encodeURIComponent(getPollUName())}&reportIds=${encodeURIComponent(localIds)}&_t=${Date.now()}`;
+      fetch(`${getApiBaseP()}/api/reports/unread-replies?${qs}`, { cache: 'no-store' })
+        .then(r => (r && r.ok ? r.json() : null))
+        .then(d => {
+          if (d && Array.isArray(d.replies) && d.replies.length > 0) {
+            showReportReplyPopup(d.replies[0]);
+          }
+        })
+        .catch(() => {});
+    };
+    setTimeout(checkVideoReportReplies, 5200);
+    setInterval(checkVideoReportReplies, 20000);
   } catch (_) {}
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.6.4';
+  window.FOBS_LIVE_PATCH_VERSION = '3.6.5';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');

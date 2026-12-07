@@ -3692,6 +3692,22 @@ function openReportReplyModal(reportId) {
   if (idEl) idEl.value = report.id || report._id;
   if (metaEl) metaEl.textContent = `To: ${report.userName || 'Viewer'} (${report.userEmail || 'In-App User'}) • Media: ${report.mediaTitle || 'Video'}`;
   if (quoteEl) quoteEl.textContent = `Report: "${report.reason || ''} ${report.details ? '- ' + report.details : ''}"`;
+  const urBox = document.getElementById('report-user-replies-box');
+  if (urBox) {
+    const uReplies = Array.isArray(report.userReplies) ? report.userReplies : [];
+    if (uReplies.length > 0) {
+      urBox.style.display = 'block';
+      urBox.innerHTML = `<div style="font-size:11.5px; color:#34d399; font-weight:700; margin-bottom:6px;">User Replies (${uReplies.length}):</div>` + uReplies.map(ur => `
+        <div style="padding:7px 10px; border-radius:8px; background:rgba(16,185,129,0.12); border-left:3px solid #10b981; margin-bottom:6px; font-size:12px;">
+          <div style="color:#34d399; font-weight:700; font-size:11px;">${escapeHtml(ur.userName || 'Viewer')} • ${ur.at ? new Date(ur.at).toLocaleString() : ''}</div>
+          <div style="color:#f8fafc;">${escapeHtml(ur.text || '')}</div>
+        </div>
+      `).join('');
+    } else {
+      urBox.style.display = 'none';
+      urBox.innerHTML = '';
+    }
+  }
   if (textEl) textEl.value = report.adminReply || 'সমস্যাটি সমাধান করা হয়েছে। দয়া করে আবার প্লে করে দেখুন। ধন্যবাদ!';
   openModal('report-reply-modal');
 }

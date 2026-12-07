@@ -2709,7 +2709,46 @@ async function getSubtitleOffset(mediaId, season = 0, episode = 0) {
 initMongoDB();
 initRedis();
 
+async function addReportUserReply(reportId, { text, userId = '', userName = 'Viewer' }) {
+  const sReportId = String(reportId || '').trim();
+  const cleanText = String(text || '').trim();
+  if (!sReportId || !cleanText) return { success: false, error: 'Reply text is required' };
+  const replyObj = {
+    id: `rur_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+    text: cleanText,
+    userId: String(userId || '').trim(),
+    userName: String(userName || 'Viewer').trim(),
+    at: new Date().toISOString()
+  };
+
+  if (isMongoConnected && Report) {
+    try {
+      const query = {
+        $or: [
+          { id: sReportId },
+          ...(mongoose.Types.ObjectId.isValid(sReportId) ? [{ _id: new mongoose.Types.ObjectId(sReportId) }] : [])
+        ]
+      };
+      await Report.findOneAndUpdate(query, {
+        $push: { userReplies: replyObj },
+        $set: { replyRead: true }
+      });
+    } catch (_) {}
+  }
+
+  const reports = getLocalReports();
+  const target = reports.find(r => String(r.id || '') === sReportId || String(r._id || '') === sReportId);
+  if (target) {
+    if (!Array.isArray(target.userReplies)) target.userReplies = [];
+    target.userReplies.push(replyObj);
+    target.replyRead = true;
+    saveLocalReports(reports);
+  }
+  return { success: true, reply: replyObj };
+}
+
 module.exports = {
+  addReportUserReply,
   recordDevice,
   getUserStats,
   findOrCreateUser,

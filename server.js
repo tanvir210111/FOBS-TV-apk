@@ -4530,6 +4530,16 @@ app.post('/api/reports/:id/ack-reply', async (req, res) => {
   }
 });
 
+app.post('/api/reports/:id/user-reply', async (req, res) => {
+  try {
+    const { reply, text, userId, userName } = req.body || {};
+    const result = await dbService.addReportUserReply(req.params.id, { text: reply || text, userId, userName });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 app.delete('/api/admin/reports/:id', adminService.authenticate, async (req, res) => {
   try {
     const result = await dbService.deleteReport(req.params.id);
