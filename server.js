@@ -585,6 +585,7 @@ function checkApiRateLimit(ip, bucketKey, maxReq, windowMs) {
 }
 
 const SCRAPER_UA_REGEX = /curl\/|wget\/|python-requests|python-urllib|aiohttp|httpx|scrapy|puppeteer|playwright|selenium|headlesschrome|phantomjs|go-http-client|axios\/|node-fetch|undici|postmanruntime|insomnia|libwww-perl|httrack|webcopier|sqlmap|nikto/i;
+const BLOCKED_PROXY_IP_REGEX = /^(185\.27\.134\.|185\.27\.132\.)/;
 
 app.use((req, res, next) => {
   res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
@@ -598,6 +599,11 @@ app.use((req, res, next) => {
   const rawIp = String(req.headers['x-forwarded-for'] || req.ip || req.connection?.remoteAddress || '').split(',')[0].trim();
   const isLocalServer = rawIp === '127.0.0.1' || rawIp === '::1' || rawIp === '::ffff:127.0.0.1';
   if (isLocalServer) return next();
+
+  // 0. Block known third-party PHP/hosting proxy server IPs (e.g. InfinityFree/byzar.freedev.app)
+  if (BLOCKED_PROXY_IP_REGEX.test(rawIp)) {
+    return res.status(403).json({ success: false, error: 'Forbidden: proxy server IP blocked' });
+  }
 
   const origin = req.headers.origin || '';
   const referer = req.headers.referer || '';
@@ -616,9 +622,16 @@ app.use((req, res, next) => {
 
   // 3. Block third-party sites that strip Referer (<meta name="referrer" content="no-referrer">) on JSON/API endpoints
   // (Allow media stream endpoints if Referer was omitted by Android WebView/ExoPlayer native <video> stack)
-  const isMediaStreamRoute = p.startsWith('/api/moviebox/stream') || p.startsWith('/api/stream') || p.startsWith('/api/live-proxy') || p.startsWith('/api/speedo');
+  const isMediaStreamRoute = (p.startsWith('/api/moviebox/stream') && req.query.json !== '1') || p.startsWith('/api/stream') || p.startsWith('/api/live-proxy') || p.startsWith('/api/speedo');
   if (secFetchSite === 'cross-site' && !origin && !referer && !isMediaStreamRoute) {
     return res.status(403).json({ success: false, error: 'Forbidden: cross-site hotlinking blocked' });
+  }
+
+  // 3b. Block server-to-server PHP/cURL proxies (empty Origin & empty Referer) on JSON/catalog/subtitle APIs
+  const isPcElectron = ua.includes('Electron') || ua.includes('FOBS-TV-PC') || req.headers['x-fobs-client'] === 'pc-app';
+  const requiresAppOriginOrReferer = !isMediaStreamRoute && !p.startsWith('/api/download') && !p.startsWith('/api/health') && p !== '/health';
+  if (requiresAppOriginOrReferer && !origin && !referer && !isPcElectron) {
+    return res.status(403).json({ success: false, error: 'Forbidden: missing app origin' });
   }
 
   // 4. Block automated scrapers / CLI tools / headless browsers
