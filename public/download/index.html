@@ -3,9 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="referrer" content="no-referrer-when-downgrade">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="clckd" content="1dcc164a90983ee8b0793038e072cdc2" />
-  <title>FOBS TV - ডাউনলোড করুন (Mobile, Android TV & Windows PC)</title>
+  <meta name="theme-color" content="#05070e">
+  <title>FOBS TV — অফিশিয়াল ডাউনলোড পোর্টাল (Android, Smart TV & Windows PC)</title>
   <link rel="icon" type="image/png" href="/favicon.png">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -13,14 +14,21 @@
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg: #07070a;
-      --card-bg: rgba(18, 20, 29, 0.75);
-      --card-border: rgba(255, 255, 255, 0.08);
-      --primary: #00f2fe;
-      --primary-hover: #4facfe;
-      --accent: #ff3366;
-      --text-main: #f8fafc;
-      --text-sub: #94a3b8;
+      --bg-deep: #04060c;
+      --bg-surface: #0a0f1d;
+      --card-bg: rgba(13, 19, 34, 0.72);
+      --card-bg-strong: rgba(15, 23, 42, 0.88);
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --border-glow: rgba(0, 242, 254, 0.35);
+      --cyan: #00f2fe;
+      --blue: #3b82f6;
+      --amber: #f59e0b;
+      --violet: #a855f7;
+      --emerald: #10b981;
+      --rose: #fb7185;
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
     }
 
     * {
@@ -29,44 +37,116 @@
       padding: 0;
     }
 
+    html {
+      scroll-behavior: smooth;
+    }
+
     body {
-      background-color: var(--bg);
-      color: var(--text-main);
+      background-color: var(--bg-deep);
+      color: var(--text-primary);
       font-family: 'Plus Jakarta Sans', 'Hind Siliguri', sans-serif;
       min-height: 100vh;
       overflow-x: hidden;
       position: relative;
+      line-height: 1.6;
     }
 
-    /* Ambient background glow */
-    .bg-glow-1 {
-      position: absolute;
-      top: -150px;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 800px;
-      height: 550px;
-      background: radial-gradient(circle, rgba(0, 242, 254, 0.12) 0%, rgba(79, 172, 254, 0.05) 50%, transparent 70%);
-      filter: blur(80px);
+    /* Cinematic Background Mesh & Grid */
+    .bg-canvas {
+      position: fixed;
+      inset: 0;
       pointer-events: none;
       z-index: 0;
+      overflow: hidden;
+    }
+
+    .bg-grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+      background-size: 48px 48px;
+      mask-image: radial-gradient(ellipse 80% 60% at 50% 15%, #000 35%, transparent 100%);
+      -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 15%, #000 35%, transparent 100%);
+    }
+
+    .orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(110px);
+      opacity: 0.55;
+    }
+
+    .orb-cyan {
+      width: 560px;
+      height: 560px;
+      top: -180px;
+      left: -120px;
+      background: radial-gradient(circle, rgba(0, 242, 254, 0.22), transparent 70%);
+    }
+
+    .orb-blue {
+      width: 620px;
+      height: 520px;
+      top: 40px;
+      right: -180px;
+      background: radial-gradient(circle, rgba(59, 130, 246, 0.2), transparent 70%);
+    }
+
+    .orb-violet {
+      width: 500px;
+      height: 500px;
+      bottom: 8%;
+      left: 30%;
+      background: radial-gradient(circle, rgba(168, 85, 247, 0.12), transparent 70%);
     }
 
     .container {
-      max-width: 1200px;
+      max-width: 1220px;
       margin: 0 auto;
-      padding: 30px 20px 60px;
+      padding: 0 20px;
       position: relative;
       z-index: 1;
     }
 
-    /* Top Navbar */
+    /* In-App Browser Warning Banner */
+    .webview-alert {
+      display: none;
+      background: linear-gradient(90deg, rgba(245, 158, 11, 0.18), rgba(234, 88, 12, 0.18));
+      border-bottom: 1px solid rgba(245, 158, 11, 0.35);
+      color: #fde68a;
+      font-size: 13px;
+      padding: 10px 16px;
+      text-align: center;
+      position: relative;
+      z-index: 60;
+    }
+
+    .webview-alert strong {
+      color: #fff;
+    }
+
+    /* Sticky Floating Navbar */
+    .nav-wrap {
+      position: sticky;
+      top: 14px;
+      z-index: 50;
+      padding-top: 14px;
+    }
+
     .navbar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding-bottom: 30px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      gap: 16px;
+      padding: 12px 20px;
+      border-radius: 18px;
+      background: rgba(9, 13, 24, 0.78);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
     }
 
     .brand {
@@ -77,290 +157,951 @@
       color: #fff;
     }
 
-    .brand img {
+    .brand-logo-wrap {
+      position: relative;
       width: 44px;
       height: 44px;
       border-radius: 12px;
-      box-shadow: 0 0 20px rgba(0, 242, 254, 0.3);
+      padding: 2px;
+      background: linear-gradient(135deg, var(--cyan), var(--blue));
+      box-shadow: 0 0 22px rgba(0, 242, 254, 0.32);
+    }
+
+    .brand-logo-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border-radius: 10px;
+      display: block;
+      background: #05070e;
     }
 
     .brand-text h1 {
-      font-size: 22px;
+      font-size: 20px;
       font-weight: 800;
-      letter-spacing: -0.5px;
-      background: linear-gradient(135deg, #fff 40%, #00f2fe 100%);
+      letter-spacing: -0.4px;
+      line-height: 1.1;
+      background: linear-gradient(135deg, #ffffff 30%, #67e8f9 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
     }
 
     .brand-text span {
       font-size: 11px;
-      color: var(--text-sub);
+      color: var(--text-secondary);
       display: block;
-      margin-top: -2px;
+      font-weight: 500;
     }
 
-    .live-status {
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+
+    .nav-links a {
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-size: 13.5px;
+      font-weight: 600;
+      transition: color 0.2s ease;
+    }
+
+    .nav-links a:hover {
+      color: var(--cyan);
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .status-pill {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      background: rgba(34, 197, 94, 0.1);
-      border: 1px solid rgba(34, 197, 94, 0.25);
-      color: #4ade80;
-      padding: 6px 14px;
-      border-radius: 20px;
+      gap: 7px;
+      padding: 6px 13px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      color: #34d399;
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 700;
+      white-space: nowrap;
     }
 
-    .live-dot {
+    .pulse-dot {
       width: 8px;
       height: 8px;
-      background-color: #22c55e;
       border-radius: 50%;
-      box-shadow: 0 0 10px #22c55e;
-      animation: pulse 2s infinite;
+      background: #10b981;
+      box-shadow: 0 0 10px #10b981;
+      animation: pulseGlow 2s infinite;
     }
 
-    @keyframes pulse {
-      0%, 100% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.5; transform: scale(1.2); }
+    @keyframes pulseGlow {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.28); opacity: 0.55; }
+    }
+
+    .nav-dl-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 15px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, var(--cyan), var(--blue));
+      color: #04070f;
+      font-size: 12.5px;
+      font-weight: 800;
+      text-decoration: none;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+      box-shadow: 0 4px 16px rgba(0, 242, 254, 0.25);
+      white-space: nowrap;
+    }
+
+    .nav-dl-btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 22px rgba(0, 242, 254, 0.42);
     }
 
     /* Hero Section */
     .hero {
-      text-align: center;
-      padding: 50px 10px 40px;
-    }
-
-    .hero-badge {
-      display: inline-block;
-      padding: 6px 16px;
-      border-radius: 30px;
-      background: rgba(0, 242, 254, 0.1);
-      border: 1px solid rgba(0, 242, 254, 0.25);
-      color: var(--primary);
-      font-size: 13px;
-      font-weight: 700;
-      margin-bottom: 18px;
-      text-transform: uppercase;
-      letter-spacing: 1px;
-    }
-
-    .hero-title {
-      font-size: clamp(30px, 5vw, 52px);
-      font-weight: 800;
-      line-height: 1.18;
-      margin-bottom: 16px;
-      letter-spacing: -1px;
-    }
-
-    .hero-title span {
-      background: linear-gradient(135deg, #00f2fe 0%, #4facfe 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
-
-    .hero-subtitle {
-      font-size: clamp(15px, 2vw, 17px);
-      color: var(--text-sub);
-      max-width: 680px;
-      margin: 0 auto 35px;
-      line-height: 1.6;
-    }
-
-    /* Cards Grid */
-    .download-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-      gap: 24px;
-      margin-bottom: 60px;
-    }
-
-    .download-card {
-      background: var(--card-bg);
-      backdrop-filter: blur(16px);
-      border: 1px solid var(--card-border);
-      border-radius: 20px;
-      padding: 30px 24px;
-      display: flex;
-      flex-direction: column;
-      position: relative;
-      transition: all 0.3s ease;
-      overflow: hidden;
-    }
-
-    .download-card:hover {
-      transform: translateY(-6px);
-      border-color: rgba(0, 242, 254, 0.35);
-      box-shadow: 0 15px 35px rgba(0, 0, 0, 0.5), 0 0 25px rgba(0, 242, 254, 0.15);
-    }
-
-    .card-top {
-      display: flex;
+      grid-template-columns: 1.12fr 0.88fr;
+      gap: 44px;
       align-items: center;
-      justify-content: space-between;
+      padding: 54px 0 48px;
+    }
+
+    .release-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px 6px 8px;
+      border-radius: 999px;
+      background: rgba(0, 242, 254, 0.08);
+      border: 1px solid rgba(0, 242, 254, 0.26);
       margin-bottom: 18px;
-    }
-
-    .card-icon {
-      width: 54px;
-      height: 54px;
-      border-radius: 14px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 26px;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      color: var(--primary);
-    }
-
-    .card-badge {
-      font-size: 11px;
+      font-size: 12.5px;
       font-weight: 700;
-      padding: 4px 10px;
-      border-radius: 20px;
+      color: #bae6fd;
+    }
+
+    .release-pill .tag-new {
+      background: linear-gradient(135deg, var(--cyan), var(--blue));
+      color: #030712;
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 2px 9px;
+      border-radius: 999px;
       text-transform: uppercase;
       letter-spacing: 0.5px;
     }
 
-    .badge-mobile { background: rgba(0, 242, 254, 0.15); color: #00f2fe; border: 1px solid rgba(0, 242, 254, 0.3); }
-    .badge-tv { background: rgba(250, 204, 21, 0.15); color: #facc15; border: 1px solid rgba(250, 204, 21, 0.3); }
-    .badge-pc { background: rgba(168, 85, 247, 0.15); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.3); }
-
-    .card-title {
-      font-size: 22px;
+    .hero-title {
+      font-size: clamp(32px, 4.6vw, 54px);
       font-weight: 800;
-      margin-bottom: 6px;
-      color: #fff;
+      line-height: 1.16;
+      letter-spacing: -1px;
+      margin-bottom: 16px;
     }
 
-    .card-meta {
-      font-size: 13px;
-      color: var(--text-sub);
-      margin-bottom: 18px;
-      display: flex;
-      gap: 12px;
+    .hero-title .grad-text {
+      background: linear-gradient(135deg, #00f2fe 0%, #60a5fa 55%, #c084fc 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
     }
 
-    .card-features {
-      list-style: none;
-      margin-bottom: 26px;
-      flex: 1;
+    .hero-desc {
+      font-size: clamp(15px, 1.8vw, 17px);
+      color: var(--text-secondary);
+      margin-bottom: 20px;
+      max-width: 590px;
     }
 
-    .card-features li {
-      font-size: 14px;
-      color: #cbd5e1;
-      margin-bottom: 11px;
+    /* Important Notice Callout */
+    .update-callout {
       display: flex;
       align-items: flex-start;
-      gap: 10px;
-      line-height: 1.4;
+      gap: 13px;
+      padding: 14px 16px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, rgba(251, 113, 133, 0.11), rgba(168, 85, 247, 0.08));
+      border: 1px solid rgba(251, 113, 133, 0.3);
+      margin-bottom: 26px;
+      max-width: 590px;
     }
 
-    .card-features li i {
-      color: #22c55e;
-      font-size: 14px;
-      margin-top: 3px;
-      flex-shrink: 0;
-    }
-
-    .btn-download {
+    .update-callout-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: rgba(251, 113, 133, 0.18);
+      color: #fda4af;
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 10px;
-      width: 100%;
-      padding: 14px 20px;
-      border-radius: 12px;
-      background: linear-gradient(135deg, #00f2fe 0%, #4facfe 100%);
-      color: #07070a;
       font-size: 15px;
-      font-weight: 700;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .update-callout p {
+      font-size: 13.5px;
+      color: #ffe4e6;
+      line-height: 1.55;
+    }
+
+    .update-callout strong {
+      color: #fff;
+    }
+
+    /* Hero CTA Row */
+    .hero-cta-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    .btn-hero-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 13px;
+      padding: 15px 26px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, #00f2fe 0%, #3b82f6 100%);
+      color: #030712;
       text-decoration: none;
-      transition: opacity 0.15s ease;
-      box-shadow: 0 4px 15px rgba(0, 242, 254, 0.25);
-      touch-action: manipulation;
-      -webkit-tap-highlight-color: transparent;
-      user-select: none;
+      font-weight: 800;
+      font-size: 16px;
+      box-shadow: 0 10px 30px rgba(0, 242, 254, 0.32);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
       cursor: pointer;
+      border: none;
     }
 
-    @media (hover: hover) {
-      .btn-download:hover {
-        transform: scale(1.02);
-        box-shadow: 0 6px 25px rgba(0, 242, 254, 0.45);
-      }
-    }
-    .btn-download:active {
-      opacity: 0.85;
+    .btn-hero-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 14px 36px rgba(0, 242, 254, 0.48);
     }
 
-    .btn-download-pc {
-      background: linear-gradient(135deg, #a855f7 0%, #6366f1 100%);
-      color: #fff;
-      box-shadow: 0 4px 15px rgba(168, 85, 247, 0.25);
+    .btn-hero-primary .btn-sub {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      opacity: 0.78;
+      line-height: 1.1;
     }
 
-    .btn-download-pc:hover {
-      box-shadow: 0 6px 25px rgba(168, 85, 247, 0.45);
+    .btn-hero-secondary {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 15px 20px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #f1f5f9;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+      transition: all 0.2s ease;
     }
 
-    .btn-download-tv {
-      background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%);
-      color: #fff;
-      box-shadow: 0 4px 15px rgba(245, 158, 11, 0.25);
+    .btn-hero-secondary:hover {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: rgba(0, 242, 254, 0.4);
+      color: var(--cyan);
     }
 
-    .btn-download-tv:hover {
-      box-shadow: 0 6px 25px rgba(245, 158, 11, 0.45);
+    .hero-trust-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      margin-top: 8px;
     }
 
-    /* Community Section */
-    .community-section {
-      background: linear-gradient(180deg, rgba(18, 20, 29, 0.8) 0%, rgba(11, 13, 20, 0.95) 100%);
-      border: 1px solid rgba(0, 242, 254, 0.2);
-      border-radius: 24px;
-      padding: 40px 28px;
-      margin-bottom: 50px;
-      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.4), inset 0 0 40px rgba(0, 242, 254, 0.03);
-    }
-
-    .community-header {
-      text-align: center;
-      margin-bottom: 32px;
-    }
-
-    .community-badge {
+    .hero-trust-row span {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 5px 14px;
-      border-radius: 20px;
-      background: rgba(0, 242, 254, 0.12);
-      border: 1px solid rgba(0, 242, 254, 0.3);
-      color: var(--primary);
+    }
+
+    .hero-trust-row i {
+      color: var(--emerald);
+    }
+
+    /* Hero Right: Interactive Cinema Device Showcase */
+    .showcase-stage {
+      position: relative;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 14px 0;
+    }
+
+    .tv-frame {
+      width: 100%;
+      max-width: 470px;
+      border-radius: 22px;
+      background: linear-gradient(160deg, #111827 0%, #070b14 100%);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 14px;
+      box-shadow: 0 28px 65px rgba(0, 0, 0, 0.7), 0 0 45px rgba(0, 242, 254, 0.12);
+      position: relative;
+    }
+
+    .tv-screen {
+      border-radius: 14px;
+      background:
+        radial-gradient(circle at 75% 25%, rgba(0, 242, 254, 0.22), transparent 55%),
+        radial-gradient(circle at 20% 80%, rgba(168, 85, 247, 0.24), transparent 55%),
+        linear-gradient(180deg, #0b1325 0%, #060913 100%);
+      padding: 18px;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      overflow: hidden;
+      position: relative;
+    }
+
+    .mock-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+
+    .mock-brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 800;
+      color: #fff;
+    }
+
+    .mock-brand img {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+    }
+
+    .mock-pills {
+      display: flex;
+      gap: 6px;
+    }
+
+    .mock-pill {
+      font-size: 10px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.07);
+      color: #cbd5e1;
+      font-weight: 600;
+    }
+
+    .mock-pill.active {
+      background: rgba(0, 242, 254, 0.18);
+      color: var(--cyan);
+      border: 1px solid rgba(0, 242, 254, 0.35);
+    }
+
+    .mock-player-hero {
+      border-radius: 12px;
+      padding: 18px 16px;
+      background: linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(30, 41, 59, 0.65));
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      margin-bottom: 14px;
+      position: relative;
+    }
+
+    .mock-quality-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+    }
+
+    .q-tag {
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 5px;
+      text-transform: uppercase;
+    }
+
+    .q-fhd { background: rgba(0, 242, 254, 0.2); color: #67e8f9; }
+    .q-imdb { background: rgba(245, 158, 11, 0.22); color: #fcd34d; }
+    .q-dub { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+
+    .mock-movie-title {
+      font-size: 17px;
+      font-weight: 800;
+      color: #fff;
+      margin-bottom: 4px;
+    }
+
+    .mock-sub-preview {
+      margin-top: 10px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      background: rgba(0, 0, 0, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      text-align: center;
+      font-size: 12px;
+      color: #fef08a;
+      font-weight: 600;
+    }
+
+    .mock-progress {
+      margin-top: 12px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 10.5px;
+      color: #94a3b8;
+    }
+
+    .mock-bar {
+      flex: 1;
+      height: 4px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.14);
+      overflow: hidden;
+    }
+
+    .mock-bar-fill {
+      width: 64%;
+      height: 100%;
+      background: linear-gradient(90deg, var(--cyan), var(--blue));
+      border-radius: 99px;
+    }
+
+    .mock-poster-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .mock-poster-card {
+      border-radius: 9px;
+      padding: 10px 8px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      text-align: center;
+    }
+
+    .mock-poster-card i {
+      font-size: 16px;
+      margin-bottom: 5px;
+      display: block;
+    }
+
+    .mock-poster-card span {
+      font-size: 10px;
+      font-weight: 700;
+      color: #e2e8f0;
+      display: block;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .floating-chip {
+      position: absolute;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 9px 14px;
+      border-radius: 14px;
+      background: rgba(9, 14, 26, 0.9);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55);
       font-size: 12px;
       font-weight: 700;
+    }
+
+    .chip-top-right {
+      top: -6px;
+      right: -10px;
+      color: #6ee7b7;
+      border-color: rgba(16, 185, 129, 0.35);
+    }
+
+    .chip-bottom-left {
+      bottom: -8px;
+      left: -12px;
+      color: #bae6fd;
+      border-color: rgba(0, 242, 254, 0.35);
+    }
+
+    /* Stats Strip */
+    .stats-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      margin-bottom: 56px;
+    }
+
+    .stat-card {
+      background: rgba(13, 19, 34, 0.65);
+      border: 1px solid var(--border-subtle);
+      border-radius: 18px;
+      padding: 20px 18px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      backdrop-filter: blur(12px);
+    }
+
+    .stat-icon {
+      width: 46px;
+      height: 46px;
+      border-radius: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      flex-shrink: 0;
+    }
+
+    .stat-info h4 {
+      font-size: 20px;
+      font-weight: 800;
+      color: #fff;
+      line-height: 1.15;
+    }
+
+    .stat-info p {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+    }
+
+    /* Section Header */
+    .section-head {
+      text-align: center;
+      max-width: 680px;
+      margin: 0 auto 34px;
+    }
+
+    .section-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 14px;
+      border-radius: 999px;
+      background: rgba(0, 242, 254, 0.1);
+      border: 1px solid rgba(0, 242, 254, 0.25);
+      color: var(--cyan);
+      font-size: 11.5px;
+      font-weight: 800;
       text-transform: uppercase;
       letter-spacing: 0.8px;
       margin-bottom: 12px;
     }
 
-    .community-title {
-      font-size: clamp(22px, 3.5vw, 32px);
+    .section-head h2 {
+      font-size: clamp(24px, 3.6vw, 36px);
       font-weight: 800;
-      color: #fff;
+      letter-spacing: -0.6px;
       margin-bottom: 8px;
     }
 
-    .community-subtitle {
-      font-size: 14px;
-      color: var(--text-sub);
-      max-width: 600px;
-      margin: 0 auto;
+    .section-head p {
+      font-size: 14.5px;
+      color: var(--text-secondary);
+    }
+
+    /* Platform Download Cards Grid */
+    .download-section {
+      margin-bottom: 68px;
+      scroll-margin-top: 90px;
+    }
+
+    .download-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 24px;
+    }
+
+    .dl-card {
+      background: var(--card-bg);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border-subtle);
+      border-radius: 24px;
+      padding: 28px 24px;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      transition: transform 0.28s ease, border-color 0.28s ease, box-shadow 0.28s ease;
+      overflow: hidden;
+    }
+
+    .dl-card:hover {
+      transform: translateY(-6px);
+      box-shadow: 0 22px 45px rgba(0, 0, 0, 0.55);
+    }
+
+    .dl-card.featured-mobile {
+      background: linear-gradient(180deg, rgba(14, 28, 48, 0.88) 0%, rgba(10, 16, 30, 0.92) 100%);
+      border-color: rgba(0, 242, 254, 0.38);
+      box-shadow: 0 18px 45px rgba(0, 242, 254, 0.1);
+    }
+
+    .dl-card.featured-mobile:hover {
+      border-color: rgba(0, 242, 254, 0.7);
+      box-shadow: 0 22px 50px rgba(0, 242, 254, 0.2);
+    }
+
+    .dl-card.tv-card:hover {
+      border-color: rgba(245, 158, 11, 0.55);
+    }
+
+    .dl-card.pc-card:hover {
+      border-color: rgba(168, 85, 247, 0.55);
+    }
+
+    .recommended-ribbon {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, var(--cyan), var(--blue));
+      color: #030712;
+      font-size: 10.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .dl-card-head {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    .dl-platform-icon {
+      width: 56px;
+      height: 56px;
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 26px;
+      flex-shrink: 0;
+    }
+
+    .icon-mobile {
+      background: rgba(0, 242, 254, 0.14);
+      border: 1px solid rgba(0, 242, 254, 0.3);
+      color: var(--cyan);
+    }
+
+    .icon-tv {
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      color: #fbbf24;
+    }
+
+    .icon-pc {
+      background: rgba(168, 85, 247, 0.14);
+      border: 1px solid rgba(168, 85, 247, 0.3);
+      color: #c084fc;
+    }
+
+    .dl-title-group span {
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--text-secondary);
+    }
+
+    .dl-title-group h3 {
+      font-size: 22px;
+      font-weight: 800;
+      color: #fff;
+      line-height: 1.2;
+    }
+
+    .dl-specs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+
+    .spec-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      font-size: 12px;
+      color: #cbd5e1;
+      font-weight: 600;
+    }
+
+    .dl-features {
+      list-style: none;
+      margin-bottom: 24px;
+      flex: 1;
+    }
+
+    .dl-features li {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      font-size: 13.8px;
+      color: #cbd5e1;
+      margin-bottom: 11px;
+      line-height: 1.45;
+    }
+
+    .dl-features li i {
+      color: var(--emerald);
+      margin-top: 4px;
+      font-size: 13px;
+      flex-shrink: 0;
+    }
+
+    .btn-card-dl {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
+      padding: 14px 18px;
+      border-radius: 14px;
+      font-size: 15px;
+      font-weight: 800;
+      text-decoration: none;
+      transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+      cursor: pointer;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .btn-card-dl:active {
+      opacity: 0.88;
+    }
+
+    .btn-mobile {
+      background: linear-gradient(135deg, #00f2fe 0%, #3b82f6 100%);
+      color: #030712;
+      box-shadow: 0 8px 22px rgba(0, 242, 254, 0.26);
+    }
+
+    .btn-mobile:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 28px rgba(0, 242, 254, 0.42);
+    }
+
+    .btn-tv {
+      background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%);
+      color: #fff;
+      box-shadow: 0 8px 22px rgba(245, 158, 11, 0.24);
+    }
+
+    .btn-tv:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 28px rgba(245, 158, 11, 0.4);
+    }
+
+    .btn-pc {
+      background: linear-gradient(135deg, #a855f7 0%, #6366f1 100%);
+      color: #fff;
+      box-shadow: 0 8px 22px rgba(168, 85, 247, 0.24);
+    }
+
+    .btn-pc:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 28px rgba(168, 85, 247, 0.4);
+    }
+
+    .card-sub-link {
+      margin-top: 11px;
+      text-align: center;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .card-sub-link a {
+      color: var(--cyan);
+      text-decoration: none;
+      font-weight: 700;
+    }
+
+    .card-sub-link a:hover {
+      text-decoration: underline;
+    }
+
+    /* Bento Features Grid */
+    .features-section {
+      margin-bottom: 68px;
+      scroll-margin-top: 90px;
+    }
+
+    .bento-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+    }
+
+    .bento-card {
+      background: rgba(13, 19, 34, 0.65);
+      border: 1px solid var(--border-subtle);
+      border-radius: 20px;
+      padding: 24px 22px;
+      transition: border-color 0.25s ease, transform 0.25s ease;
+    }
+
+    .bento-card:hover {
+      transform: translateY(-4px);
+      border-color: rgba(0, 242, 254, 0.3);
+    }
+
+    .bento-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 21px;
+      margin-bottom: 15px;
+      background: rgba(0, 242, 254, 0.1);
+      color: var(--cyan);
+      border: 1px solid rgba(0, 242, 254, 0.22);
+    }
+
+    .bento-card h4 {
+      font-size: 17px;
+      font-weight: 800;
+      color: #fff;
+      margin-bottom: 7px;
+    }
+
+    .bento-card p {
+      font-size: 13.5px;
+      color: var(--text-secondary);
+      line-height: 1.55;
+    }
+
+    /* Interactive Tabbed Installation Guide */
+    .guide-section {
+      margin-bottom: 68px;
+      scroll-margin-top: 90px;
+    }
+
+    .guide-shell {
+      background: var(--card-bg);
+      border: 1px solid var(--border-subtle);
+      border-radius: 24px;
+      padding: 32px 26px;
+      backdrop-filter: blur(16px);
+    }
+
+    .guide-tabs {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 28px;
+    }
+
+    .guide-tab-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .guide-tab-btn:hover {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .guide-tab-btn.active {
+      background: linear-gradient(135deg, rgba(0, 242, 254, 0.18), rgba(59, 130, 246, 0.18));
+      border-color: rgba(0, 242, 254, 0.45);
+      color: var(--cyan);
+    }
+
+    .guide-panel {
+      display: none;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+
+    .guide-panel.active {
+      display: grid;
+    }
+
+    .guide-step-card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 16px;
+      padding: 20px 18px;
+    }
+
+    .step-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3px 11px;
+      border-radius: 999px;
+      background: rgba(0, 242, 254, 0.14);
+      color: var(--cyan);
+      font-size: 11.5px;
+      font-weight: 800;
+      margin-bottom: 10px;
+    }
+
+    .guide-step-card h5 {
+      font-size: 15.5px;
+      font-weight: 800;
+      color: #fff;
+      margin-bottom: 6px;
+    }
+
+    .guide-step-card p {
+      font-size: 13px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+
+    /* Official Community Section */
+    .community-section {
+      background: linear-gradient(180deg, rgba(13, 20, 36, 0.85) 0%, rgba(8, 12, 22, 0.95) 100%);
+      border: 1px solid rgba(0, 242, 254, 0.22);
+      border-radius: 26px;
+      padding: 42px 28px;
+      margin-bottom: 60px;
+      box-shadow: 0 24px 50px rgba(0, 0, 0, 0.45);
+      scroll-margin-top: 90px;
     }
 
     .community-grid {
@@ -369,310 +1110,803 @@
       gap: 16px;
     }
 
-    .community-card {
+    .comm-card {
       background: rgba(255, 255, 255, 0.03);
       border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 16px;
+      border-radius: 18px;
       padding: 18px 20px;
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 12px;
       text-decoration: none;
       transition: all 0.25s ease;
     }
 
-    .community-card:hover {
+    .comm-card:hover {
       background: rgba(255, 255, 255, 0.06);
       transform: translateY(-3px);
       border-color: rgba(0, 242, 254, 0.4);
-      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+      box-shadow: 0 12px 26px rgba(0, 0, 0, 0.35);
     }
 
     .comm-left {
       display: flex;
       align-items: center;
-      gap: 16px;
+      gap: 14px;
+      min-width: 0;
     }
 
     .comm-icon {
       width: 48px;
       height: 48px;
-      border-radius: 12px;
+      border-radius: 13px;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 22px;
+      font-size: 21px;
       flex-shrink: 0;
     }
 
     .comm-info h4 {
-      font-size: 16px;
-      font-weight: 700;
+      font-size: 15.5px;
+      font-weight: 800;
       color: #fff;
-      margin-bottom: 3px;
+      margin-bottom: 2px;
     }
 
     .comm-info p {
       font-size: 12px;
-      color: var(--text-sub);
-      line-height: 1.3;
+      color: var(--text-secondary);
+      line-height: 1.35;
     }
 
-    .comm-btn {
-      padding: 8px 16px;
-      border-radius: 20px;
+    .comm-cta {
+      padding: 8px 14px;
+      border-radius: 999px;
       font-size: 12px;
-      font-weight: 700;
-      display: flex;
+      font-weight: 800;
+      display: inline-flex;
       align-items: center;
       gap: 6px;
       flex-shrink: 0;
-      transition: all 0.2s ease;
     }
 
-    /* Community Brand Themes */
-    .theme-tg-channel .comm-icon { background: rgba(34, 158, 217, 0.15); color: #229ED9; }
-    .theme-tg-channel .comm-btn { background: #229ED9; color: #fff; }
+    .theme-tg-channel .comm-icon { background: rgba(34, 158, 217, 0.16); color: #38bdf8; }
+    .theme-tg-channel .comm-cta { background: #229ED9; color: #fff; }
 
-    .theme-tg-group .comm-icon { background: rgba(38, 165, 228, 0.15); color: #26A5E4; }
-    .theme-tg-group .comm-btn { background: #26A5E4; color: #fff; }
+    .theme-tg-group .comm-icon { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; }
+    .theme-tg-group .comm-cta { background: #0284c7; color: #fff; }
 
-    .theme-wa-group .comm-icon { background: rgba(37, 211, 102, 0.15); color: #25D366; }
-    .theme-wa-group .comm-btn { background: #25D366; color: #000; }
+    .theme-wa-group .comm-icon { background: rgba(37, 211, 102, 0.16); color: #4ade80; }
+    .theme-wa-group .comm-cta { background: #25D366; color: #03140a; }
 
-    .theme-wa-admin .comm-icon { background: rgba(16, 185, 129, 0.15); color: #10b981; }
-    .theme-wa-admin .comm-btn { background: #10b981; color: #000; }
+    .theme-wa-admin .comm-icon { background: rgba(16, 185, 129, 0.16); color: #34d399; }
+    .theme-wa-admin .comm-cta { background: #10b981; color: #03140a; }
 
-    .theme-fb-group .comm-icon { background: rgba(24, 119, 242, 0.15); color: #1877F2; }
-    .theme-fb-group .comm-btn { background: #1877F2; color: #fff; }
+    .theme-fb-group .comm-icon { background: rgba(24, 119, 242, 0.16); color: #60a5fa; }
+    .theme-fb-group .comm-cta { background: #1877F2; color: #fff; }
 
-    .theme-website .comm-icon { background: rgba(0, 242, 254, 0.15); color: #00f2fe; }
-    .theme-website .comm-btn { background: #00f2fe; color: #000; }
+    .theme-website .comm-icon { background: rgba(0, 242, 254, 0.16); color: var(--cyan); }
+    .theme-website .comm-cta { background: var(--cyan); color: #041019; }
 
-    /* Highlights Section */
-    .highlights-section {
-      background: rgba(15, 18, 26, 0.6);
-      border: 1px solid var(--card-border);
-      border-radius: 20px;
-      padding: 36px 26px;
-      margin-bottom: 50px;
-    }
-
-    .section-title {
-      text-align: center;
-      font-size: 24px;
-      font-weight: 800;
-      margin-bottom: 26px;
-    }
-
-    .features-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-      gap: 20px;
-    }
-
-    .feature-box {
-      text-align: center;
-      padding: 14px;
-    }
-
-    .feature-icon {
-      font-size: 28px;
-      color: var(--primary);
-      margin-bottom: 10px;
-    }
-
-    .feature-box h4 {
-      font-size: 16px;
-      font-weight: 700;
-      margin-bottom: 5px;
-    }
-
-    .feature-box p {
-      font-size: 13px;
-      color: var(--text-sub);
-      line-height: 1.5;
-    }
-
-    /* Guide Section */
-    .guide-box {
-      background: rgba(18, 20, 29, 0.7);
-      border: 1px solid var(--card-border);
-      border-radius: 18px;
-      padding: 26px;
-      margin-bottom: 40px;
-    }
-
-    .guide-box h3 {
-      font-size: 18px;
-      font-weight: 700;
-      margin-bottom: 18px;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .guide-steps {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 18px;
-    }
-
-    .step-item {
-      display: flex;
-      gap: 12px;
-    }
-
-    .step-num {
-      width: 28px;
-      height: 28px;
-      border-radius: 50%;
-      background: rgba(0, 242, 254, 0.15);
-      color: var(--primary);
-      font-weight: 800;
-      font-size: 13px;
-      display: flex;
+    /* QR Modal */
+    .qr-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(3, 6, 14, 0.82);
+      backdrop-filter: blur(10px);
+      display: none;
       align-items: center;
       justify-content: center;
-      flex-shrink: 0;
+      z-index: 100;
+      padding: 20px;
     }
 
-    .step-content h5 {
-      font-size: 14px;
-      font-weight: 700;
-      margin-bottom: 3px;
+    .qr-modal-backdrop.open {
+      display: flex;
     }
 
-    .step-content p {
-      font-size: 12px;
-      color: var(--text-sub);
-      line-height: 1.4;
+    .qr-modal {
+      background: #0d1424;
+      border: 1px solid rgba(0, 242, 254, 0.35);
+      border-radius: 24px;
+      padding: 28px 24px;
+      max-width: 360px;
+      width: 100%;
+      text-align: center;
+      position: relative;
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.7);
+    }
+
+    .qr-close {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.05);
+      color: #cbd5e1;
+      cursor: pointer;
+      font-size: 15px;
+    }
+
+    .qr-box {
+      background: #fff;
+      padding: 14px;
+      border-radius: 16px;
+      display: inline-block;
+      margin: 16px 0 14px;
+    }
+
+    .qr-box img {
+      width: 190px;
+      height: 190px;
+      display: block;
     }
 
     /* Footer */
     footer {
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
+      padding: 28px 0 95px;
       text-align: center;
-      padding-top: 25px;
-      border-top: 1px solid rgba(255, 255, 255, 0.06);
-      color: var(--text-sub);
+      color: var(--text-muted);
       font-size: 13px;
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .footer-links {
+      display: flex;
+      gap: 18px;
+    }
+
+    .footer-links a {
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-size: 12.5px;
+    }
+
+    .footer-links a:hover {
+      color: var(--cyan);
+    }
+
+    /* Mobile Sticky Bottom Download Bar */
+    .sticky-mobile-bar {
+      position: fixed;
+      bottom: 12px;
+      left: 12px;
+      right: 12px;
+      z-index: 55;
+      background: rgba(9, 14, 26, 0.92);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(0, 242, 254, 0.35);
+      border-radius: 16px;
+      padding: 10px 14px;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 0 14px 35px rgba(0, 0, 0, 0.65);
+    }
+
+    .sticky-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .sticky-left img {
+      width: 36px;
+      height: 36px;
+      border-radius: 9px;
+      flex-shrink: 0;
+    }
+
+    .sticky-meta strong {
+      display: block;
+      font-size: 13.5px;
+      color: #fff;
+      line-height: 1.2;
+    }
+
+    .sticky-meta span {
+      font-size: 11px;
+      color: #67e8f9;
+      font-weight: 600;
+    }
+
+    .sticky-dl-btn {
+      padding: 10px 16px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, var(--cyan), var(--blue));
+      color: #030712;
+      font-size: 13px;
+      font-weight: 800;
+      text-decoration: none;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Responsive Breakpoints */
+    @media (max-width: 1024px) {
+      .hero {
+        grid-template-columns: 1fr;
+        text-align: center;
+        padding: 36px 0 38px;
+      }
+
+      .hero-desc, .update-callout {
+        margin-left: auto;
+        margin-right: auto;
+      }
+
+      .update-callout {
+        text-align: left;
+      }
+
+      .hero-cta-group, .hero-trust-row {
+        justify-content: center;
+      }
+
+      .download-grid {
+        grid-template-columns: 1fr;
+        max-width: 540px;
+        margin: 0 auto;
+      }
+
+      .stats-strip {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .bento-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .guide-panel.active {
+        grid-template-columns: 1fr;
+      }
+
+      .nav-links {
+        display: none;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .navbar {
+        padding: 10px 14px;
+      }
+
+      .status-pill {
+        display: none;
+      }
+
+      .stats-strip {
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+
+      .stat-card {
+        padding: 14px 12px;
+        gap: 10px;
+      }
+
+      .stat-icon {
+        width: 38px;
+        height: 38px;
+        font-size: 16px;
+      }
+
+      .stat-info h4 {
+        font-size: 16px;
+      }
+
+      .bento-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .chip-top-right, .chip-bottom-left {
+        position: static;
+        margin-top: 10px;
+        justify-content: center;
+      }
+
+      .showcase-stage {
+        flex-direction: column;
+      }
+
+      .btn-hero-primary, .btn-hero-secondary {
+        width: 100%;
+        justify-content: center;
+      }
+
+      .community-section {
+        padding: 28px 16px;
+      }
+
+      .footer-inner {
+        flex-direction: column;
+      }
+
+      .sticky-mobile-bar {
+        display: flex;
+      }
     }
   </style>
 </head>
 <body>
-  <div class="bg-glow-1"></div>
+  <!-- In-App WebView Helper Alert (Facebook / Messenger / Instagram Browser) -->
+  <div id="webviewAlert" class="webview-alert">
+    <i class="fa-solid fa-triangle-exclamation"></i>
+    আপনি ইন-অ্যাপ ব্রাউজার ব্যবহার করছেন। ডাউনলোডে সমস্যা হলে উপরের <strong>⋮ (৩ ডট)</strong> মেনু থেকে <strong>Open in Chrome / Browser</strong> চাপুন।
+  </div>
 
-  <div class="container">
-    <!-- Navbar -->
+  <!-- Ambient Background -->
+  <div class="bg-canvas">
+    <div class="bg-grid"></div>
+    <div class="orb orb-cyan"></div>
+    <div class="orb orb-blue"></div>
+    <div class="orb orb-violet"></div>
+  </div>
+
+  <!-- Sticky Glass Navbar -->
+  <div class="container nav-wrap">
     <header class="navbar">
-      <a href="/" class="brand">
-        <img src="/favicon.png" alt="FOBS TV Logo">
+      <a href="/download" class="brand">
+        <div class="brand-logo-wrap">
+          <img src="/favicon.png" alt="FOBS TV Logo">
+        </div>
         <div class="brand-text">
           <h1>FOBS TV</h1>
-          <span>Live Streaming Platform</span>
+          <span>Official Streaming Hub</span>
         </div>
       </a>
-      <div class="live-status">
-        <span class="live-dot"></span>
-        <span>v3.3.4 • Clean Edition Live</span>
+
+      <nav class="nav-links">
+        <a href="#downloads">ডাউনলোড</a>
+        <a href="#features">ফিচারসমূহ</a>
+        <a href="#install-guide">ইনস্টল গাইড</a>
+        <a href="#community">কমিউনিটি</a>
+      </nav>
+
+      <div class="nav-actions">
+        <div class="status-pill">
+          <span class="pulse-dot"></span>
+          <span id="liveVersionBadge">v3.3.4 • Server Online</span>
+        </div>
+        <a href="/download/FOBS_TV_v3.3.4.apk" download="FOBS_TV_v3.3.4.apk" class="nav-dl-btn" onclick="return triggerMobileApkDownload(event, this)">
+          <i class="fa-solid fa-download"></i> APK ডাউনলোড
+        </a>
       </div>
     </header>
+  </div>
 
-    <!-- Hero -->
+  <main class="container">
+    <!-- Split Cinema Hero -->
     <section class="hero">
-      <div class="hero-badge">অফিশিয়াল ডাউনলোড হাব • v3.3.4</div>
-      <h2 class="hero-title">সীমাহীন সিনেমা ও সিরিজ <br><span>মোবাইল, টিভি এবং পিসিতে</span></h2>
-      <p class="hero-subtitle" style="background: rgba(255, 77, 109, 0.12); border: 1px solid rgba(255, 77, 109, 0.35); border-radius: 14px; padding: 14px 18px; color: #ffe4e6;">
-        প্রিয়, সত্যিই অনেক Sorry! ❤️✨ আগের ভার্সনগুলোর কিছু সমস্যার জন্য মন থেকে অনেক Sorry! 🥰 আপনার জন্য একদম মাখনের মতো ফাস্ট ও নতুন <strong>FOBS TV v3.3.4</strong> নিয়ে এসেছি—দয়া করে আগের অ্যাপটি Uninstall করে নতুন v3.3.4 ইনস্টল করে নিন, সব সমস্যা একদম ঠিক হয়ে গেছে! 💖🎬
-      </p>
+      <div class="hero-left">
+        <div class="release-pill">
+          <span class="tag-new">NEW RELEASE</span>
+          <span id="heroReleaseText">অফিশিয়াল ক্লিন এডিশন • FOBS TV v3.3.4</span>
+        </div>
+
+        <h2 class="hero-title">
+          সীমাহীন সিনেমা, সিরিজ ও লাইভ টিভি <br>
+          <span class="grad-text">মোবাইল, স্মার্ট টিভি ও পিসিতে</span>
+        </h2>
+
+        <p class="hero-desc">
+          হলিউড, বলিউড, সাউথ, কে-ড্রামা, তুর্কি ও অ্যানিমে সিরিজ—হিন্দি/বাংলা ডাবিং, FOBS স্পেশাল বাংলা সাবটাইটেল এবং ২০০+ ফ্রি লাইভ টিভি চ্যানেল এখন এক অ্যাপেই।
+        </p>
+
+        <div class="update-callout">
+          <div class="update-callout-icon">
+            <i class="fa-solid fa-heart"></i>
+          </div>
+          <p>
+            <strong>গুরুত্বপূর্ণ আপডেট নোট:</strong> আগের ভার্সনগুলোর সব বাগ ফিক্স করে একদম মাখনের মতো ফাস্ট <strong>FOBS TV v3.3.4</strong> রিলিজ করা হয়েছে। সেরা পারফরম্যান্স পেতে ফোনের পুরনো অ্যাপটি <strong>Uninstall</strong> করে নতুন v3.3.4 ইনস্টল করে নিন!
+          </p>
+        </div>
+
+        <div class="hero-cta-group">
+          <a id="primaryHeroBtn" href="/download/FOBS_TV_v3.3.4.apk" download="FOBS_TV_v3.3.4.apk" class="btn-hero-primary" onclick="return triggerMobileApkDownload(event, this)">
+            <i class="fa-brands fa-android" style="font-size: 24px;"></i>
+            <span>
+              মোবাইল APK ডাউনলোড করুন
+              <small class="btn-sub" id="heroBtnMeta">Version 3.3.4 • ~8.55 MB • Android 6.0+</small>
+            </span>
+          </a>
+
+          <button type="button" class="btn-hero-secondary" onclick="openQrModal()">
+            <i class="fa-solid fa-qrcode"></i> QR স্ক্যান করুন
+          </button>
+
+          <a href="#downloads" class="btn-hero-secondary">
+            <i class="fa-solid fa-laptop-code"></i> TV ও PC ভার্সন
+          </a>
+        </div>
+
+        <div class="hero-trust-row">
+          <span><i class="fa-solid fa-shield-halved"></i> ১০০% ভাইরাস-মুক্ত ও ভেরিফায়েড</span>
+          <span><i class="fa-solid fa-bolt"></i> জিরো-বাফারিং হাই-স্পিড CDN</span>
+          <span><i class="fa-solid fa-closed-captioning"></i> বাংলা সাবটাইটেল ও মাল্টি-অডিও</span>
+        </div>
+      </div>
+
+      <!-- Right Column: Visual Cinema App Mockup -->
+      <div class="showcase-stage">
+        <div class="tv-frame">
+          <div class="tv-screen">
+            <div class="mock-topbar">
+              <div class="mock-brand">
+                <img src="/favicon.png" alt="FOBS">
+                <span>FOBS TV CINEMA</span>
+              </div>
+              <div class="mock-pills">
+                <span class="mock-pill active">Movies</span>
+                <span class="mock-pill">Series</span>
+                <span class="mock-pill">Live TV</span>
+              </div>
+            </div>
+
+            <div class="mock-player-hero">
+              <div class="mock-quality-row">
+                <span class="q-tag q-fhd">1080p FHD</span>
+                <span class="q-tag q-imdb">★ IMDb 8.4+</span>
+                <span class="q-tag q-dub">Hindi / Bangla Dub</span>
+              </div>
+              <div class="mock-movie-title">Multi-Audio & Auto Bangla Sub</div>
+              <div style="font-size: 11.5px; color: #94a3b8;">Zero-Buffering Dedicated Stream Engine</div>
+
+              <div class="mock-sub-preview">
+                <i class="fa-solid fa-closed-captioning" style="color:#00f2fe; margin-right:4px;"></i>
+                “FOBS টিম স্পেশাল বাংলা সাবটাইটেল ও অটো-সিঙ্ক প্লেয়ার”
+              </div>
+
+              <div class="mock-progress">
+                <i class="fa-solid fa-play" style="color:#00f2fe;"></i>
+                <div class="mock-bar"><div class="mock-bar-fill"></div></div>
+                <span>01:28:40 / 02:15:00</span>
+              </div>
+            </div>
+
+            <div class="mock-poster-row">
+              <div class="mock-poster-card">
+                <i class="fa-solid fa-fire" style="color:#fb7185;"></i>
+                <span>Turkish Dub</span>
+              </div>
+              <div class="mock-poster-card">
+                <i class="fa-solid fa-crown" style="color:#fbbf24;"></i>
+                <span>IMDb 8.0+</span>
+              </div>
+              <div class="mock-poster-card">
+                <i class="fa-solid fa-wand-magic-sparkles" style="color:#c084fc;"></i>
+                <span>Anime & K-Drama</span>
+              </div>
+              <div class="mock-poster-card">
+                <i class="fa-solid fa-satellite-dish" style="color:#34d399;"></i>
+                <span>200+ Live TV</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="floating-chip chip-top-right">
+            <i class="fa-solid fa-circle-check"></i> Play Protect Safe APK
+          </div>
+          <div class="floating-chip chip-bottom-left">
+            <i class="fa-solid fa-gauge-high"></i> ফাস্ট ডাউনলোড ও অফলাইন মোড
+          </div>
+        </div>
+      </div>
     </section>
 
-    <!-- Download Cards -->
-    <div class="download-grid">
-      <!-- 1. Android Mobile -->
-      <div class="download-card">
-        <div class="card-top">
-          <div class="card-icon"><i class="fa-brands fa-android"></i></div>
-          <span class="card-badge badge-mobile">Mobile APK</span>
+    <!-- Quick Catalog Stats Strip -->
+    <section class="stats-strip">
+      <div class="stat-card">
+        <div class="stat-icon" style="background: rgba(0, 242, 254, 0.12); color: #00f2fe;">
+          <i class="fa-solid fa-film"></i>
         </div>
-        <h3 class="card-title">Android Mobile</h3>
-        <div class="card-meta">
-          <span><i class="fa-regular fa-hard-drive"></i> ~8.55 MB</span>
-          <span><i class="fa-solid fa-code-branch"></i> v3.3.4</span>
-          <span><i class="fa-solid fa-shield-halved"></i> Verified</span>
-        </div>
-        <ul class="card-features">
-          <li><i class="fa-solid fa-check"></i> 1080p ফুল এইচডি অটো-রিনিউয়িং স্ট্রিম</li>
-          <li><i class="fa-solid fa-check"></i> FOBS টিম স্পেশাল বাংলা সাবটাইটেল</li>
-          <li><i class="fa-solid fa-check"></i> ব্যাকগ্রাউন্ড ডাউনলোড ও পজ/রেজ্যুম সাপোর্ট</li>
-          <li><i class="fa-solid fa-check"></i> ২০০+ লাইভ টিভি চ্যানেল সম্পূর্ণ ফ্রি</li>
-        </ul>
-        <a href="/download/FOBS_TV_v3.3.4.apk" download="FOBS_TV_v3.3.4.apk" class="btn-download" onclick="return triggerMobileApkDownload(event, this)">
-          <i class="fa-solid fa-download"></i> মোবাইল APK ডাউনলোড (v3.3.4)
-        </a>
-        <div id="dlFallbackHint" style="display:none; margin-top:10px; font-size:12px; color:#bae6fd; text-align:center;">
-          ডাউনলোড শুরু না হলে ব্রাউজারের <b>Open in Chrome</b> দিয়ে খুলুন অথবা <a href="/download/apk" style="color:#00f2fe; text-decoration:underline;">এখানে চাপুন</a>।
+        <div class="stat-info">
+          <h4>২,৫০০+</h4>
+          <p>মুভি ও ওয়েব সিরিজ</p>
         </div>
       </div>
 
-      <!-- 2. Android TV -->
-      <div class="download-card">
-        <div class="card-top">
-          <div class="card-icon" style="color: #facc15;"><i class="fa-solid fa-tv"></i></div>
-          <span class="card-badge badge-tv">16:9 TV Edition</span>
+      <div class="stat-card">
+        <div class="stat-icon" style="background: rgba(16, 185, 129, 0.12); color: #34d399;">
+          <i class="fa-solid fa-tv"></i>
         </div>
-        <h3 class="card-title">Android TV & Box</h3>
-        <div class="card-meta">
-          <span><i class="fa-regular fa-hard-drive"></i> ~10.1 MB</span>
-          <span><i class="fa-solid fa-desktop"></i> 16:9 Leanback</span>
-          <span><i class="fa-solid fa-gamepad"></i> D-Pad Remote</span>
+        <div class="stat-info">
+          <h4>২০০+ চ্যানেল</h4>
+          <p>ফ্রি এইচডি লাইভ টিভি</p>
         </div>
-        <ul class="card-features">
-          <li><i class="fa-solid fa-check"></i> 16:9 ওয়াইডস্ক্রিন সিনেমাটিক ডিসপ্লে লেআউট</li>
-          <li><i class="fa-solid fa-check"></i> টিভি রিমোটের বোতাম (D-Pad) দিয়ে সম্পূর্ণ নেভিগেশন</li>
-          <li><i class="fa-solid fa-check"></i> রিমোটের OK বোতাম দিয়ে সরাসরি প্লেব্যাক</li>
-          <li><i class="fa-solid fa-check"></i> অ্যান্ড্রয়েড টিভি, টিভি বক্স ও ফায়ার টিভিতে ১০০% কম্প্যাটিবল</li>
-        </ul>
-        <a href="/download/FOBS_TV_TV_and_Mobile.apk" class="btn-download btn-download-tv">
-          <i class="fa-solid fa-tv"></i> টিভি APK ডাউনলোড করুন
-        </a>
       </div>
 
-      <!-- 3. Windows PC -->
-      <div class="download-card">
-        <div class="card-top">
-          <div class="card-icon" style="color: #c084fc;"><i class="fa-brands fa-windows"></i></div>
-          <span class="card-badge badge-pc">Windows Desktop</span>
+      <div class="stat-card">
+        <div class="stat-icon" style="background: rgba(245, 158, 11, 0.12); color: #fbbf24;">
+          <i class="fa-solid fa-headphones"></i>
         </div>
-        <h3 class="card-title">Windows PC (.exe)</h3>
-        <div class="card-meta">
-          <span><i class="fa-regular fa-hard-drive"></i> ~118 MB</span>
-          <span><i class="fa-solid fa-microchip"></i> Win 10/11 (64-bit)</span>
-          <span><i class="fa-solid fa-bolt"></i> Portable</span>
+        <div class="stat-info">
+          <h4>মাল্টি-অডিও</h4>
+          <p>হিন্দি, বাংলা, উর্দু ও অরিজিনাল</p>
         </div>
-        <ul class="card-features">
-          <li><i class="fa-solid fa-check"></i> কোনো ব্রাউজার ছাড়াই সরাসরি ডেস্কটপ অ্যাপ</li>
-          <li><i class="fa-solid fa-check"></i> মাউস ও কীবোর্ড কন্ট্রোল (Spacebar দিয়ে Pause, Arrow দিয়ে Seek)</li>
-          <li><i class="fa-solid fa-check"></i> পোর্টেবল জিপ — ইনস্টলেশন ছাড়াই ডাবল ক্লিকে রান</li>
-          <li><i class="fa-solid fa-check"></i> 4K ও ফুল এইচডি মনিটরে সর্বোচ্চ স্পষ্ট ভিডিও প্লেব্যাক</li>
-        </ul>
-        <a href="/download/FOBS_TV_PC_v1.0.0.zip" class="btn-download btn-download-pc">
-          <i class="fa-solid fa-file-zipper"></i> উইন্ডোজ PC অ্যাপ ডাউনলোড (.zip)
-        </a>
       </div>
-    </div>
 
-    <!-- Official Community Links Section -->
-    <section class="community-section">
-      <div class="community-header">
-        <div class="community-badge"><i class="fa-solid fa-users"></i> অফিশিয়াল কমিউনিটি</div>
-        <h3 class="community-title">যুক্ত থাকুন FOBS TV পরিবারের সাথে</h3>
-        <p class="community-subtitle">নতুন রিলিজ আপডেট, নোটিস, মুভি রিকোয়েস্ট এবং সরাসরি অ্যাডমিন সাপোর্টের জন্য আমাদের অফিশিয়াল গ্রুপ ও চ্যানেলগুলোতে যুক্ত হন:</p>
+      <div class="stat-card">
+        <div class="stat-icon" style="background: rgba(168, 85, 247, 0.12); color: #c084fc;">
+          <i class="fa-solid fa-layer-group"></i>
+        </div>
+        <div class="stat-info">
+          <h4>৩টি প্ল্যাটফর্ম</h4>
+          <p>Android, Smart TV ও PC</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- All Platform Downloads -->
+    <section id="downloads" class="download-section">
+      <div class="section-head">
+        <div class="section-eyebrow"><i class="fa-solid fa-cloud-arrow-down"></i> ডাউনলোড সেন্টার</div>
+        <h2>আপনার ডিভাইসের জন্য সঠিক ভার্সনটি বেছে নিন</h2>
+        <p>মোবাইল, অ্যান্ড্রয়েড টিভি বক্স এবং উইন্ডোজ কম্পিউটারের জন্য আলাদাভাবে অপ্টিমাইজ করা অফিশিয়াল বিল্ড।</p>
+      </div>
+
+      <div class="download-grid">
+        <!-- 1. Android Mobile -->
+        <div class="dl-card featured-mobile">
+          <span class="recommended-ribbon">সবচেয়ে জনপ্রিয়</span>
+          <div class="dl-card-head">
+            <div class="dl-platform-icon icon-mobile">
+              <i class="fa-brands fa-android"></i>
+            </div>
+            <div class="dl-title-group">
+              <span>Smartphone & Tablet</span>
+              <h3>Android Mobile</h3>
+            </div>
+          </div>
+
+          <div class="dl-specs">
+            <span class="spec-chip"><i class="fa-solid fa-code-branch"></i> <span class="js-ver-text">v3.3.4</span></span>
+            <span class="spec-chip"><i class="fa-regular fa-hard-drive"></i> ~8.55 MB</span>
+            <span class="spec-chip"><i class="fa-solid fa-shield-halved"></i> Clean APK</span>
+          </div>
+
+          <ul class="dl-features">
+            <li><i class="fa-solid fa-circle-check"></i> 1080p ফুল এইচডি অটো-রিনিউয়িং ফাস্ট স্ট্রিমিং</li>
+            <li><i class="fa-solid fa-circle-check"></i> FOBS টিম স্পেশাল বাংলা সাবটাইটেল ও অটো-সিঙ্ক</li>
+            <li><i class="fa-solid fa-circle-check"></i> ব্যাকগ্রাউন্ড ডাউনলোড ও পজ/রেজ্যুম সুবিধা</li>
+            <li><i class="fa-solid fa-circle-check"></i> ২০০+ স্পোর্টস, নিউজ ও বাংলা লাইভ টিভি চ্যানেল</li>
+          </ul>
+
+          <a href="/download/FOBS_TV_v3.3.4.apk" download="FOBS_TV_v3.3.4.apk" class="btn-card-dl btn-mobile" onclick="return triggerMobileApkDownload(event, this)">
+            <i class="fa-solid fa-download"></i> মোবাইল APK ডাউনলোড (v3.3.4)
+          </a>
+
+          <div id="dlFallbackHint" class="card-sub-link" style="display: block;">
+            ডিরেক্ট ডাউনলোড মিরর: <a href="/download/apk">সার্ভার ২ (Direct APK)</a>
+          </div>
+        </div>
+
+        <!-- 2. Android TV & Box -->
+        <div class="dl-card tv-card">
+          <div class="dl-card-head">
+            <div class="dl-platform-icon icon-tv">
+              <i class="fa-solid fa-tv"></i>
+            </div>
+            <div class="dl-title-group">
+              <span>16:9 Leanback Edition</span>
+              <h3>Android TV & Box</h3>
+            </div>
+          </div>
+
+          <div class="dl-specs">
+            <span class="spec-chip"><i class="fa-regular fa-hard-drive"></i> ~10.1 MB</span>
+            <span class="spec-chip"><i class="fa-solid fa-display"></i> 16:9 Widescreen</span>
+            <span class="spec-chip"><i class="fa-solid fa-gamepad"></i> Remote Ready</span>
+          </div>
+
+          <ul class="dl-features">
+            <li><i class="fa-solid fa-circle-check"></i> বড় স্ক্রিনের জন্য 16:9 সিনেমাটিক টিভি ইন্টারফেস</li>
+            <li><i class="fa-solid fa-circle-check"></i> টিভি রিমোট (D-Pad ও OK বাটন) দিয়ে সম্পূর্ণ কন্ট্রোল</li>
+            <li><i class="fa-solid fa-circle-check"></i> Mi Box, Google TV, Fire TV ও সব Android TV সাপোর্টেড</li>
+            <li><i class="fa-solid fa-circle-check"></i> হাই-বিটরেট বড় পর্দায় স্পষ্ট এইচডি ভিডিও ও অডিও</li>
+          </ul>
+
+          <a href="/download/FOBS_TV_TV_and_Mobile.apk" download="FOBS_TV_TV_and_Mobile.apk" class="btn-card-dl btn-tv">
+            <i class="fa-solid fa-tv"></i> টিভি APK ডাউনলোড করুন
+          </a>
+
+          <div class="card-sub-link">
+            টিভি ও মোবাইল উভয় ডিভাইসেই সাপোর্ট করে
+          </div>
+        </div>
+
+        <!-- 3. Windows PC -->
+        <div class="dl-card pc-card">
+          <div class="dl-card-head">
+            <div class="dl-platform-icon icon-pc">
+              <i class="fa-brands fa-windows"></i>
+            </div>
+            <div class="dl-title-group">
+              <span>Desktop Native App</span>
+              <h3>Windows PC (.exe)</h3>
+            </div>
+          </div>
+
+          <div class="dl-specs">
+            <span class="spec-chip"><i class="fa-regular fa-hard-drive"></i> ~118 MB</span>
+            <span class="spec-chip"><i class="fa-solid fa-microchip"></i> Win 10/11 (64-bit)</span>
+            <span class="spec-chip"><i class="fa-solid fa-box-open"></i> Portable ZIP</span>
+          </div>
+
+          <ul class="dl-features">
+            <li><i class="fa-solid fa-circle-check"></i> কোনো ব্রাউজার ছাড়াই ডেডিকেটেড উইন্ডোজ ডেস্কটপ অ্যাপ</li>
+            <li><i class="fa-solid fa-circle-check"></i> কীবোর্ড শর্টকাট সাপোর্ট (Space = Pause, Arrow = Seek)</li>
+            <li><i class="fa-solid fa-circle-check"></i> ইনস্টলেশনের ঝামেলা নেই — Extract করে ডাবল ক্লিকেই চালু</li>
+            <li><i class="fa-solid fa-circle-check"></i> ফুল এইচডি ও 4K মনিটরে ক্রিস্টাল ক্লিয়ার প্লেব্যাক</li>
+          </ul>
+
+          <a href="/download/FOBS_TV_PC_v1.0.0.zip" download="FOBS_TV_PC_v1.0.0.zip" class="btn-card-dl btn-pc">
+            <i class="fa-solid fa-file-zipper"></i> উইন্ডোজ PC অ্যাপ ডাউনলোড (.zip)
+          </a>
+
+          <div class="card-sub-link">
+            ZIP আনজিপ করে <strong>FOBS TV.exe</strong> রান করুন
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bento Features Section -->
+    <section id="features" class="features-section">
+      <div class="section-head">
+        <div class="section-eyebrow"><i class="fa-solid fa-wand-magic-sparkles"></i> প্রিমিয়াম ফিচারসমূহ</div>
+        <h2>কেন FOBS TV সবার সেরা পছন্দ?</h2>
+        <p>স্লো ইন্টারনেটেও বাফারিং ছাড়া সিনেমা দেখা এবং বাংলা ভাষাভাষীদের জন্য বিশেষভাবে তৈরি স্মার্ট প্লেয়ার।</p>
+      </div>
+
+      <div class="bento-grid">
+        <div class="bento-card">
+          <div class="bento-icon"><i class="fa-solid fa-bolt-lightning"></i></div>
+          <h4>জিরো-বাফারিং মাল্টি-সার্ভার CDN</h4>
+          <p>আমাদের হাই-স্পিড প্রক্সি ও সিডিএন ইঞ্জিন ওয়াইফাই কিংবা মোবাইল ডাটায় কোনো ভিপিএন ছাড়াই মসৃণ স্ট্রিমিং নিশ্চিত করে।</p>
+        </div>
+
+        <div class="bento-card">
+          <div class="bento-icon" style="color:#fbbf24; border-color:rgba(251,191,36,0.25); background:rgba(251,191,36,0.1);"><i class="fa-solid fa-language"></i></div>
+          <h4>স্পেশাল বাংলা সাবটাইটেল ও সিঙ্ক</h4>
+          <p>FOBS টিমের নিজস্ব অনুবাদকৃত বাংলা সাবটাইটেল এবং প্লেয়ারের ভেতরেই ১-ক্লিকে অটো ও ম্যানুয়াল সাবটাইটেল টাইম সিঙ্ক।</p>
+        </div>
+
+        <div class="bento-card">
+          <div class="bento-icon" style="color:#34d399; border-color:rgba(52,211,153,0.25); background:rgba(52,211,153,0.1);"><i class="fa-solid fa-volume-high"></i></div>
+          <h4>হিন্দি, বাংলা ও উর্দু ডাবিং কালেকশন</h4>
+          <p>IMDb 8.0+ টপ রেটেড মুভি, তুর্কি ড্রামা, কে-ড্রামা, চাইনিজ, জাপানিজ অ্যানিমে ও সাউথ ইন্ডিয়ান মুভির বিশাল ডাবিং লাইব্রেরি।</p>
+        </div>
+
+        <div class="bento-card">
+          <div class="bento-icon" style="color:#fb7185; border-color:rgba(251,113,133,0.25); background:rgba(251,113,133,0.1);"><i class="fa-solid fa-satellite-dish"></i></div>
+          <h4>২০০+ ফ্রি লাইভ টিভি হাব</h4>
+          <p>খেলার চ্যানেল (ক্রিকেট ও ফুটবল), বাংলাদেশ ও ভারতের জনপ্রিয় নিউজ, মিউজিক এবং এন্টারটেইনমেন্ট চ্যানেল ২৪ ঘণ্টা লাইভ।</p>
+        </div>
+
+        <div class="bento-card">
+          <div class="bento-icon" style="color:#c084fc; border-color:rgba(192,132,252,0.25); background:rgba(192,132,252,0.1);"><i class="fa-solid fa-cloud-arrow-down"></i></div>
+          <h4>ইন-অ্যাপ অফলাইন ডাউনলোডার</h4>
+          <p>পছন্দের মুভি বা সিরিজের পর্ব ডাউনলোড করে রাখুন এবং ইন্টারনেট ছাড়াই পরবর্তীতে যেকোনো সময় দেখুন।</p>
+        </div>
+
+        <div class="bento-card">
+          <div class="bento-icon" style="color:#38bdf8; border-color:rgba(56,189,248,0.25); background:rgba(56,189,248,0.1);"><i class="fa-solid fa-headset"></i></div>
+          <h4>সরাসরি মুভি রিকোয়েস্ট ও রিপোর্ট</h4>
+          <p>অ্যাপের ভেতর থেকেই যেকোনো মুভি রিকোয়েস্ট পাঠান কিংবা ভিডিওর সমস্যায় অ্যাডমিনের সরাসরি রিপ্লাই পান।</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Tabbed Installation Guide -->
+    <section id="install-guide" class="guide-section">
+      <div class="section-head">
+        <div class="section-eyebrow"><i class="fa-solid fa-circle-info"></i> সহজ ইনস্টল গাইড</div>
+        <h2>মাত্র ৩ ধাপে ইনস্টল করুন</h2>
+        <p>আপনার ডিভাইস নির্বাচন করে নিচের সহজ ধাপগুলো অনুসরণ করুন।</p>
+      </div>
+
+      <div class="guide-shell">
+        <div class="guide-tabs" role="tablist">
+          <button type="button" class="guide-tab-btn active" onclick="switchGuideTab('mobile', this)">
+            <i class="fa-solid fa-mobile-screen-button"></i> Android মোবাইল
+          </button>
+          <button type="button" class="guide-tab-btn" onclick="switchGuideTab('tv', this)">
+            <i class="fa-solid fa-tv"></i> Android TV / Box
+          </button>
+          <button type="button" class="guide-tab-btn" onclick="switchGuideTab('pc', this)">
+            <i class="fa-brands fa-windows"></i> Windows PC
+          </button>
+        </div>
+
+        <!-- Mobile Steps -->
+        <div id="guide-mobile" class="guide-panel active">
+          <div class="guide-step-card">
+            <span class="step-badge">ধাপ ১</span>
+            <h5>পুরনো অ্যাপ আনইনস্টল করুন</h5>
+            <p>ফোনে আগে থেকে FOBS TV-এর পুরনো ভার্সন থাকলে সেটি Uninstall করুন, এরপর উপরের মোবাইল APK বাটন থেকে <strong>v3.3.4</strong> ডাউনলোড করুন।</p>
+          </div>
+          <div class="guide-step-card">
+            <span class="step-badge">ধাপ ২</span>
+            <h5>Unknown Sources অনুমতি দিন</h5>
+            <p>ডাউনলোড হওয়া APK ফাইলে ট্যাপ করুন। ব্রাউজার অনুমতি চাইলে <strong>Allow from this source / Install Unknown Apps</strong> চালু করে দিন।</p>
+          </div>
+          <div class="guide-step-card">
+            <span class="step-badge">ধাপ ৩</span>
+            <h5>ইনস্টল ও ওপেন করুন</h5>
+            <p>Play Protect পপআপ এলে <strong>More details → Install anyway</strong> চাপুন। ইনস্টল শেষ হলে অ্যাপ ওপেন করে স্ট্রিমিং উপভোগ করুন!</p>
+          </div>
+        </div>
+
+        <!-- TV Steps -->
+        <div id="guide-tv" class="guide-panel">
+          <div class="guide-step-card">
+            <span class="step-badge">ধাপ ১</span>
+            <h5>TV APK ডাউনলোড করুন</h5>
+            <p>টিভির ব্রাউজার/Downloader অ্যাপ দিয়ে সরাসরি এই পেজে ঢুকুন, অথবা মোবাইলে <strong>TV Edition APK</strong> ডাউনলোড করে নিন।</p>
+          </div>
+          <div class="guide-step-card">
+            <span class="step-badge">ধাপ ২</span>
+            <h5>টিভিতে ফাইল ট্রান্সফার</h5>
+            <p>মোবাইল থেকে <strong>Send Files to TV</strong> অ্যাপ অথবা পেনড্রাইভ ব্যবহার করে APK ফাইলটি আপনার Android TV বা TV Box-এ পাঠান।</p>
+          </div>
+          <div class="guide-step-card">
+            <span class="step-badge">ধাপ ৩</span>
+            <h5>ফাইল ম্যানেজার দিয়ে ইনস্টল</h5>
+            <p>টিভির File Manager থেকে APK ফাইলটি ইনস্টল করুন। এবার টিভি রিমোটের D-Pad ও OK বাটন দিয়েই আরামে ব্যবহার করুন।</p>
+          </div>
+        </div>
+
+        <!-- PC Steps -->
+        <div id="guide-pc" class="guide-panel">
+          <div class="guide-step-card">
+            <span class="step-badge">ধাপ ১</span>
+            <h5>Windows ZIP ডাউনলোড করুন</h5>
+            <p>উপরের Windows PC কার্ড থেকে <strong>FOBS_TV_PC_v1.0.0.zip</strong> (~118 MB) ফাইলটি আপনার কম্পিউটারে ডাউনলোড করুন।</p>
+          </div>
+          <div class="guide-step-card">
+            <span class="step-badge">ধাপ ২</span>
+            <h5>ZIP ফাইল Extract করুন</h5>
+            <p>ডাউনলোড করা ZIP ফাইলের ওপর মাউসের ডান বাটন চেপে <strong>Extract All...</strong> বা WinRAR/7-Zip দিয়ে একটি ফোল্ডারে আনজিপ করুন।</p>
+          </div>
+          <div class="guide-step-card">
+            <span class="step-badge">ধাপ ৩</span>
+            <h5>FOBS TV.exe চালু করুন</h5>
+            <p>ফোল্ডারের ভেতরে থাকা <strong>FOBS TV.exe</strong> ফাইলে ডাবল-ক্লিক করলেই কোনো সেটআপ ছাড়াই অ্যাপটি সরাসরি চালু হয়ে যাবে।</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Official Community Hub -->
+    <section id="community" class="community-section">
+      <div class="section-head" style="margin-bottom: 28px;">
+        <div class="section-eyebrow"><i class="fa-solid fa-users"></i> অফিশিয়াল কমিউনিটি ও সাপোর্ট</div>
+        <h2>যুক্ত থাকুন FOBS TV পরিবারের সাথে</h2>
+        <p>নতুন আপডেট, রিলিজ নোটিস, পছন্দের মুভি রিকোয়েস্ট এবং সরাসরি অ্যাডমিন সাপোর্টের জন্য আমাদের অফিশিয়াল গ্রুপ ও চ্যানেলসমূহ:</p>
       </div>
 
       <div class="community-grid">
         <!-- 1. Telegram Channel -->
-        <a href="https://t.me/FOBS_Team" target="_blank" rel="noopener noreferrer" class="community-card theme-tg-channel">
+        <a href="https://t.me/FOBS_Team" target="_blank" rel="noopener noreferrer" class="comm-card theme-tg-channel">
           <div class="comm-left">
             <div class="comm-icon"><i class="fa-brands fa-telegram"></i></div>
             <div class="comm-info">
@@ -680,11 +1914,11 @@
               <p>সবচেয়ে দ্রুত আপডেট ও রিলিজ নোটিস</p>
             </div>
           </div>
-          <div class="comm-btn">Subscribe <i class="fa-solid fa-arrow-right"></i></div>
+          <div class="comm-cta">Subscribe <i class="fa-solid fa-arrow-right"></i></div>
         </a>
 
-        <!-- 2. Telegram Group (Discussion) -->
-        <a href="https://t.me/FOBS_Team_Discussion" target="_blank" rel="noopener noreferrer" class="community-card theme-tg-group">
+        <!-- 2. Telegram Group -->
+        <a href="https://t.me/FOBS_Team_Discussion" target="_blank" rel="noopener noreferrer" class="comm-card theme-tg-group">
           <div class="comm-left">
             <div class="comm-icon"><i class="fa-solid fa-comments"></i></div>
             <div class="comm-info">
@@ -692,11 +1926,11 @@
               <p>সদস্যদের আড্ডা ও মুভি রিকোয়েস্ট</p>
             </div>
           </div>
-          <div class="comm-btn">Join Chat <i class="fa-solid fa-arrow-right"></i></div>
+          <div class="comm-cta">Join Chat <i class="fa-solid fa-arrow-right"></i></div>
         </a>
 
         <!-- 3. WhatsApp Group -->
-        <a href="https://chat.whatsapp.com/DiJWJsWKUxzFUZnE2UmVLi?s=cl&p=a&mlu=4&ilr=4" target="_blank" rel="noopener noreferrer" class="community-card theme-wa-group">
+        <a href="https://chat.whatsapp.com/DiJWJsWKUxzFUZnE2UmVLi?s=cl&p=a&mlu=4&ilr=4" target="_blank" rel="noopener noreferrer" class="comm-card theme-wa-group">
           <div class="comm-left">
             <div class="comm-icon"><i class="fa-brands fa-whatsapp"></i></div>
             <div class="comm-info">
@@ -704,11 +1938,11 @@
               <p>তাৎক্ষণিক মেসেজ ও গুরুত্বপূর্ণ অ্যালার্ট</p>
             </div>
           </div>
-          <div class="comm-btn">Join Group <i class="fa-solid fa-arrow-right"></i></div>
+          <div class="comm-cta">Join Group <i class="fa-solid fa-arrow-right"></i></div>
         </a>
 
-        <!-- 4. Contact Admin (WhatsApp Support) -->
-        <a href="https://wa.me/qr/5DRWLEEBITSXA1" target="_blank" rel="noopener noreferrer" class="community-card theme-wa-admin">
+        <!-- 4. Contact Admin -->
+        <a href="https://wa.me/qr/5DRWLEEBITSXA1" target="_blank" rel="noopener noreferrer" class="comm-card theme-wa-admin">
           <div class="comm-left">
             <div class="comm-icon"><i class="fa-solid fa-headset"></i></div>
             <div class="comm-info">
@@ -716,11 +1950,11 @@
               <p>সরাসরি মেসেজ ও হেল্প সাপোর্ট</p>
             </div>
           </div>
-          <div class="comm-btn">Chat Admin <i class="fa-solid fa-arrow-right"></i></div>
+          <div class="comm-cta">Chat Admin <i class="fa-solid fa-arrow-right"></i></div>
         </a>
 
         <!-- 5. Facebook Group -->
-        <a href="https://facebook.com/groups/1167894352474875/?mibextid=rS40aB7S9Ucbxw6v" target="_blank" rel="noopener noreferrer" class="community-card theme-fb-group">
+        <a href="https://facebook.com/groups/1167894352474875/?mibextid=rS40aB7S9Ucbxw6v" target="_blank" rel="noopener noreferrer" class="comm-card theme-fb-group">
           <div class="comm-left">
             <div class="comm-icon"><i class="fa-brands fa-facebook-f"></i></div>
             <div class="comm-info">
@@ -728,11 +1962,11 @@
               <p>মুভি ডিসকাশন ও মেম্বার কমিউনিটি</p>
             </div>
           </div>
-          <div class="comm-btn">Join Group <i class="fa-solid fa-arrow-right"></i></div>
+          <div class="comm-cta">Join Group <i class="fa-solid fa-arrow-right"></i></div>
         </a>
 
         <!-- 6. Official Website -->
-        <a href="https://fobs-team.vercel.app/" target="_blank" rel="noopener noreferrer" class="community-card theme-website">
+        <a href="https://fobs-team.vercel.app/" target="_blank" rel="noopener noreferrer" class="comm-card theme-website">
           <div class="comm-left">
             <div class="comm-icon"><i class="fa-solid fa-globe"></i></div>
             <div class="comm-info">
@@ -740,80 +1974,85 @@
               <p>অফিশিয়াল ওয়েবসাইট ও অনলাইন পোর্টাল</p>
             </div>
           </div>
-          <div class="comm-btn">Visit <i class="fa-solid fa-arrow-up-right-from-square"></i></div>
+          <div class="comm-cta">Visit <i class="fa-solid fa-arrow-up-right-from-square"></i></div>
         </a>
       </div>
     </section>
 
-    <!-- Highlights Grid -->
-    <section class="highlights-section">
-      <h3 class="section-title">কেন FOBS TV সবার সেরা?</h3>
-      <div class="features-grid">
-        <div class="feature-box">
-          <div class="feature-icon"><i class="fa-solid fa-bolt-lightning"></i></div>
-          <h4>জিরো বাফারিং সিডিএন</h4>
-          <p>হাই-স্পিড ডেডিকেটেড সিডিএন নোড দিয়ে বাফারিং ছাড়া যেকোনো ইন্টারনেট স্পিডে মসৃণ স্ট্রিমিং।</p>
-        </div>
-        <div class="feature-box">
-          <div class="feature-icon"><i class="fa-solid fa-language"></i></div>
-          <h4>বাংলা সাবটাইটেল</h4>
-          <p>FOBS টিমের নিজস্ব অনুবাদকৃত নিখুঁত বাংলা সাবটাইটেল এবং অফিশিয়াল ইংলিশ সাবটাইটেল।</p>
-        </div>
-        <div class="feature-box">
-          <div class="feature-icon"><i class="fa-solid fa-film"></i></div>
-          <h4>বিশাল কন্টেন্ট লাইব্রেরি</h4>
-          <p>কে-ড্রামা, হলিউড, বলিউড, অ্যানিমে এবং তুর্কি সিরিজসহ প্রতিদিন যুক্ত হচ্ছে নতুন পর্ব ও মুভি।</p>
-        </div>
-        <div class="feature-box">
-          <div class="feature-icon"><i class="fa-solid fa-satellite-dish"></i></div>
-          <h4>২০০+ লাইভ টিভি চ্যানেল</h4>
-          <p>বাংলাদেশ, ভারত ও আন্তর্জাতিক জনপ্রিয় স্পোর্টস, নিউজ ও এন্টারটেইনমেন্ট চ্যানেল ফুল এইচডি কোয়ালিটিতে।</p>
-        </div>
-      </div>
-    </section>
-
-    <!-- Installation Guides -->
-    <div class="guide-box">
-      <h3><i class="fa-solid fa-circle-question" style="color: var(--primary);"></i> কীভাবে ইনস্টল করবেন?</h3>
-      <div class="guide-steps">
-        <div class="step-item">
-          <div class="step-num">১</div>
-          <div class="step-content">
-            <h5>মোবাইলে ইনস্টল</h5>
-            <p>APK ফাইলটি ডাউনলোড করে ওপেন করুন। 'Unknown Sources' অপশন চালু করে ইনস্টল সম্পন্ন করুন।</p>
-          </div>
-        </div>
-        <div class="step-item">
-          <div class="step-num">২</div>
-          <div class="step-content">
-            <h5>টিভিতে ইনস্টল</h5>
-            <p>পেনড্রাইভ বা 'Send Files to TV' অ্যাপ দিয়ে TV APK ফাইলটি টিভিতে পাঠিয়ে ফাইল ম্যানেজার দিয়ে ইনস্টল করুন।</p>
-          </div>
-        </div>
-        <div class="step-item">
-          <div class="step-num">৩</div>
-          <div class="step-content">
-            <h5>পিসিতে চালানো</h5>
-            <p>পিসির ZIP ফাইলটি ডাউনলোড করে Extract করুন। ফোল্ডারের ভেতর থাকা <b>FOBS TV.exe</b>-তে ডাবল ক্লিক করলেই রান হবে।</p>
-          </div>
-        </div>
-      </div>
-    </div>
-
     <!-- Footer -->
     <footer>
-      <p>© 2026 FOBS TV Team. All rights reserved.</p>
+      <div class="footer-inner">
+        <p>© 2026 FOBS TV Team. All rights reserved.</p>
+        <div class="footer-links">
+          <a href="#downloads">Mobile APK</a>
+          <a href="#downloads">Android TV</a>
+          <a href="#downloads">Windows PC</a>
+          <a href="https://t.me/FOBS_Team" target="_blank" rel="noopener noreferrer">Telegram</a>
+        </div>
+      </div>
     </footer>
+  </main>
+
+  <!-- Mobile Sticky Quick Download Bar -->
+  <div class="sticky-mobile-bar">
+    <div class="sticky-left">
+      <img src="/favicon.png" alt="FOBS TV">
+      <div class="sticky-meta">
+        <strong>FOBS TV Official App</strong>
+        <span>v3.3.4 • ~8.55 MB • Free HD</span>
+      </div>
+    </div>
+    <a href="/download/FOBS_TV_v3.3.4.apk" download="FOBS_TV_v3.3.4.apk" class="sticky-dl-btn" onclick="return triggerMobileApkDownload(event, this)">
+      <i class="fa-solid fa-download"></i> ডাউনলোড
+    </a>
   </div>
+
+  <!-- QR Scan Modal for PC/TV Visitors -->
+  <div id="qrModalBackdrop" class="qr-modal-backdrop" onclick="if(event.target===this)closeQrModal()">
+    <div class="qr-modal">
+      <button type="button" class="qr-close" onclick="closeQrModal()" aria-label="Close">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+      <div class="section-eyebrow" style="margin-bottom: 8px;"><i class="fa-solid fa-qrcode"></i> মোবাইল স্ক্যানার</div>
+      <h3 style="font-size: 20px; font-weight: 800; color: #fff;">ফোনে ডাউনলোড করতে স্ক্যান করুন</h3>
+      <p style="font-size: 12.5px; color: #94a3b8; margin-top: 4px;">মোবাইলের ক্যামেরা দিয়ে QR কোডটি স্ক্যান করলেই সরাসরি APK ডাউনলোড শুরু হবে।</p>
+      <div class="qr-box">
+        <img id="qrImage" src="" alt="FOBS TV APK QR Code">
+      </div>
+      <div style="font-size: 12px; color: #67e8f9; font-weight: 700;">FOBS TV v3.3.4 • Direct APK</div>
+    </div>
+  </div>
+
   <script>
+    (function () {
+      // Detect Facebook / Messenger / Instagram restricted in-app WebView
+      var ua = navigator.userAgent || '';
+      if (/FBAN|FBAV|Instagram|Messenger/i.test(ua)) {
+        var alertEl = document.getElementById('webviewAlert');
+        if (alertEl) alertEl.style.display = 'block';
+      }
+
+      // Smart OS highlight on Hero primary button for Windows Desktop users
+      var isWindowsDesktop = /Windows NT/i.test(ua) && !/Android/i.test(ua);
+      if (isWindowsDesktop) {
+        var heroMeta = document.getElementById('heroBtnMeta');
+        if (heroMeta) {
+          heroMeta.textContent = 'Version 3.3.4 APK (~8.55 MB) • নিচে Windows PC ভার্সনও আছে';
+        }
+      }
+    })();
+
     function triggerMobileApkDownload(e, el) {
       try {
         var hint = document.getElementById('dlFallbackHint');
-        if (hint) hint.style.display = 'block';
+        if (hint) {
+          hint.innerHTML = 'ডাউনলোড শুরু না হলে ব্রাউজারের <b>Open in Chrome</b> দিয়ে খুলুন অথবা <a href="/download/apk">সার্ভার ২-এ চাপুন</a>।';
+        }
         if (el) {
-          el.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> ডাউনলোড শুরু হচ্ছে...';
-          setTimeout(function() {
-            el.innerHTML = '<i class="fa-solid fa-download"></i> আবার ডাউনলোড করুন (v3.3.4)';
+          var originalHtml = el.innerHTML;
+          el.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> ডাউনলোড শুরু হচ্ছে...';
+          setTimeout(function () {
+            el.innerHTML = originalHtml;
           }, 3500);
         }
         if (e && e.preventDefault) e.preventDefault();
@@ -823,6 +2062,40 @@
         return true;
       }
     }
+
+    function switchGuideTab(tabKey, btnEl) {
+      var panels = document.querySelectorAll('.guide-panel');
+      for (var i = 0; i < panels.length; i++) {
+        panels[i].classList.remove('active');
+      }
+      var buttons = document.querySelectorAll('.guide-tab-btn');
+      for (var j = 0; j < buttons.length; j++) {
+        buttons[j].classList.remove('active');
+      }
+      var target = document.getElementById('guide-' + tabKey);
+      if (target) target.classList.add('active');
+      if (btnEl) btnEl.classList.add('active');
+    }
+
+    function openQrModal() {
+      var modal = document.getElementById('qrModalBackdrop');
+      var qrImg = document.getElementById('qrImage');
+      if (qrImg && !qrImg.getAttribute('data-loaded')) {
+        var apkUrl = window.location.origin + '/download/apk';
+        qrImg.src = 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=6&data=' + encodeURIComponent(apkUrl);
+        qrImg.setAttribute('data-loaded', '1');
+      }
+      if (modal) modal.classList.add('open');
+    }
+
+    function closeQrModal() {
+      var modal = document.getElementById('qrModalBackdrop');
+      if (modal) modal.classList.remove('open');
+    }
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') closeQrModal();
+    });
   </script>
 </body>
 </html>
