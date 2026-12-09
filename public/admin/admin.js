@@ -108,7 +108,13 @@ function showApp() {
   document.getElementById('app').style.display = 'flex';
   let initialHash = (window.location.hash || '').replace('#', '').trim();
   if (initialHash === 'running_notices') initialHash = 'running-notices';
-  if (initialHash && ['movies', 'series', 'livetv', 'reports', 'announcements', 'running-notices', 'comments', 'users', 'requests', 'importer', 'appcontrol'].includes(initialHash)) {
+  const validTabs = [
+    'overview', 'movies', 'series', 'livetv', 'reports', 'announcements',
+    'running-notices', 'comments', 'users', 'requests', 'importer',
+    'appcontrol', 'latest-mb', 'sub-sync-logs', 'organize', 'curator',
+    'ongoing', 'bangla-subtitle', 'fobs-special'
+  ];
+  if (initialHash && validTabs.includes(initialHash)) {
     switchAdminTab(initialHash);
   } else {
     loadDashboardData();
@@ -193,6 +199,33 @@ function setupNavigation() {
   }
 }
 
+function filterAdminSidebarMenu(query) {
+  const q = String(query || '').trim().toLowerCase();
+  const nav = document.querySelector('.sidebar-nav');
+  if (!nav) return;
+  const items = nav.querySelectorAll('.nav-item');
+  items.forEach(item => {
+    const label = (item.textContent || '').toLowerCase();
+    const tab = (item.getAttribute('data-tab') || '').toLowerCase();
+    const match = !q || label.includes(q) || tab.includes(q);
+    item.style.display = match ? '' : 'none';
+  });
+  const sections = nav.querySelectorAll('.nav-section-label');
+  sections.forEach(sec => {
+    let next = sec.nextElementSibling;
+    let hasVisible = false;
+    while (next && !next.classList.contains('nav-section-label')) {
+      if (next.classList.contains('nav-item') && next.style.display !== 'none') {
+        hasVisible = true;
+        break;
+      }
+      next = next.nextElementSibling;
+    }
+    sec.style.display = (!q || hasVisible) ? '' : 'none';
+  });
+}
+window.filterAdminSidebarMenu = filterAdminSidebarMenu;
+
 function switchAdminTab(tabName) {
   state.activeTab = tabName;
   if (window.location.hash !== `#${tabName}`) {
@@ -212,10 +245,19 @@ function switchAdminTab(tabName) {
     el.classList.toggle('active', el.getAttribute('data-tab') === tabName);
   });
 
+  // Update mobile bottom dock highlight
+  document.querySelectorAll('.mobile-bottom-dock .dock-btn[data-dock-tab]').forEach(btn => {
+    btn.classList.toggle('active', btn.getAttribute('data-dock-tab') === tabName);
+  });
+
   // Update tabs display
   document.querySelectorAll('.tab-content').forEach(el => {
     el.classList.toggle('active', el.id === `tab-${tabName}`);
   });
+
+  if (window.innerWidth <= 768) {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
 
   // Update topbar title
   const titleEl = document.getElementById('page-title');
@@ -237,6 +279,8 @@ function switchAdminTab(tabName) {
     curator: { title: 'Top 30 Trending & Ranking Curator', sub: 'Manually sort and rank Top 30 Movies, Series, Anime & Home Screen in FOBS TV' },
     organize: { title: 'App Layout & Categories', sub: 'Dynamically control, reorder and customize homepage sections and categories' },
     ongoing: { title: 'Ongoing Series & Movies Manager', sub: 'Curate, rank, and organize the official Ongoing section on the FOBS TV homepage' },
+    'bangla-subtitle': { title: 'Bangla Subtitle Studio', sub: 'Curate and upload official Bangla subtitles across movies and series' },
+    'fobs-special': { title: 'FOBS Team Special', sub: 'Manage exclusive FOBS Team Special curated & translated releases' },
     appcontrol: { title: 'v3.3.4 App Control & Remote Config', sub: 'Configure target version, mandatory updates, and server maintenance' }
   };
 

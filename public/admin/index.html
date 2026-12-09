@@ -4,8 +4,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport"
-    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#060913">
+    content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
+  <meta name="theme-color" content="#03060d">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -18,11 +18,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link
-    href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Hind+Siliguri:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap"
     rel="stylesheet">
   <!-- FontAwesome 6 Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="/admin/style.css?v=3.6.0">
+  <link rel="stylesheet" href="/admin/style.css?v=5.0.0">
 </head>
 
 <body>
@@ -33,10 +33,10 @@
       <div class="login-glow"></div>
       <div class="login-header">
         <div class="brand-logo-icon">
-          <i class="fa-solid fa-satellite-dish"></i>
+          <img src="/favicon.png" alt="FOBS TV">
         </div>
         <h2>FOBS <span>TV</span></h2>
-        <span class="badge-v315">v3.3.4 Pro Hub</span>
+        <span class="badge-v315"><i class="fa-solid fa-bolt"></i> v3.3.4 Studio Hub</span>
         <p>Enter Master Administrative Password to authorize system control</p>
       </div>
       <form id="login-form">
@@ -72,18 +72,26 @@
     <aside class="sidebar glass" id="sidebar">
       <div class="sidebar-brand">
         <div class="brand-logo-icon">
-          <i class="fa-solid fa-satellite-dish"></i>
+          <img src="/favicon.png" alt="FOBS TV">
         </div>
         <div class="brand-text">
           <h2>FOBS <span>TV</span></h2>
           <div class="brand-sub">
             <span class="pulse-dot"></span>
-            <span>v3.3.4 Control</span>
+            <span>Studio Control</span>
           </div>
         </div>
         <button id="sidebar-close" class="btn-icon mobile-only" title="Close menu">
           <i class="fa-solid fa-xmark"></i>
         </button>
+      </div>
+
+      <div class="sidebar-search-box">
+        <div class="sidebar-search-inner">
+          <i class="fa-solid fa-magnifying-glass"></i>
+          <input type="search" id="sidebar-menu-filter" placeholder="Quick jump to tool..." autocomplete="off"
+            oninput="filterAdminSidebarMenu(this.value)">
+        </div>
       </div>
 
       <nav class="sidebar-nav">
@@ -232,6 +240,11 @@
             <span class="metric-chip"><i class="fa-solid fa-code-commit"></i> v3.3.4 Pro</span>
             <span class="metric-chip"><i class="fa-solid fa-memory"></i> <strong id="ram-usage">-- MB</strong></span>
           </div>
+          <a href="/download" target="_blank" rel="noopener noreferrer" class="btn-secondary"
+            title="Open Public Download Portal">
+            <i class="fa-solid fa-arrow-up-right-from-square"></i>
+            <span>Download Page</span>
+          </a>
           <button id="btn-quick-fix" class="btn-secondary" onclick="triggerRepairStreams()"
             title="1-Click Auto-Repair Playback Streams">
             <i class="fa-solid fa-wrench"></i>
@@ -1955,6 +1968,30 @@
       </section>
 
     </main>
+
+    <!-- MOBILE QUICK-NAV BOTTOM DOCK -->
+    <nav class="mobile-bottom-dock" aria-label="Mobile Quick Navigation">
+      <button type="button" class="dock-btn active" data-dock-tab="overview" onclick="switchAdminTab('overview')">
+        <i class="fa-solid fa-gauge-high"></i>
+        <span>Overview</span>
+      </button>
+      <button type="button" class="dock-btn" data-dock-tab="importer" onclick="switchAdminTab('importer')">
+        <i class="fa-solid fa-bolt-lightning"></i>
+        <span>Extractor</span>
+      </button>
+      <button type="button" class="dock-btn" data-dock-tab="movies" onclick="switchAdminTab('movies')">
+        <i class="fa-solid fa-film"></i>
+        <span>Movies</span>
+      </button>
+      <button type="button" class="dock-btn" data-dock-tab="users" onclick="switchAdminTab('users')">
+        <i class="fa-solid fa-users"></i>
+        <span>Audience</span>
+      </button>
+      <button type="button" class="dock-btn" onclick="openSidebarMobile()">
+        <i class="fa-solid fa-bars-staggered"></i>
+        <span>All Tools</span>
+      </button>
+    </nav>
   </div>
 
   <!-- ======================================================== -->
@@ -3122,7 +3159,7 @@
   <div id="toast-container" class="toast-container"></div>
 
   <!-- SCRIPTS -->
-  <script src="/admin/admin.js?v=4.2.0"></script>
+  <script src="/admin/admin.js?v=5.0.0"></script>
 </body>
 
 </html>
