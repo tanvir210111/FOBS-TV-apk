@@ -485,10 +485,19 @@
   function syncModalFocusOnTv() {
     if (!isSmartTvEnv() && !isNavActive) return;
     const topModal = getTopOpenModal();
-    if (topModal && topModal !== lastTopModalEl) {
+    const needsFocusInsideModal = topModal && (
+      topModal !== lastTopModalEl ||
+      !currentFocused ||
+      !topModal.contains(currentFocused) ||
+      !isVisible(currentFocused)
+    );
+    if (needsFocusInsideModal) {
       lastTopModalEl = topModal;
       setTimeout(() => {
-        const items = Array.from(topModal.querySelectorAll(MODAL_INTERACTIVE_SELECTOR)).filter(isVisible);
+        const currentTop = getTopOpenModal();
+        if (!currentTop) return;
+        if (currentFocused && currentTop.contains(currentFocused) && isVisible(currentFocused)) return;
+        const items = Array.from(currentTop.querySelectorAll(MODAL_INTERACTIVE_SELECTOR)).filter(isVisible);
         if (items.length > 0) {
           const preferred = items.find(i =>
             i.classList.contains('fobs-ann-poll-opt') ||
