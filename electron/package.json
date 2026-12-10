@@ -1,16 +1,18 @@
 {
   "name": "fobs-tv-pc",
-  "version": "1.0.0",
-  "description": "FOBS TV for Windows PC (16:9 Widescreen)",
+  "productName": "FOBS TV",
+  "version": "3.3.4",
+  "description": "FOBS TV Official Windows Desktop Streaming App (16:9 Widescreen HD)",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "build:exe": "electron-packager . \"FOBS TV\" --platform=win32 --arch=x64 --out=dist --overwrite"
+    "build:exe": "electron-packager . \"FOBS TV\" --platform=win32 --arch=x64 --icon=icon.ico --out=dist --overwrite"
   },
   "keywords": [
     "fobs-tv",
     "streaming",
-    "windows"
+    "windows",
+    "cinema"
   ],
   "author": "FOBS Team",
   "license": "ISC",

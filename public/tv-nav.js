@@ -174,9 +174,51 @@
     return bestCandidate;
   }
 
+  function isEditableTarget(el) {
+    if (!el) return false;
+    const tag = (el.tagName || '').toUpperCase();
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+      const type = (el.type || '').toLowerCase();
+      return type !== 'button' && type !== 'submit' && type !== 'checkbox' && type !== 'radio' && type !== 'range';
+    }
+    return Boolean(el.isContentEditable);
+  }
+
+  const isPcDesktopEnv = Boolean(
+    window.FobsDesktop ||
+    (window.process && window.process.type) ||
+    /FOBS-TV-PC|Electron|Windows NT|Macintosh/i.test(navigator.userAgent || '')
+  );
+
   function handleKeyDown(e) {
+    if (e.defaultPrevented) return;
     const key = e.key || '';
     const keyCode = e.keyCode || e.which;
+    const activeEl = document.activeElement;
+
+    // 1. Never hijack typing, Backspace, Space, Enter, or caret movement inside text inputs!
+    if (isEditableTarget(activeEl)) {
+      if (key === 'Escape' || keyCode === 27) {
+        try { activeEl.blur(); } catch (_) {}
+        e.preventDefault();
+      }
+      return;
+    }
+
+    // Ignore Ctrl / Alt / Meta shortcut combos on PC (e.g., Ctrl+R, Alt+Enter, Ctrl+C)
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+
+    // 2. On PC Desktop, when the video player is actively open (and no modal sheet is open),
+    // let setupPlayerKeyboardShortcuts handle Space, Left/Right seek, Up/Down volume, F, M, and Esc
+    const isPlayerActive = document.body.classList.contains('player-open') ||
+                           document.body.classList.contains('is-fullscreen') ||
+                           Boolean(document.querySelector('#playerOverlay.open, .player-view-overlay.open'));
+    const hasOpenPlayerSheet = Boolean(document.querySelector(
+      '#languageSheetOverlay.open, #seasonSheetOverlay.open, #qualitySheetOverlay.open, #reportModalOverlay.open, #subtitleModal.open'
+    ));
+    if (isPcDesktopEnv && isPlayerActive && !hasOpenPlayerSheet) {
+      return;
+    }
 
     // Arrow Navigation
     if (key === 'ArrowRight' || keyCode === 39) {
@@ -204,11 +246,14 @@
         e.preventDefault();
       }
     } else if (key === 'Enter' || keyCode === 13) {
-      if (currentFocused) {
+      if (currentFocused && currentFocused !== activeEl) {
+        currentFocused.click();
+        e.preventDefault();
+      } else if (currentFocused && isNavActive) {
         currentFocused.click();
         e.preventDefault();
       }
-    } else if (key === 'Escape' || keyCode === 27 || key === 'Backspace' || keyCode === 8 || keyCode === 10009 || keyCode === 461 || keyCode === 4) {
+    } else if (key === 'Escape' || keyCode === 27 || (!isPcDesktopEnv && (key === 'Backspace' || keyCode === 8)) || keyCode === 10009 || keyCode === 461 || keyCode === 4) {
       // Handle Back Navigation
       // 0. If top modal / sheet is open -> close it first!
       const activeSheet = document.querySelector(`

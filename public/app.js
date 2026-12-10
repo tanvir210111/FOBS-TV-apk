@@ -14018,7 +14018,7 @@ async function playDownloadedMedia(id) {
       playerOverlay.classList.add('open');
       document.body.classList.add('player-open');
 
-      if (window.innerWidth > window.innerHeight) {
+      if (window.innerWidth < 768 && window.innerWidth > window.innerHeight) {
         enterFullscreenMode({ skipRotate: true });
       }
 
@@ -16360,11 +16360,13 @@ function checkAppUpdate(data) {
 
     currentAppUpdateConfig = updateInfo;
 
-    // Detect whether running in native Android / Capacitor environment
-    const isNative = (typeof window.Capacitor !== 'undefined' && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) ||
+    // Detect whether running in native Android / Capacitor environment (exclude Windows PC Electron App)
+    const isPcDesktop = Boolean(window.FobsDesktop) || /FOBS-TV-PC|Electron/i.test(navigator.userAgent || '');
+    const isNative = !isPcDesktop && (
+                     (typeof window.Capacitor !== 'undefined' && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) ||
                      window.location.protocol === 'capacitor:' ||
                      window.location.protocol === 'ionic:' ||
-                     (window.location.hostname === 'localhost' && !window.location.port);
+                     (window.location.hostname === 'localhost' && !window.location.port));
 
     // If in a regular web browser, do not show blocking APK update modal
     if (!isNative) {
@@ -17813,9 +17815,12 @@ function setupPlayerKeyboardShortcuts() {
     const key = e.key;
     const code = e.code;
 
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+
     // Space / K -> Play / Pause
     if (code === 'Space' || key === ' ' || code === 'KeyK' || key === 'k' || key === 'K') {
       e.preventDefault();
+      e.stopPropagation();
       togglePlayPauseVideo();
       return;
     }
@@ -17823,6 +17828,7 @@ function setupPlayerKeyboardShortcuts() {
     // Right Arrow / L -> Seek forward 10s
     if (code === 'ArrowRight' || key === 'ArrowRight' || code === 'KeyL' || key === 'l' || key === 'L') {
       e.preventDefault();
+      e.stopPropagation();
       seekRelative(10);
       return;
     }
@@ -17830,6 +17836,7 @@ function setupPlayerKeyboardShortcuts() {
     // Left Arrow / J -> Seek backward 10s
     if (code === 'ArrowLeft' || key === 'ArrowLeft' || code === 'KeyJ' || key === 'j' || key === 'J') {
       e.preventDefault();
+      e.stopPropagation();
       seekRelative(-10);
       return;
     }
@@ -17837,6 +17844,7 @@ function setupPlayerKeyboardShortcuts() {
     // Up Arrow -> Volume +5%
     if (code === 'ArrowUp' || key === 'ArrowUp') {
       e.preventDefault();
+      e.stopPropagation();
       const cur = getCurrentPlayerVolume();
       const next = Math.min(1.0, Math.round((cur + 0.05) * 100) / 100);
       applyPlayerVolume(next);
@@ -17847,6 +17855,7 @@ function setupPlayerKeyboardShortcuts() {
     // Down Arrow -> Volume -5%
     if (code === 'ArrowDown' || key === 'ArrowDown') {
       e.preventDefault();
+      e.stopPropagation();
       const cur = getCurrentPlayerVolume();
       const next = Math.max(0.0, Math.round((cur - 0.05) * 100) / 100);
       applyPlayerVolume(next);
@@ -17857,6 +17866,7 @@ function setupPlayerKeyboardShortcuts() {
     // M -> Mute toggle
     if (code === 'KeyM' || key === 'm' || key === 'M') {
       e.preventDefault();
+      e.stopPropagation();
       video.muted = !video.muted;
       const effectiveVol = video.muted ? 0 : (getCurrentPlayerVolume() || 1);
       showGestureHud('volume', effectiveVol);
@@ -17866,18 +17876,32 @@ function setupPlayerKeyboardShortcuts() {
     // F -> Fullscreen toggle
     if (code === 'KeyF' || key === 'f' || key === 'F') {
       e.preventDefault();
+      e.stopPropagation();
       togglePlayerFullscreen();
       return;
     }
 
-    // Escape -> Exit fullscreen or close player
+    // Escape -> Close top player sheet first, or exit fullscreen, or close player
     if (code === 'Escape' || key === 'Escape') {
+      const topPlayerSheet = document.querySelector(
+        '#languageSheetOverlay.open, #seasonSheetOverlay.open, #qualitySheetOverlay.open, #reportModalOverlay.open, #subtitleModal.open'
+      );
+      if (topPlayerSheet) {
+        e.preventDefault();
+        e.stopPropagation();
+        const closeBtn = topPlayerSheet.querySelector('.sheet-close-btn, .modal-close-btn');
+        if (closeBtn) closeBtn.click();
+        else { topPlayerSheet.classList.remove('open'); topPlayerSheet.style.display = 'none'; }
+        return;
+      }
       e.preventDefault();
-      if (document.fullscreenElement || document.webkitFullscreenElement) {
-        if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
-        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      e.stopPropagation();
+      if (document.fullscreenElement || document.webkitFullscreenElement || document.body.classList.contains('is-fullscreen')) {
+        if (typeof exitFullscreenMode === 'function') exitFullscreenMode();
+        else if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
       } else {
-        closePlayerModal();
+        if (typeof closePlayer === 'function') closePlayer();
+        else if (typeof closePlayerModal === 'function') closePlayerModal();
       }
       return;
     }

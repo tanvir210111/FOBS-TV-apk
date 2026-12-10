@@ -1,12 +1,12 @@
-// FOBS TV Live OTA Patch v3.6.6 - Dead Tunnel Recovery + Poll + Direct Message + Video Report Reply
+// FOBS TV Live OTA Patch v3.6.7 - PC Desktop Full UX Engine + Dead Tunnel Recovery + Poll + Direct Message + Video Report Reply
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.6.6';
+  window.FOBS_LIVE_PATCH_VERSION = '3.6.7';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
     }
-    if (window._fobsIsolatedPollVer === '3.6.6') return;
-    window._fobsIsolatedPollVer = '3.6.6';
+    if (window._fobsIsolatedPollVer === '3.6.7') return;
+    window._fobsIsolatedPollVer = '3.6.7';
 
     const getApiBaseP = () => {
       let b = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
@@ -455,8 +455,225 @@
   } catch (_) {}
 })();
 
+// Isolated PC Desktop & Widescreen UX Engine (OTA v3.6.7)
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.6.6';
+  try {
+    const ua = navigator.userAgent || '';
+    const isPcDesktop = Boolean(
+      window.FobsDesktop ||
+      (window.process && window.process.type) ||
+      /FOBS-TV-PC|Electron/i.test(ua) ||
+      (/Windows NT|Macintosh/i.test(ua) && !/Android/i.test(ua))
+    );
+    if (!isPcDesktop || window._fobsPcDesktopUxVer === '3.6.7') return;
+    window._fobsPcDesktopUxVer = '3.6.7';
+
+    // 1. Request persistent storage so Windows/Chromium never evicts offline IndexedDB movies
+    try {
+      if (navigator.storage && typeof navigator.storage.persist === 'function') {
+        navigator.storage.persist().catch(() => {});
+      }
+    } catch (_) {}
+
+    // 2. Inject PC Desktop CSS (grab cursor on horizontal strips, auto-hide cursor in fullscreen, Save-to-PC button)
+    if (!document.getElementById('fobsPcDesktopStyle')) {
+      const st = document.createElement('style');
+      st.id = 'fobsPcDesktopStyle';
+      st.textContent = `
+        .horizontal-scroll, .episodes-scroll-row, .category-pills {
+          cursor: grab;
+        }
+        .horizontal-scroll.fobs-dragging, .episodes-scroll-row.fobs-dragging, .category-pills.fobs-dragging {
+          cursor: grabbing !important;
+          scroll-behavior: auto !important;
+          user-select: none !important;
+        }
+        body.is-fullscreen.fobs-pc-cursor-idle #videoContainer,
+        body.is-fullscreen.fobs-pc-cursor-idle .ls-player-ui,
+        body.is-fullscreen.fobs-pc-cursor-idle #mainVideoPlayer {
+          cursor: none !important;
+        }
+      `;
+      (document.head || document.documentElement).appendChild(st);
+    }
+
+    // 3. Double-Click on Video Container -> Toggle Fullscreen cleanly on PC
+    document.addEventListener('dblclick', (e) => {
+      const vc = document.getElementById('videoContainer');
+      if (!vc || !vc.contains(e.target)) return;
+      if (e.target.closest('button, input, select, textarea, a, .ls-side-drawer, .ls-bottom-bar, .ls-top-header, .player-top-header')) {
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof window.togglePlayerFullscreen === 'function') {
+        window.togglePlayerFullscreen();
+      }
+    }, true);
+
+    // 4. Mouse Wheel over Video Container -> Smooth Volume Control (+/- 5%) on PC
+    document.addEventListener('wheel', (e) => {
+      const vc = document.getElementById('videoContainer');
+      const playerOv = document.getElementById('playerOverlay');
+      if (!vc || !playerOv || !playerOv.classList.contains('open')) return;
+      if (!vc.contains(e.target)) return;
+      if (e.target.closest('.ls-side-drawer')) return;
+
+      e.preventDefault();
+      const video = document.getElementById('mainVideoPlayer');
+      if (!video) return;
+      const cur = (typeof window.getCurrentPlayerVolume === 'function') ? window.getCurrentPlayerVolume() : (video.muted ? 0 : (video.volume ?? 1));
+      const delta = e.deltaY < 0 ? 0.05 : -0.05;
+      const next = Math.max(0, Math.min(1, Math.round((cur + delta) * 100) / 100));
+      if (video.muted && next > 0) video.muted = false;
+      if (typeof window.applyPlayerVolume === 'function') {
+        window.applyPlayerVolume(next);
+      } else {
+        video.volume = next;
+      }
+      if (typeof window.showGestureHud === 'function') {
+        window.showGestureHud('volume', next);
+      }
+    }, { passive: false });
+
+    // 5. Mouse Click-and-Drag Horizontal Scrolling for Movie Carousels, Episode Strips & Category Pills
+    let dragEl = null, startX = 0, startScrollLeft = 0, didDragMove = false;
+    document.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      const row = e.target.closest('.horizontal-scroll, .episodes-scroll-row, .category-pills');
+      if (!row || e.target.closest('input, textarea, select')) return;
+      dragEl = row;
+      startX = e.pageX;
+      startScrollLeft = row.scrollLeft;
+      didDragMove = false;
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!dragEl) return;
+      const dx = e.pageX - startX;
+      if (Math.abs(dx) > 7) {
+        didDragMove = true;
+        dragEl.classList.add('fobs-dragging');
+      }
+      if (didDragMove) {
+        dragEl.scrollLeft = startScrollLeft - dx;
+      }
+    }, { passive: true });
+    window.addEventListener('mouseup', () => {
+      if (dragEl) {
+        dragEl.classList.remove('fobs-dragging');
+        const wasDragged = didDragMove;
+        dragEl = null;
+        if (wasDragged) {
+          setTimeout(() => { didDragMove = false; }, 60);
+        }
+      }
+    });
+    document.addEventListener('click', (e) => {
+      if (didDragMove) {
+        e.preventDefault();
+        e.stopPropagation();
+        didDragMove = false;
+      }
+    }, true);
+
+    // 6. Fullscreen Auto-Hide Mouse Cursor & Wake Controls on Mouse Move
+    let pcCursorTimer = null;
+    const wakePcFullscreenControls = () => {
+      document.body.classList.remove('fobs-pc-cursor-idle');
+      clearTimeout(pcCursorTimer);
+      if (!document.body.classList.contains('is-fullscreen')) return;
+      const lsUi = document.querySelector('.ls-player-ui');
+      if (lsUi && lsUi.classList.contains('controls-hidden')) {
+        lsUi.classList.remove('controls-hidden');
+        if (typeof window.resetLandscapeControlsTimer === 'function') {
+          window.resetLandscapeControlsTimer();
+        }
+      }
+      pcCursorTimer = setTimeout(() => {
+        const vp = document.getElementById('mainVideoPlayer');
+        if (document.body.classList.contains('is-fullscreen') && vp && !vp.paused) {
+          document.body.classList.add('fobs-pc-cursor-idle');
+        }
+      }, 2800);
+    };
+    window.addEventListener('mousemove', wakePcFullscreenControls, { passive: true });
+
+    // 7. Save Offline Downloaded Video directly to Windows PC as .mp4 file
+    window.saveDownloadedMp4ToPc = async function (id, ev) {
+      if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+      try {
+        const list = (typeof window.getStoredDownloadsList === 'function') ? window.getStoredDownloadsList() : JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+        const stored = list.find(d => d && d.id === id);
+        let rec = (typeof window.findOfflineMediaRecord === 'function') ? await window.findOfflineMediaRecord(id, stored) : null;
+        let blob = rec ? (rec.videoBlob || rec.chunks || rec.blob) : null;
+        if (!blob) {
+          if (typeof window.showToast === 'function') window.showToast('ভিডিও ফাইলটি এখনও সম্পূর্ণ ডাউনলোড হয়নি');
+          return;
+        }
+        if (!(blob instanceof Blob)) blob = new Blob([blob], { type: 'video/mp4' });
+        const rawName = ((stored && stored.title) || (rec && rec.title) || 'FOBS_TV_Video')
+          .replace(/[<>:"/\\|?*\x00-\x1F]+/g, '_')
+          .replace(/\s+/g, ' ')
+          .trim();
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = `${rawName}.mp4`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => { try { URL.revokeObjectURL(blobUrl); } catch (_) {} }, 15000);
+        if (typeof window.showToast === 'function') window.showToast(`💾 PC-তে সেভ হচ্ছে: ${rawName}.mp4`);
+      } catch (err) {
+        if (typeof window.showToast === 'function') window.showToast('ফাইল সেভ করতে সমস্যা হয়েছে');
+      }
+    };
+
+    const hookPcDownloadsExportBtn = () => {
+      if (typeof window.renderDownloadsList === 'function' && !window.renderDownloadsList._fobsPcSaveBtn) {
+        const origRenderDl = window.renderDownloadsList;
+        window.renderDownloadsList = function () {
+          const r = origRenderDl.apply(this, arguments);
+          try {
+            const container = document.getElementById('downloadsListContainer');
+            if (!container) return r;
+            container.querySelectorAll('button[onclick^="playDownloadedMedia("]').forEach(playBtn => {
+              const m = (playBtn.getAttribute('onclick') || '').match(/playDownloadedMedia\('([^']+)'\)/);
+              if (!m || !m[1] || !playBtn.parentElement) return;
+              if (playBtn.parentElement.querySelector('.fobs-pc-save-mp4-btn')) return;
+              const saveBtn = document.createElement('button');
+              saveBtn.type = 'button';
+              saveBtn.className = 'fobs-pc-save-mp4-btn';
+              saveBtn.setAttribute('onclick', `saveDownloadedMp4ToPc('${m[1]}', event)`);
+              saveBtn.style.cssText = 'background:rgba(0,242,254,0.14); border:1px solid rgba(0,242,254,0.4); color:#00f2fe; font-size:13px; font-weight:700; padding:8px 14px; border-radius:8px; cursor:pointer; display:flex; align-items:center; gap:6px;';
+              saveBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i><span>Save MP4</span>';
+              playBtn.parentElement.insertBefore(saveBtn, playBtn.nextSibling);
+            });
+          } catch (_) {}
+          return r;
+        };
+        window.renderDownloadsList._fobsPcSaveBtn = true;
+      }
+    };
+    hookPcDownloadsExportBtn();
+    setTimeout(hookPcDownloadsExportBtn, 1800);
+
+    // 8. Sync Electron Keep-Awake during active downloads
+    if (window.FobsDesktop && typeof window.FobsDesktop.setKeepAwake === 'function') {
+      setInterval(() => {
+        try {
+          const vp = document.getElementById('mainVideoPlayer');
+          const videoPlaying = Boolean(vp && !vp.paused && !vp.ended);
+          const dlActive = window.activeDownloadTasks && Object.values(window.activeDownloadTasks).some(t => t && t.isDownloading);
+          window.FobsDesktop.setKeepAwake(Boolean(videoPlaying || dlActive));
+        } catch (_) {}
+      }, 8000);
+    }
+  } catch (_) {}
+})();
+
+(function () {
+  window.FOBS_LIVE_PATCH_VERSION = '3.6.7';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -483,7 +700,10 @@
   } catch (_) {}
   let vc = 0, vn = '';
   try {
-    if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
+    if (window.FobsDesktop || /FOBS-TV-PC|Electron/i.test(navigator.userAgent || '')) {
+      vc = 27;
+      vn = '3.3.4';
+    } else if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
       vc = Number(window.AndroidBridge.getAppVersionCode()) || 0;
       vn = String(window.AndroidBridge.getAppVersionName() || '');
     } else if (window.AndroidApp && typeof window.AndroidApp.getAppVersionCode === 'function') {
