@@ -12915,3 +12915,168 @@ video::-webkit-media-controls-overlay-play-button {
   padding: 6px 10px !important;
   font-size: 12px !important;
 }
+
+/* ============================================================
+   UNIVERSAL SMART TV AUTO-FIT & OVERSCAN SAFE-AREA (fobs-tv-mode)
+   Fits cleanly inside 720p/1080p/4K TVs without edge cropping
+   ============================================================ */
+html.fobs-tv-mode {
+  --tv-safe-x: 28px;
+  --tv-safe-y: 18px;
+  overflow-x: hidden !important;
+}
+
+html.fobs-tv-mode body.fobs-tv-mode {
+  overflow-x: hidden !important;
+  max-width: 100% !important;
+}
+
+html.fobs-tv-mode .app-container {
+  max-width: 100% !important;
+  width: 100% !important;
+  padding: 0 var(--tv-safe-x) 28px var(--tv-safe-x) !important;
+  box-sizing: border-box !important;
+  overflow-x: hidden !important;
+}
+
+html.fobs-tv-mode .app-header {
+  width: 100% !important;
+  padding: 10px 20px !important;
+  margin: var(--tv-safe-y) auto 14px auto !important;
+  border-radius: 16px !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+html.fobs-tv-mode .header-top-row {
+  gap: 14px !important;
+}
+
+html.fobs-tv-mode .brand-logo-img {
+  height: 34px !important;
+  max-height: 34px !important;
+  width: 92px !important;
+}
+
+html.fobs-tv-mode .nav-tab-pill {
+  padding: 6px 13px !important;
+  font-size: 13px !important;
+}
+
+html.fobs-tv-mode .search-bar-wrapper {
+  width: 210px !important;
+  max-width: 240px !important;
+  height: 36px !important;
+}
+
+html.fobs-tv-mode .search-bar-wrapper:focus-within,
+html.fobs-tv-mode .search-bar-wrapper.tv-focused {
+  width: 250px !important;
+}
+
+html.fobs-tv-mode .hero-slider-container {
+  height: 390px !important;
+  margin: 0 auto 24px auto !important;
+  border-radius: 18px !important;
+}
+
+html.fobs-tv-mode .hero-spotlight-details {
+  left: 34px !important;
+  max-width: 580px !important;
+  gap: 10px !important;
+}
+
+html.fobs-tv-mode .hero-spotlight-title {
+  font-size: 34px !important;
+}
+
+html.fobs-tv-mode .hero-spotlight-synopsis {
+  font-size: 13.5px !important;
+  -webkit-line-clamp: 2 !important;
+}
+
+html.fobs-tv-mode .content-section {
+  padding: 0 6px !important;
+  margin-bottom: 24px !important;
+}
+
+html.fobs-tv-mode .horizontal-scroll .media-card {
+  flex: 0 0 156px !important;
+  width: 156px !important;
+  max-width: 156px !important;
+  contain-intrinsic-size: 156px 232px !important;
+}
+
+html.fobs-tv-mode .horizontal-scroll .card-poster-wrap {
+  height: 232px !important;
+}
+
+html.fobs-tv-mode .grid-3-col {
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)) !important;
+  gap: 16px !important;
+  padding: 12px 6px !important;
+}
+
+html.fobs-tv-mode .grid-3-col .card-poster-wrap {
+  height: 232px !important;
+}
+
+/* Overlays & Modals in TV mode: fit within safe area & never clip top/bottom */
+html.fobs-tv-mode .mb-fullscreen-page-overlay,
+html.fobs-tv-mode .announcement-popup-overlay,
+html.fobs-tv-mode #simpleLoginModalOverlay,
+html.fobs-tv-mode #fobsUserReplyPopupOverlay {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  padding: var(--tv-safe-y) var(--tv-safe-x) !important;
+  box-sizing: border-box !important;
+}
+
+html.fobs-tv-mode .mb-fullscreen-page {
+  width: 100% !important;
+  max-width: 100% !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  border-radius: 14px !important;
+}
+
+html.fobs-tv-mode .announcement-popup-card,
+html.fobs-tv-mode #simpleLoginModal,
+html.fobs-tv-mode .mb-sheet-modal {
+  max-height: calc(100% - 16px) !important;
+  overflow-y: auto !important;
+}
+
+/* Player & Fullscreen OSD safe area on TV */
+html.fobs-tv-mode .player-view-overlay.open {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+}
+
+html.fobs-tv-mode .player-view-overlay.open .video-container {
+  height: 390px !important;
+}
+
+html.fobs-tv-mode body.is-fullscreen .player-view-overlay.open .video-container,
+html.fobs-tv-mode .player-view-overlay.open.is-fullscreen .video-container {
+  height: 100% !important;
+}
+
+html.fobs-tv-mode .player-view-overlay.open .player-content-scroll {
+  padding: 18px var(--tv-safe-x) 48px var(--tv-safe-x) !important;
+}
+
+html.fobs-tv-mode .ls-top-header {
+  padding: var(--tv-safe-y) var(--tv-safe-x) 10px var(--tv-safe-x) !important;
+}
+
+html.fobs-tv-mode .ls-bottom-bar {
+  padding: 10px var(--tv-safe-x) var(--tv-safe-y) var(--tv-safe-x) !important;
+}
+
+html.fobs-tv-mode .ls-lock-wrapper {
+  left: var(--tv-safe-x) !important;
+}

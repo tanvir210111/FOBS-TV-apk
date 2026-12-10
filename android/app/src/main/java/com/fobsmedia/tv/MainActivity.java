@@ -1081,6 +1081,14 @@ public class MainActivity extends BridgeActivity {
             settings.setDatabaseEnabled(true);
             settings.setAllowFileAccess(true);
             settings.setAllowContentAccess(true);
+            if (isTvEnvironment()) {
+                settings.setTextZoom(100);
+                settings.setUseWideViewPort(true);
+                settings.setLoadWithOverviewMode(true);
+                settings.setSupportZoom(false);
+                settings.setBuiltInZoomControls(false);
+                webView.setInitialScale(100);
+            }
 
             try {
                 CookieManager cookieManager = CookieManager.getInstance();

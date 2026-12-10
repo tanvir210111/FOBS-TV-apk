@@ -141,6 +141,37 @@
     return /Android TV|GoogleTV|Leanback|SmartTV|Tizen|Web0S|BRAVIA|AFT|AppleTV/i.test(navigator.userAgent || '');
   }
 
+  // Universal Smart TV Auto-Fit & Overscan Normalization
+  // Normalizes any TV DPI / resolution (720p, 1080p, 4K, 24" to 75"+) to a clean ~1360x765 canvas
+  function applyUniversalTvViewportFit() {
+    if (!isSmartTvEnv()) return;
+    const docEl = document.documentElement;
+    if (!docEl) return;
+    docEl.classList.add('fobs-tv-mode');
+    if (document.body) document.body.classList.add('fobs-tv-mode');
+
+    const prevZoom = docEl.style.zoom;
+    docEl.style.zoom = '1';
+    const rawW = window.innerWidth || docEl.clientWidth || 1280;
+    const rawH = window.innerHeight || docEl.clientHeight || 720;
+    const rawScale = Math.min(rawW / 1360, rawH / 765);
+    const scale = Math.max(0.45, Math.min(1.15, rawScale));
+    const zoomStr = scale.toFixed(3);
+    if (prevZoom !== zoomStr) {
+      docEl.style.zoom = zoomStr;
+    } else {
+      docEl.style.zoom = prevZoom;
+    }
+  }
+
+  applyUniversalTvViewportFit();
+  window.addEventListener('resize', applyUniversalTvViewportFit);
+  window.addEventListener('orientationchange', () => setTimeout(applyUniversalTvViewportFit, 150));
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', applyUniversalTvViewportFit);
+  }
+  window.applyUniversalTvViewportFit = applyUniversalTvViewportFit;
+
   function isVisible(el) {
     if (!el || !document.body.contains(el)) return false;
     const style = window.getComputedStyle(el);
