@@ -12766,6 +12766,33 @@ body.is-fullscreen .ls-player-ui .ls-side-drawer.open {
 #simpleLoginModal * {
   pointer-events: auto !important;
 }
+#simpleLoginModalOverlay.open,
+#simpleLoginModalOverlay[style*="display: flex"] {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 16px !important;
+  background: rgba(0, 0, 0, 0.88) !important;
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
+  z-index: 2147483640 !important;
+}
+#simpleLoginModal {
+  width: 100% !important;
+  max-width: 420px !important;
+  background: linear-gradient(160deg, #161925 0%, #0e1018 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border-radius: 20px !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.82) !important;
+  overflow: hidden !important;
+  color: #fff !important;
+  margin: auto !important;
+}
+#simpleLoginModal .sheet-header {
+  padding: 16px 20px !important;
+  margin-bottom: 0 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
 #subtitleModal.open {
   display: flex !important;
   z-index: 2147483600 !important;

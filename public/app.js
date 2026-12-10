@@ -234,12 +234,16 @@ window.isUserLoggedIn = isUserLoggedIn;
 function openSimpleLoginModal() {
   const overlay = document.getElementById('simpleLoginModalOverlay');
   if (overlay) {
+    overlay.classList.add('open');
     overlay.style.setProperty('display', 'flex', 'important');
-    overlay.style.setProperty('z-index', '99999999', 'important');
+    overlay.style.setProperty('align-items', 'center', 'important');
+    overlay.style.setProperty('justify-content', 'center', 'important');
+    overlay.style.setProperty('z-index', '2147483640', 'important');
     overlay.style.setProperty('position', 'fixed', 'important');
     overlay.style.setProperty('inset', '0', 'important');
     overlay.style.setProperty('visibility', 'visible', 'important');
     overlay.style.setProperty('opacity', '1', 'important');
+    overlay.style.setProperty('pointer-events', 'auto', 'important');
   }
   const vp = document.getElementById('mainVideoPlayer');
   if (vp && !vp.paused) {
@@ -257,7 +261,10 @@ window.openSimpleLoginModal = openSimpleLoginModal;
 function closeSimpleLoginModal(e) {
   if (e && e.target !== document.getElementById('simpleLoginModalOverlay') && !e.target.closest('.sheet-close-btn')) return;
   const overlay = document.getElementById('simpleLoginModalOverlay');
-  if (overlay) overlay.style.display = 'none';
+  if (overlay) {
+    overlay.classList.remove('open');
+    overlay.style.setProperty('display', 'none', 'important');
+  }
 
   // If user is NOT logged in and closed/cancelled the modal, ensure playback is unconditionally stopped
   if (typeof isUserLoggedIn === 'function' && !isUserLoggedIn()) {
