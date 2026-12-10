@@ -1,9 +1,709 @@
-// FOBS TV Live OTA Patch v3.2.1 - Thin Force-Update Only for Legacy Versions (< v3.3.4)
+// FOBS TV Live OTA Patch v3.6.7 - PC Desktop Full UX Engine + Dead Tunnel Recovery + Poll + Direct Message + Video Report Reply
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.2.1';
+  window.FOBS_LIVE_PATCH_VERSION = '3.6.7';
+  try {
+    if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com/i.test(window.API_BASE_URL)) {
+      window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
+    }
+    if (window._fobsIsolatedPollVer === '3.6.7') return;
+    window._fobsIsolatedPollVer = '3.6.7';
+
+    const getApiBaseP = () => {
+      let b = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
+      if (/fobstv\.duckdns\.org/i.test(b)) b = 'https://fobstv.mediascopeit.tech';
+      return b;
+    };
+    const getPollUid = () => {
+      try {
+        if (window.appState?.currentUser?.id) return String(window.appState.currentUser.id);
+        const u = JSON.parse(localStorage.getItem('fobs_user') || 'null');
+        if (u && (u.id || u.googleId || u.email)) return String(u.id || u.googleId || u.email);
+        let g = localStorage.getItem('fobs_guest_uid');
+        if (!g) { g = 'guest_' + Math.random().toString(36).slice(2, 10); localStorage.setItem('fobs_guest_uid', g); }
+        return g;
+      } catch (_) { return 'guest_viewer'; }
+    };
+    const getPollUName = () => {
+      try {
+        if (window.appState?.currentUser?.name) return String(window.appState.currentUser.name);
+        const u = JSON.parse(localStorage.getItem('fobs_user') || 'null');
+        return (u && (u.name || u.email)) ? String(u.name || u.email) : 'FOBS Viewer';
+      } catch (_) { return 'FOBS Viewer'; }
+    };
+    const escP = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+    const applyPollUiToOverlay = (popup) => {
+      const ov = document.getElementById('announcementPopupOverlay');
+      if (!ov || !popup) return;
+      window._fobsCurrentAnnouncement = popup;
+
+      const isPoll = !!(popup.poll && popup.poll.enabled && Array.isArray(popup.poll.options) && popup.poll.options.length >= 2);
+      const likeBtn = document.getElementById('btnAnnounceLike');
+      const dislikeBtn = document.getElementById('btnAnnounceDislike');
+      const closeBtn = ov.querySelector('.announcement-close-btn');
+      const dismissBtn = ov.querySelector('.announcement-dismiss-btn');
+      const msgEl = document.getElementById('announcementMessage');
+
+      let pollWrap = document.getElementById('announcementPollContainer');
+      if (!pollWrap && msgEl && msgEl.parentNode) {
+        pollWrap = document.createElement('div');
+        pollWrap.id = 'announcementPollContainer';
+        msgEl.parentNode.insertBefore(pollWrap, msgEl.nextSibling);
+      }
+
+      const updateVoteLock = (pollObj) => {
+        const locked = !!(isPoll && (!pollObj || !pollObj.myVote));
+        window._fobsPollVoteLocked = locked;
+        if (closeBtn) {
+          closeBtn.style.setProperty('display', locked ? 'none' : 'flex', 'important');
+        }
+        if (dismissBtn) {
+          dismissBtn.style.setProperty('display', locked ? 'none' : 'flex', 'important');
+        }
+        let lockNote = document.getElementById('announcementPollLockNote');
+        if (locked) {
+          if (!lockNote && pollWrap && pollWrap.parentNode) {
+            lockNote = document.createElement('div');
+            lockNote.id = 'announcementPollLockNote';
+            lockNote.style.cssText = 'margin:6px 0 4px; padding:7px 10px; border-radius:8px; background:rgba(239,68,68,0.14); border:1px solid rgba(239,68,68,0.35); color:#fca5a5; font-size:11.5px; font-weight:600; text-align:center;';
+            lockNote.textContent = 'ভোট না দিয়ে এই পপআপ বন্ধ করা যাবে না — একটি অপশন সিলেক্ট করুন।';
+            pollWrap.parentNode.insertBefore(lockNote, pollWrap.nextSibling);
+          }
+        } else if (lockNote) {
+          lockNote.remove();
+        }
+      };
+
+      if (!isPoll) {
+        if (pollWrap) { pollWrap.style.display = 'none'; pollWrap.innerHTML = ''; }
+        if (likeBtn) likeBtn.style.removeProperty('display');
+        if (dislikeBtn) dislikeBtn.style.removeProperty('display');
+        updateVoteLock(null);
+        return;
+      }
+
+      if (likeBtn) likeBtn.style.setProperty('display', 'none', 'important');
+      if (dislikeBtn) dislikeBtn.style.setProperty('display', 'none', 'important');
+
+      const renderPollOpts = (pollObj) => {
+        if (!pollWrap) return;
+        const total = Number(pollObj.totalVotes) || pollObj.options.reduce((a, b) => a + (Number(b.votes) || 0), 0);
+        const hasVoted = !!pollObj.myVote;
+        pollWrap.style.cssText = 'display:block; margin:12px 0; padding:12px; border-radius:12px; background:rgba(15,23,42,0.82); border:1px solid rgba(56,189,248,0.32);';
+        pollWrap.innerHTML = `
+          <div style="font-size:13px; font-weight:700; color:#e2e8f0; margin-bottom:10px; display:flex; align-items:center; justify-content:space-between; gap:8px;">
+            <span><i class="fa-solid fa-square-poll-vertical" style="color:#00f2fe; margin-right:6px;"></i>${escP(pollObj.question || 'Cast Your Vote')}</span>
+            <span style="font-size:11px; color:#94a3b8; font-weight:600; white-space:nowrap;">${total} ${total === 1 ? 'vote' : 'votes'}</span>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            ${pollObj.options.map(opt => {
+              const isMine = pollObj.myVote === opt.id;
+              const pct = Number(opt.percent) || (total > 0 ? Math.round(((Number(opt.votes) || 0) / total) * 100) : 0);
+              return `
+                <button type="button" class="fobs-ann-poll-opt" data-opt-id="${escP(opt.id)}"
+                  style="position:relative; width:100%; text-align:left; padding:10px 12px; border-radius:10px; overflow:hidden; cursor:pointer; background:rgba(255,255,255,0.06); border:1px solid ${isMine ? '#00f2fe' : 'rgba(255,255,255,0.14)'}; color:#f8fafc; font-size:13px; font-weight:${isMine ? '700' : '500'}; display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                  <span style="position:absolute; left:0; top:0; bottom:0; width:${hasVoted ? pct : 0}%; background:${isMine ? 'rgba(0,242,254,0.24)' : 'rgba(148,163,184,0.16)'}; transition:width 0.35s ease; pointer-events:none;"></span>
+                  <span style="position:relative; z-index:1; display:flex; align-items:center; gap:7px;">
+                    <i class="fa-solid ${isMine ? 'fa-circle-check' : 'fa-circle'}" style="font-size:12px; color:${isMine ? '#00f2fe' : '#64748b'};"></i>
+                    <span>${escP(opt.text)}</span>
+                  </span>
+                  <span style="position:relative; z-index:1; font-size:12px; font-weight:700; color:${isMine ? '#00f2fe' : '#cbd5e1'};">${hasVoted ? (pct + '%') : ''}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        `;
+        updateVoteLock(pollObj);
+
+        pollWrap.querySelectorAll('.fobs-ann-poll-opt').forEach(btn => {
+          btn.onclick = async (e) => {
+            if (e) e.stopPropagation();
+            const optId = btn.getAttribute('data-opt-id');
+            if (!optId || !popup.id) return;
+            try {
+              const r = await fetch(`${getApiBaseP()}/api/announcements/${encodeURIComponent(popup.id)}/poll-vote`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ optionId: optId, userId: getPollUid(), userName: getPollUName() })
+              });
+              const d = await r.json();
+              if (d && d.success && d.poll) {
+                popup.poll = d.poll;
+                renderPollOpts(d.poll);
+                if (typeof window.showToast === 'function') window.showToast('আপনার ভোট নেওয়া হয়েছে!');
+              }
+            } catch (_) {}
+          };
+        });
+      };
+
+      renderPollOpts(popup.poll);
+    };
+
+    const guardCloseFns = () => {
+      if (typeof window.closeAnnouncementPopup === 'function' && !window.closeAnnouncementPopup._fobsPollLock) {
+        const origClose = window.closeAnnouncementPopup;
+        const lockedClose = function () {
+          if (window._fobsPollVoteLocked) {
+            if (typeof window.showToast === 'function') window.showToast('ভোট না দিয়ে বন্ধ করা যাবে না!');
+            return;
+          }
+          return origClose.apply(this, arguments);
+        };
+        lockedClose._fobsPollLock = true;
+        window.closeAnnouncementPopup = lockedClose;
+      }
+      if (typeof window.dismissAnnouncementPopup === 'function' && !window.dismissAnnouncementPopup._fobsPollLock) {
+        const origDismiss = window.dismissAnnouncementPopup;
+        const lockedDismiss = function () {
+          if (window._fobsPollVoteLocked) {
+            if (typeof window.showToast === 'function') window.showToast('ভোট না দিয়ে বন্ধ করা যাবে না!');
+            return;
+          }
+          return origDismiss.apply(this, arguments);
+        };
+        lockedDismiss._fobsPollLock = true;
+        window.dismissAnnouncementPopup = lockedDismiss;
+      }
+    };
+
+    const isIntroStillPlaying = () => {
+      try {
+        if (window._introFinished === true) return false;
+        if (document.body && document.body.classList.contains('intro-active')) return true;
+        const introOv = document.getElementById('appIntroOverlay');
+        if (introOv) {
+          const st = window.getComputedStyle ? window.getComputedStyle(introOv) : introOv.style;
+          if (st && st.display !== 'none' && st.visibility !== 'hidden' && st.opacity !== '0' && !introOv.classList.contains('hidden')) {
+            return true;
+          }
+        }
+      } catch (_) {}
+      return false;
+    };
+
+    const showPendingPollAfterIntro = () => {
+      const ann = window._fobsLatestServerPopup;
+      if (!ann || !ann.id) return;
+      if (isIntroStillPlaying()) return;
+      const ov = document.getElementById('announcementPopupOverlay');
+      const isOpen = ov && (ov.classList.contains('open') || ov.style.display === 'flex');
+      const dismissed = localStorage.getItem('fobs_dismissed_popup_v2_' + ann.id) || localStorage.getItem('fobs_dismissed_popup_' + ann.id);
+      if (isOpen) {
+        applyPollUiToOverlay(ann);
+      } else if (!dismissed && typeof window.showAnnouncementPopup === 'function') {
+        window.showAnnouncementPopup(ann);
+        applyPollUiToOverlay(ann);
+      }
+      guardCloseFns();
+    };
+
+    // Always fetch latest popup directly, but NEVER display it until intro video finishes!
+    const fetchAndAttachPollPopup = () => {
+      fetch(`${getApiBaseP()}/api/announcements/popup?userId=${encodeURIComponent(getPollUid())}&_t=${Date.now()}`, { cache: 'no-store' })
+        .then(r => (r && r.ok ? r.json() : null))
+        .then(d => {
+          const ann = d && d.announcement;
+          if (!ann || !ann.id) return;
+          window._fobsLatestServerPopup = ann;
+          if (isIntroStillPlaying()) {
+            const waitTimer = setInterval(() => {
+              if (!isIntroStillPlaying()) {
+                clearInterval(waitTimer);
+                setTimeout(showPendingPollAfterIntro, 350);
+              }
+            }, 350);
+            setTimeout(() => { try { clearInterval(waitTimer); } catch (_) {} }, 25000);
+          } else {
+            showPendingPollAfterIntro();
+          }
+        })
+        .catch(() => {});
+    };
+
+    if (typeof window.finishIntroAndShowApp === 'function' && !window.finishIntroAndShowApp._fobsPollWait) {
+      const origFinishIntro = window.finishIntroAndShowApp;
+      const wrappedFinishIntro = function () {
+        const res = origFinishIntro.apply(this, arguments);
+        setTimeout(showPendingPollAfterIntro, 350);
+        return res;
+      };
+      wrappedFinishIntro._fobsPollWait = true;
+      window.finishIntroAndShowApp = wrappedFinishIntro;
+    }
+
+    const hookOverlayObserver = () => {
+      const ov = document.getElementById('announcementPopupOverlay');
+      if (ov && !ov._fobsPollObserved) {
+        ov._fobsPollObserved = true;
+        const obs = new MutationObserver(() => {
+          const isOpen = ov.classList.contains('open') || ov.style.display === 'flex';
+          if (isOpen) {
+            const p = window._fobsCurrentAnnouncement || window._fobsLatestServerPopup;
+            if (p && p.poll && p.poll.enabled) {
+              applyPollUiToOverlay(p);
+              guardCloseFns();
+            } else {
+              fetchAndAttachPollPopup();
+            }
+          }
+        });
+        obs.observe(ov, { attributes: true, attributeFilter: ['class', 'style'] });
+      }
+      guardCloseFns();
+    };
+
+    hookOverlayObserver();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', hookOverlayObserver);
+    setTimeout(fetchAndAttachPollPopup, 1200);
+    setTimeout(hookOverlayObserver, 1500);
+
+    // Direct Admin Message Popup + Reply System (App Audience -> Specific User)
+    const getDmViewerId = () => {
+      try {
+        return localStorage.getItem('fobs_viewer_id') || localStorage.getItem('fobs_device_id') || localStorage.getItem('fobs_guest_uid') || '';
+      } catch (_) { return ''; }
+    };
+    const getDmEmail = () => {
+      try {
+        if (window.appState?.currentUser?.email) return String(window.appState.currentUser.email);
+        const u = JSON.parse(localStorage.getItem('fobs_user') || 'null');
+        return (u && u.email) ? String(u.email) : '';
+      } catch (_) { return ''; }
+    };
+
+    const showDirectAdminMsgPopup = (alertItem) => {
+      if (!alertItem || !alertItem.id) return;
+      try {
+        if (localStorage.getItem('fobs_dm_done_' + alertItem.id)) return;
+      } catch (_) {}
+      if (isIntroStillPlaying()) {
+        setTimeout(() => showDirectAdminMsgPopup(alertItem), 600);
+        return;
+      }
+      let ov = document.getElementById('fobsDirectMsgPopupOverlay');
+      if (ov) ov.remove();
+
+      const accent = alertItem.type === 'urgent' ? '#ef4444' : (alertItem.type === 'warning' ? '#f59e0b' : (alertItem.type === 'success' ? '#10b981' : '#38bdf8'));
+      ov = document.createElement('div');
+      ov.id = 'fobsDirectMsgPopupOverlay';
+      ov.style.cssText = 'position:fixed; inset:0; z-index:2147483646; background:rgba(2,6,23,0.82); backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; padding:18px;';
+      ov.innerHTML = `
+        <div style="width:100%; max-width:420px; border-radius:18px; background:linear-gradient(160deg,#0f172a,#1e293b); border:1px solid ${accent}; box-shadow:0 20px 50px rgba(0,0,0,0.65); padding:18px; color:#f8fafc; font-family:inherit;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px;">
+            <span style="padding:4px 10px; border-radius:99px; background:rgba(56,189,248,0.16); color:${accent}; font-size:11px; font-weight:800; letter-spacing:0.6px;">
+              <i class="fa-solid fa-envelope-open-text" style="margin-right:5px;"></i>ADMIN MESSAGE
+            </span>
+            <button type="button" id="fobsDmCloseBtn" style="width:32px; height:32px; border-radius:50%; border:none; background:rgba(255,255,255,0.1); color:#fff; cursor:pointer; font-size:15px;">✕</button>
+          </div>
+          <h3 style="margin:0 0 8px; font-size:17px; font-weight:800; color:#fff;">${escP(alertItem.title || 'Message from Admin')}</h3>
+          <div style="font-size:13.5px; line-height:1.55; color:#e2e8f0; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:11px 12px; margin-bottom:12px; white-space:pre-wrap;">${escP(alertItem.message || '')}</div>
+          <div style="margin-bottom:10px;">
+            <label style="display:block; font-size:11.5px; color:#94a3b8; margin-bottom:6px; font-weight:600;">Reply to Admin:</label>
+            <textarea id="fobsDmReplyInput" rows="2" placeholder="Write your reply here..." style="width:100%; box-sizing:border-box; border-radius:10px; border:1px solid rgba(255,255,255,0.16); background:rgba(2,6,23,0.65); color:#fff; padding:9px 11px; font-size:13px; resize:none; outline:none;"></textarea>
+          </div>
+          <div style="display:flex; gap:8px; justify-content:flex-end;">
+            <button type="button" id="fobsDmDismissBtn" style="padding:9px 14px; border-radius:10px; border:1px solid rgba(255,255,255,0.15); background:transparent; color:#cbd5e1; font-size:13px; font-weight:600; cursor:pointer;">Close</button>
+            <button type="button" id="fobsDmSendReplyBtn" style="padding:9px 16px; border-radius:10px; border:none; background:linear-gradient(135deg,#00f2fe,#4facfe); color:#020617; font-size:13px; font-weight:800; cursor:pointer;">Send Reply</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(ov);
+      try {
+        fetch(`${getApiBaseP()}/api/user/direct-messages/${encodeURIComponent(alertItem.id)}/ack`, { method: 'POST' }).catch(() => {});
+      } catch (_) {}
+
+      const closeDm = () => {
+        try { localStorage.setItem('fobs_dm_done_' + alertItem.id, '1'); } catch (_) {}
+        ov.remove();
+      };
+      document.getElementById('fobsDmCloseBtn').onclick = closeDm;
+      document.getElementById('fobsDmDismissBtn').onclick = closeDm;
+      document.getElementById('fobsDmSendReplyBtn').onclick = async () => {
+        const txt = (document.getElementById('fobsDmReplyInput')?.value || '').trim();
+        if (!txt) {
+          if (typeof window.showToast === 'function') window.showToast('Please write a reply first');
+          return;
+        }
+        const btn = document.getElementById('fobsDmSendReplyBtn');
+        if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
+        try {
+          const r = await fetch(`${getApiBaseP()}/api/user/direct-messages/${encodeURIComponent(alertItem.id)}/reply`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ reply: txt, userId: getPollUid(), userName: getPollUName() })
+          });
+          const d = await r.json();
+          if (d && d.success) {
+            if (typeof window.showToast === 'function') window.showToast('Reply sent to Admin!');
+            closeDm();
+          } else {
+            if (btn) { btn.disabled = false; btn.textContent = 'Send Reply'; }
+          }
+        } catch (_) {
+          if (btn) { btn.disabled = false; btn.textContent = 'Send Reply'; }
+        }
+      };
+    };
+
+    const checkDirectAdminMessages = () => {
+      if (isIntroStillPlaying()) return;
+      const qs = `userId=${encodeURIComponent(getPollUid())}&viewerId=${encodeURIComponent(getDmViewerId())}&userEmail=${encodeURIComponent(getDmEmail())}&_t=${Date.now()}`;
+      fetch(`${getApiBaseP()}/api/user/direct-messages?${qs}`, { cache: 'no-store' })
+        .then(r => (r && r.ok ? r.json() : null))
+        .then(d => {
+          if (d && Array.isArray(d.alerts) && d.alerts.length > 0) {
+            showDirectAdminMsgPopup(d.alerts[0]);
+          }
+        })
+        .catch(() => {});
+    };
+    setTimeout(checkDirectAdminMessages, 4500);
+    setInterval(checkDirectAdminMessages, 15000);
+
+    // Video Report Admin Reply Popup + User Reply System
+    const showReportReplyPopup = (rep) => {
+      const repId = rep && (rep._id || rep.id);
+      if (!repId) return;
+      const replyVerKey = 'fobs_rep_done_' + repId + '_' + (rep.adminReplyAt || rep.adminReply || '').slice(0, 24);
+      try {
+        if (localStorage.getItem(replyVerKey)) return;
+      } catch (_) {}
+      if (isIntroStillPlaying()) {
+        setTimeout(() => showReportReplyPopup(rep), 600);
+        return;
+      }
+      let ov = document.getElementById('fobsReportReplyPopupOverlay');
+      if (ov) ov.remove();
+
+      ov = document.createElement('div');
+      ov.id = 'fobsReportReplyPopupOverlay';
+      ov.style.cssText = 'position:fixed; inset:0; z-index:2147483646; background:rgba(2,6,23,0.82); backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; padding:18px;';
+      ov.innerHTML = `
+        <div style="width:100%; max-width:420px; border-radius:18px; background:linear-gradient(160deg,#0f172a,#1e293b); border:1px solid #10b981; box-shadow:0 20px 50px rgba(0,0,0,0.65); padding:18px; color:#f8fafc; font-family:inherit;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px;">
+            <span style="padding:4px 10px; border-radius:99px; background:rgba(16,185,129,0.16); color:#34d399; font-size:11px; font-weight:800; letter-spacing:0.6px;">
+              <i class="fa-solid fa-comment-dots" style="margin-right:5px;"></i>VIDEO REPORT REPLY
+            </span>
+            <button type="button" id="fobsRepCloseBtn" style="width:32px; height:32px; border-radius:50%; border:none; background:rgba(255,255,255,0.1); color:#fff; cursor:pointer; font-size:15px;">✕</button>
+          </div>
+          <h3 style="margin:0 0 6px; font-size:16px; font-weight:800; color:#fff;">${escP(rep.mediaTitle || 'Video Report Update')}</h3>
+          <div style="font-size:12px; color:#fb7185; margin-bottom:8px;">আপনার রিপোর্ট: ${escP(rep.reason || 'Issue')}</div>
+          <div style="font-size:13.5px; line-height:1.55; color:#e2e8f0; background:rgba(16,185,129,0.1); border:1px solid rgba(16,185,129,0.28); border-radius:12px; padding:11px 12px; margin-bottom:12px; white-space:pre-wrap;">🛡️ <b>${escP(rep.replyAdminName || 'Admin')}:</b> ${escP(rep.adminReply || '')}</div>
+          <div style="margin-bottom:10px;">
+            <label style="display:block; font-size:11.5px; color:#94a3b8; margin-bottom:6px; font-weight:600;">Reply to Admin:</label>
+            <textarea id="fobsRepReplyInput" rows="2" placeholder="Write your reply here..." style="width:100%; box-sizing:border-box; border-radius:10px; border:1px solid rgba(255,255,255,0.16); background:rgba(2,6,23,0.65); color:#fff; padding:9px 11px; font-size:13px; resize:none; outline:none;"></textarea>
+          </div>
+          <div style="display:flex; gap:8px; justify-content:flex-end;">
+            <button type="button" id="fobsRepDismissBtn" style="padding:9px 14px; border-radius:10px; border:1px solid rgba(255,255,255,0.15); background:transparent; color:#cbd5e1; font-size:13px; font-weight:600; cursor:pointer;">Close</button>
+            <button type="button" id="fobsRepSendReplyBtn" style="padding:9px 16px; border-radius:10px; border:none; background:linear-gradient(135deg,#10b981,#34d399); color:#020617; font-size:13px; font-weight:800; cursor:pointer;">Send Reply</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(ov);
+
+      const ackAndClose = () => {
+        try { localStorage.setItem(replyVerKey, '1'); } catch (_) {}
+        fetch(`${getApiBaseP()}/api/reports/${encodeURIComponent(repId)}/ack-reply`, { method: 'POST' }).catch(() => {});
+        ov.remove();
+      };
+      document.getElementById('fobsRepCloseBtn').onclick = ackAndClose;
+      document.getElementById('fobsRepDismissBtn').onclick = ackAndClose;
+      document.getElementById('fobsRepSendReplyBtn').onclick = async () => {
+        const txt = (document.getElementById('fobsRepReplyInput')?.value || '').trim();
+        if (!txt) {
+          if (typeof window.showToast === 'function') window.showToast('Please write a reply first');
+          return;
+        }
+        const btn = document.getElementById('fobsRepSendReplyBtn');
+        if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
+        try {
+          const r = await fetch(`${getApiBaseP()}/api/reports/${encodeURIComponent(repId)}/user-reply`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ reply: txt, userId: getPollUid(), userName: getPollUName() })
+          });
+          const d = await r.json();
+          if (d && d.success) {
+            if (typeof window.showToast === 'function') window.showToast('Reply sent to Admin!');
+            ackAndClose();
+          } else {
+            if (btn) { btn.disabled = false; btn.textContent = 'Send Reply'; }
+          }
+        } catch (_) {
+          if (btn) { btn.disabled = false; btn.textContent = 'Send Reply'; }
+        }
+      };
+    };
+
+    const checkVideoReportReplies = () => {
+      if (isIntroStillPlaying()) return;
+      let localIds = '[]';
+      try { localIds = localStorage.getItem('fobs_my_report_ids') || '[]'; } catch (_) {}
+      const qs = `userId=${encodeURIComponent(getPollUid())}&deviceId=${encodeURIComponent(getDmViewerId())}&userEmail=${encodeURIComponent(getDmEmail())}&userName=${encodeURIComponent(getPollUName())}&reportIds=${encodeURIComponent(localIds)}&_t=${Date.now()}`;
+      fetch(`${getApiBaseP()}/api/reports/unread-replies?${qs}`, { cache: 'no-store' })
+        .then(r => (r && r.ok ? r.json() : null))
+        .then(d => {
+          if (d && Array.isArray(d.replies) && d.replies.length > 0) {
+            showReportReplyPopup(d.replies[0]);
+          }
+        })
+        .catch(() => {});
+    };
+    setTimeout(checkVideoReportReplies, 5200);
+    setInterval(checkVideoReportReplies, 20000);
+  } catch (_) {}
+})();
+
+// Isolated PC Desktop & Widescreen UX Engine (OTA v3.6.7)
+(function () {
+  try {
+    const ua = navigator.userAgent || '';
+    const isPcDesktop = Boolean(
+      window.FobsDesktop ||
+      (window.process && window.process.type) ||
+      /FOBS-TV-PC|Electron/i.test(ua) ||
+      (/Windows NT|Macintosh/i.test(ua) && !/Android/i.test(ua))
+    );
+    if (!isPcDesktop || window._fobsPcDesktopUxVer === '3.6.7') return;
+    window._fobsPcDesktopUxVer = '3.6.7';
+
+    // 1. Request persistent storage so Windows/Chromium never evicts offline IndexedDB movies
+    try {
+      if (navigator.storage && typeof navigator.storage.persist === 'function') {
+        navigator.storage.persist().catch(() => {});
+      }
+    } catch (_) {}
+
+    // 2. Inject PC Desktop CSS (grab cursor on horizontal strips, auto-hide cursor in fullscreen, Save-to-PC button)
+    if (!document.getElementById('fobsPcDesktopStyle')) {
+      const st = document.createElement('style');
+      st.id = 'fobsPcDesktopStyle';
+      st.textContent = `
+        .horizontal-scroll, .episodes-scroll-row, .category-pills {
+          cursor: grab;
+        }
+        .horizontal-scroll.fobs-dragging, .episodes-scroll-row.fobs-dragging, .category-pills.fobs-dragging {
+          cursor: grabbing !important;
+          scroll-behavior: auto !important;
+          user-select: none !important;
+        }
+        body.is-fullscreen.fobs-pc-cursor-idle #videoContainer,
+        body.is-fullscreen.fobs-pc-cursor-idle .ls-player-ui,
+        body.is-fullscreen.fobs-pc-cursor-idle #mainVideoPlayer {
+          cursor: none !important;
+        }
+      `;
+      (document.head || document.documentElement).appendChild(st);
+    }
+
+    // 3. Double-Click on Video Container -> Toggle Fullscreen cleanly on PC
+    document.addEventListener('dblclick', (e) => {
+      const vc = document.getElementById('videoContainer');
+      if (!vc || !vc.contains(e.target)) return;
+      if (e.target.closest('button, input, select, textarea, a, .ls-side-drawer, .ls-bottom-bar, .ls-top-header, .player-top-header')) {
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof window.togglePlayerFullscreen === 'function') {
+        window.togglePlayerFullscreen();
+      }
+    }, true);
+
+    // 4. Mouse Wheel over Video Container -> Smooth Volume Control (+/- 5%) on PC
+    document.addEventListener('wheel', (e) => {
+      const vc = document.getElementById('videoContainer');
+      const playerOv = document.getElementById('playerOverlay');
+      if (!vc || !playerOv || !playerOv.classList.contains('open')) return;
+      if (!vc.contains(e.target)) return;
+      if (e.target.closest('.ls-side-drawer')) return;
+
+      e.preventDefault();
+      const video = document.getElementById('mainVideoPlayer');
+      if (!video) return;
+      const cur = (typeof window.getCurrentPlayerVolume === 'function') ? window.getCurrentPlayerVolume() : (video.muted ? 0 : (video.volume ?? 1));
+      const delta = e.deltaY < 0 ? 0.05 : -0.05;
+      const next = Math.max(0, Math.min(1, Math.round((cur + delta) * 100) / 100));
+      if (video.muted && next > 0) video.muted = false;
+      if (typeof window.applyPlayerVolume === 'function') {
+        window.applyPlayerVolume(next);
+      } else {
+        video.volume = next;
+      }
+      if (typeof window.showGestureHud === 'function') {
+        window.showGestureHud('volume', next);
+      }
+    }, { passive: false });
+
+    // 5. Mouse Click-and-Drag Horizontal Scrolling for Movie Carousels, Episode Strips & Category Pills
+    let dragEl = null, startX = 0, startScrollLeft = 0, didDragMove = false;
+    document.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      const row = e.target.closest('.horizontal-scroll, .episodes-scroll-row, .category-pills');
+      if (!row || e.target.closest('input, textarea, select')) return;
+      dragEl = row;
+      startX = e.pageX;
+      startScrollLeft = row.scrollLeft;
+      didDragMove = false;
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!dragEl) return;
+      const dx = e.pageX - startX;
+      if (Math.abs(dx) > 7) {
+        didDragMove = true;
+        dragEl.classList.add('fobs-dragging');
+      }
+      if (didDragMove) {
+        dragEl.scrollLeft = startScrollLeft - dx;
+      }
+    }, { passive: true });
+    window.addEventListener('mouseup', () => {
+      if (dragEl) {
+        dragEl.classList.remove('fobs-dragging');
+        const wasDragged = didDragMove;
+        dragEl = null;
+        if (wasDragged) {
+          setTimeout(() => { didDragMove = false; }, 60);
+        }
+      }
+    });
+    document.addEventListener('click', (e) => {
+      if (didDragMove) {
+        e.preventDefault();
+        e.stopPropagation();
+        didDragMove = false;
+      }
+    }, true);
+
+    // 6. Fullscreen Auto-Hide Mouse Cursor & Wake Controls on Mouse Move
+    let pcCursorTimer = null;
+    const wakePcFullscreenControls = () => {
+      document.body.classList.remove('fobs-pc-cursor-idle');
+      clearTimeout(pcCursorTimer);
+      if (!document.body.classList.contains('is-fullscreen')) return;
+      const lsUi = document.querySelector('.ls-player-ui');
+      if (lsUi && lsUi.classList.contains('controls-hidden')) {
+        lsUi.classList.remove('controls-hidden');
+        if (typeof window.resetLandscapeControlsTimer === 'function') {
+          window.resetLandscapeControlsTimer();
+        }
+      }
+      pcCursorTimer = setTimeout(() => {
+        const vp = document.getElementById('mainVideoPlayer');
+        if (document.body.classList.contains('is-fullscreen') && vp && !vp.paused) {
+          document.body.classList.add('fobs-pc-cursor-idle');
+        }
+      }, 2800);
+    };
+    window.addEventListener('mousemove', wakePcFullscreenControls, { passive: true });
+
+    // 7. Save Offline Downloaded Video directly to Windows PC as .mp4 file
+    window.saveDownloadedMp4ToPc = async function (id, ev) {
+      if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+      try {
+        const list = (typeof window.getStoredDownloadsList === 'function') ? window.getStoredDownloadsList() : JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+        const stored = list.find(d => d && d.id === id);
+        let rec = (typeof window.findOfflineMediaRecord === 'function') ? await window.findOfflineMediaRecord(id, stored) : null;
+        let blob = rec ? (rec.videoBlob || rec.chunks || rec.blob) : null;
+        if (!blob) {
+          if (typeof window.showToast === 'function') window.showToast('ভিডিও ফাইলটি এখনও সম্পূর্ণ ডাউনলোড হয়নি');
+          return;
+        }
+        if (!(blob instanceof Blob)) blob = new Blob([blob], { type: 'video/mp4' });
+        const rawName = ((stored && stored.title) || (rec && rec.title) || 'FOBS_TV_Video')
+          .replace(/[<>:"/\\|?*\x00-\x1F]+/g, '_')
+          .replace(/\s+/g, ' ')
+          .trim();
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = `${rawName}.mp4`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => { try { URL.revokeObjectURL(blobUrl); } catch (_) {} }, 15000);
+        if (typeof window.showToast === 'function') window.showToast(`💾 PC-তে সেভ হচ্ছে: ${rawName}.mp4`);
+      } catch (err) {
+        if (typeof window.showToast === 'function') window.showToast('ফাইল সেভ করতে সমস্যা হয়েছে');
+      }
+    };
+
+    const hookPcDownloadsExportBtn = () => {
+      if (typeof window.renderDownloadsList === 'function' && !window.renderDownloadsList._fobsPcSaveBtn) {
+        const origRenderDl = window.renderDownloadsList;
+        window.renderDownloadsList = function () {
+          const r = origRenderDl.apply(this, arguments);
+          try {
+            const container = document.getElementById('downloadsListContainer');
+            if (!container) return r;
+            container.querySelectorAll('button[onclick^="playDownloadedMedia("]').forEach(playBtn => {
+              const m = (playBtn.getAttribute('onclick') || '').match(/playDownloadedMedia\('([^']+)'\)/);
+              if (!m || !m[1] || !playBtn.parentElement) return;
+              if (playBtn.parentElement.querySelector('.fobs-pc-save-mp4-btn')) return;
+              const saveBtn = document.createElement('button');
+              saveBtn.type = 'button';
+              saveBtn.className = 'fobs-pc-save-mp4-btn';
+              saveBtn.setAttribute('onclick', `saveDownloadedMp4ToPc('${m[1]}', event)`);
+              saveBtn.style.cssText = 'background:rgba(0,242,254,0.14); border:1px solid rgba(0,242,254,0.4); color:#00f2fe; font-size:13px; font-weight:700; padding:8px 14px; border-radius:8px; cursor:pointer; display:flex; align-items:center; gap:6px;';
+              saveBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i><span>Save MP4</span>';
+              playBtn.parentElement.insertBefore(saveBtn, playBtn.nextSibling);
+            });
+          } catch (_) {}
+          return r;
+        };
+        window.renderDownloadsList._fobsPcSaveBtn = true;
+      }
+    };
+    hookPcDownloadsExportBtn();
+    setTimeout(hookPcDownloadsExportBtn, 1800);
+
+    // 8. Sync Electron Keep-Awake during active downloads
+    if (window.FobsDesktop && typeof window.FobsDesktop.setKeepAwake === 'function') {
+      setInterval(() => {
+        try {
+          const vp = document.getElementById('mainVideoPlayer');
+          const videoPlaying = Boolean(vp && !vp.paused && !vp.ended);
+          const dlActive = window.activeDownloadTasks && Object.values(window.activeDownloadTasks).some(t => t && t.isDownloading);
+          window.FobsDesktop.setKeepAwake(Boolean(videoPlaying || dlActive));
+        } catch (_) {}
+      }, 8000);
+    }
+  } catch (_) {}
+})();
+
+(function () {
+  window.FOBS_LIVE_PATCH_VERSION = '3.6.7';
+  try {
+    if (!document.getElementById('fobsHideDonationStyle')) {
+      const ds = document.createElement('style');
+      ds.id = 'fobsHideDonationStyle';
+      ds.textContent = '#btnDonateSupport, #fobsDonationModal { display: none !important; }';
+      (document.head || document.documentElement).appendChild(ds);
+    }
+    const existingDn = document.getElementById('btnDonateSupport');
+    if (existingDn) existingDn.remove();
+    const existingDm = document.getElementById('fobsDonationModal');
+    if (existingDm) existingDm.remove();
+    window.openDonationModal = function () {};
+  } catch (_) {}
+  try {
+    if (localStorage.getItem('fobs_cst_map') || localStorage.getItem('fobs_cst_cache_bust')) {
+      localStorage.removeItem('fobs_cst_map');
+      localStorage.removeItem('fobs_cst_cache_bust');
+      Object.keys(localStorage).forEach(k => {
+        if (k && (k.startsWith('fobs_tv_content_cache') || k === 'fobs_content_cache' || k === 'fobs_tv_last_sync_time')) {
+          localStorage.removeItem(k);
+        }
+      });
+    }
+  } catch (_) {}
   let vc = 0, vn = '';
   try {
-    if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
+    if (window.FobsDesktop || /FOBS-TV-PC|Electron/i.test(navigator.userAgent || '')) {
+      vc = 27;
+      vn = '3.3.4';
+    } else if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
       vc = Number(window.AndroidBridge.getAppVersionCode()) || 0;
       vn = String(window.AndroidBridge.getAppVersionName() || '');
     } else if (window.AndroidApp && typeof window.AndroidApp.getAppVersionCode === 'function') {
@@ -14,6 +714,2935 @@
     }
   } catch (_) {}
 
+  // 1. Surgical fix for 2nd-video spinning & stuck subtitle toast (no new APK needed)
+  if (!window._fobsSecondVideoFixApplied) {
+    window._fobsSecondVideoFixApplied = true;
+
+    const cleanupPlayerState = () => {
+      if (window._fobsSecondVidWatchdog) {
+        clearTimeout(window._fobsSecondVidWatchdog);
+        window._fobsSecondVidWatchdog = null;
+      }
+      if (window.activeHlsPlayer) {
+        try { window.activeHlsPlayer.stopLoad(); window.activeHlsPlayer.detachMedia(); window.activeHlsPlayer.destroy(); } catch (_) {}
+        window.activeHlsPlayer = null;
+      }
+      if (window.activeDashPlayer) {
+        try { window.activeDashPlayer.reset(); } catch (_) {}
+        window.activeDashPlayer = null;
+      }
+      const vp = document.getElementById('mainVideoPlayer');
+      if (vp) {
+        try {
+          vp._ignoreErrors = true;
+          vp._isChangingTrack = false;
+          vp.pause();
+          vp.src = '';
+          vp.removeAttribute('src');
+          vp.load();
+          window._fobsLastCloseAt = Date.now();
+          setTimeout(() => { if (vp) vp._ignoreErrors = false; }, 150);
+        } catch (_) {}
+      }
+      const loaderEl = document.getElementById('videoLoader');
+      if (loaderEl) loaderEl.classList.remove('active');
+      if (typeof window.hideConnectingLoader === 'function') window.hideConnectingLoader(true);
+      // Dismiss any stuck toast (e.g. "Loading Bangla (বাংলা) - AI Auto-Translate")
+      const toast = document.getElementById('toastNotification') || document.querySelector('.toast-notification, .toast');
+      if (toast && toast.textContent && toast.textContent.includes('Loading Bangla')) {
+        toast.classList.remove('show', 'active');
+        toast.style.opacity = '0';
+      }
+    };
+
+    if (typeof window.closePlayer === 'function' && !window.closePlayer._fobsCleanReset) {
+      const _origClose = window.closePlayer;
+      window.closePlayer = function () {
+        const r = _origClose.apply(this, arguments);
+        cleanupPlayerState();
+        return r;
+      };
+      window.closePlayer._fobsCleanReset = true;
+    }
+
+    if (typeof window.playStreamUrl === 'function' && !window.playStreamUrl._fobsFastSwitchV2) {
+      const _origPlayStream = window.playStreamUrl;
+      window.playStreamUrl = async function (url) {
+        if (window._fobsSecondVidWatchdog) {
+          clearTimeout(window._fobsSecondVidWatchdog);
+          window._fobsSecondVidWatchdog = null;
+        }
+        const playGen = (window._fobsPlayGen = (window._fobsPlayGen || 0) + 1);
+        const vp = document.getElementById('mainVideoPlayer');
+        if (vp) {
+          vp._ignoreErrors = false;
+          vp._isChangingTrack = false;
+          vp._retryCount = 0;
+        }
+        if (window._fobsLastCloseAt && (Date.now() - window._fobsLastCloseAt) < 350) {
+          await new Promise(r => setTimeout(r, 120));
+          if (window._fobsPlayGen !== playGen) return;
+        }
+        if (url && !String(url).startsWith('bili://') && !String(url).includes('.m3u8')) {
+          window._fobsSecondVidWatchdog = setTimeout(async () => {
+            if (window._fobsPlayGen !== playGen) return;
+            const v = document.getElementById('mainVideoPlayer');
+            const po = document.getElementById('playerOverlay');
+            if (!v || !po || !po.classList.contains('open')) return;
+            if (v.readyState < 1 || v.currentTime < 0.05) {
+              try {
+                const src = v.currentSrc || v.src || String(url);
+                if (src.includes('/api/moviebox/stream')) {
+                  const jUrl = src + (src.includes('?') ? '&' : '?') + 'json=1';
+                  const r = await fetch(jUrl, { cache: 'no-store' });
+                  const d = await r.json();
+                  if (window._fobsPlayGen !== playGen) return;
+                  if (d && d.streamUrl && v.readyState < 1) {
+                    v.src = d.streamUrl;
+                    v.load();
+                    v.play().catch(() => {});
+                  }
+                }
+              } catch (_) {}
+            }
+          }, 4500);
+        }
+        return _origPlayStream.apply(this, arguments);
+      };
+      window.playStreamUrl._fobsFastSwitchV2 = true;
+    }
+
+    // 1b. Fix In-App Download Options Modal blinking up/down & ensure Downloads view sits above player
+    if (!document.getElementById('fobsDlModalNoBlinkStyle')) {
+      const st = document.createElement('style');
+      st.id = 'fobsDlModalNoBlinkStyle';
+      st.textContent = `
+        #downloadOptionsModal { z-index: 10000025 !important; }
+        #downloadOptionsModal .download-modal-sheet { animation: none !important; transform: none !important; }
+        #dlEpisodesScrollList { overflow-anchor: none !important; -webkit-overflow-scrolling: touch !important; }
+        #downloadOptionsModal .dl-q-tab,
+        #downloadOptionsModal .dl-ep-item,
+        #downloadOptionsModal .btn-start-download,
+        #downloadOptionsModal .dl-season-btn {
+          touch-action: manipulation !important;
+          -webkit-tap-highlight-color: transparent !important;
+          transition: none !important;
+        }
+        #downloadsOverlay, #downloadsView { z-index: 10000025 !important; }
+      `;
+      document.head.appendChild(st);
+    }
+
+    // 1c. Search bar 1-tap clear (×) button & Android IME composition fix
+    const searchInput = document.getElementById('searchInput');
+    const searchWrapper = searchInput ? searchInput.closest('.search-bar-wrapper') : null;
+    if (searchInput) {
+      searchInput.setAttribute('autocomplete', 'off');
+      searchInput.setAttribute('autocorrect', 'off');
+      searchInput.setAttribute('autocapitalize', 'none');
+      searchInput.setAttribute('spellcheck', 'false');
+      searchInput.setAttribute('enterkeyhint', 'search');
+    }
+    if (searchInput && searchWrapper && !document.getElementById('fobsSearchClearBtn')) {
+      if (!document.getElementById('fobsSearchClearStyle')) {
+        const cst = document.createElement('style');
+        cst.id = 'fobsSearchClearStyle';
+        cst.textContent = `
+          .search-bar-wrapper { position: relative !important; }
+          #fobsSearchClearBtn {
+            display: none;
+            align-items: center;
+            justify-content: center;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            border: none;
+            background: rgba(255,255,255,0.16);
+            color: #f3f4f6;
+            font-size: 17px;
+            font-weight: 700;
+            line-height: 1;
+            cursor: pointer;
+            flex-shrink: 0;
+            margin-right: 4px;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+          }
+          #fobsSearchClearBtn:active {
+            background: rgba(255,255,255,0.3);
+            transform: scale(0.92);
+          }
+        `;
+        document.head.appendChild(cst);
+      }
+      const clearBtn = document.createElement('button');
+      clearBtn.id = 'fobsSearchClearBtn';
+      clearBtn.type = 'button';
+      clearBtn.setAttribute('aria-label', 'Clear search');
+      clearBtn.textContent = '×';
+      const searchBtn = searchWrapper.querySelector('.search-btn');
+      if (searchBtn) searchWrapper.insertBefore(clearBtn, searchBtn);
+      else searchWrapper.appendChild(clearBtn);
+
+      const syncClearVisibility = () => {
+        clearBtn.style.display = (searchInput.value && searchInput.value.length > 0) ? 'inline-flex' : 'none';
+      };
+      syncClearVisibility();
+      searchInput.addEventListener('input', syncClearVisibility);
+      searchInput.addEventListener('focus', syncClearVisibility);
+
+      let lastClearAt = 0;
+      const doClear = (e) => {
+        if (e) { e.preventDefault(); e.stopPropagation(); }
+        const now = Date.now();
+        if (now - lastClearAt < 180) return;
+        lastClearAt = now;
+        // Flush Android IME composing buffer before clearing value
+        try { if (document.activeElement === searchInput) searchInput.blur(); } catch (_) {}
+        searchInput.value = '';
+        searchInput.defaultValue = '';
+        syncClearVisibility();
+        const recBox = document.getElementById('fobsSearchRecommendBox');
+        if (recBox) recBox.style.display = 'none';
+        searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+        setTimeout(() => {
+          searchInput.value = '';
+          syncClearVisibility();
+          try { searchInput.focus(); } catch (_) {}
+        }, 30);
+      };
+      clearBtn.addEventListener('touchstart', doClear, { passive: false });
+      clearBtn.addEventListener('mousedown', doClear);
+      clearBtn.addEventListener('click', doClear);
+    }
+
+    // 1d. Fix Download Modal "Select All -> Unselect" auto-reselecting when fetchExactEpisodesSizes re-renders
+    if (typeof window.toggleSelectAllEpisodes === 'function' && !window.toggleSelectAllEpisodes._fobsPreserve) {
+      const _origToggleAll = window.toggleSelectAllEpisodes;
+      window.toggleSelectAllEpisodes = function (checked) {
+        if (window.appState && window.appState._batchDownload) {
+          window.appState._batchDownload._userTouched = true;
+        }
+        return _origToggleAll.apply(this, arguments);
+      };
+      window.toggleSelectAllEpisodes._fobsPreserve = true;
+    }
+
+    if (typeof window.toggleBatchEpisode === 'function' && !window.toggleBatchEpisode._fobsPreserve) {
+      const _origToggleEp = window.toggleBatchEpisode;
+      window.toggleBatchEpisode = function () {
+        if (window.appState && window.appState._batchDownload) {
+          window.appState._batchDownload._userTouched = true;
+        }
+        return _origToggleEp.apply(this, arguments);
+      };
+      window.toggleBatchEpisode._fobsPreserve = true;
+    }
+
+    if (typeof window.renderBatchEpisodesList === 'function' && !window.renderBatchEpisodesList._fobsPreserve) {
+      const _origRenderBatch = window.renderBatchEpisodesList;
+      window.renderBatchEpisodesList = function (seasonNum) {
+        const prev = window.appState && window.appState._batchDownload;
+        const curMediaId = window.appState && window.appState.currentMedia ? window.appState.currentMedia.id : null;
+        const shouldRestore = Boolean(
+          prev && prev._userTouched && prev.media && prev.media.id === curMediaId &&
+          prev.season === seasonNum && prev.selected
+        );
+        const savedSelected = shouldRestore ? new Set(prev.selected) : null;
+
+        const r = _origRenderBatch.apply(this, arguments);
+
+        if (shouldRestore && savedSelected && window.appState && window.appState._batchDownload) {
+          const cur = window.appState._batchDownload;
+          cur._userTouched = true;
+          cur.selected = new Set([...savedSelected].filter(i => i >= 0 && i < (cur.episodes?.length || 0)));
+          (cur.episodes || []).forEach((_, idx) => {
+            const isSel = cur.selected.has(idx);
+            const itemEl = document.getElementById(`dl_ep_item_${idx}`);
+            const chkEl = document.getElementById(`dl_ep_chk_${idx}`);
+            if (itemEl) itemEl.classList.toggle('selected', isSel);
+            if (chkEl) chkEl.checked = isSel;
+          });
+          const selectAllChk = document.getElementById('dlSelectAllCheckbox');
+          if (selectAllChk) {
+            selectAllChk.checked = (cur.selected.size === (cur.episodes?.length || 0) && (cur.episodes?.length || 0) > 0);
+          }
+          if (typeof window.updateBatchSelectedSummary === 'function') {
+            window.updateBatchSelectedSummary();
+          }
+        }
+        return r;
+      };
+      window.renderBatchEpisodesList._fobsPreserve = true;
+    }
+
+    // 1e. Prewarm MovieBox stream first chunk on playMedia to speed up playback start
+    if (typeof window.playMedia === 'function' && !window.playMedia._fobsPrewarmed) {
+      const _prevPlay = window.playMedia;
+      window.playMedia = function (url) {
+        try {
+          if (url && String(url).includes('/api/moviebox/stream') && !String(url).includes('json=1')) {
+            const pwUrl = String(url) + (String(url).includes('?') ? '&' : '?') + 'json=1&prewarm=1';
+            fetch(pwUrl, { cache: 'no-store' }).catch(() => {});
+          }
+        } catch (_) {}
+        return _prevPlay.apply(this, arguments);
+      };
+      window.playMedia._fobsPrewarmed = true;
+    }
+
+    // 1f. Fix 30-item fobs_downloads truncation (e.g. 16 newly queued episodes vanishing at 30 limit)
+    if (!window._fobsDlCapBypassBound) {
+      window._fobsDlCapBypassBound = true;
+      ['deleteDownloadItem', 'deleteDownload', 'removeDownloadItem', 'clearDownloadsHistory'].forEach(fnName => {
+        if (typeof window[fnName] === 'function' && !window[fnName]._fobsDelFlag) {
+          const origDel = window[fnName];
+          window[fnName] = function () {
+            window._fobsUserDeletingDl = true;
+            try { return origDel.apply(this, arguments); }
+            finally { setTimeout(() => { window._fobsUserDeletingDl = false; }, 200); }
+          };
+          window[fnName]._fobsDelFlag = true;
+        }
+      });
+
+      const _origSetItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, v) {
+        if (this === window.localStorage && k === 'fobs_downloads' && !window._fobsUserDeletingDl) {
+          try {
+            const prevRaw = _origGetItemFallback();
+            const prevArr = JSON.parse(prevRaw || '[]');
+            const nextArr = JSON.parse(v || '[]');
+            if (Array.isArray(prevArr) && Array.isArray(nextArr) && prevArr.length > 30 && nextArr.length === 30) {
+              const seen = new Set(nextArr.map(x => x && x.id));
+              const merged = [...nextArr];
+              for (const item of prevArr) {
+                if (item && item.id && !seen.has(item.id)) {
+                  merged.push(item);
+                  seen.add(item.id);
+                }
+              }
+              v = JSON.stringify(merged.slice(0, 300));
+            }
+          } catch (_) {}
+        }
+        return _origSetItem.call(this, k, v);
+      };
+      function _origGetItemFallback() {
+        try { return Storage.prototype.getItem.call(window.localStorage, 'fobs_downloads'); } catch (_) { return '[]'; }
+      }
+    }
+
+    // 1g. Fix fresh-install first-play auto-pause (stuck on play icon + "Connecting to stream server...")
+    const vpAuto = document.getElementById('mainVideoPlayer');
+    if (vpAuto && !vpAuto._fobsAutoResumeBound) {
+      vpAuto._fobsAutoResumeBound = true;
+      vpAuto._fobsUserPaused = false;
+
+      const markUserPause = () => {
+        if (!vpAuto.paused) vpAuto._fobsUserPaused = true;
+        else vpAuto._fobsUserPaused = false;
+      };
+      ['playPauseBtn', 'centerPlayBtn', 'lsPlayPauseBtn'].forEach(btnId => {
+        const b = document.getElementById(btnId);
+        if (b && !b._fobsPauseTrack) {
+          b._fobsPauseTrack = true;
+          b.addEventListener('click', markUserPause, true);
+        }
+      });
+
+      const tryAutoResumeIfStuck = () => {
+        const po = document.getElementById('playerOverlay');
+        if (!po || !po.classList.contains('open')) return;
+        if (!vpAuto.src && !vpAuto.currentSrc) return;
+        if (vpAuto._fobsUserPaused || vpAuto._isClosing) return;
+        if (vpAuto.paused && vpAuto.currentTime < 0.5) {
+          const p = vpAuto.play();
+          if (p && typeof p.catch === 'function') {
+            p.catch(() => {
+              vpAuto.muted = true;
+              vpAuto.play().then(() => {
+                setTimeout(() => { try { vpAuto.muted = false; } catch (_) {} }, 400);
+              }).catch(() => {});
+            });
+          }
+        }
+      };
+
+      vpAuto.addEventListener('loadedmetadata', tryAutoResumeIfStuck);
+      vpAuto.addEventListener('loadeddata', tryAutoResumeIfStuck);
+      vpAuto.addEventListener('canplay', tryAutoResumeIfStuck);
+      vpAuto.addEventListener('playing', () => {
+        vpAuto._fobsUserPaused = false;
+        const loader = document.getElementById('videoLoader');
+        if (loader) loader.classList.remove('active');
+      });
+
+      if (typeof window.playMedia === 'function' && !window.playMedia._fobsResetUserPause) {
+        const _pm = window.playMedia;
+        window.playMedia = function () {
+          vpAuto._fobsUserPaused = false;
+          setTimeout(tryAutoResumeIfStuck, 1200);
+          setTimeout(tryAutoResumeIfStuck, 2800);
+          return _pm.apply(this, arguments);
+        };
+        window.playMedia._fobsResetUserPause = true;
+      }
+    }
+  }
+
+  // 1e. Auto-Sync + MX-Style Manual Sync (Draggable + 2-Finger Pinch Zoom) + bKash Donation (OTA)
+  if (!window._fobsSyncAndDonationPatch) {
+    window._fobsSyncAndDonationPatch = true;
+
+    const getOverlayHost = () => document.fullscreenElement || document.getElementById('playerModal') || document.body;
+
+    const getUserMeta = () => {
+      try {
+        const u = (window.authState && window.authState.user) || JSON.parse(localStorage.getItem('fobs_user') || 'null') || {};
+        return { userName: u.name || u.displayName || 'Guest Viewer', userEmail: u.email || '', deviceId: localStorage.getItem('fobs_device_id') || '' };
+      } catch (_) {
+        return { userName: 'Guest Viewer', userEmail: '', deviceId: '' };
+      }
+    };
+
+    const getApiBase = () => (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
+
+    const logSyncActivity = (syncType, offsetSeconds) => {
+      try {
+        const st = window.appState || {};
+        const media = st.currentMedia || {};
+        const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-'));
+        fetch(`${getApiBase()}/api/activity/sync-log`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            syncType,
+            ...getUserMeta(),
+            mediaId: media.id || '',
+            title: media.title || '',
+            season: isSeries ? (st.currentSeason || 1) : 0,
+            episode: isSeries ? (st.currentEpisodeNumber || 1) : 0,
+            offsetSeconds: Number(offsetSeconds || 0)
+          })
+        }).catch(() => {});
+      } catch (_) {}
+    };
+
+    window.sendDonationActivityLog = (action = 'click_donation') => {
+      try {
+        const media = (window.appState && window.appState.currentMedia) || {};
+        fetch(`${getApiBase()}/api/activity/donation-log`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action, ...getUserMeta(), mediaTitle: media.title || '' })
+        }).catch(() => {});
+      } catch (_) {}
+    };
+
+    const showSyncBanner = (msg, ms = 4000) => {
+      const host = getOverlayHost();
+      let b = document.getElementById('fobsAutoSyncBanner');
+      if (!b) {
+        b = document.createElement('div');
+        b.id = 'fobsAutoSyncBanner';
+        b.style.cssText = 'position:fixed; top:18px; left:50%; transform:translateX(-50%); z-index:2147483647 !important; background:rgba(15,23,42,0.95); color:#fff; border:1px solid rgba(0,242,254,0.55); border-radius:999px; padding:9px 18px; font-size:12.5px; font-weight:600; box-shadow:0 8px 28px rgba(0,0,0,0.6); max-width:90vw; text-align:center; pointer-events:none;';
+      }
+      if (b.parentNode !== host) host.appendChild(b);
+      b.textContent = msg;
+      b.style.display = 'block';
+      clearTimeout(b._hideT);
+      if (ms > 0) b._hideT = setTimeout(() => { b.style.display = 'none'; }, ms);
+    };
+
+    const attachGestures = (modal) => {
+      if (!modal || modal._gestureAttached) return;
+      modal._gestureAttached = true;
+      let tx = 0, ty = 0, scale = 1;
+      let dragging = false, startX = 0, startY = 0, baseTx = 0, baseTy = 0;
+      let pinching = false, startDist = 0, baseScale = 1;
+
+      const apply = () => {
+        modal.style.transform = `translate3d(calc(-50% + ${tx}px), ${ty}px, 0) scale(${scale})`;
+      };
+
+      modal.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 2) {
+          pinching = true;
+          dragging = false;
+          startDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY) || 1;
+          baseScale = scale;
+        } else if (e.touches.length === 1 && !e.target.closest('button')) {
+          dragging = true;
+          pinching = false;
+          startX = e.touches[0].clientX;
+          startY = e.touches[0].clientY;
+          baseTx = tx;
+          baseTy = ty;
+        }
+      }, { passive: true });
+
+      modal.addEventListener('touchmove', (e) => {
+        if (pinching && e.touches.length === 2) {
+          e.preventDefault();
+          const dist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY) || startDist;
+          scale = Math.max(0.65, Math.min(1.65, baseScale * (dist / startDist)));
+          apply();
+        } else if (dragging && e.touches.length === 1) {
+          e.preventDefault();
+          tx = baseTx + (e.touches[0].clientX - startX);
+          ty = baseTy + (e.touches[0].clientY - startY);
+          apply();
+        }
+      }, { passive: false });
+
+      modal.addEventListener('touchend', (e) => {
+        if (e.touches.length < 2) pinching = false;
+        if (e.touches.length === 0) dragging = false;
+      }, { passive: true });
+    };
+
+    window.autoSyncSubtitlesToVideo = async function () {
+      const st = window.appState || {};
+      const subSt = window.subtitleState || {};
+      const media = st.currentMedia;
+      if (!media || media.type === 'liveTv') return;
+      if (!subSt.cues || subSt.cues.length < 3) {
+        showSyncBanner('প্রথমে একটি বাংলা বা ইংরেজি সাবটাইটেল সিলেক্ট করুন।', 3500);
+        return;
+      }
+      const btn = document.getElementById('btnSubAutoSync');
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" style="color:#00f2fe;"></i><span style="color:#00f2fe;">Syncing...</span>';
+      }
+      showSyncBanner('⏳ ব্যাকগ্রাউন্ডে সাবটাইটেল Auto-Sync চলছে (১-২ মিনিট সময় লাগতে পারে)...', 0);
+      try {
+        const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-'));
+        const se = isSeries ? (st.currentSeason || 1) : 0;
+        const ep = isSeries ? (st.currentEpisodeNumber || 1) : 0;
+        const subjectId = media.subjectId || media.mbSubjectId || (media.id || '').replace(/^mb-[sm]-/, '');
+        const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
+        const activeTrack = (subSt.availableTracks || []).find(t => t.id === subSt.currentTrackId);
+        const langCode = activeTrack?.langCode || 'bn';
+        const controller = new AbortController();
+        const t = setTimeout(() => controller.abort(), 180000);
+        const res = await fetch(`${apiBase}/api/subtitles/semantic-auto-sync`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            mediaId: media.id,
+            subjectId,
+            detailPath: media.detailPath || '',
+            title: media.title || '',
+            season: se,
+            episode: ep,
+            langCode,
+            bsubCues: subSt.cues.slice(0, 450).map(c => ({ startTime: c.startTime ?? c.start ?? 0, endTime: c.endTime ?? c.end ?? 0, text: c.text || '' }))
+          })
+        });
+        clearTimeout(t);
+        const data = await res.json();
+        if (data && data.success && typeof data.offset === 'number') {
+          subSt.syncOffset = data.offset;
+          const vp = document.getElementById('mainVideoPlayer');
+          if (vp && typeof window.renderActiveSubtitleCue === 'function') {
+            window.renderActiveSubtitleCue((vp.currentTime || 0) + (st.streamSeekOffset || 0));
+          }
+          logSyncActivity('auto', data.offset);
+          showSyncBanner(`✅ সাবটাইটেল সিঙ্ক সম্পন্ন ও ক্লাউডে সেভ হয়েছে (${data.offset >= 0 ? '+' : ''}${data.offset.toFixed(1)}s)`, 4500);
+        } else {
+          showSyncBanner('⚠️ অটো-সিঙ্ক ম্যাচ পাওয়া যায়নি, Manual Sync ব্যবহার করুন।', 4000);
+        }
+      } catch (_) {
+        showSyncBanner('⚠️ Auto-Sync টাইমআউট হয়েছে, Manual Sync ব্যবহার করুন।', 4000);
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-solid fa-bolt" style="color: #00f2fe;"></i><span style="color: #00f2fe; font-weight: 600;">Auto Sync</span>';
+        }
+      }
+    };
+
+    let _manLogT = null;
+    window.adjustManualSubSync = function (delta, reset = false) {
+      const subSt = window.subtitleState || {};
+      const st = window.appState || {};
+      subSt.syncOffset = reset ? 0 : Number(((subSt.syncOffset || 0) + delta).toFixed(2));
+      const valEl = document.getElementById('mxSyncOffsetVal');
+      const cur = Number(subSt.syncOffset || 0);
+      if (valEl) valEl.textContent = `${cur >= 0 ? '+' : ''}${cur.toFixed(1)}s`;
+      const vp = document.getElementById('mainVideoPlayer');
+      if (vp && typeof window.renderActiveSubtitleCue === 'function') {
+        window.renderActiveSubtitleCue((vp.currentTime || 0) + (st.streamSeekOffset || 0));
+      }
+      clearTimeout(_manLogT);
+      _manLogT = setTimeout(() => logSyncActivity('manual', subSt.syncOffset || 0), 1200);
+    };
+
+    window.openManualSubSyncModal = function () {
+      const host = getOverlayHost();
+      let modal = document.getElementById('fobsManualSyncOverlay');
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'fobsManualSyncOverlay';
+        modal.style.cssText = 'position:fixed; left:50%; bottom:84px; transform:translate3d(-50%,0,0) scale(1); transform-origin:center center; z-index:2147483647 !important; width:min(92vw,370px); background:rgba(15,23,42,0.95); backdrop-filter:blur(14px); border:1px solid rgba(56,189,248,0.5); border-radius:16px; padding:14px 16px; color:#fff; box-shadow:0 16px 40px rgba(0,0,0,0.75); touch-action:none; user-select:none;';
+        modal.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; cursor:grab;">
+            <div style="font-weight:700; font-size:13.5px; color:#38bdf8;"><i class="fa-solid fa-sliders"></i> Subtitle Sync (Drag / Pinch)</div>
+            <button onclick="document.getElementById('fobsManualSyncOverlay').style.display='none'" style="background:none; border:none; color:#94a3b8; font-size:20px; line-height:1; cursor:pointer; padding:2px 6px;">&times;</button>
+          </div>
+          <div style="text-align:center; font-size:12px; color:#cbd5e1; margin-bottom:10px;">
+            Offset: <strong id="mxSyncOffsetVal" style="color:#00f2fe; font-size:15px;">0.0s</strong>
+          </div>
+          <div style="display:grid; grid-template-columns:repeat(6,1fr); gap:6px; margin-bottom:10px;">
+            <button onclick="adjustManualSubSync(-5)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">-5s</button>
+            <button onclick="adjustManualSubSync(-0.5)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">-0.5s</button>
+            <button onclick="adjustManualSubSync(-0.1)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">-0.1s</button>
+            <button onclick="adjustManualSubSync(0.1)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">+0.1s</button>
+            <button onclick="adjustManualSubSync(0.5)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">+0.5s</button>
+            <button onclick="adjustManualSubSync(5)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">+5s</button>
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <button onclick="adjustManualSubSync(0, true)" style="flex:1; padding:8px; border-radius:8px; border:1px solid rgba(255,255,255,0.16); background:rgba(239,68,68,0.16); color:#fca5a5; font-weight:600; font-size:12px;">Reset (0.0s)</button>
+            <button onclick="document.getElementById('fobsManualSyncOverlay').style.display='none'" style="flex:1; padding:8px; border-radius:8px; border:none; background:#0284c7; color:#fff; font-weight:700; font-size:12px;">Done</button>
+          </div>
+        `;
+      }
+      if (modal.parentNode !== host) host.appendChild(modal);
+      attachGestures(modal);
+      modal.style.display = 'block';
+      const valEl = document.getElementById('mxSyncOffsetVal');
+      const cur = Number((window.subtitleState && window.subtitleState.syncOffset) || 0);
+      if (valEl) valEl.textContent = `${cur >= 0 ? '+' : ''}${cur.toFixed(1)}s`;
+    };
+
+    window.openDonationModal = function () {
+      const host = getOverlayHost();
+      let modal = document.getElementById('fobsDonationModal');
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'fobsDonationModal';
+        modal.style.cssText = 'position:fixed; inset:0; z-index:2147483647 !important; background:rgba(2,6,23,0.82); backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; padding:16px;';
+        modal.innerHTML = `
+          <div style="width:min(92vw,390px); background:#0f172a; border:1px solid rgba(226,19,110,0.45); border-radius:18px; padding:20px; color:#fff; text-align:center; box-shadow:0 20px 50px rgba(0,0,0,0.7);">
+            <div style="width:52px; height:52px; margin:0 auto 12px; border-radius:50%; background:rgba(226,19,110,0.18); display:flex; align-items:center; justify-content:center; font-size:24px; color:#e2136e;">
+              <i class="fa-solid fa-heart"></i>
+            </div>
+            <h3 style="margin:0 0 8px; font-size:18px; color:#fff;">Support FOBS TV ❤️</h3>
+            <p style="margin:0 0 14px; font-size:13px; line-height:1.6; color:#cbd5e1;">
+              প্রিয় দর্শক, FOBS TV সম্পূর্ণ ফ্রি ও বিজ্ঞাপনমুক্ত রাখতে আমাদের মাসিক সার্ভার ও হাই-স্পিড স্ট্রিমিং খরচ বহন করতে হয়। অ্যাপটি ভালোবাসলে ও আমাদের পাশে থাকতে চাইলে নিচের বিকাশ নাম্বারে সামান্য ডোনেশন করে সহায়তা করতে পারেন। আপনার ছোট্ট সহযোগিতাই আমাদের এগিয়ে যাওয়ার অনুপ্রেরণা!
+            </p>
+            <div style="background:rgba(226,19,110,0.12); border:1px solid rgba(226,19,110,0.35); border-radius:12px; padding:12px; margin-bottom:14px;">
+              <div style="font-size:12px; color:#f9a8d4; font-weight:600;">bKash (Send Money)</div>
+              <div style="font-size:22px; font-weight:800; letter-spacing:1px; color:#fff; margin:4px 0;">01742336906</div>
+              <button onclick="navigator.clipboard?.writeText('01742336906'); sendDonationActivityLog('copy_bkash'); if(typeof showToast==='function') showToast('📋 bKash নাম্বার কপি হয়েছে: 01742336906');" style="margin-top:6px; padding:7px 14px; border-radius:8px; border:none; background:#e2136e; color:#fff; font-weight:700; font-size:12.5px; cursor:pointer;">
+                <i class="fa-regular fa-copy"></i> Copy Number
+              </button>
+            </div>
+            <button onclick="document.getElementById('fobsDonationModal').style.display='none'" style="width:100%; padding:10px; border-radius:10px; border:1px solid rgba(255,255,255,0.15); background:rgba(255,255,255,0.06); color:#cbd5e1; font-weight:600; cursor:pointer;">Close</button>
+          </div>
+        `;
+      }
+      if (modal.parentNode !== host) host.appendChild(modal);
+      modal.style.display = 'flex';
+      window.sendDonationActivityLog('click_donation');
+    };
+
+    const injectActionStripBtns = () => {
+      const reportBtn = document.getElementById('btnReportIssue');
+      if (!reportBtn || !reportBtn.parentNode) return;
+      if (!document.getElementById('btnSubManualSync')) {
+        const ms = document.createElement('button');
+        ms.className = 'action-strip-btn';
+        ms.id = 'btnSubManualSync';
+        ms.setAttribute('onclick', 'openManualSubSyncModal()');
+        ms.innerHTML = '<i class="fa-solid fa-sliders" style="color: #38bdf8;"></i><span>Manual Sync</span>';
+        reportBtn.parentNode.insertBefore(ms, reportBtn.nextSibling);
+      }
+      const dnEl = document.getElementById('btnDonateSupport');
+      if (dnEl) dnEl.remove();
+    };
+    injectActionStripBtns();
+    setTimeout(injectActionStripBtns, 1000);
+  }
+
+  // 1f. Latest-Added First Sorting across Homepage (Movies, Series, Turkish, Anime, Ongoing) & All Pages
+  if (!window._fobsLatestSortPatch) {
+    window._fobsLatestSortPatch = true;
+    window.sortByReleaseDateDesc = function (list) {
+      if (!Array.isArray(list)) return [];
+      return [...list].sort((a, b) => {
+        const tA = a.lastEpisodeAddedAt || a.updatedAt || a.addedAt || a.createdAt || a.autoImportedAt;
+        const tB = b.lastEpisodeAddedAt || b.updatedAt || b.addedAt || b.createdAt || b.autoImportedAt;
+        const msA = tA ? new Date(tA).getTime() : 0;
+        const msB = tB ? new Date(tB).getTime() : 0;
+        if (msA && msB && msA !== msB) return msB - msA;
+        if (msA && !msB) return -1;
+        if (!msA && msB) return 1;
+        const yA = parseInt(a.year || 0, 10);
+        const yB = parseInt(b.year || 0, 10);
+        if (yA > 1900 && yB > 1900 && yA !== yB) return yB - yA;
+        return (b.id || '').localeCompare(a.id || '');
+      });
+    };
+    setTimeout(() => {
+      try {
+        if (window.appState?.content?.movies?.length && typeof window.renderHomeFeeds === 'function') {
+          window.renderHomeFeeds();
+        }
+      } catch (_) {}
+    }, 900);
+  }
+
+  // 1g. Fix Subtitle Multi-Track Infinite Ping-Pong Loop + Live TV 4-Button Row CSS
+  if (!window._fobsSubLoopAndLiveLayoutPatch) {
+    window._fobsSubLoopAndLiveLayoutPatch = true;
+
+    const styleEl = document.createElement('style');
+    styleEl.id = 'fobsLiveTv4BtnStyle';
+    styleEl.textContent = `
+      body.is-livetv #btnSubManualSync { display: none !important; }
+      body.is-livetv .action-buttons-strip {
+        display: grid !important;
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        gap: 8px !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+      }
+      body.is-livetv .action-buttons-strip .action-strip-btn {
+        flex: initial !important;
+        width: 100% !important;
+        max-width: none !important;
+        min-width: 0 !important;
+        padding: 8px 2px !important;
+      }
+    `;
+    document.head.appendChild(styleEl);
+
+    const origSetup = window.setupSubtitlesForMedia;
+    if (typeof origSetup === 'function') {
+      window.setupSubtitlesForMedia = function () {
+        if (window.subtitleState) {
+          window.subtitleState._otaTriedTrackIds = new Set();
+        }
+        return origSetup.apply(this, arguments);
+      };
+    }
+    const origSelectSub = window.selectSubtitleTrack;
+    if (typeof origSelectSub === 'function') {
+      window.selectSubtitleTrack = function (trackId) {
+        const subSt = window.subtitleState;
+        if (subSt) {
+          if (!subSt._otaTriedTrackIds) subSt._otaTriedTrackIds = new Set();
+          if (trackId && subSt._otaTriedTrackIds.has(trackId) && subSt._otaIsFallbackCall) {
+            return;
+          }
+          if (trackId) subSt._otaTriedTrackIds.add(trackId);
+          subSt._otaIsFallbackCall = true;
+          setTimeout(() => { if (subSt) subSt._otaIsFallbackCall = false; }, 120);
+        }
+        return origSelectSub.apply(this, arguments);
+      };
+    }
+  }
+
+  // 1h. Native Multi-Episode Download Auto-Retry & MovieBox CDN Proxy (OTA - No APK Rebuild Needed)
+  if (!window._fobsDownloadQueueResiliencePatch) {
+    window._fobsDownloadQueueResiliencePatch = true;
+
+    const toProxiedMbDownloadUrl = (rawUrl, options = {}, title = '') => {
+      let u = String(rawUrl || '').trim();
+      if (!u) return rawUrl;
+      let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+      if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
+      u = u.replace(/https?:\/\/fobstv\.duckdns\.org/gi, 'https://fobstv.mediascopeit.tech');
+      if (!/hakunaymatata|bcdnxw|haildrop|fogtwist|sunburst|stormshade/i.test(u)) return u;
+      const qNum = options.resolution || parseInt(options.quality || '480', 10) || 480;
+      const cleanSafeTitle = (title || 'video').replace(/[^a-zA-Z0-9_\-\u0980-\u09FF]/g, '_');
+      if (options.subjectId) {
+        const se = options.isSeries ? (options.season || 1) : 0;
+        const ep = options.isSeries ? (options.episode || 1) : 0;
+        return `${apiBase}/api/download?id=${encodeURIComponent(options.subjectId)}&path=${encodeURIComponent(options.detailPath || '')}&se=${se}&ep=${ep}&q=${qNum}&title=${encodeURIComponent(cleanSafeTitle)}`;
+      }
+      return `${apiBase}/api/download?url=${encodeURIComponent(u)}&q=${qNum}&title=${encodeURIComponent(cleanSafeTitle)}`;
+    };
+
+    const origDownloadMedia = window.downloadMedia;
+    if (typeof origDownloadMedia === 'function') {
+      window.downloadMedia = function (url, title, options = {}, resumeExistingId = null) {
+        const safeUrl = toProxiedMbDownloadUrl(url, options, title);
+        return origDownloadMedia.call(this, safeUrl, title, options, resumeExistingId);
+      };
+    }
+
+    const origRetry = window.retryDownload;
+    if (typeof origRetry === 'function') {
+      window.retryDownload = function (id, e) {
+        try {
+          const list = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+          const item = list.find(d => d && d.id === id);
+          if (item && item.options && item.options.subjectId) {
+            const o = item.options;
+            const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+            const qNum = o.resolution || parseInt(item.quality || o.quality || '480', 10) || 480;
+            const se = o.isSeries ? (o.season || 1) : 0;
+            const ep = o.isSeries ? (o.episode || 1) : 0;
+            item.url = `${apiBase}/api/download?id=${encodeURIComponent(o.subjectId)}&path=${encodeURIComponent(o.detailPath || '')}&se=${se}&ep=${ep}&q=${qNum}&_r=${Date.now()}`;
+            localStorage.setItem('fobs_downloads', JSON.stringify(list));
+          }
+        } catch (_) {}
+        return origRetry.apply(this, arguments);
+      };
+    }
+
+    window.onNativeDownloadError = function (id, err) {
+      let autoRetryId = null;
+      try {
+        const downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+        const item = downloads.find(d => d && (d.id === id || String(id).includes(d.id)));
+        if (item && item.status !== 'paused') {
+          const retries = Number(item._autoRetries || 0);
+          if (retries < 2) {
+            item._autoRetries = retries + 1;
+            item.status = 'downloading';
+            item.failed = false;
+            item._lastActivity = Date.now();
+            item.statusText = `Reconnecting (${item._autoRetries}/2)...`;
+            autoRetryId = item.id;
+          } else {
+            item.status = 'failed';
+            item.failed = true;
+            item.statusText = 'Download Failed • Tap Retry';
+          }
+          localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
+        }
+      } catch (_) {}
+      if (typeof window.renderDownloadsList === 'function') window.renderDownloadsList();
+      if (autoRetryId) {
+        setTimeout(() => {
+          if (typeof window.retryDownload === 'function') window.retryDownload(autoRetryId);
+        }, 2500);
+        return;
+      }
+      if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.processNext === 'function') {
+        setTimeout(() => window.fobsDownloadQueue.processNext(), 1000);
+      }
+    };
+  }
+
+  // 1h. Live Admin Announcement Popup (/api/announcements/popup) + Cross/Dismiss + Like/Dislike/Comments
+  // Versioned guard so hot-reloading a new OTA version re-runs immediately in the same session!
+  if (window._fobsAnnPopupEngineVer !== '3.5.6') {
+    window._fobsAnnPopupEngineVer = '3.5.6';
+      let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+      if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
+      const getUid = () => {
+        try {
+          if (window.appState?.currentUser?.id) return String(window.appState.currentUser.id);
+          const u = JSON.parse(localStorage.getItem('fobs_user') || 'null');
+          if (u && u.id) return String(u.id);
+          let g = localStorage.getItem('fobs_guest_uid');
+          if (!g) { g = 'guest_' + Math.random().toString(36).slice(2, 10); localStorage.setItem('fobs_guest_uid', g); }
+          return g;
+        } catch (_) { return 'guest_user'; }
+      };
+      const getUName = () => {
+        try {
+          if (window.appState?.currentUser?.name) return String(window.appState.currentUser.name);
+          const u = JSON.parse(localStorage.getItem('fobs_user') || 'null');
+          return (u && u.name) ? String(u.name) : 'FOBS Viewer';
+        } catch (_) { return 'FOBS Viewer'; }
+      };
+
+      const escAnn = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+      window.closeAnnouncementPopup = function () {
+        const ov = document.getElementById('announcementPopupOverlay');
+        if (ov) {
+          ov.style.setProperty('display', 'none', 'important');
+          ov.classList.remove('open');
+        }
+      };
+
+      window.dismissAnnouncementPopup = function () {
+        if (window._fobsCurrentAnnouncement && window._fobsCurrentAnnouncement.id) {
+          try { localStorage.setItem('fobs_dismissed_popup_v2_' + window._fobsCurrentAnnouncement.id, '1'); } catch (_) {}
+        }
+        window.closeAnnouncementPopup();
+      };
+
+      const renderAnnComments = (list) => {
+        const box = document.getElementById('announcementCommentsList');
+        if (!box) return;
+        if (!Array.isArray(list) || list.length === 0) {
+          box.innerHTML = '<div style="font-size:12px;color:#94a3b8;text-align:center;padding:8px;">এখনো কোনো কমেন্ট নেই। প্রথম কমেন্ট করুন!</div>';
+          return;
+        }
+        box.innerHTML = list.map(c => {
+          const replies = Array.isArray(c.replies) ? c.replies : [];
+          const repliesHtml = replies.map(r => `
+            <div style="margin-top:6px;padding:6px 9px;border-radius:8px;background:rgba(0,242,254,0.1);border-left:2px solid #00f2fe;">
+              <div style="font-size:10.5px;color:#00f2fe;font-weight:700;">🛡️ ${escAnn(r.author || 'FOBS TV Admin')} <span style="color:#64748b;font-weight:400;">• ${r.createdAt ? new Date(r.createdAt).toLocaleDateString() : ''}</span></div>
+              <div style="color:#f1f5f9;font-size:12px;margin-top:2px;line-height:1.4;">${escAnn(r.text || '')}</div>
+            </div>
+          `).join('');
+          return `
+          <div class="announcement-comment-item" style="padding:8px 10px;border-radius:10px;background:rgba(255,255,255,0.04);margin-bottom:6px;">
+            <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:3px;">
+              <strong style="color:#38bdf8;">${escAnn(c.userName || c.name || 'Viewer')}</strong>
+              <span style="color:#64748b;font-size:10px;">${c.createdAt ? new Date(c.createdAt).toLocaleDateString() : ''}</span>
+            </div>
+            <div style="color:#e2e8f0;font-size:12.5px;line-height:1.4;">${escAnn(c.text || c.comment || '')}</div>
+            ${repliesHtml}
+          </div>
+        `;
+        }).join('');
+      };
+
+      window.showAnnouncementPopup = function (popup) {
+        const ov = document.getElementById('announcementPopupOverlay');
+        if (!ov || !popup) return;
+        window._fobsCurrentAnnouncement = popup;
+
+        const titleEl = document.getElementById('announcementTitle');
+        const msgEl = document.getElementById('announcementMessage');
+        const tagEl = document.getElementById('announcementTag');
+        const timeEl = document.getElementById('announcementTime');
+        const bannerWrap = document.getElementById('announcementBannerWrap');
+        const bannerImg = document.getElementById('announcementBannerImg');
+        const actionWrap = document.getElementById('announcementActionWrap');
+        const actionLink = document.getElementById('announcementActionLink');
+        const actionText = document.getElementById('announcementActionText');
+
+        if (titleEl) titleEl.textContent = popup.title || 'Notice';
+        if (msgEl) msgEl.textContent = popup.message || '';
+        if (tagEl) tagEl.textContent = String(popup.tag || 'NOTICE').toUpperCase();
+        if (timeEl) timeEl.textContent = popup.createdAt ? new Date(popup.createdAt).toLocaleDateString() : 'Just now';
+
+        // Render interactive Poll inside Popup Notice
+        let pollWrap = document.getElementById('announcementPollContainer');
+        if (!pollWrap && msgEl && msgEl.parentNode) {
+          pollWrap = document.createElement('div');
+          pollWrap.id = 'announcementPollContainer';
+          msgEl.parentNode.insertBefore(pollWrap, msgEl.nextSibling);
+        }
+        const renderPopupPoll = (pollObj) => {
+          if (!pollWrap) return;
+          if (!pollObj || !pollObj.enabled || !Array.isArray(pollObj.options) || pollObj.options.length < 2) {
+            pollWrap.style.display = 'none';
+            pollWrap.innerHTML = '';
+            return;
+          }
+          const escP = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          const total = Number(pollObj.totalVotes) || pollObj.options.reduce((a, b) => a + (Number(b.votes) || 0), 0);
+          const hasVoted = !!pollObj.myVote;
+          pollWrap.style.cssText = 'display:block; margin:12px 0; padding:12px; border-radius:12px; background:rgba(15,23,42,0.75); border:1px solid rgba(56,189,248,0.28);';
+          pollWrap.innerHTML = `
+            <div style="font-size:13px; font-weight:700; color:#e2e8f0; margin-bottom:10px; display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <span><i class="fa-solid fa-square-poll-vertical" style="color:#00f2fe; margin-right:6px;"></i>${escP(pollObj.question || 'Cast Your Vote')}</span>
+              <span style="font-size:11px; color:#94a3b8; font-weight:600; white-space:nowrap;">${total} ${total === 1 ? 'vote' : 'votes'}</span>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:8px;">
+              ${pollObj.options.map(opt => {
+                const isMine = pollObj.myVote === opt.id;
+                const pct = Number(opt.percent) || (total > 0 ? Math.round(((Number(opt.votes) || 0) / total) * 100) : 0);
+                return `
+                  <button type="button" class="fobs-ann-poll-opt" data-opt-id="${escP(opt.id)}"
+                    style="position:relative; width:100%; text-align:left; padding:10px 12px; border-radius:10px; overflow:hidden; cursor:pointer; background:rgba(255,255,255,0.05); border:1px solid ${isMine ? '#00f2fe' : 'rgba(255,255,255,0.12)'}; color:#f8fafc; font-size:13px; font-weight:${isMine ? '700' : '500'}; display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                    <span style="position:absolute; left:0; top:0; bottom:0; width:${hasVoted ? pct : 0}%; background:${isMine ? 'rgba(0,242,254,0.22)' : 'rgba(148,163,184,0.15)'}; transition:width 0.35s ease; pointer-events:none;"></span>
+                    <span style="position:relative; z-index:1; display:flex; align-items:center; gap:7px;">
+                      <i class="fa-solid ${isMine ? 'fa-circle-check' : 'fa-circle'}" style="font-size:12px; color:${isMine ? '#00f2fe' : '#64748b'};"></i>
+                      <span>${escP(opt.text)}</span>
+                    </span>
+                    <span style="position:relative; z-index:1; font-size:12px; font-weight:700; color:${isMine ? '#00f2fe' : '#cbd5e1'};">${hasVoted ? (pct + '%') : ''}</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          `;
+          pollWrap.querySelectorAll('.fobs-ann-poll-opt').forEach(btn => {
+            btn.onclick = async (e) => {
+              if (e) e.stopPropagation();
+              const optId = btn.getAttribute('data-opt-id');
+              if (!optId || !popup.id) return;
+              try {
+                const u = typeof window.getCurrentUser === 'function' ? window.getCurrentUser() : null;
+                let uid = u ? (u.id || u.googleId || u.email) : localStorage.getItem('fobs_guest_uid');
+                if (!uid) {
+                  uid = 'guest_' + Math.random().toString(36).slice(2, 10);
+                  try { localStorage.setItem('fobs_guest_uid', uid); } catch (_) {}
+                }
+                const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
+                const r = await fetch(`${apiBase}/api/announcements/${encodeURIComponent(popup.id)}/poll-vote`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ optionId: optId, userId: uid, userName: u ? (u.name || u.email || 'Viewer') : 'Viewer' })
+                });
+                const d = await r.json();
+                if (d && d.success && d.poll) {
+                  popup.poll = d.poll;
+                  renderPopupPoll(d.poll);
+                  if (typeof window.showToast === 'function') window.showToast('Vote recorded!');
+                }
+              } catch (_) {}
+            };
+          });
+        };
+        renderPopupPoll(popup.poll);
+
+        if (bannerWrap && bannerImg) {
+          if (popup.image) {
+            bannerImg.src = popup.image;
+            bannerWrap.style.display = 'block';
+          } else {
+            bannerWrap.style.display = 'none';
+          }
+        }
+        if (actionWrap && actionLink) {
+          if (popup.link) {
+            actionLink.href = popup.link;
+            if (actionText) actionText.textContent = popup.linkText || 'Open Link';
+            actionWrap.style.display = 'block';
+          } else {
+            actionWrap.style.display = 'none';
+          }
+        }
+
+        const likeCnt = document.getElementById('announceLikeCount');
+        const dislikeCnt = document.getElementById('announceDislikeCount');
+        const cmtCnt = document.getElementById('announceCommentsCount');
+        if (likeCnt) likeCnt.textContent = String(popup.likes || 0);
+        if (dislikeCnt) dislikeCnt.textContent = String(popup.dislikes || 0);
+        if (cmtCnt) cmtCnt.textContent = String(popup.commentsCount || (popup.comments ? popup.comments.length : 0));
+        renderAnnComments(popup.comments || []);
+
+        const isPollPopup = !!(popup.poll && popup.poll.enabled && Array.isArray(popup.poll.options) && popup.poll.options.length >= 2);
+        const likeBtn = document.getElementById('btnAnnounceLike');
+        const dislikeBtn = document.getElementById('btnAnnounceDislike');
+        const cmtBtn = document.getElementById('btnAnnounceCommentsToggle');
+        const sendBtn = ov.querySelector('.announcement-comment-send');
+        const dismissBtn = ov.querySelector('.announcement-dismiss-btn');
+
+        // For Poll popups: hide Like/Dislike (Vote + Comments + Admin Reply only). For Normal Notices: show Like/Dislike.
+        if (isPollPopup) {
+          if (likeBtn) likeBtn.style.setProperty('display', 'none', 'important');
+          if (dislikeBtn) dislikeBtn.style.setProperty('display', 'none', 'important');
+        } else {
+          if (likeBtn) {
+            likeBtn.style.removeProperty('display');
+            likeBtn.classList.toggle('active-like', popup.myReaction === 'like');
+            likeBtn.onclick = (e) => { if (e) e.stopPropagation(); window.reactToCurrentAnnouncement('like'); };
+          }
+          if (dislikeBtn) {
+            dislikeBtn.style.removeProperty('display');
+            dislikeBtn.classList.toggle('active-dislike', popup.myReaction === 'dislike');
+            dislikeBtn.onclick = (e) => { if (e) e.stopPropagation(); window.reactToCurrentAnnouncement('dislike'); };
+          }
+        }
+        if (cmtBtn) {
+          cmtBtn.onclick = (e) => { if (e) e.stopPropagation(); window.toggleAnnouncementComments(); };
+        }
+        if (sendBtn) {
+          sendBtn.onclick = (e) => { if (e) e.stopPropagation(); window.submitAnnouncementComment(); };
+        }
+        if (dismissBtn) {
+          dismissBtn.onclick = (e) => { if (e) e.stopPropagation(); window.dismissAnnouncementPopup(); };
+        }
+
+        const closeBtn = ov.querySelector('.announcement-close-btn');
+        if (closeBtn) {
+          closeBtn.style.setProperty('pointer-events', 'auto', 'important');
+          closeBtn.style.setProperty('z-index', '30', 'important');
+          closeBtn.style.setProperty('width', '38px', 'important');
+          closeBtn.style.setProperty('height', '38px', 'important');
+          closeBtn.onclick = (e) => { if (e) e.stopPropagation(); window.closeAnnouncementPopup(); };
+        }
+
+        ov.style.setProperty('display', 'flex', 'important');
+        ov.style.setProperty('z-index', '2147483645', 'important');
+        ov.classList.add('open');
+      };
+      const _patchedShowAnn = window.showAnnouncementPopup;
+      const rebindAnnPopup = () => {
+        if (!window.showAnnouncementPopup || !window.showAnnouncementPopup._fobsAnn356) {
+          window.showAnnouncementPopup = _patchedShowAnn;
+          window.showAnnouncementPopup._fobsAnn356 = true;
+        }
+      };
+      rebindAnnPopup();
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', rebindAnnPopup);
+      setTimeout(rebindAnnPopup, 300);
+      setTimeout(rebindAnnPopup, 1200);
+
+      window.reactToCurrentAnnouncement = async function (type) {
+        const ann = window._fobsCurrentAnnouncement;
+        if (!ann || !ann.id) return;
+        try {
+          const r = await fetch(`${apiBase}/api/announcements/${encodeURIComponent(ann.id)}/react`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ type, userId: getUid(), userName: getUName() })
+          });
+          const d = await r.json();
+          if (d && (d.success || d.ok)) {
+            const likeCnt = document.getElementById('announceLikeCount');
+            const dislikeCnt = document.getElementById('announceDislikeCount');
+            const likeBtn = document.getElementById('btnAnnounceLike');
+            const dislikeBtn = document.getElementById('btnAnnounceDislike');
+            if (likeCnt && d.likes !== undefined) likeCnt.textContent = String(d.likes);
+            if (dislikeCnt && d.dislikes !== undefined) dislikeCnt.textContent = String(d.dislikes);
+            if (likeBtn) likeBtn.classList.toggle('active-like', d.myReaction === 'like');
+            if (dislikeBtn) dislikeBtn.classList.toggle('active-dislike', d.myReaction === 'dislike');
+          }
+        } catch (_) {}
+      };
+
+      window.toggleAnnouncementComments = async function () {
+        const dr = document.getElementById('announcementCommentsDrawer');
+        const cmtBtn = document.getElementById('btnAnnounceCommentsToggle');
+        if (!dr) return;
+        const open = dr.style.display === 'none' || !dr.style.display;
+        dr.style.display = open ? 'flex' : 'none';
+        if (cmtBtn) cmtBtn.classList.toggle('active-comments', open);
+        if (open && window._fobsCurrentAnnouncement?.id) {
+          try {
+            const r = await fetch(`${apiBase}/api/announcements/${encodeURIComponent(window._fobsCurrentAnnouncement.id)}/comments?_t=${Date.now()}`, { cache: 'no-store' });
+            const d = await r.json();
+            if (d && Array.isArray(d.comments)) {
+              window._fobsCurrentAnnouncement.comments = d.comments;
+              renderAnnComments(d.comments);
+              const cmtCnt = document.getElementById('announceCommentsCount');
+              if (cmtCnt) cmtCnt.textContent = String(d.comments.length);
+            }
+          } catch (_) {}
+        }
+      };
+
+      window.submitAnnouncementComment = async function () {
+        const ann = window._fobsCurrentAnnouncement;
+        const inp = document.getElementById('announcementCommentInput');
+        if (!ann || !ann.id || !inp) return;
+        const text = inp.value.trim();
+        if (!text) return;
+        inp.value = '';
+        try {
+          const r = await fetch(`${apiBase}/api/announcements/${encodeURIComponent(ann.id)}/comments`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ userId: getUid(), name: getUName(), text })
+          });
+          const d = await r.json();
+          if (d && (d.success || d.ok)) {
+            if (Array.isArray(d.comments)) {
+              ann.comments = d.comments;
+            } else if (d.comment) {
+              ann.comments = [...(ann.comments || []), d.comment];
+            }
+            renderAnnComments(ann.comments || []);
+            const cmtCnt = document.getElementById('announceCommentsCount');
+            if (cmtCnt) cmtCnt.textContent = String(d.totalComments ?? (ann.comments ? ann.comments.length : 0));
+          }
+        } catch (_) {}
+      };
+
+      setTimeout(async () => {
+        try {
+          const r = await fetch(`${apiBase}/api/announcements/popup?userId=${encodeURIComponent(getUid())}&_t=${Date.now()}`, { cache: 'no-store' });
+          const d = await r.json();
+          const ann = d && (d.announcement || d.popup);
+          if (ann && ann.id && ann.isPopup !== false) {
+            const dismissed = localStorage.getItem('fobs_dismissed_popup_v2_' + ann.id);
+            if (!dismissed) {
+              const startedAt = Date.now();
+              const showWhenReady = () => {
+                const intro = document.getElementById('appIntroOverlay');
+                const introOverlayVisible = Boolean(intro && intro.style.display !== 'none' && !intro.classList.contains('hidden') && getComputedStyle(intro).display !== 'none');
+                const introActive = document.body.classList.contains('intro-active') || introOverlayVisible || (!window._introFinished && (Date.now() - startedAt < 7000));
+                if (introActive) {
+                  setTimeout(showWhenReady, 400);
+                  return;
+                }
+                setTimeout(() => window.showAnnouncementPopup(ann), 350);
+              };
+              showWhenReady();
+            }
+          }
+        } catch (_) {}
+      }, 600);
+    }
+
+  // 1i. Dynamic Me Tab: Fix signed-in "Sign In" button still showing, hardcoded "3" messages count, & missing Watch History
+  if (window._fobsMeDynamicVer !== '3.3.3') {
+    window._fobsMeDynamicVer = '3.3.3';
+    const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+
+    if (typeof window.renderMeWatchHistorySlider === 'function') {
+      window.renderMeHistorySlider = window.renderMeWatchHistorySlider;
+    }
+
+    const syncMeDynamicUI = async () => {
+      try {
+        let user = null;
+        try { user = JSON.parse(localStorage.getItem('fobs_user') || 'null'); } catch (_) {}
+        if (!user && window.currentUser) user = window.currentUser;
+
+        const meAvatar = document.getElementById('meUserAvatar');
+        const meInitial = document.getElementById('meAvatarInitial');
+        const meName = document.getElementById('meUserName');
+        const meUid = document.getElementById('meUidLabel');
+        const meLoginBtn = document.getElementById('meLoginCtaBtn');
+        const meLogoutBtn = document.getElementById('meLogoutBtn');
+        const meStatusPill = document.getElementById('meStatusPill');
+
+        if (user && (user.name || user.email || user.id || user.googleId)) {
+          if (meName) meName.textContent = user.name || 'FOBS Member';
+          if (meUid) meUid.textContent = user.email || `ID: ${String(user.googleId || user.id || '').slice(0, 12)}`;
+          if (meLoginBtn) {
+            meLoginBtn.classList.add('hidden');
+            meLoginBtn.style.setProperty('display', 'none', 'important');
+          }
+          if (meLogoutBtn) meLogoutBtn.classList.remove('hidden');
+          if (meStatusPill) meStatusPill.classList.remove('hidden');
+          if (meAvatar && user.picture) {
+            meAvatar.src = user.picture;
+            meAvatar.style.display = 'block';
+            if (meInitial) meInitial.style.display = 'none';
+          }
+        } else {
+          if (meLoginBtn) {
+            meLoginBtn.classList.remove('hidden');
+            meLoginBtn.style.removeProperty('display');
+          }
+        }
+
+        // Dynamic counts from real localStorage / runtime state
+        let downloads = [];
+        let hist = [];
+        let guestWl = [];
+        try { downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]'); } catch (_) {}
+        try { hist = JSON.parse(localStorage.getItem('fobs_watch_history') || '[]'); } catch (_) {}
+        try { guestWl = JSON.parse(localStorage.getItem('fobs_guest_watchlist') || '[]'); } catch (_) {}
+
+        const wlList = (user && Array.isArray(window.userWatchlist) && window.userWatchlist.length > 0) ? window.userWatchlist : guestWl;
+        const histList = (user && Array.isArray(window.userHistory) && window.userHistory.length > 0) ? window.userHistory : hist;
+
+        const meDlCount = document.getElementById('meDownloadsCount');
+        const meWlCount = document.getElementById('meWatchlistCount');
+        const meHistCount = document.getElementById('meHistoryCount');
+        const meActCount = document.getElementById('meActivityCount');
+        if (meDlCount) meDlCount.textContent = String(downloads.length);
+        if (meWlCount) meWlCount.textContent = String(wlList.length);
+        if (meHistCount) meHistCount.textContent = String(Math.max(histList.length, hist.length));
+        if (meActCount && typeof window.formatWatchTime === 'function' && typeof window.getTotalWatchSeconds === 'function') {
+          meActCount.textContent = window.formatWatchTime(window.getTotalWatchSeconds());
+        }
+        if (typeof window.updateMeBookingsCount === 'function') {
+          try { window.updateMeBookingsCount(); } catch (_) {}
+        }
+
+        // Render Watch History Slider (merge local fobs_watch_history if userHistory is empty)
+        const slider = document.getElementById('mbHistorySlider');
+        const effectiveHist = (Array.isArray(histList) && histList.length > 0) ? histList : hist;
+        if (slider) {
+          if (!effectiveHist || effectiveHist.length === 0) {
+            if (typeof window.renderMeWatchHistorySlider === 'function') {
+              window.renderMeWatchHistorySlider();
+            }
+          } else {
+            slider.innerHTML = effectiveHist.slice(0, 12).map(h => {
+              const pct = h.duration ? Math.min(100, Math.round((h.currentTime / h.duration) * 100)) : 12;
+              const safeTitle = String(h.title || 'Untitled Video').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+              return `
+                <div class="mb-h-card" onclick="resumeHistoryPlayback('${h.id || h.mediaId}', '${h.type || 'movie'}', ${h.currentTime || 0}, ${h.episodeIndex || 0})">
+                  <div class="mb-h-thumb-wrap">
+                    <img src="${h.poster || h.cover || 'assets/fobs_logo.png'}" class="mb-h-thumb" alt="${safeTitle}" loading="lazy">
+                    <div class="mb-h-play-badge"><i class="fa-solid fa-play"></i></div>
+                    <div class="mb-h-progress-bar">
+                      <div class="mb-h-progress-fill" style="width: ${pct}%;"></div>
+                    </div>
+                  </div>
+                  <div class="mb-h-title">${safeTitle}</div>
+                </div>
+              `;
+            }).join('');
+          }
+        }
+
+        // Dynamic real Messages & Notices count (replaces hardcoded "3")
+        const msgBadge = document.getElementById('meMessagesCount');
+        if (msgBadge) {
+          try {
+            const params = new URLSearchParams();
+            if (user?.email) params.append('userEmail', user.email);
+            if (user?.name) params.append('userName', user.name);
+            if (user?.id || user?.googleId) params.append('userId', user.id || user.googleId);
+            const deviceId = localStorage.getItem('fobs_device_id') || '';
+            if (deviceId) params.append('deviceId', deviceId);
+            const subReps = localStorage.getItem('fobs_submitted_reports');
+            if (subReps && subReps !== '[]') params.append('reportIds', subReps);
+
+            const [nRes, rRes] = await Promise.allSettled([
+              fetch(`${apiBase}/api/notifications?_t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json()),
+              fetch(`${apiBase}/api/reports/my-replies?${params.toString()}&_t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json())
+            ]);
+            const notices = (nRes.status === 'fulfilled' && Array.isArray(nRes.value?.notifications))
+              ? nRes.value.notifications.filter(n => n && n.active !== false)
+              : [];
+            const replies = (rRes.status === 'fulfilled' && Array.isArray(rRes.value?.replies))
+              ? rRes.value.replies
+              : [];
+            msgBadge.textContent = String(notices.length + replies.length);
+          } catch (_) {}
+        }
+      } catch (_) {}
+    };
+
+    window.syncMeDynamicUI = syncMeDynamicUI;
+
+    if (typeof window.switchMainTab === 'function' && !window.switchMainTab._fobsMeDynamic) {
+      const _origTab = window.switchMainTab;
+      window.switchMainTab = function (tab) {
+        const res = _origTab.apply(this, arguments);
+        if (tab === 'me') setTimeout(syncMeDynamicUI, 60);
+        return res;
+      };
+      window.switchMainTab._fobsMeDynamic = true;
+    }
+
+    if (typeof window.updateAuthUI === 'function' && !window.updateAuthUI._fobsMeDynamic) {
+      const _origAuth = window.updateAuthUI;
+      window.updateAuthUI = function () {
+        const res = _origAuth.apply(this, arguments);
+        setTimeout(syncMeDynamicUI, 60);
+        return res;
+      };
+      window.updateAuthUI._fobsMeDynamic = true;
+    }
+
+    setTimeout(syncMeDynamicUI, 800);
+  }
+
+  // 1j. Watch History Engine (saveWatchHistoryProgress was missing in app.js + sync old-version history by email)
+  if (window._fobsWatchHistoryVer !== '3.3.4') {
+    window._fobsWatchHistoryVer = '3.3.4';
+    const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+
+    const normalizeHistItem = (h) => {
+      if (!h) return null;
+      const id = String(h.mediaId || h.id || '').trim();
+      if (!id) return null;
+      const cur = Number(h.currentTime ?? h.progressSeconds ?? 0);
+      const dur = Number(h.duration ?? h.durationSeconds ?? 0);
+      return {
+        id,
+        mediaId: id,
+        title: h.title || 'Untitled Video',
+        poster: h.poster || h.cover || 'assets/fobs_logo.png',
+        type: h.type || 'movie',
+        seasonNumber: Number(h.seasonNumber || h.season || 1),
+        episodeNumber: Number(h.episodeNumber || h.episode || 1),
+        episodeIndex: Number(h.episodeIndex || 0),
+        episodeTitle: h.episodeTitle || '',
+        currentTime: cur,
+        progressSeconds: cur,
+        duration: dur,
+        durationSeconds: dur,
+        updatedAt: h.updatedAt || new Date().toISOString()
+      };
+    };
+
+    const mergeAndSaveHistory = (incomingList) => {
+      let local = [];
+      try { local = JSON.parse(localStorage.getItem('fobs_watch_history') || '[]'); } catch (_) {}
+      const map = new Map();
+      for (const item of [...(incomingList || []), ...(Array.isArray(local) ? local : [])]) {
+        const norm = normalizeHistItem(item);
+        if (!norm) continue;
+        const prev = map.get(norm.id);
+        if (!prev || new Date(norm.updatedAt || 0) >= new Date(prev.updatedAt || 0)) {
+          map.set(norm.id, norm);
+        }
+      }
+      const merged = Array.from(map.values())
+        .sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0))
+        .slice(0, 60);
+      try { localStorage.setItem('fobs_watch_history', JSON.stringify(merged)); } catch (_) {}
+      return merged;
+    };
+
+    let lastServerSyncAt = 0;
+    window.saveWatchHistoryProgress = function (force) {
+      try {
+        const media = window.appState && window.appState.currentMedia;
+        const vp = document.getElementById('mainVideoPlayer');
+        if (!media || !vp) return;
+        const id = String(media.id || media.mediaId || '').trim();
+        if (!id || media.type === 'liveTv') return;
+        const cur = Number(vp.currentTime || 0);
+        const dur = Number(vp.duration || 0);
+        if (!force && cur < 2) return;
+
+        const seNum = Number(window.appState.currentSeason || 1);
+        const epNum = Number(window.appState.currentEpisodeNumber || (window.appState.currentEpisode?.episode) || 1);
+        const epIdx = Number(window.appState.currentEpisodeIndex || 0);
+        const isSer = media.type === 'series' || Boolean(media.seasons?.length || media.episodes?.length);
+
+        const entry = normalizeHistItem({
+          id,
+          mediaId: id,
+          title: media.title || 'Untitled Video',
+          poster: media.poster || media.cover || 'assets/fobs_logo.png',
+          type: isSer ? 'series' : 'movie',
+          seasonNumber: seNum,
+          episodeNumber: epNum,
+          episodeIndex: epIdx,
+          episodeTitle: isSer ? `S${seNum} • EP ${epNum}` : '',
+          currentTime: cur,
+          duration: dur > 0 ? dur : (cur > 0 ? cur * 2 : 0),
+          updatedAt: new Date().toISOString()
+        });
+
+        let local = [];
+        try { local = JSON.parse(localStorage.getItem('fobs_watch_history') || '[]'); } catch (_) {}
+        const filtered = (Array.isArray(local) ? local : []).filter(x => String(x.mediaId || x.id || '') !== id);
+        filtered.unshift(entry);
+        try { localStorage.setItem('fobs_watch_history', JSON.stringify(filtered.slice(0, 60))); } catch (_) {}
+
+        if (typeof window.syncMeDynamicUI === 'function') {
+          window.syncMeDynamicUI();
+        }
+
+        // Sync to MongoDB if logged in (throttled every 12s unless force=true)
+        const now = Date.now();
+        if (force || (now - lastServerSyncAt > 12000)) {
+          let user = null;
+          try { user = JSON.parse(localStorage.getItem('fobs_user') || 'null'); } catch (_) {}
+          if (!user && window.currentUser) user = window.currentUser;
+          if (user && (user.googleId || user.email)) {
+            lastServerSyncAt = now;
+            fetch(`${apiBase}/api/user/history`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                mediaId: id,
+                title: entry.title,
+                poster: entry.poster,
+                type: entry.type,
+                seasonNumber: entry.seasonNumber,
+                episodeNumber: entry.episodeNumber,
+                progressSeconds: Math.round(cur),
+                durationSeconds: Math.round(dur),
+                googleId: user.googleId || '',
+                userEmail: user.email || ''
+              })
+            }).catch(() => {});
+          }
+        }
+      } catch (_) {}
+    };
+
+    const vpHist = document.getElementById('mainVideoPlayer');
+    if (vpHist && !vpHist._fobsHistSaveBound) {
+      vpHist._fobsHistSaveBound = true;
+      let lastTick = 0;
+      vpHist.addEventListener('timeupdate', () => {
+        const now = Date.now();
+        if (now - lastTick > 10000 && vpHist.currentTime >= 2) {
+          lastTick = now;
+          window.saveWatchHistoryProgress(false);
+        }
+      });
+      vpHist.addEventListener('pause', () => window.saveWatchHistoryProgress(true));
+    }
+
+    const pullServerHistoryByEmail = async () => {
+      try {
+        let user = null;
+        try { user = JSON.parse(localStorage.getItem('fobs_user') || 'null'); } catch (_) {}
+        if (!user && window.currentUser) user = window.currentUser;
+        if (!user || (!user.email && !user.googleId)) return;
+        const q = new URLSearchParams();
+        if (user.email) q.set('email', user.email);
+        if (user.googleId) q.set('googleId', user.googleId);
+        const r = await fetch(`${apiBase}/api/user/sync?${q.toString()}&_t=${Date.now()}`, { cache: 'no-store' });
+        const d = await r.json();
+        if (d && d.success) {
+          if (Array.isArray(d.history) && d.history.length > 0) {
+            mergeAndSaveHistory(d.history);
+          }
+          if (typeof window.syncMeDynamicUI === 'function') {
+            window.syncMeDynamicUI();
+          }
+        }
+      } catch (_) {}
+    };
+
+    if (typeof window.loginUserSuccess === 'function' && !window.loginUserSuccess._fobsPullHist) {
+      const _origLoginOk = window.loginUserSuccess;
+      window.loginUserSuccess = function () {
+        const r = _origLoginOk.apply(this, arguments);
+        setTimeout(pullServerHistoryByEmail, 300);
+        return r;
+      };
+      window.loginUserSuccess._fobsPullHist = true;
+    }
+
+    setTimeout(pullServerHistoryByEmail, 1000);
+  }
+
+  // 1k. Full Dynamic My List (Watchlist): Fix only-first-item-showing & broken Delete
+  if (window._fobsWatchlistVer !== '3.3.5') {
+    window._fobsWatchlistVer = '3.3.5';
+    const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+
+    const normWlItem = (raw) => {
+      if (!raw) return null;
+      const m = raw.media || raw;
+      const id = String(raw.mediaId || m.mediaId || m.id || raw.id || '').trim();
+      if (!id) return null;
+      return {
+        id,
+        mediaId: id,
+        title: m.title || raw.title || 'Untitled',
+        poster: m.poster || m.cover || raw.poster || 'assets/fobs_logo.png',
+        type: m.type || raw.type || 'movie',
+        rating: m.imdbRating || m.rating || raw.rating || '8.2',
+        year: m.year || raw.year || '',
+        addedAt: raw.addedAt || new Date().toISOString()
+      };
+    };
+
+    const getLocalWl = () => {
+      let arr = [];
+      try { arr = JSON.parse(localStorage.getItem('fobs_guest_watchlist') || '[]'); } catch (_) {}
+      const out = [];
+      const seen = new Set();
+      for (const x of (Array.isArray(arr) ? arr : [])) {
+        const n = normWlItem(x);
+        if (n && !seen.has(n.id)) { seen.add(n.id); out.push(n); }
+      }
+      return out;
+    };
+
+    const saveLocalWl = (list) => {
+      try { localStorage.setItem('fobs_guest_watchlist', JSON.stringify(list)); } catch (_) {}
+      const meWlCount = document.getElementById('meWatchlistCount');
+      if (meWlCount) meWlCount.textContent = String(list.length);
+      const badge = document.getElementById('watchlistCountBadge');
+      if (badge) badge.textContent = String(list.length);
+    };
+
+    const getAuthCtx = () => {
+      let user = null;
+      try { user = JSON.parse(localStorage.getItem('fobs_user') || 'null'); } catch (_) {}
+      if (!user && window.currentUser) user = window.currentUser;
+      const token = localStorage.getItem('fobs_auth_token') || '';
+      return { user, token };
+    };
+
+    const syncWlToggleServer = async (item) => {
+      const { user, token } = getAuthCtx();
+      if (!user && !token) return;
+      try {
+        const headers = { 'Content-Type': 'application/json' };
+        if (token) headers['Authorization'] = `Bearer ${token}`;
+        await fetch(`${apiBase}/api/user/watchlist/toggle`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            mediaId: item.id,
+            title: item.title,
+            poster: item.poster,
+            type: item.type,
+            rating: item.rating,
+            year: item.year,
+            googleId: user?.googleId || '',
+            email: user?.email || ''
+          })
+        });
+      } catch (_) {}
+    };
+
+    window.isMediaInWatchlist = function (mediaId) {
+      if (!mediaId) return false;
+      const target = String(mediaId).trim();
+      return getLocalWl().some(x => x.id === target || x.mediaId === target);
+    };
+
+    window.renderWatchlistItems = function () {
+      const container = document.getElementById('watchlistItemsContainer');
+      const countBadge = document.getElementById('meWatchlistHeaderCount');
+      if (!container) return;
+      const list = getLocalWl();
+      if (countBadge) countBadge.textContent = `${list.length} Titles`;
+      saveLocalWl(list);
+
+      if (list.length === 0) {
+        container.innerHTML = `
+          <div style="text-align: center; padding: 60px 20px; color: #94a3b8;">
+            <i class="fa-regular fa-bookmark" style="font-size: 54px; color: #38bdf8; margin-bottom: 16px; opacity: 0.8;"></i>
+            <h3 style="font-size: 20px; font-weight: 700; color: #fff; margin-bottom: 8px;">Your List is Empty</h3>
+            <p style="font-size: 14px; max-width: 320px; margin: 0 auto 20px auto; line-height: 1.5;">Tap "+ Add to list" on any movie or series to watch them later here.</p>
+            <button onclick="closeWatchlistModal(); switchMainTab('movie');" style="background: linear-gradient(135deg, #00f2fe 0%, #4facfe 100%); color: #000; font-weight: 800; border: none; padding: 12px 24px; border-radius: 20px; cursor: pointer; font-size: 14px;">Browse Movies</button>
+          </div>
+        `;
+        return;
+      }
+
+      const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      container.innerHTML = `
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; padding: 12px 0;">
+          ${list.map(item => `
+            <div class="watchlist-card" style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column;">
+              <div style="position: relative; aspect-ratio: 2/3; width: 100%; cursor: pointer;" onclick="closeWatchlistModal(); openPlayerById('${esc(item.type)}', '${esc(item.id)}')">
+                <img src="${esc(item.poster)}" style="width: 100%; height: 100%; object-fit: cover;" alt="${esc(item.title)}" loading="lazy">
+                <div style="position: absolute; inset: 0; background: linear-gradient(180deg, transparent 60%, rgba(0,0,0,0.85) 100%); display: flex; align-items: flex-end; padding: 8px;">
+                  <span style="font-size: 10.5px; font-weight: 700; color: #00f2fe; background: rgba(0,0,0,0.65); padding: 2px 7px; border-radius: 6px;">${item.type === 'series' ? 'Series' : 'Movie'}</span>
+                </div>
+              </div>
+              <div style="padding: 10px; display: flex; flex-direction: column; gap: 8px; flex: 1; justify-content: space-between;">
+                <div>
+                  <div style="font-size: 13.5px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(item.title)}</div>
+                  <div style="font-size: 11.5px; color: #94a3b8; margin-top: 2px;">⭐ ${esc(item.rating)}</div>
+                </div>
+                <div style="display: flex; gap: 6px;">
+                  <button onclick="closeWatchlistModal(); openPlayerById('${esc(item.type)}', '${esc(item.id)}')" style="flex: 1; background: linear-gradient(135deg, #00f2fe 0%, #4facfe 100%); color: #000; border: none; font-weight: 700; font-size: 12px; padding: 7px 8px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px;">
+                    <i class="fa-solid fa-play"></i> Watch
+                  </button>
+                  <button onclick="removeFromWatchlist('${esc(item.id)}')" style="background: rgba(244,63,94,0.12); border: 1px solid rgba(244,63,94,0.3); color: #f43f5e; padding: 7px 10px; border-radius: 8px; cursor: pointer;" title="Remove">
+                    <i class="fa-solid fa-trash-can"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    };
+
+    window.removeFromWatchlist = function (id) {
+      const target = String(id || '').trim();
+      const prev = getLocalWl();
+      const removed = prev.find(x => x.id === target || x.mediaId === target) || { id: target };
+      const next = prev.filter(x => x.id !== target && x.mediaId !== target);
+      saveLocalWl(next);
+      window.renderWatchlistItems();
+      if (typeof window.updateActionStripWatchlistBtn === 'function' && window.appState?.currentMedia && String(window.appState.currentMedia.id) === target) {
+        window.updateActionStripWatchlistBtn(false);
+      }
+      if (typeof window.showToast === 'function') window.showToast('Removed from My List');
+      syncWlToggleServer(removed);
+    };
+
+    const toggleItemInWl = (media) => {
+      if (!media || !media.id) return;
+      const norm = normWlItem(media);
+      if (!norm) return;
+      const list = getLocalWl();
+      const exists = list.some(x => x.id === norm.id);
+      const next = exists ? list.filter(x => x.id !== norm.id) : [norm, ...list];
+      saveLocalWl(next);
+      if (typeof window.updateActionStripWatchlistBtn === 'function') window.updateActionStripWatchlistBtn(!exists);
+      if (typeof window.updateWatchlistBadge === 'function') window.updateWatchlistBadge();
+      if (typeof window.showToast === 'function') window.showToast(!exists ? 'Added to My List ❤️' : 'Removed from My List');
+      syncWlToggleServer(norm);
+    };
+
+    window.toggleAddToList = function () {
+      const m = window.appState?.currentMedia;
+      if (m) toggleItemInWl(m);
+    };
+    window.toggleCurrentMediaWatchlist = window.toggleAddToList;
+
+    // Merge server watchlist once on startup/login without overwriting newly added local items
+    const pullServerWatchlist = async () => {
+      const { user } = getAuthCtx();
+      if (!user || (!user.email && !user.googleId)) return;
+      try {
+        const q = new URLSearchParams();
+        if (user.email) q.set('email', user.email);
+        if (user.googleId) q.set('googleId', user.googleId);
+        const r = await fetch(`${apiBase}/api/user/sync?${q.toString()}&_t=${Date.now()}`, { cache: 'no-store' });
+        const d = await r.json();
+        if (d && d.success && Array.isArray(d.watchlist) && d.watchlist.length > 0) {
+          const local = getLocalWl();
+          const map = new Map(local.map(x => [x.id, x]));
+          for (const sw of d.watchlist) {
+            const n = normWlItem(sw);
+            if (n && !map.has(n.id)) map.set(n.id, n);
+          }
+          saveLocalWl(Array.from(map.values()));
+        }
+      } catch (_) {}
+    };
+    setTimeout(pullServerWatchlist, 1100);
+  }
+
+  // 1l. Offline Subtitles Pre-Cache (on enqueue + background backfill) & Offline Playback Fix
+  if (window._fobsOfflineSubVer !== '3.4.0') {
+    window._fobsOfflineSubVer = '3.4.0';
+    const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+
+    const cleanSubTitle = (rawTitle) => {
+      let t = String(rawTitle || '')
+        .replace(/\s*-\s*S\d+\s*Ep\s*\d+.*/i, '')
+        .replace(/\s*-\s*Episode\s*\d+.*/i, '')
+        .replace(/\s*-\s*Ep\s*\d+.*/i, '')
+        .replace(/\s*-\s*Season\s*\d+.*/i, '')
+        .replace(/\[.*?\]|\(.*?\)/g, '')
+        .trim();
+      if (t.includes(' - ')) t = t.split(' - ')[0].trim();
+      return t;
+    };
+
+    const parseVttFallback = (rawText) => {
+      if (typeof window.parseSubtitleTextToCues === 'function') {
+        try {
+          const c = window.parseSubtitleTextToCues(rawText);
+          if (c && c.length > 0) return c;
+        } catch (_) {}
+      }
+      const cues = [];
+      const blocks = String(rawText || '').replace(/\r/g, '').split(/\n\s*\n/);
+      const toSec = (ts) => {
+        const p = ts.trim().replace(',', '.').split(':');
+        if (p.length === 3) return (+p[0]) * 3600 + (+p[1]) * 60 + parseFloat(p[2]);
+        if (p.length === 2) return (+p[0]) * 60 + parseFloat(p[1]);
+        return 0;
+      };
+      for (const b of blocks) {
+        const lines = b.split('\n').map(l => l.trim()).filter(Boolean);
+        const ti = lines.findIndex(l => l.includes('-->'));
+        if (ti === -1) continue;
+        const parts = lines[ti].split('-->');
+        if (parts.length < 2) continue;
+        const start = toSec(parts[0]);
+        const end = toSec(parts[1].split(/\s+/)[0]);
+        const text = lines.slice(ti + 1).join('\n').replace(/<[^>]+>/g, '').trim();
+        if (text && end > start) cues.push({ start, end, startTime: start, endTime: end, text });
+      }
+      return cues;
+    };
+
+    const saveSubOfflineEverywhere = (id, lang, vtt) => {
+      if (!id || !vtt || !vtt.includes('-->')) return false;
+      try { localStorage.setItem(`fobs_offsub_${id}_${lang}`, vtt); } catch (_) {}
+      try {
+        if (window.AndroidApp && typeof window.AndroidApp.saveLocalSubtitle === 'function') {
+          window.AndroidApp.saveLocalSubtitle(id, lang, vtt);
+        }
+      } catch (_) {}
+      return true;
+    };
+
+    const hasOfflineSub = (id, lang) => {
+      try {
+        const ls = localStorage.getItem(`fobs_offsub_${id}_${lang}`);
+        if (ls && ls.includes('-->')) return true;
+      } catch (_) {}
+      try {
+        if (window.AndroidApp && typeof window.AndroidApp.getLocalSubtitle === 'function') {
+          const nat = window.AndroidApp.getLocalSubtitle(id, lang);
+          if (nat && nat.includes('-->')) return true;
+        }
+      } catch (_) {}
+      return false;
+    };
+
+    const precacheSubtitlesForItem = async (item) => {
+      if (!item || !item.id || !navigator.onLine) return;
+      const opt = item.options || {};
+      const title = cleanSubTitle(opt.cleanTitle || opt.seriesTitle || item.title || '');
+      if (!title) return;
+      const se = item.season || opt.season || 0;
+      const ep = item.episode || opt.episode || 0;
+      const subId = opt.subjectId || (item.mediaId ? String(item.mediaId).replace(/^mb-[sm]-/, '') : '');
+      const dPath = opt.detailPath || '';
+      const isSer = !!(item.isSeries || opt.isSeries || se || ep);
+
+      for (const lang of ['bn', 'en']) {
+        if (hasOfflineSub(item.id, lang)) continue;
+        try {
+          const u = `${apiBase}/api/subtitles/download?title=${encodeURIComponent(title)}&season=${se}&episode=${ep}&subjectId=${encodeURIComponent(subId)}&detailPath=${encodeURIComponent(dPath)}&type=${isSer ? 'series' : 'movie'}&lang=${lang}`;
+          const r = await fetch(u, { cache: 'no-store' });
+          if (r.ok) {
+            let txt = await r.text();
+            if (txt.trim().startsWith('{')) {
+              try { const j = JSON.parse(txt); if (j.vtt) txt = j.vtt; } catch (_) {}
+            }
+            saveSubOfflineEverywhere(item.id, lang, txt);
+          }
+        } catch (_) {}
+      }
+    };
+
+    if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.enqueue === 'function' && !window.fobsDownloadQueue.enqueue._fobsSubPreV2) {
+      const _origEnq = window.fobsDownloadQueue.enqueue.bind(window.fobsDownloadQueue);
+      window.fobsDownloadQueue.enqueue = function (task) {
+        if (task && task.id) {
+          precacheSubtitlesForItem(task).catch(() => {});
+        }
+        return _origEnq(task);
+      };
+      window.fobsDownloadQueue.enqueue._fobsSubPreV2 = true;
+    }
+
+    if (typeof window.playDownloadedMedia === 'function' && !window.playDownloadedMedia._fobsOffSubFixV2) {
+      const _origPlayDl = window.playDownloadedMedia;
+      window.playDownloadedMedia = async function (id) {
+        const res = await _origPlayDl.apply(this, arguments);
+        try {
+          const readLocal = (lang) => {
+            let txt = '';
+            try {
+              if (window.AndroidApp && typeof window.AndroidApp.getLocalSubtitle === 'function') {
+                txt = window.AndroidApp.getLocalSubtitle(id, lang) || '';
+              }
+            } catch (_) {}
+            if (!txt || !txt.includes('-->')) {
+              try { txt = localStorage.getItem(`fobs_offsub_${id}_${lang}`) || ''; } catch (_) {}
+            }
+            if (txt && txt.trim().startsWith('{')) {
+              try { const j = JSON.parse(txt); if (j.vtt) txt = j.vtt; } catch (_) {}
+            }
+            return txt;
+          };
+
+          let bnVtt = readLocal('bn');
+          let enVtt = readLocal('en');
+
+          if ((!bnVtt || !bnVtt.includes('-->')) && (!enVtt || !enVtt.includes('-->')) && navigator.onLine) {
+            const dls = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+            const matched = (Array.isArray(dls) ? dls : []).find(d => d && d.id === id);
+            if (matched) {
+              await precacheSubtitlesForItem(matched);
+              bnVtt = readLocal('bn');
+              enVtt = readLocal('en');
+            }
+          }
+
+          const tracks = [];
+          if (bnVtt && bnVtt.includes('-->')) {
+            const cues = parseVttFallback(bnVtt);
+            if (cues && cues.length > 0) tracks.push({ id: 'offline_bn', language: 'Bangla (বাংলা)', langCode: 'bn', source: 'Offline', rawCues: cues });
+          }
+          if (enVtt && enVtt.includes('-->')) {
+            const cues = parseVttFallback(enVtt);
+            if (cues && cues.length > 0) tracks.push({ id: 'offline_en', language: 'English', langCode: 'en', source: 'Offline', rawCues: cues });
+          }
+
+          if (tracks.length > 0 && window.subtitleState) {
+            window.subtitleState.availableTracks = tracks;
+            if (typeof window.renderSubtitleLists === 'function') window.renderSubtitleLists();
+            const pref = tracks.find(t => t.langCode === 'bn') || tracks[0];
+            if (pref) {
+              window.subtitleState.enabled = true;
+              window.subtitleState.currentTrackId = pref.id;
+              window.subtitleState.cues = pref.rawCues;
+              if (typeof window.selectSubtitleTrack === 'function') {
+                await window.selectSubtitleTrack(pref.id);
+              }
+              const vp = document.getElementById('mainVideoPlayer');
+              if (vp && !vp._fobsOffCueLoop) {
+                vp._fobsOffCueLoop = true;
+                vp.addEventListener('timeupdate', () => {
+                  if (window.appState?.currentMedia?.isOffline && window.subtitleState?.enabled && window.subtitleState.cues?.length > 0) {
+                    if (typeof window.renderActiveSubtitleCue === 'function') {
+                      window.renderActiveSubtitleCue(vp.currentTime || 0);
+                    }
+                  }
+                });
+              }
+            }
+          }
+        } catch (_) {}
+        return res;
+      };
+      window.playDownloadedMedia._fobsOffSubFixV2 = true;
+    }
+
+    // Backfill subtitles for already-downloaded videos while online
+    setTimeout(async () => {
+      if (!navigator.onLine) return;
+      try {
+        const dls = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+        const completed = (Array.isArray(dls) ? dls : []).filter(d => d && d.id && (d.status === 'completed' || d.downloaded || (d.progress >= 99) || (window.AndroidApp && typeof window.AndroidApp.isLocalFileReady === 'function' && window.AndroidApp.isLocalFileReady(d.id))));
+        let count = 0;
+        for (const d of completed) {
+          if (count >= 15) break;
+          if (!hasOfflineSub(d.id, 'bn') || !hasOfflineSub(d.id, 'en')) {
+            count++;
+            await precacheSubtitlesForItem(d);
+          }
+        }
+      } catch (_) {}
+    }, 2000);
+  }
+
+  // 1m. Redesigned Compact Credits Page (Remove Ibrahim, Add QA & Bug Bounty: Fatima Akter Mim)
+  if (window._fobsCreditsRedesignVer !== '3.3.7') {
+    window._fobsCreditsRedesignVer = '3.3.7';
+    const applyCreditsRedesign = () => {
+      const ov = document.getElementById('creditsOverlay');
+      const body = ov ? ov.querySelector('.credits-scroll-body') : null;
+      if (!body) return;
+      body.style.cssText = 'padding:14px 14px 28px;display:flex;flex-direction:column;gap:14px;';
+      body.innerHTML = `
+        <div style="text-align:center;padding:18px 14px;border-radius:18px;background:linear-gradient(145deg,rgba(0,242,254,0.12),rgba(168,85,247,0.10),rgba(15,23,42,0.85));border:1px solid rgba(255,255,255,0.1);">
+          <img src="assets/fobs_logo.png" alt="FOBS TV" style="width:56px;height:56px;border-radius:14px;object-fit:cover;margin-bottom:8px;box-shadow:0 6px 20px rgba(0,242,254,0.28);" onerror="this.onerror=null;this.src='favicon.png';">
+          <h2 style="margin:0;font-size:20px;font-weight:800;color:#fff;letter-spacing:0.3px;">FOBS TV</h2>
+          <div style="font-size:12px;color:#94a3b8;margin-top:3px;">Official Credits &amp; Contributors</div>
+          <div style="display:flex;justify-content:center;gap:8px;margin-top:12px;">
+            <span style="font-size:11px;font-weight:700;color:#00f2fe;background:rgba(0,242,254,0.12);border:1px solid rgba(0,242,254,0.25);padding:4px 10px;border-radius:999px;">24/7 Live</span>
+            <span style="font-size:11px;font-weight:700;color:#c084fc;background:rgba(168,85,247,0.12);border:1px solid rgba(168,85,247,0.25);padding:4px 10px;border-radius:999px;">50K+ Users</span>
+            <span style="font-size:11px;font-weight:700;color:#34d399;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.25);padding:4px 10px;border-radius:999px;">1080p HD</span>
+          </div>
+        </div>
+
+        <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,215,0,0.25);border-radius:16px;padding:14px;display:flex;align-items:center;gap:12px;">
+          <div style="width:46px;height:46px;border-radius:14px;background:linear-gradient(135deg,#f59e0b,#fbbf24);color:#000;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:800;flex-shrink:0;"><i class="fa-solid fa-crown"></i></div>
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:10.5px;font-weight:800;color:#fbbf24;text-transform:uppercase;letter-spacing:0.6px;">Owner &amp; Lead Developer</div>
+            <div style="font-size:16px;font-weight:800;color:#fff;margin-top:2px;">Tanvir Hossain Khan</div>
+            <div style="font-size:11.5px;color:#94a3b8;margin-top:2px;">Founder • Full-Stack &amp; Android</div>
+          </div>
+        </div>
+
+        <div>
+          <div style="font-size:11.5px;font-weight:800;color:#34d399;text-transform:uppercase;letter-spacing:0.8px;margin:0 0 8px 4px;"><i class="fa-solid fa-shield-halved" style="margin-right:6px;"></i>Moderator</div>
+          <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(52,211,153,0.28);border-radius:14px;padding:12px 14px;display:flex;align-items:center;gap:12px;">
+            <div style="width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#10b981,#34d399);color:#000;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;flex-shrink:0;">JN</div>
+            <div style="flex:1;">
+              <div style="font-size:14.5px;font-weight:700;color:#fff;">J Nipa</div>
+              <div style="font-size:11.5px;color:#94a3b8;">Senior Community Moderator</div>
+            </div>
+            <span style="font-size:10.5px;font-weight:700;color:#34d399;background:rgba(16,185,129,0.14);padding:3px 9px;border-radius:999px;">Mod</span>
+          </div>
+        </div>
+
+        <div>
+          <div style="font-size:11.5px;font-weight:800;color:#38bdf8;text-transform:uppercase;letter-spacing:0.8px;margin:0 0 8px 4px;"><i class="fa-solid fa-bug-slash" style="margin-right:6px;"></i>QA &amp; Bug Bounty</div>
+          <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(56,189,248,0.28);border-radius:14px;padding:12px 14px;display:flex;align-items:center;gap:12px;">
+            <div style="width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#0ea5e9,#38bdf8);color:#000;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;flex-shrink:0;">FM</div>
+            <div style="flex:1;">
+              <div style="font-size:14.5px;font-weight:700;color:#fff;">Fatima Akter Mim</div>
+              <div style="font-size:11.5px;color:#94a3b8;">QA Tester &amp; Bug Bounty</div>
+            </div>
+            <span style="font-size:10.5px;font-weight:700;color:#38bdf8;background:rgba(56,189,248,0.14);padding:3px 9px;border-radius:999px;">QA</span>
+          </div>
+        </div>
+
+        <div>
+          <div style="font-size:11.5px;font-weight:800;color:#c084fc;text-transform:uppercase;letter-spacing:0.8px;margin:0 0 8px 4px;"><i class="fa-solid fa-people-group" style="margin-right:6px;"></i>FOBS Team</div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+            <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:10px 8px;text-align:center;">
+              <i class="fa-solid fa-film" style="color:#c084fc;font-size:16px;margin-bottom:5px;"></i>
+              <div style="font-size:11.5px;font-weight:700;color:#fff;">Curation</div>
+            </div>
+            <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:10px 8px;text-align:center;">
+              <i class="fa-solid fa-server" style="color:#34d399;font-size:16px;margin-bottom:5px;"></i>
+              <div style="font-size:11.5px;font-weight:700;color:#fff;">Servers</div>
+            </div>
+            <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:10px 8px;text-align:center;">
+              <i class="fa-solid fa-palette" style="color:#fb923c;font-size:16px;margin-bottom:5px;"></i>
+              <div style="font-size:11.5px;font-weight:700;color:#fff;">UI / UX</div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div style="font-size:11.5px;font-weight:800;color:#fb7185;text-transform:uppercase;letter-spacing:0.8px;margin:0 0 8px 4px;"><i class="fa-solid fa-heart" style="margin-right:6px;"></i>Special Thanks</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(244,63,94,0.22);border-radius:12px;padding:10px 12px;">
+              <div style="font-size:13px;font-weight:700;color:#fff;">SA Saima Islam</div>
+              <div style="font-size:10.5px;color:#94a3b8;">Creative Support</div>
+            </div>
+            <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(236,72,153,0.22);border-radius:12px;padding:10px 12px;">
+              <div style="font-size:13px;font-weight:700;color:#fff;">Fahmida Faria</div>
+              <div style="font-size:10.5px;color:#94a3b8;">Beta Experience</div>
+            </div>
+            <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(168,85,247,0.22);border-radius:12px;padding:10px 12px;">
+              <div style="font-size:13px;font-weight:700;color:#fff;">Borsha Hayat</div>
+              <div style="font-size:10.5px;color:#94a3b8;">Well-Wisher</div>
+            </div>
+            <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(59,130,246,0.22);border-radius:12px;padding:10px 12px;">
+              <div style="font-size:13px;font-weight:700;color:#fff;">Aditto Akash</div>
+              <div style="font-size:10.5px;color:#94a3b8;">Media Support</div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div style="font-size:11.5px;font-weight:800;color:#fbbf24;text-transform:uppercase;letter-spacing:0.8px;margin:0 0 8px 4px;"><i class="fa-solid fa-star" style="margin-right:6px;"></i>Top Audience</div>
+          <div style="display:flex;flex-direction:column;gap:7px;">
+            <div style="display:flex;align-items:center;gap:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);padding:9px 12px;border-radius:12px;">
+              <div style="width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#ffd700,#ff9800);color:#000;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;">TA</div>
+              <div style="flex:1;font-size:13.5px;font-weight:700;color:#fff;">Tamanna Afroz</div>
+              <span style="font-size:10px;font-weight:700;background:rgba(255,215,0,0.18);color:#ffd700;padding:2px 8px;border-radius:999px;">Top Fan</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);padding:9px 12px;border-radius:12px;">
+              <div style="width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#00f2fe,#4facfe);color:#000;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;">BR</div>
+              <div style="flex:1;font-size:13.5px;font-weight:700;color:#fff;">Bappe Reja</div>
+              <span style="font-size:10px;font-weight:700;background:rgba(0,242,254,0.18);color:#00f2fe;padding:2px 8px;border-radius:999px;">Top Fan</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);padding:9px 12px;border-radius:12px;">
+              <div style="width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#ec4899,#f43f5e);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;">AM</div>
+              <div style="flex:1;font-size:13.5px;font-weight:700;color:#fff;">Asia Marufa</div>
+              <span style="font-size:10px;font-weight:700;background:rgba(236,72,153,0.18);color:#ec4899;padding:2px 8px;border-radius:999px;">Top Fan</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="credits-footer-links" style="margin-top:4px;">
+          <button class="credits-action-btn primary" onclick="openExternalUrl('https://t.me/FOBS_Team')" title="Join Community on Telegram">
+            <i class="fa-brands fa-telegram"></i>
+            <span>Join Community</span>
+          </button>
+          <button class="credits-action-btn secondary" onclick="shareApp()" title="Share FOBS TV App">
+            <i class="fa-solid fa-share-nodes"></i>
+            <span>Share App</span>
+          </button>
+        </div>
+        <div class="credits-bottom-copy">FOBS TV © 2026</div>
+      `;
+    };
+    applyCreditsRedesign();
+    if (typeof window.openCreditsModal === 'function' && !window.openCreditsModal._fobsCreditsRedesign) {
+      const _origOpenCred = window.openCreditsModal;
+      window.openCreditsModal = function () {
+        applyCreditsRedesign();
+        return _origOpenCred.apply(this, arguments);
+      };
+      window.openCreditsModal._fobsCreditsRedesign = true;
+    }
+  }
+
+  // 1n. Anti-ISP-Block Multi-Domain Stream Failover (Bypass mobile ISP DuckDNS blocks without VPN)
+  if (window._fobsIspFailoverVer !== '3.3.8') {
+    window._fobsIspFailoverVer = '3.3.8';
+    const BACKUP_HOSTS = ['https://fobstv.mediascopeit.tech', 'https://tv.mediascopeit.tech'];
+    const BLOCKED_CDN_RE = /(hakunaymatata|bcdnxw|haildrop|fogtwist|sunburst|stormshade|upbolt|luluvido|kmdl\.eu\.org|ok\.ru|pkembed|vkuser)/i;
+
+    const vpFail = document.getElementById('mainVideoPlayer');
+    if (vpFail && !vpFail._fobsIspFailoverBound) {
+      vpFail._fobsIspFailoverBound = true;
+      let failAttempt = 0;
+
+      const trySwitchHost = () => {
+        const po = document.getElementById('playerOverlay');
+        if (!po || !po.classList.contains('open') || vpFail._isClosing) return;
+        if (window.appState?.currentMedia?.isOffline) return;
+        const curSrc = vpFail.currentSrc || vpFail.src || '';
+        if (!curSrc || curSrc.startsWith('blob:') || curSrc.startsWith('http://127.0.0.1')) return;
+
+        let nextSrc = null;
+        if (curSrc.includes('fobstv.duckdns.org')) {
+          nextSrc = curSrc.replace(/https?:\/\/fobstv\.duckdns\.org/i, BACKUP_HOSTS[0]);
+          failAttempt = 1;
+        } else if (curSrc.includes('fobstv.mediascopeit.tech') && failAttempt < 2) {
+          nextSrc = curSrc.replace(/https?:\/\/fobstv\.mediascopeit\.tech/i, BACKUP_HOSTS[1]);
+          failAttempt = 2;
+        } else if (BLOCKED_CDN_RE.test(curSrc) && !curSrc.includes('/api/stream')) {
+          nextSrc = `${BACKUP_HOSTS[0]}/api/stream?url=${encodeURIComponent(curSrc)}`;
+          failAttempt = 3;
+        }
+
+        if (nextSrc && nextSrc !== curSrc) {
+          const t = vpFail.currentTime || 0;
+          vpFail.src = nextSrc;
+          vpFail.load();
+          if (t > 1) {
+            vpFail.addEventListener('loadedmetadata', () => {
+              try { vpFail.currentTime = t; } catch (_) {}
+            }, { once: true });
+          }
+          vpFail.play().catch(() => {});
+        }
+      };
+
+      vpFail.addEventListener('error', () => {
+        if (vpFail.readyState < 2) trySwitchHost();
+      });
+
+      if (typeof window.playMedia === 'function' && !window.playMedia._fobsIspFailover) {
+        const _origPm = window.playMedia;
+        window.playMedia = function (url) {
+          failAttempt = 0;
+          if (url && typeof url === 'string' && BLOCKED_CDN_RE.test(url) && !url.includes('/api/')) {
+            arguments[0] = `https://fobstv.mediascopeit.tech/api/stream?url=${encodeURIComponent(url)}`;
+          }
+          setTimeout(() => {
+            if (vpFail && vpFail.readyState < 1 && vpFail.currentTime < 0.05) {
+              trySwitchHost();
+            }
+          }, 5500);
+          return _origPm.apply(this, arguments);
+        };
+        window.playMedia._fobsIspFailover = true;
+      }
+    }
+  }
+
+  // 1e. Auto-Sync + MX-Style Manual Sync (Draggable + 2-Finger Pinch Zoom) + bKash Donation (OTA)
+  if (!window._fobsSyncAndDonationPatch) {
+    window._fobsSyncAndDonationPatch = true;
+
+    const getOverlayHost = () => document.fullscreenElement || document.getElementById('playerModal') || document.body;
+
+    const getUserMeta = () => {
+      try {
+        const u = (window.authState && window.authState.user) || JSON.parse(localStorage.getItem('fobs_user') || 'null') || {};
+        return { userName: u.name || u.displayName || 'Guest Viewer', userEmail: u.email || '', deviceId: localStorage.getItem('fobs_device_id') || '' };
+      } catch (_) {
+        return { userName: 'Guest Viewer', userEmail: '', deviceId: '' };
+      }
+    };
+
+    const getApiBase = () => (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
+
+    const logSyncActivity = (syncType, offsetSeconds) => {
+      try {
+        const st = window.appState || {};
+        const media = st.currentMedia || {};
+        const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-'));
+        fetch(`${getApiBase()}/api/activity/sync-log`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            syncType,
+            ...getUserMeta(),
+            mediaId: media.id || '',
+            title: media.title || '',
+            season: isSeries ? (st.currentSeason || 1) : 0,
+            episode: isSeries ? (st.currentEpisodeNumber || 1) : 0,
+            offsetSeconds: Number(offsetSeconds || 0)
+          })
+        }).catch(() => {});
+      } catch (_) {}
+    };
+
+    window.sendDonationActivityLog = (action = 'click_donation') => {
+      try {
+        const media = (window.appState && window.appState.currentMedia) || {};
+        fetch(`${getApiBase()}/api/activity/donation-log`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action, ...getUserMeta(), mediaTitle: media.title || '' })
+        }).catch(() => {});
+      } catch (_) {}
+    };
+
+    const showSyncBanner = (msg, ms = 4000) => {
+      const host = getOverlayHost();
+      let b = document.getElementById('fobsAutoSyncBanner');
+      if (!b) {
+        b = document.createElement('div');
+        b.id = 'fobsAutoSyncBanner';
+        b.style.cssText = 'position:fixed; top:18px; left:50%; transform:translateX(-50%); z-index:2147483647 !important; background:rgba(15,23,42,0.95); color:#fff; border:1px solid rgba(0,242,254,0.55); border-radius:999px; padding:9px 18px; font-size:12.5px; font-weight:600; box-shadow:0 8px 28px rgba(0,0,0,0.6); max-width:90vw; text-align:center; pointer-events:none;';
+      }
+      if (b.parentNode !== host) host.appendChild(b);
+      b.textContent = msg;
+      b.style.display = 'block';
+      clearTimeout(b._hideT);
+      if (ms > 0) b._hideT = setTimeout(() => { b.style.display = 'none'; }, ms);
+    };
+
+    const attachGestures = (modal) => {
+      if (!modal || modal._gestureAttached) return;
+      modal._gestureAttached = true;
+      let tx = 0, ty = 0, scale = 1;
+      let dragging = false, startX = 0, startY = 0, baseTx = 0, baseTy = 0;
+      let pinching = false, startDist = 0, baseScale = 1;
+
+      const apply = () => {
+        modal.style.transform = `translate3d(calc(-50% + ${tx}px), ${ty}px, 0) scale(${scale})`;
+      };
+
+      modal.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 2) {
+          pinching = true;
+          dragging = false;
+          startDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY) || 1;
+          baseScale = scale;
+        } else if (e.touches.length === 1 && !e.target.closest('button')) {
+          dragging = true;
+          pinching = false;
+          startX = e.touches[0].clientX;
+          startY = e.touches[0].clientY;
+          baseTx = tx;
+          baseTy = ty;
+        }
+      }, { passive: true });
+
+      modal.addEventListener('touchmove', (e) => {
+        if (pinching && e.touches.length === 2) {
+          e.preventDefault();
+          const dist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY) || startDist;
+          scale = Math.max(0.65, Math.min(1.65, baseScale * (dist / startDist)));
+          apply();
+        } else if (dragging && e.touches.length === 1) {
+          e.preventDefault();
+          tx = baseTx + (e.touches[0].clientX - startX);
+          ty = baseTy + (e.touches[0].clientY - startY);
+          apply();
+        }
+      }, { passive: false });
+
+      modal.addEventListener('touchend', (e) => {
+        if (e.touches.length < 2) pinching = false;
+        if (e.touches.length === 0) dragging = false;
+      }, { passive: true });
+    };
+
+    window.autoSyncSubtitlesToVideo = async function () {
+      const st = window.appState || {};
+      const subSt = window.subtitleState || {};
+      const media = st.currentMedia;
+      if (!media || media.type === 'liveTv') return;
+      if (!subSt.cues || subSt.cues.length < 3) {
+        showSyncBanner('প্রথমে একটি বাংলা বা ইংরেজি সাবটাইটেল সিলেক্ট করুন।', 3500);
+        return;
+      }
+      const btn = document.getElementById('btnSubAutoSync');
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" style="color:#00f2fe;"></i><span style="color:#00f2fe;">Syncing...</span>';
+      }
+      showSyncBanner('⏳ ব্যাকগ্রাউন্ডে সাবটাইটেল Auto-Sync চলছে (১-২ মিনিট সময় লাগতে পারে)...', 0);
+      try {
+        const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-'));
+        const se = isSeries ? (st.currentSeason || 1) : 0;
+        const ep = isSeries ? (st.currentEpisodeNumber || 1) : 0;
+        const subjectId = media.subjectId || media.mbSubjectId || (media.id || '').replace(/^mb-[sm]-/, '');
+        const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
+        const activeTrack = (subSt.availableTracks || []).find(t => t.id === subSt.currentTrackId);
+        const langCode = activeTrack?.langCode || 'bn';
+        const controller = new AbortController();
+        const t = setTimeout(() => controller.abort(), 180000);
+        const res = await fetch(`${apiBase}/api/subtitles/semantic-auto-sync`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            mediaId: media.id,
+            subjectId,
+            detailPath: media.detailPath || '',
+            title: media.title || '',
+            season: se,
+            episode: ep,
+            langCode,
+            bsubCues: subSt.cues.slice(0, 450).map(c => ({ startTime: c.startTime ?? c.start ?? 0, endTime: c.endTime ?? c.end ?? 0, text: c.text || '' }))
+          })
+        });
+        clearTimeout(t);
+        const data = await res.json();
+        if (data && data.success && typeof data.offset === 'number') {
+          subSt.syncOffset = data.offset;
+          const vp = document.getElementById('mainVideoPlayer');
+          if (vp && typeof window.renderActiveSubtitleCue === 'function') {
+            window.renderActiveSubtitleCue((vp.currentTime || 0) + (st.streamSeekOffset || 0));
+          }
+          logSyncActivity('auto', data.offset);
+          showSyncBanner(`✅ সাবটাইটেল সিঙ্ক সম্পন্ন ও ক্লাউডে সেভ হয়েছে (${data.offset >= 0 ? '+' : ''}${data.offset.toFixed(1)}s)`, 4500);
+        } else {
+          showSyncBanner('⚠️ অটো-সিঙ্ক ম্যাচ পাওয়া যায়নি, Manual Sync ব্যবহার করুন।', 4000);
+        }
+      } catch (_) {
+        showSyncBanner('⚠️ Auto-Sync টাইমআউট হয়েছে, Manual Sync ব্যবহার করুন।', 4000);
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-solid fa-bolt" style="color: #00f2fe;"></i><span style="color: #00f2fe; font-weight: 600;">Auto Sync</span>';
+        }
+      }
+    };
+
+    let _manLogT = null;
+    window.adjustManualSubSync = function (delta, reset = false) {
+      const subSt = window.subtitleState || {};
+      const st = window.appState || {};
+      subSt.syncOffset = reset ? 0 : Number(((subSt.syncOffset || 0) + delta).toFixed(2));
+      const valEl = document.getElementById('mxSyncOffsetVal');
+      const cur = Number(subSt.syncOffset || 0);
+      if (valEl) valEl.textContent = `${cur >= 0 ? '+' : ''}${cur.toFixed(1)}s`;
+      const vp = document.getElementById('mainVideoPlayer');
+      if (vp && typeof window.renderActiveSubtitleCue === 'function') {
+        window.renderActiveSubtitleCue((vp.currentTime || 0) + (st.streamSeekOffset || 0));
+      }
+      clearTimeout(_manLogT);
+      _manLogT = setTimeout(() => logSyncActivity('manual', subSt.syncOffset || 0), 1200);
+    };
+
+    window.openManualSubSyncModal = function () {
+      const host = getOverlayHost();
+      let modal = document.getElementById('fobsManualSyncOverlay');
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'fobsManualSyncOverlay';
+        modal.style.cssText = 'position:fixed; left:50%; bottom:84px; transform:translate3d(-50%,0,0) scale(1); transform-origin:center center; z-index:2147483647 !important; width:min(92vw,370px); background:rgba(15,23,42,0.95); backdrop-filter:blur(14px); border:1px solid rgba(56,189,248,0.5); border-radius:16px; padding:14px 16px; color:#fff; box-shadow:0 16px 40px rgba(0,0,0,0.75); touch-action:none; user-select:none;';
+        modal.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; cursor:grab;">
+            <div style="font-weight:700; font-size:13.5px; color:#38bdf8;"><i class="fa-solid fa-sliders"></i> Subtitle Sync (Drag / Pinch)</div>
+            <button onclick="document.getElementById('fobsManualSyncOverlay').style.display='none'" style="background:none; border:none; color:#94a3b8; font-size:20px; line-height:1; cursor:pointer; padding:2px 6px;">&times;</button>
+          </div>
+          <div style="text-align:center; font-size:12px; color:#cbd5e1; margin-bottom:10px;">
+            Offset: <strong id="mxSyncOffsetVal" style="color:#00f2fe; font-size:15px;">0.0s</strong>
+          </div>
+          <div style="display:grid; grid-template-columns:repeat(6,1fr); gap:6px; margin-bottom:10px;">
+            <button onclick="adjustManualSubSync(-5)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">-5s</button>
+            <button onclick="adjustManualSubSync(-0.5)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">-0.5s</button>
+            <button onclick="adjustManualSubSync(-0.1)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">-0.1s</button>
+            <button onclick="adjustManualSubSync(0.1)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">+0.1s</button>
+            <button onclick="adjustManualSubSync(0.5)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">+0.5s</button>
+            <button onclick="adjustManualSubSync(5)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">+5s</button>
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <button onclick="adjustManualSubSync(0, true)" style="flex:1; padding:8px; border-radius:8px; border:1px solid rgba(255,255,255,0.16); background:rgba(239,68,68,0.16); color:#fca5a5; font-weight:600; font-size:12px;">Reset (0.0s)</button>
+            <button onclick="document.getElementById('fobsManualSyncOverlay').style.display='none'" style="flex:1; padding:8px; border-radius:8px; border:none; background:#0284c7; color:#fff; font-weight:700; font-size:12px;">Done</button>
+          </div>
+        `;
+      }
+      if (modal.parentNode !== host) host.appendChild(modal);
+      attachGestures(modal);
+      modal.style.display = 'block';
+      const valEl = document.getElementById('mxSyncOffsetVal');
+      const cur = Number((window.subtitleState && window.subtitleState.syncOffset) || 0);
+      if (valEl) valEl.textContent = `${cur >= 0 ? '+' : ''}${cur.toFixed(1)}s`;
+    };
+
+    window.openDonationModal = function () {
+      const host = getOverlayHost();
+      let modal = document.getElementById('fobsDonationModal');
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'fobsDonationModal';
+        modal.style.cssText = 'position:fixed; inset:0; z-index:2147483647 !important; background:rgba(2,6,23,0.82); backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; padding:16px;';
+        modal.innerHTML = `
+          <div style="width:min(92vw,390px); background:#0f172a; border:1px solid rgba(226,19,110,0.45); border-radius:18px; padding:20px; color:#fff; text-align:center; box-shadow:0 20px 50px rgba(0,0,0,0.7);">
+            <div style="width:52px; height:52px; margin:0 auto 12px; border-radius:50%; background:rgba(226,19,110,0.18); display:flex; align-items:center; justify-content:center; font-size:24px; color:#e2136e;">
+              <i class="fa-solid fa-heart"></i>
+            </div>
+            <h3 style="margin:0 0 8px; font-size:18px; color:#fff;">Support FOBS TV ❤️</h3>
+            <p style="margin:0 0 14px; font-size:13px; line-height:1.6; color:#cbd5e1;">
+              প্রিয় দর্শক, FOBS TV সম্পূর্ণ ফ্রি ও বিজ্ঞাপনমুক্ত রাখতে আমাদের মাসিক সার্ভার ও হাই-স্পিড স্ট্রিমিং খরচ বহন করতে হয়। অ্যাপটি ভালোবাসলে ও আমাদের পাশে থাকতে চাইলে নিচের বিকাশ নাম্বারে সামান্য ডোনেশন করে সহায়তা করতে পারেন। আপনার ছোট্ট সহযোগিতাই আমাদের এগিয়ে যাওয়ার অনুপ্রেরণা!
+            </p>
+            <div style="background:rgba(226,19,110,0.12); border:1px solid rgba(226,19,110,0.35); border-radius:12px; padding:12px; margin-bottom:14px;">
+              <div style="font-size:12px; color:#f9a8d4; font-weight:600;">bKash (Send Money)</div>
+              <div style="font-size:22px; font-weight:800; letter-spacing:1px; color:#fff; margin:4px 0;">01742336906</div>
+              <button onclick="navigator.clipboard?.writeText('01742336906'); sendDonationActivityLog('copy_bkash'); if(typeof showToast==='function') showToast('📋 bKash নাম্বার কপি হয়েছে: 01742336906');" style="margin-top:6px; padding:7px 14px; border-radius:8px; border:none; background:#e2136e; color:#fff; font-weight:700; font-size:12.5px; cursor:pointer;">
+                <i class="fa-regular fa-copy"></i> Copy Number
+              </button>
+            </div>
+            <button onclick="document.getElementById('fobsDonationModal').style.display='none'" style="width:100%; padding:10px; border-radius:10px; border:1px solid rgba(255,255,255,0.15); background:rgba(255,255,255,0.06); color:#cbd5e1; font-weight:600; cursor:pointer;">Close</button>
+          </div>
+        `;
+      }
+      if (modal.parentNode !== host) host.appendChild(modal);
+      modal.style.display = 'flex';
+      window.sendDonationActivityLog('click_donation');
+    };
+
+    const injectActionStripBtns = () => {
+      const reportBtn = document.getElementById('btnReportIssue');
+      if (!reportBtn || !reportBtn.parentNode) return;
+      if (!document.getElementById('btnSubManualSync')) {
+        const ms = document.createElement('button');
+        ms.className = 'action-strip-btn';
+        ms.id = 'btnSubManualSync';
+        ms.setAttribute('onclick', 'openManualSubSyncModal()');
+        ms.innerHTML = '<i class="fa-solid fa-sliders" style="color: #38bdf8;"></i><span>Manual Sync</span>';
+        reportBtn.parentNode.insertBefore(ms, reportBtn.nextSibling);
+      }
+      const dnEl = document.getElementById('btnDonateSupport');
+      if (dnEl) dnEl.remove();
+    };
+    injectActionStripBtns();
+    setTimeout(injectActionStripBtns, 1000);
+  }
+
+  // 1f. Latest-Added First Sorting across Homepage (Movies, Series, Turkish, Anime, Ongoing) & All Pages
+  if (!window._fobsLatestSortPatch) {
+    window._fobsLatestSortPatch = true;
+    window.sortByReleaseDateDesc = function (list) {
+      if (!Array.isArray(list)) return [];
+      return [...list].sort((a, b) => {
+        const tA = a.lastEpisodeAddedAt || a.updatedAt || a.addedAt || a.createdAt || a.autoImportedAt;
+        const tB = b.lastEpisodeAddedAt || b.updatedAt || b.addedAt || b.createdAt || b.autoImportedAt;
+        const msA = tA ? new Date(tA).getTime() : 0;
+        const msB = tB ? new Date(tB).getTime() : 0;
+        if (msA && msB && msA !== msB) return msB - msA;
+        if (msA && !msB) return -1;
+        if (!msA && msB) return 1;
+        const yA = parseInt(a.year || 0, 10);
+        const yB = parseInt(b.year || 0, 10);
+        if (yA > 1900 && yB > 1900 && yA !== yB) return yB - yA;
+        return (b.id || '').localeCompare(a.id || '');
+      });
+    };
+    setTimeout(() => {
+      try {
+        if (window.appState?.content?.movies?.length && typeof window.renderHomeFeeds === 'function') {
+          window.renderHomeFeeds();
+        }
+      } catch (_) {}
+    }, 900);
+  }
+
+  // 1g. Fix Subtitle Multi-Track Infinite Ping-Pong Loop + Live TV 4-Button Row CSS
+  if (!window._fobsSubLoopAndLiveLayoutPatch) {
+    window._fobsSubLoopAndLiveLayoutPatch = true;
+
+    const styleEl = document.createElement('style');
+    styleEl.id = 'fobsLiveTv4BtnStyle';
+    styleEl.textContent = `
+      body.is-livetv #btnSubManualSync { display: none !important; }
+      body.is-livetv .action-buttons-strip {
+        display: grid !important;
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        gap: 8px !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+      }
+      body.is-livetv .action-buttons-strip .action-strip-btn {
+        flex: initial !important;
+        width: 100% !important;
+        max-width: none !important;
+        min-width: 0 !important;
+        padding: 8px 2px !important;
+      }
+    `;
+    document.head.appendChild(styleEl);
+
+    const origSetup = window.setupSubtitlesForMedia;
+    if (typeof origSetup === 'function') {
+      window.setupSubtitlesForMedia = function () {
+        if (window.subtitleState) {
+          window.subtitleState._otaTriedTrackIds = new Set();
+        }
+        return origSetup.apply(this, arguments);
+      };
+    }
+    const origSelectSub = window.selectSubtitleTrack;
+    if (typeof origSelectSub === 'function') {
+      window.selectSubtitleTrack = function (trackId) {
+        const subSt = window.subtitleState;
+        if (subSt) {
+          if (!subSt._otaTriedTrackIds) subSt._otaTriedTrackIds = new Set();
+          if (trackId && subSt._otaTriedTrackIds.has(trackId) && subSt._otaIsFallbackCall) {
+            return;
+          }
+          if (trackId) subSt._otaTriedTrackIds.add(trackId);
+          subSt._otaIsFallbackCall = true;
+          setTimeout(() => { if (subSt) subSt._otaIsFallbackCall = false; }, 120);
+        }
+        return origSelectSub.apply(this, arguments);
+      };
+    }
+  }
+
+  // 1h. Native Multi-Episode Download Auto-Retry & MovieBox CDN Proxy (OTA - No APK Rebuild Needed)
+  if (!window._fobsDownloadQueueResiliencePatch) {
+    window._fobsDownloadQueueResiliencePatch = true;
+
+    const toProxiedMbDownloadUrl = (rawUrl, options = {}, title = '') => {
+      let u = String(rawUrl || '').trim();
+      if (!u) return rawUrl;
+      let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+      if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
+      u = u.replace(/https?:\/\/fobstv\.duckdns\.org/gi, 'https://fobstv.mediascopeit.tech');
+      if (!/hakunaymatata|bcdnxw|haildrop|fogtwist|sunburst|stormshade/i.test(u)) return u;
+      const qNum = options.resolution || parseInt(options.quality || '480', 10) || 480;
+      const cleanSafeTitle = (title || 'video').replace(/[^a-zA-Z0-9_\-\u0980-\u09FF]/g, '_');
+      if (options.subjectId) {
+        const se = options.isSeries ? (options.season || 1) : 0;
+        const ep = options.isSeries ? (options.episode || 1) : 0;
+        return `${apiBase}/api/download?id=${encodeURIComponent(options.subjectId)}&path=${encodeURIComponent(options.detailPath || '')}&se=${se}&ep=${ep}&q=${qNum}&title=${encodeURIComponent(cleanSafeTitle)}`;
+      }
+      return `${apiBase}/api/download?url=${encodeURIComponent(u)}&q=${qNum}&title=${encodeURIComponent(cleanSafeTitle)}`;
+    };
+
+    const origDownloadMedia = window.downloadMedia;
+    if (typeof origDownloadMedia === 'function') {
+      window.downloadMedia = function (url, title, options = {}, resumeExistingId = null) {
+        const safeUrl = toProxiedMbDownloadUrl(url, options, title);
+        return origDownloadMedia.call(this, safeUrl, title, options, resumeExistingId);
+      };
+    }
+
+    const origRetry = window.retryDownload;
+    if (typeof origRetry === 'function') {
+      window.retryDownload = function (id, e) {
+        try {
+          const list = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+          const item = list.find(d => d && d.id === id);
+          if (item && item.options && item.options.subjectId) {
+            const o = item.options;
+            const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+            const qNum = o.resolution || parseInt(item.quality || o.quality || '480', 10) || 480;
+            const se = o.isSeries ? (o.season || 1) : 0;
+            const ep = o.isSeries ? (o.episode || 1) : 0;
+            item.url = `${apiBase}/api/download?id=${encodeURIComponent(o.subjectId)}&path=${encodeURIComponent(o.detailPath || '')}&se=${se}&ep=${ep}&q=${qNum}&_r=${Date.now()}`;
+            localStorage.setItem('fobs_downloads', JSON.stringify(list));
+          }
+        } catch (_) {}
+        return origRetry.apply(this, arguments);
+      };
+    }
+
+    window.onNativeDownloadError = function (id, err) {
+      let autoRetryId = null;
+      try {
+        const downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+        const item = downloads.find(d => d && (d.id === id || String(id).includes(d.id)));
+        if (item && item.status !== 'paused') {
+          const retries = Number(item._autoRetries || 0);
+          if (retries < 2) {
+            item._autoRetries = retries + 1;
+            item.status = 'downloading';
+            item.failed = false;
+            item._lastActivity = Date.now();
+            item.statusText = `Reconnecting (${item._autoRetries}/2)...`;
+            autoRetryId = item.id;
+          } else {
+            item.status = 'failed';
+            item.failed = true;
+            item.statusText = 'Download Failed • Tap Retry';
+          }
+          localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
+        }
+      } catch (_) {}
+      if (typeof window.renderDownloadsList === 'function') window.renderDownloadsList();
+      if (autoRetryId) {
+        setTimeout(() => {
+          if (typeof window.retryDownload === 'function') window.retryDownload(autoRetryId);
+        }, 2500);
+        return;
+      }
+      if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.processNext === 'function') {
+        setTimeout(() => window.fobsDownloadQueue.processNext(), 1000);
+      }
+    };
+  }
+
+  // 1o. Unified Multi-Domain Failover for Failed Series/Movie In-App Downloads
+  if (window._fobsDlAutoRetryVer !== '3.5.4') {
+    window._fobsDlAutoRetryVer = '3.5.4';
+    const normalizeDlUrl = (rawUrl, hostBase, item) => {
+      let u = String(rawUrl || '').trim();
+      if (!u) return '';
+      if (u.startsWith('/')) u = hostBase + u;
+      if (/hakunaymatata|bcdnxw|haildrop|fogtwist|sunburst|stormshade/i.test(u)) {
+        const opt = (item && item.options) || {};
+        const qNum = opt.resolution || parseInt((item && item.quality) || opt.quality || '480', 10) || 480;
+        if (opt.subjectId) {
+          const se = opt.isSeries ? (opt.season || 1) : 0;
+          const ep = opt.isSeries ? (opt.episode || 1) : 0;
+          u = `${hostBase}/api/download?id=${encodeURIComponent(opt.subjectId)}&path=${encodeURIComponent(opt.detailPath || '')}&se=${se}&ep=${ep}&q=${qNum}`;
+        } else {
+          u = `${hostBase}/api/download?url=${encodeURIComponent(u)}&q=${qNum}`;
+        }
+      }
+      if (u.includes('/api/moviebox/stream')) {
+        u = u.replace('/api/moviebox/stream', '/api/download');
+      }
+      u = u.replace(/https?:\/\/(fobstv\.duckdns\.org|fobstv\.mediascopeit\.tech|tv\.mediascopeit\.tech)/i, hostBase);
+      if (item && item.title && !u.includes('title=')) {
+        u += (u.includes('?') ? '&' : '?') + 'title=' + encodeURIComponent(item.title);
+      }
+      u = u.replace(/([?&])_r=\d+/g, '').replace(/[?&]$/, '');
+      u += (u.includes('?') ? '&' : '?') + '_r=' + Date.now();
+      return u;
+    };
+    if (!window.onNativeDownloadError || !window.onNativeDownloadError._fobsAutoRetryV3) {
+      window.onNativeDownloadError = function (id, err) {
+        let autoRetryItem = null;
+        let retryCount = 0;
+        let nextHost = 'https://fobstv.mediascopeit.tech';
+        try {
+          const downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+          const item = downloads.find(d => d && (d.id === id || String(id).includes(d.id)));
+          if (item && item.status !== 'paused') {
+            window._fobsDlRetries = window._fobsDlRetries || {};
+            retryCount = (window._fobsDlRetries[item.id] || 0) + 1;
+            window._fobsDlRetries[item.id] = retryCount;
+            if (retryCount <= 3) {
+              nextHost = retryCount === 1 ? 'https://fobstv.mediascopeit.tech' : (retryCount === 2 ? 'https://tv.mediascopeit.tech' : 'https://fobstv.duckdns.org');
+              item.url = normalizeDlUrl(item.url, nextHost, item);
+              item.status = 'downloading';
+              item.failed = false;
+              item.statusText = `Reconnecting (${retryCount}/3)...`;
+              item._lastActivity = Date.now();
+              autoRetryItem = item;
+            } else {
+              item.status = 'failed';
+              item.failed = true;
+              item.statusText = 'Download Failed • Tap Retry';
+            }
+            localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
+          }
+        } catch (_) {}
+        if (typeof window.renderDownloadsList === 'function') window.renderDownloadsList();
+        if (autoRetryItem) {
+          setTimeout(() => {
+            if (window.AndroidApp && typeof window.AndroidApp.startNativeDownload === 'function') {
+              const opt = autoRetryItem.options || {};
+              const subId = opt.subjectId || (autoRetryItem.mediaId ? String(autoRetryItem.mediaId).replace(/^mb-[sm]-/, '') : '');
+              const dPath = opt.detailPath || '';
+              const se = autoRetryItem.season || opt.season || 0;
+              const ep = autoRetryItem.episode || opt.episode || 0;
+              const isSer = !!(autoRetryItem.isSeries || opt.isSeries || se || ep);
+              const cleanT = String(autoRetryItem.title || '').replace(/\s*-\s*S\d+\s*Ep\s*\d+.*/i, '').replace(/\[.*?\]|\(.*?\)/g, '').trim();
+              const bnSub = `${nextHost}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${se}&episode=${ep}&subjectId=${encodeURIComponent(subId)}&detailPath=${encodeURIComponent(dPath)}&type=${isSer ? 'series' : 'movie'}&lang=bn`;
+              const enSub = `${nextHost}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${se}&episode=${ep}&subjectId=${encodeURIComponent(subId)}&detailPath=${encodeURIComponent(dPath)}&type=${isSer ? 'series' : 'movie'}&lang=en`;
+              window.AndroidApp.startNativeDownload(
+                autoRetryItem.id,
+                autoRetryItem.url,
+                autoRetryItem.title || 'Video',
+                autoRetryItem.poster || '',
+                autoRetryItem.quality || '480P',
+                se,
+                ep,
+                isSer,
+                bnSub,
+                enSub,
+                JSON.stringify(autoRetryItem)
+              );
+            } else if (typeof window.downloadMedia === 'function') {
+              window.downloadMedia(autoRetryItem.url, autoRetryItem.title, autoRetryItem.options || {}, autoRetryItem.id);
+            }
+          }, 2000);
+          return;
+        }
+        if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.processNext === 'function') {
+          setTimeout(() => window.fobsDownloadQueue.processNext(), 800);
+        }
+      };
+      window.onNativeDownloadError._fobsAutoRetryV3 = true;
+    }
+  }
+
+  // 1p. Bypass 12s AbortController timeout for /api/subtitles/ + Multi-Domain Failover
+  if (window._fobsSubTimeoutBypassVer !== '3.3.9' && typeof window.fetch === 'function') {
+    window._fobsSubTimeoutBypassVer = '3.3.9';
+    const _prevSubFetch = window.fetch.bind(window);
+    const xhrSubGet = (url, timeoutMs) => new Promise((resolve, reject) => {
+      try {
+        const xhr = new XMLHttpRequest();
+        xhr.open('GET', url, true);
+        xhr.timeout = timeoutMs;
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 400) {
+            resolve(new Response(xhr.responseText, {
+              status: xhr.status,
+              statusText: 'OK',
+              headers: { 'Content-Type': xhr.getResponseHeader('Content-Type') || 'application/json; charset=utf-8' }
+            }));
+          } else {
+            reject(new Error('HTTP ' + xhr.status));
+          }
+        };
+        xhr.onerror = () => reject(new Error('Network error'));
+        xhr.ontimeout = () => reject(new Error('Timeout'));
+        xhr.send();
+      } catch (e) { reject(e); }
+    });
+
+    window.fetch = function (input, init) {
+      const u = typeof input === 'string' ? input : (input && input.url) || '';
+      if (u.includes('/api/subtitles/') && (!init || !init.method || init.method.toUpperCase() === 'GET')) {
+        return xhrSubGet(u, 45000).catch(() => {
+          if (u.includes('fobstv.duckdns.org')) {
+            return xhrSubGet(u.replace(/https?:\/\/fobstv\.duckdns\.org/i, 'https://fobstv.mediascopeit.tech'), 45000);
+          }
+          return _prevSubFetch(input, init);
+        });
+      }
+      return _prevSubFetch(input, init);
+    };
+  }
+
+  // 1q. Real-Time 20s Presence, Registered Member Version Sync & Live Watching Heartbeat
+  if (window._fobsLivePresenceVer !== '3.4.1') {
+    window._fobsLivePresenceVer = '3.4.1';
+    const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+
+    const sendLivePresencePing = () => {
+      try {
+        let pingViewerId = localStorage.getItem('fobs_viewer_uuid');
+        if (!pingViewerId) {
+          pingViewerId = 'v_' + Math.random().toString(36).substring(2, 10);
+          localStorage.setItem('fobs_viewer_uuid', pingViewerId);
+        }
+        const appVer = window.CURRENT_APP_VERSION_NAME || window.FOBS_APP_VERSION || '3.3.4';
+        const ua = navigator.userAgent || '';
+        let platform = 'Android Mobile';
+        if ((window.process && window.process.type) || ua.includes('FOBS-TV-PC-App') || ua.includes('Electron')) {
+          platform = 'EXE (Windows PC)';
+        } else if (ua.includes('Android TV') || ua.includes('Leanback') || ua.includes('SmartTV')) {
+          platform = 'Android TV';
+        }
+
+        let user = null;
+        try { user = JSON.parse(localStorage.getItem('fobs_user') || 'null'); } catch (_) {}
+        if (!user && window.currentUser) user = window.currentUser;
+
+        let currentMedia = null;
+        const po = document.getElementById('playerOverlay');
+        const vp = document.getElementById('mainVideoPlayer');
+        const curM = window.appState && window.appState.currentMedia;
+        if (po && po.classList.contains('open') && curM && curM.title) {
+          currentMedia = {
+            id: curM.id || '',
+            title: curM.title,
+            type: curM.type || 'movie',
+            season: window.appState.currentSeason || curM.season || null,
+            episode: window.appState.currentEpisodeNumber || curM.episode || null,
+            isPlaying: vp ? !vp.paused : true
+          };
+        }
+
+        const payload = {
+          viewerId: pingViewerId,
+          platform,
+          appVersion: String(appVer).replace(/^v/i, ''),
+          currentMedia
+        };
+        if (user && (user.email || user.googleId || user.id)) {
+          payload.userId = user.googleId || user.id || '';
+          payload.userEmail = user.email || '';
+          payload.userName = user.name || '';
+        }
+
+        fetch(`${apiBase}/api/app-ping`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-app-version': String(appVer).replace(/^v/i, '')
+          },
+          body: JSON.stringify(payload)
+        }).catch(() => {});
+      } catch (_) {}
+    };
+
+    window.sendLivePresencePing = sendLivePresencePing;
+    setTimeout(sendLivePresencePing, 600);
+    setTimeout(sendLivePresencePing, 3000);
+    setInterval(sendLivePresencePing, 20000);
+
+    ['playMedia', 'playDownloadedMedia', 'closePlayer', 'loginUserSuccess'].forEach(fn => {
+      if (typeof window[fn] === 'function' && !window[fn]._fobsPresPing) {
+        const origFn = window[fn];
+        window[fn] = function () {
+          const r = origFn.apply(this, arguments);
+          setTimeout(sendLivePresencePing, 350);
+          return r;
+        };
+        window[fn]._fobsPresPing = true;
+      }
+    });
+  }
+
+  // 1b. Live TV Multi-Server Pills (Server 1, Server 2, Server 3...) in #seriesEpisodesWrapper
+  if (!window._fobsLiveTvMultiServerPatch) {
+    window._fobsLiveTvMultiServerPatch = true;
+
+    const getApiBaseSafe = () => {
+      try {
+        if (typeof window.getApiBaseUrl === 'function') {
+          const b = window.getApiBaseUrl();
+          if (b) return b;
+        }
+      } catch (_) {}
+      return window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
+    };
+
+    const resolveLiveServerUrl = (raw) => {
+      const u = String(raw || '').trim();
+      if (!u) return '';
+      if (u.startsWith('http://') && window.location.protocol === 'https:') {
+        return `${getApiBaseSafe()}/api/live-proxy?url=${encodeURIComponent(u)}`;
+      }
+      return u;
+    };
+
+    const renderLiveTvPillsOta = (servers, activeIndex = 0) => {
+      const wrapper = document.getElementById('seriesEpisodesWrapper');
+      const row = document.getElementById('episodesListRow');
+      if (!wrapper || !row || !Array.isArray(servers) || servers.length === 0) return;
+      wrapper.style.setProperty('display', 'block', 'important');
+      row.innerHTML = servers.map((_, idx) => `
+        <button class="ep-pill ep-wide ${idx === activeIndex ? 'active' : ''}" onclick="selectLiveTvServer(${idx})">
+          Server ${idx + 1}
+        </button>
+      `).join('');
+    };
+
+    window.renderLiveTvServerPills = renderLiveTvPillsOta;
+    window.selectLiveTvServer = function (idx) {
+      const st = window.appState;
+      const media = st && st.currentMedia;
+      if (!media || media.type !== 'liveTv' || !Array.isArray(media.servers) || !media.servers[idx]) return;
+      st.activeServerIndex = idx;
+      renderLiveTvPillsOta(media.servers, idx);
+      const srv = media.servers[idx];
+      if (srv && srv.url && typeof window.playStreamUrl === 'function') {
+        window.playStreamUrl(srv.url);
+        if (typeof window.showToast === 'function') window.showToast(`📡 Server ${idx + 1}`);
+      }
+    };
+
+    const patchLiveTvFunctions = () => {
+      if (typeof window.openLiveTvPlayer === 'function' && !window.openLiveTvPlayer._fobsMultiSrv) {
+        window.openLiveTvPlayer = function (id) {
+          const list = (window.appState && window.appState.content && window.appState.content.liveTv) || [];
+          const channel = list.find(t => t.id === id);
+          if (!channel) {
+            if (typeof window.showToast === 'function') window.showToast('চ্যানেলটি পাওয়া যায়নি।');
+            return;
+          }
+          const sourceServers = (Array.isArray(channel.servers) && channel.servers.length > 0)
+            ? channel.servers.filter(s => s && s.url)
+            : (channel.streamUrl ? [{ name: 'Server 1', url: channel.streamUrl, isDirect: true }] : []);
+
+          const mappedServers = sourceServers.map((s, idx) => ({
+            name: `Server ${idx + 1}`,
+            url: resolveLiveServerUrl(s.url),
+            rawUrl: s.url,
+            originalLabel: s.originalLabel || s.name || `Server ${idx + 1}`,
+            isDirect: true
+          }));
+
+          const firstUrl = (mappedServers[0] && mappedServers[0].url) || resolveLiveServerUrl(channel.streamUrl || '');
+          const langLabel = channel.language || 'Live';
+          const mockMedia = {
+            id: channel.id,
+            type: 'liveTv',
+            title: `${channel.title} [LIVE]`,
+            language: langLabel,
+            year: '2026',
+            country: channel.country || 'Live Stream',
+            genre: channel.category || 'Live TV',
+            rating: '9.9',
+            imdbRating: '9.9',
+            streamUrl: firstUrl,
+            rawStreamUrl: (mappedServers[0] && mappedServers[0].rawUrl) || channel.streamUrl || '',
+            poster: channel.logo || channel.poster || 'assets/channels/channels.svg',
+            servers: mappedServers,
+            audioTracks: [langLabel],
+            selectedAudio: langLabel
+          };
+
+          if (window.appState) window.appState.currentAudioTrack = langLabel;
+          const dubText = document.getElementById('currentDubText');
+          if (dubText) dubText.innerText = langLabel;
+
+          if (typeof window.openPlayer === 'function') {
+            window.openPlayer(mockMedia);
+            setTimeout(() => {
+              if (window.appState && window.appState.currentMedia && window.appState.currentMedia.type === 'liveTv') {
+                renderLiveTvPillsOta(mappedServers, 0);
+              }
+            }, 60);
+          }
+        };
+        window.openLiveTvPlayer._fobsMultiSrv = true;
+      }
+
+      if (typeof window.openPlayer === 'function' && !window.openPlayer._fobsLiveTvPillsHook) {
+        const origOpenPlayer = window.openPlayer;
+        window.openPlayer = function (media) {
+          const res = origOpenPlayer.apply(this, arguments);
+          if (media && media.type === 'liveTv' && Array.isArray(media.servers) && media.servers.length > 0) {
+            renderLiveTvPillsOta(media.servers, 0);
+          }
+          return res;
+        };
+        window.openPlayer._fobsLiveTvPillsHook = true;
+      }
+    };
+
+    patchLiveTvFunctions();
+    setTimeout(patchLiveTvFunctions, 800);
+  }
+
+  // 1c. Dynamic 4-Way Audio Pairing (Original Audio <-> Hindi Dub <-> Bangla Dub <-> Urdu Dub)
+  if (!window._fobsMultiAudioPairingPatch) {
+    window._fobsMultiAudioPairingPatch = true;
+    const getVariant = (item) => {
+      if (!item) return 'original';
+      if (item.audioVariant) return item.audioVariant;
+      const t = (item.title || '').toLowerCase();
+      const d = (item.dubLanguage || item.selectedAudio || '').toLowerCase();
+      if (item.isBangla === true || /bangla|bengali/i.test(t) || /bangla|bengali/i.test(d)) return 'bangla';
+      if (item.isUrdu === true || /\burdu\b/i.test(t) || /\burdu\b/i.test(d)) return 'urdu';
+      if (item.isHindi === true || /\bhindi\b/i.test(t) || /\bhindi\b/i.test(d)) return 'hindi';
+      return 'original';
+    };
+    const cleanTitle = (raw) => String(raw || '')
+      .replace(/\[.*?(?:hindi|bangla|bengali|urdu|orig|korean|english|dub|dual|cam).*?\]/gi, '')
+      .replace(/\(.*?(?:hindi|bangla|bengali|urdu|orig|korean|english|dub|dual|cam).*?\)/gi, '')
+      .replace(/\bS\d+(?:-S?\d+)?\b/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim().toLowerCase();
+
+    window.findPairedMedia = function (media, targetLang) {
+      if (!media || !media.title) return null;
+      const tl = String(targetLang || '').toLowerCase();
+      const targetVariant = /bangla|bengali/i.test(tl) ? 'bangla' : (/urdu/i.test(tl) ? 'urdu' : (/hindi/i.test(tl) ? 'hindi' : 'original'));
+      const curClean = cleanTitle(media.title);
+      const st = window.appState || {};
+      const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-'));
+      const list = isSeries ? (st.content?.series || []) : (st.content?.movies || []);
+      return list.find(item => item && item.id !== media.id && cleanTitle(item.title) === curClean && getVariant(item) === targetVariant) || null;
+    };
+
+    const origRenderAudio = window.renderAudioTrackOptions;
+    if (typeof origRenderAudio === 'function') {
+      window.renderAudioTrackOptions = function (media) {
+        if (!media || media.type === 'liveTv') return origRenderAudio.apply(this, arguments);
+        const curVar = getVariant(media);
+        const curLbl = curVar === 'bangla' ? 'Bangla dub' : (curVar === 'urdu' ? 'Urdu dub' : (curVar === 'hindi' ? 'Hindi dub' : 'Original audio'));
+        const dyn = [curLbl];
+        if (curVar !== 'hindi' && window.findPairedMedia(media, 'Hindi dub')) dyn.push('Hindi dub');
+        if (curVar !== 'bangla' && window.findPairedMedia(media, 'Bangla dub')) dyn.push('Bangla dub');
+        if (curVar !== 'urdu' && window.findPairedMedia(media, 'Urdu dub')) dyn.push('Urdu dub');
+        if (curVar !== 'original' && window.findPairedMedia(media, 'Original audio')) dyn.push('Original audio');
+        if (dyn.length > 1) {
+          media.audioTracks = [...new Set(dyn)];
+        }
+        return origRenderAudio.apply(this, arguments);
+      };
+    }
+  }
+
+  // 1d. FOBS Team Special Custom Subtitle Enforcement (shows ONLY uploaded "FOBS Team Special" subtitle)
+  if (!window._fobsSpecialSubPatch) {
+    window._fobsSpecialSubPatch = true;
+    const origSetupSubs = window.setupSubtitlesForMedia;
+    if (typeof origSetupSubs === 'function') {
+      window.setupSubtitlesForMedia = async function (media) {
+        const res = await origSetupSubs.apply(this, arguments);
+        try {
+          if (!media || media.type === 'liveTv') return res;
+          const st = window.subtitleState;
+          if (!st || !Array.isArray(st.availableTracks)) return res;
+          const fobsOnly = st.availableTracks.filter(t => t && (t.isFobsSpecial || (t.isCustom && /fobs/i.test(t.label || t.language || ''))));
+          if (fobsOnly.length > 0) {
+            st.availableTracks = [fobsOnly[0]];
+            if (typeof window.renderSubtitleLists === 'function') window.renderSubtitleLists();
+            if (st.currentTrackId !== fobsOnly[0].id && typeof window.selectSubtitleTrack === 'function') {
+              await window.selectSubtitleTrack(fobsOnly[0].id);
+            }
+          }
+        } catch (_) {}
+        return res;
+      };
+    }
+  }
+
+  // 2. Legacy Force Update Popup ONLY for versions < 3.3.4
   if (vc >= 27 || vn === '3.3.4') {
     const m = document.getElementById('appUpdateModal');
     if (m) { m.classList.add('hidden'); m.style.setProperty('display', 'none', 'important'); }
@@ -56,4 +3685,241 @@
 
   setTimeout(showLegacyForcePopup, 2000);
   setTimeout(showLegacyForcePopup, 9000);
+
+  // 1q. Running Notice Comment Replies + Request Approval Popup + Video Report Reply Popup (OTA v3.5.6)
+  if (window._fobsSocialSyncVer !== '3.5.6') {
+    window._fobsSocialSyncVer = '3.5.6';
+    const esc = (s) => String(s || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    const getApi = () => {
+      let b = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+      if (/fobstv\.duckdns\.org/i.test(b)) b = 'https://fobstv.mediascopeit.tech';
+      return b;
+    };
+    const getUserMeta = () => {
+      let u = {};
+      try { u = (typeof window.currentUser !== 'undefined' && window.currentUser) ? window.currentUser : JSON.parse(localStorage.getItem('fobs_user') || '{}'); } catch (_) {}
+      let devId = '';
+      try {
+        devId = localStorage.getItem('fobs_device_id') || '';
+        if (!devId) {
+          devId = 'dev_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+          localStorage.setItem('fobs_device_id', devId);
+        }
+      } catch (_) {}
+      return {
+        userId: u.id || u.googleId || '',
+        googleId: u.googleId || u.id || 'guest',
+        deviceId: devId,
+        userName: u.name || 'Viewer',
+        userEmail: u.email || ''
+      };
+    };
+
+    // Upgrade Running Notice comments renderer to show Admin Replies on existing APKs
+    const patchedLoadRunningNoticeComments = async function (noticeId) {
+      const listEl = document.getElementById('noticeCommentsList');
+      if (!listEl || !noticeId) return;
+      try {
+        const res = await fetch(`${getApi()}/api/running-notices/${encodeURIComponent(noticeId)}/comments?_t=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        const comments = (data && Array.isArray(data.comments)) ? data.comments : [];
+        const countEl = document.getElementById('noticeCommentsCount');
+        if (countEl) countEl.innerText = String(comments.length);
+        if (window.activeRunningNoticeData) window.activeRunningNoticeData.commentsCount = comments.length;
+        if (comments.length === 0) {
+          listEl.innerHTML = '<div style="font-size:12px;color:#94a3b8;text-align:center;padding:12px 0;">এখনো কোনো মন্তব্য নেই। প্রথম মন্তব্যটি আপনি করুন!</div>';
+          return;
+        }
+        listEl.innerHTML = comments.slice().reverse().map(c => {
+          const repliesHtml = Array.isArray(c.replies) && c.replies.length > 0
+            ? c.replies.map(r => `
+                <div style="margin-top:6px;padding:6px 9px;border-radius:8px;background:rgba(0,242,254,0.1);border-left:2px solid #00f2fe;">
+                  <div style="font-size:10.5px;color:#00f2fe;font-weight:700;">🛡️ ${esc(r.author || 'FOBS TV Admin')}</div>
+                  <div style="font-size:12px;color:#f1f5f9;margin-top:2px;">${esc(r.text || '')}</div>
+                </div>
+              `).join('')
+            : '';
+          return `
+            <div class="announcement-comment-item">
+              <img class="announcement-comment-avatar" src="${esc(c.avatar || ('https://api.dicebear.com/7.x/bottts/svg?seed=' + encodeURIComponent(c.name || 'User')))}" alt="">
+              <div class="announcement-comment-content">
+                <div style="display:flex;align-items:center;justify-content:space-between;">
+                  <span class="announcement-comment-user">${esc(c.name || 'FOBS Member')}</span>
+                  <span class="announcement-comment-time" style="font-size:10px;color:#64748b;">${c.createdAt ? new Date(c.createdAt).toLocaleDateString() : ''}</span>
+                </div>
+                <div class="announcement-comment-text">${esc(c.text || '')}</div>
+                ${repliesHtml}
+              </div>
+            </div>
+          `;
+        }).join('');
+      } catch (_) {}
+    };
+
+    // Upgrade submitMediaRequest on existing APKs so every request reaches Admin Panel & tracks user ID/deviceId
+    const patchedSubmitMediaRequest = async function (e) {
+      if (e && e.preventDefault) e.preventDefault();
+      const titleInput = document.getElementById('reqTitleInput');
+      const yearInput = document.getElementById('reqYearInput');
+      const title = titleInput ? titleInput.value.trim() : '';
+      const year = yearInput ? yearInput.value.trim() : '';
+      if (!title) {
+        if (typeof window.showToast === 'function') window.showToast('⚠️ অনুগ্রহ করে মুভি বা সিরিজের নাম লিখুন');
+        if (titleInput) titleInput.focus();
+        return;
+      }
+      const meta = getUserMeta();
+      const activePill = document.querySelector('.req-type-pill.active');
+      const reqType = (activePill && (activePill.dataset.type || activePill.textContent.trim())) || 'Movie';
+      try {
+        const res = await fetch(`${getApi()}/api/requests`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title,
+            year,
+            type: reqType,
+            userId: meta.userId,
+            googleId: meta.googleId,
+            deviceId: meta.deviceId,
+            userName: meta.userName,
+            userEmail: meta.userEmail
+          })
+        });
+        const data = await res.json().catch(() => null);
+        if (data && data.request && data.request.id) {
+          const prev = JSON.parse(localStorage.getItem('fobs_submitted_requests') || '[]');
+          if (!prev.includes(data.request.id)) {
+            prev.unshift(data.request.id);
+            localStorage.setItem('fobs_submitted_requests', JSON.stringify(prev.slice(0, 50)));
+          }
+        }
+      } catch (_) {}
+      if (typeof window.showToast === 'function') window.showToast('🎉 ধন্যবাদ! আপনার রিকোয়েস্ট সফলভাবে জমা হয়েছে।');
+      if (titleInput) titleInput.value = '';
+      if (yearInput) yearInput.value = '';
+      if (typeof window.closeMediaRequestModal === 'function') window.closeMediaRequestModal();
+    };
+
+    // Re-bind after app.js finishes parsing (app.js runs applyCachedLivePatch() at line 582 before defining lines 1420 & 17447!)
+    const rebindSocialPatches = () => {
+      if (!window.loadRunningNoticeComments || !window.loadRunningNoticeComments._fobs356) {
+        window.loadRunningNoticeComments = patchedLoadRunningNoticeComments;
+        window.loadRunningNoticeComments._fobs356 = true;
+      }
+      if (!window.submitMediaRequest || !window.submitMediaRequest._fobs356) {
+        window.submitMediaRequest = patchedSubmitMediaRequest;
+        window.submitMediaRequest._fobs356 = true;
+      }
+    };
+    rebindSocialPatches();
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', rebindSocialPatches);
+    }
+    setTimeout(rebindSocialPatches, 300);
+    setTimeout(rebindSocialPatches, 1200);
+    setTimeout(rebindSocialPatches, 2500);
+
+    const showUserReplyPopup = (opts) => {
+      const id = 'fobsUserReplyPopupOverlay';
+      const old = document.getElementById(id);
+      if (old) old.remove();
+      const wrap = document.createElement('div');
+      wrap.id = id;
+      wrap.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.78);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;z-index:2147483646;padding:18px;';
+      wrap.innerHTML = `
+        <div style="width:100%;max-width:380px;background:linear-gradient(145deg,#0f172a,#1e293b);border:1px solid rgba(0,242,254,0.35);border-radius:18px;padding:20px;color:#fff;box-shadow:0 20px 50px rgba(0,0,0,0.6);">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+            <span style="font-size:11px;font-weight:800;padding:3px 10px;border-radius:99px;background:rgba(0,242,254,0.16);color:#00f2fe;">${esc(opts.badge)}</span>
+            <button id="fobsReplyPopClose" style="background:none;border:none;color:#94a3b8;font-size:20px;cursor:pointer;">&times;</button>
+          </div>
+          <h3 style="margin:0 0 8px 0;font-size:17px;color:#fff;">${esc(opts.title)}</h3>
+          <div style="font-size:13.5px;color:#e2e8f0;line-height:1.5;background:rgba(0,0,0,0.3);padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,0.08);margin-bottom:14px;">
+            ${opts.bodyHtml}
+          </div>
+          <div style="display:flex;gap:10px;">
+            ${opts.actionLabel ? `<button id="fobsReplyPopAction" style="flex:1;padding:10px;border-radius:10px;border:none;background:linear-gradient(135deg,#00f2fe,#4facfe);color:#06121e;font-weight:800;font-size:13px;cursor:pointer;">${esc(opts.actionLabel)}</button>` : ''}
+            <button id="fobsReplyPopOk" style="flex:1;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.08);color:#fff;font-weight:700;font-size:13px;cursor:pointer;">ঠিক আছে</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(wrap);
+      const close = () => { wrap.remove(); if (opts.onClose) opts.onClose(); };
+      document.getElementById('fobsReplyPopClose').onclick = close;
+      document.getElementById('fobsReplyPopOk').onclick = close;
+      if (opts.actionLabel && document.getElementById('fobsReplyPopAction')) {
+        document.getElementById('fobsReplyPopAction').onclick = () => {
+          close();
+          if (opts.onAction) opts.onAction();
+        };
+      }
+    };
+
+    const checkUserNotificationsAndUpdates = async () => {
+      try {
+        const meta = getUserMeta();
+        const api = getApi();
+        const reqIds = localStorage.getItem('fobs_submitted_requests') || '[]';
+        const repIds = localStorage.getItem('fobs_submitted_reports') || '[]';
+        const qBase = new URLSearchParams();
+        if (meta.userId) qBase.append('userId', meta.userId);
+        if (meta.googleId && meta.googleId !== 'guest') qBase.append('googleId', meta.googleId);
+        if (meta.deviceId) qBase.append('deviceId', meta.deviceId);
+        if (meta.userEmail) qBase.append('userEmail', meta.userEmail);
+        if (meta.userName && meta.userName !== 'Viewer') qBase.append('userName', meta.userName);
+
+        const reqParams = new URLSearchParams(qBase.toString());
+        if (reqIds && reqIds !== '[]') reqParams.append('requestIds', reqIds);
+
+        const repParams = new URLSearchParams(qBase.toString());
+        if (repIds && repIds !== '[]') repParams.append('reportIds', repIds);
+
+        const [reqRes, repRes] = await Promise.allSettled([
+          fetch(`${api}/api/requests/my-updates?${reqParams.toString()}&_t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json()),
+          fetch(`${api}/api/reports/unread-replies?${repParams.toString()}&_t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json())
+        ]);
+
+        const reqUpdates = (reqRes.status === 'fulfilled' && Array.isArray(reqRes.value?.updates)) ? reqRes.value.updates : [];
+        if (reqUpdates.length > 0) {
+          const rItem = reqUpdates[0];
+          const isAdded = String(rItem.status || '').toLowerCase() === 'added';
+          showUserReplyPopup({
+            badge: isAdded ? '✅ REQUEST ADDED' : '👍 REQUEST APPROVED',
+            title: isAdded ? 'আপনার রিকোয়েস্ট করা কনটেন্ট যুক্ত হয়েছে!' : 'আপনার রিকোয়েস্ট অ্যাপ্রুভ করা হয়েছে!',
+            bodyHtml: `<div><b>${esc(rItem.title)}</b> (${esc(rItem.type || 'Movie')})</div><div style="margin-top:6px;color:#34d399;font-size:12.5px;">${isAdded ? 'অ্যাপে এখনই সার্চ করে দেখতে পারবেন।' : 'খুব শীঘ্রই অ্যাপে আপলোড করা হবে।'}</div>`,
+            actionLabel: 'সার্চ করে দেখুন',
+            onAction: () => {
+              const sInp = document.getElementById('searchInput');
+              if (typeof window.switchMainTab === 'function') window.switchMainTab('search');
+              if (sInp) {
+                sInp.value = rItem.title;
+                sInp.dispatchEvent(new Event('input', { bubbles: true }));
+              }
+            },
+            onClose: () => {
+              fetch(`${api}/api/requests/${encodeURIComponent(rItem.id)}/ack`, { method: 'POST' }).catch(() => {});
+            }
+          });
+          return;
+        }
+
+        const repUnread = (repRes.status === 'fulfilled' && Array.isArray(repRes.value?.replies)) ? repRes.value.replies : [];
+        if (repUnread.length > 0) {
+          const rep = repUnread[0];
+          const repId = rep._id || rep.id;
+          showUserReplyPopup({
+            badge: '💬 VIDEO REPORT REPLY',
+            title: `রিপোর্ট আপডেট: ${rep.mediaTitle || 'Video'}`,
+            bodyHtml: `<div style="font-size:12px;color:#fb7185;margin-bottom:6px;">আপনার রিপোর্ট: ${esc(rep.reason || 'Issue')}</div><div>🛡️ <b>${esc(rep.replyAdminName || 'Admin')}:</b> ${esc(rep.adminReply || '')}</div>`,
+            onClose: () => {
+              fetch(`${api}/api/reports/${encodeURIComponent(repId)}/ack-reply`, { method: 'POST' }).catch(() => {});
+            }
+          });
+        }
+      } catch (_) {}
+    };
+
+    setTimeout(checkUserNotificationsAndUpdates, 2800);
+  }
 })();

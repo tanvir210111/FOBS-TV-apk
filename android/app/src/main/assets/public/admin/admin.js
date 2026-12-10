@@ -1,6 +1,6 @@
 /**
- * FOBS TV — v3.2.0 Master Control Center Client
- * Handles full administration: permanent catalog, v3.2.0 audience, video reports, popups, and community.
+ * FOBS TV — v3.3.4 Master Control Center Client
+ * Handles full administration: permanent catalog, v3.3.4 audience, video reports, popups, and community.
  */
 
 const API_BASE = '';
@@ -15,6 +15,7 @@ const state = {
   channels: [],
   reports: [],
   announcements: [],
+  runningNotices: [],
   comments: [],
   users: [],
   requests: [],
@@ -105,8 +106,15 @@ async function verifySession() {
 function showApp() {
   document.getElementById('login-modal').classList.remove('active');
   document.getElementById('app').style.display = 'flex';
-  const initialHash = (window.location.hash || '').replace('#', '').trim();
-  if (initialHash && ['movies', 'series', 'livetv', 'reports', 'announcements', 'comments', 'users', 'requests', 'importer', 'appcontrol'].includes(initialHash)) {
+  let initialHash = (window.location.hash || '').replace('#', '').trim();
+  if (initialHash === 'running_notices') initialHash = 'running-notices';
+  const validTabs = [
+    'overview', 'movies', 'series', 'livetv', 'reports', 'announcements',
+    'running-notices', 'comments', 'users', 'requests', 'importer',
+    'appcontrol', 'latest-mb', 'sub-sync-logs', 'organize', 'curator',
+    'ongoing', 'bangla-subtitle', 'fobs-special'
+  ];
+  if (initialHash && validTabs.includes(initialHash)) {
     switchAdminTab(initialHash);
   } else {
     loadDashboardData();
@@ -191,6 +199,33 @@ function setupNavigation() {
   }
 }
 
+function filterAdminSidebarMenu(query) {
+  const q = String(query || '').trim().toLowerCase();
+  const nav = document.querySelector('.sidebar-nav');
+  if (!nav) return;
+  const items = nav.querySelectorAll('.nav-item');
+  items.forEach(item => {
+    const label = (item.textContent || '').toLowerCase();
+    const tab = (item.getAttribute('data-tab') || '').toLowerCase();
+    const match = !q || label.includes(q) || tab.includes(q);
+    item.style.display = match ? '' : 'none';
+  });
+  const sections = nav.querySelectorAll('.nav-section-label');
+  sections.forEach(sec => {
+    let next = sec.nextElementSibling;
+    let hasVisible = false;
+    while (next && !next.classList.contains('nav-section-label')) {
+      if (next.classList.contains('nav-item') && next.style.display !== 'none') {
+        hasVisible = true;
+        break;
+      }
+      next = next.nextElementSibling;
+    }
+    sec.style.display = (!q || hasVisible) ? '' : 'none';
+  });
+}
+window.filterAdminSidebarMenu = filterAdminSidebarMenu;
+
 function switchAdminTab(tabName) {
   state.activeTab = tabName;
   if (window.location.hash !== `#${tabName}`) {
@@ -210,30 +245,43 @@ function switchAdminTab(tabName) {
     el.classList.toggle('active', el.getAttribute('data-tab') === tabName);
   });
 
+  // Update mobile bottom dock highlight
+  document.querySelectorAll('.mobile-bottom-dock .dock-btn[data-dock-tab]').forEach(btn => {
+    btn.classList.toggle('active', btn.getAttribute('data-dock-tab') === tabName);
+  });
+
   // Update tabs display
   document.querySelectorAll('.tab-content').forEach(el => {
     el.classList.toggle('active', el.id === `tab-${tabName}`);
   });
 
+  if (window.innerWidth <= 768) {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   // Update topbar title
   const titleEl = document.getElementById('page-title');
   const subEl = document.getElementById('page-subtitle');
   const titles = {
-    overview: { title: 'Dashboard Overview', sub: 'Real-time FOBS TV v3.2.0 System Status & Streaming Network' },
+    overview: { title: 'Dashboard Overview', sub: 'Real-time FOBS TV v3.3.4 System Status & Streaming Network' },
     movies: { title: 'Movies Management', sub: 'Manage permanent catalog, fast CDN streams, and audio dubbing' },
     series: { title: 'Series & TV Studio', sub: 'Manage seasons, episode streams, and subtitles' },
     livetv: { title: 'Live TV Channels', sub: 'Manage regional, sports, and international streaming channels' },
     reports: { title: 'Video Issue Reports & Diagnostics', sub: 'Live player stream issue reports submitted by viewers' },
-    announcements: { title: 'Popup Notices & Announcements', sub: 'Manage in-app popups, view real-time likes, dislikes, and viewer comments' },
+    announcements: { title: 'Popup Notices & Polls', sub: 'Create popup notices (likes, dislikes & comments) or interactive polls (votes & comments)' },
+    'running-notices': { title: 'রানিং নোটিশ (Running Notice)', sub: 'অ্যাপের শীর্ষে লাইভ নোটিশ বার ও বিস্তারিত পপআপ নিয়ন্ত্রণ' },
     comments: { title: 'User Comments & Community', sub: 'Moderate viewer comments across movies and series' },
-    users: { title: 'v3.2.0 Verified Audience', sub: 'Active devices and registered members running FOBS TV v3.2.0' },
+    users: { title: 'v3.3.4 Verified Audience', sub: 'Active devices and registered members running FOBS TV v3.3.4' },
     requests: { title: 'User Requests & Pre-Bookings', sub: 'Viewer submitted requests for movies and series' },
     'latest-mb': { title: 'Latest MovieBox Add', sub: 'Real-time monitor of latest titles, new ongoing episodes & new dubbing on MovieBox' },
+    'sub-sync-logs': { title: 'Auto & Manual Sync Logs', sub: 'See which user synced which drama/movie and exact seconds shifted' },
     importer: { title: 'MovieBox 1-Click Importer', sub: 'Import trending titles with auto-renewing streams' },
     curator: { title: 'Top 30 Trending & Ranking Curator', sub: 'Manually sort and rank Top 30 Movies, Series, Anime & Home Screen in FOBS TV' },
     organize: { title: 'App Layout & Categories', sub: 'Dynamically control, reorder and customize homepage sections and categories' },
     ongoing: { title: 'Ongoing Series & Movies Manager', sub: 'Curate, rank, and organize the official Ongoing section on the FOBS TV homepage' },
-    appcontrol: { title: 'v3.2.0 App Control & Remote Config', sub: 'Configure target version, mandatory updates, and server maintenance' }
+    'bangla-subtitle': { title: 'Bangla Subtitle Studio', sub: 'Curate and upload official Bangla subtitles across movies and series' },
+    'fobs-special': { title: 'FOBS Team Special', sub: 'Manage exclusive FOBS Team Special curated & translated releases' },
+    appcontrol: { title: 'v3.3.4 App Control & Remote Config', sub: 'Configure target version, mandatory updates, and server maintenance' }
   };
 
   if (titles[tabName]) {
@@ -248,6 +296,9 @@ function switchAdminTab(tabName) {
       break;
     case 'latest-mb':
       loadLatestMovieBoxAdd();
+      break;
+    case 'sub-sync-logs':
+      loadSubSyncLogsTab();
       break;
     case 'movies':
       loadMovies();
@@ -264,11 +315,15 @@ function switchAdminTab(tabName) {
     case 'announcements':
       loadAnnouncements();
       break;
+    case 'running-notices':
+      loadRunningNotices();
+      break;
     case 'comments':
       loadAllComments();
       break;
     case 'users':
       loadUsers();
+      initPresenceStream();
       break;
     case 'requests':
       loadRequests();
@@ -369,7 +424,7 @@ async function loadOverviewPopupPreview() {
       badge.style.display = 'none';
       container.innerHTML = `
         <div class="empty-state-mini">
-          <p>No popup notice is currently active for v3.2.0 launch.</p>
+          <p>No popup notice is currently active for v3.3.4 launch.</p>
           <button class="btn-sm-primary" style="margin-top: 10px;" onclick="switchAdminTab('announcements')">
             <i class="fa-solid fa-plus"></i> Set Active Popup Notice
           </button>
@@ -492,12 +547,13 @@ function renderMoviesTable(moviesList) {
       <td>
         ${m.isComingSoon || (!m.streamUrl && (!m.servers || m.servers.length === 0))
           ? '<span class="badge-tag coming-soon"><i class="fa-solid fa-hourglass-half"></i> Coming Soon</span>'
-          : '<span class="badge-tag permanent"><i class="fa-solid fa-shield-check"></i> Permanent</span>'
+          : `<span class="badge-tag permanent" style="background: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.3);"><i class="fa-solid fa-shield-check"></i> ${m.streamUrl && (m.streamUrl.includes('hakunaymatata') || m.streamUrl.includes('moviebox') || m.streamUrl.includes('bcdn')) ? 'CDN' : 'Permanent'}</span>`
         }
       </td>
       <td class="row-actions">
+        <button class="btn-action-icon edit" onclick="quickRenameTitle('${m.id}', 'movie')" title="Quick Rename Title" style="color:#38bdf8;"><i class="fa-solid fa-i-cursor"></i></button>
         <button class="btn-action-icon edit" onclick="openEditMovieModal('${m.id}')" title="Edit Movie"><i class="fa-solid fa-pen-to-square"></i></button>
-        <button class="btn-action-icon danger" onclick="confirmDeleteMovie('${m.id}', '${escapeHtml(m.title)}')"><i class="fa-solid fa-trash-can"></i></button>
+        <button class="btn-action-icon danger" data-id="${escapeHtml(m.id)}" data-title="${escapeHtml(m.title)}" onclick="confirmDeleteMovie(this.dataset.id, this.dataset.title)"><i class="fa-solid fa-trash-can"></i></button>
       </td>
     </tr>
   `).join('');
@@ -817,10 +873,15 @@ function renderSeriesTable(seriesList) {
         <td>⭐ ${s.rating || s.imdbRating || '8.4'}</td>
         <td><i class="fa-solid fa-eye" style="color: #64748b;"></i> ${(s.views || 0).toLocaleString()}</td>
         <td>
-          ${s.isComingSoon || (!s.episodes || s.episodes.length === 0)
-            ? '<span class="badge-tag coming-soon"><i class="fa-solid fa-hourglass-half"></i> Coming Soon</span>'
-            : '<span class="badge-tag permanent"><i class="fa-solid fa-shield-check"></i> Permanent</span>'
-          }
+          ${(() => {
+            const hasEps = (Array.isArray(s.episodes) && s.episodes.length > 0) ||
+              (Array.isArray(s.seasons) && s.seasons.some(sn => Array.isArray(sn.episodes) && sn.episodes.length > 0));
+            if (s.isComingSoon || !hasEps) {
+              return '<span class="badge-tag coming-soon"><i class="fa-solid fa-hourglass-half"></i> Coming Soon</span>';
+            }
+            const isCDN = s.streamUrl && (s.streamUrl.includes('hakunaymatata') || s.streamUrl.includes('moviebox') || s.streamUrl.includes('bcdn'));
+            return `<span class="badge-tag permanent" style="background: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.3);"><i class="fa-solid fa-shield-check"></i> ${isCDN ? 'Permanent (CDN)' : 'Permanent'}</span>`;
+          })()}
         </td>
         <td class="row-actions">
           <button class="btn-sm-secondary" style="margin-right: 6px; color: #00f2fe; border-color: rgba(0, 242, 254, 0.4);" onclick="checkSeriesUpdates('${s.id}')" title="Check &amp; Sync New Released Episodes">
@@ -829,8 +890,9 @@ function renderSeriesTable(seriesList) {
           <button class="btn-sm-primary" style="margin-right: 6px;" onclick="openEpisodesStudio('${s.id}')" title="Episodes Studio">
             <i class="fa-solid fa-clapperboard"></i> Studio
           </button>
-          <button class="btn-action-icon edit" onclick="openEditSeriesModal('${s.id}')"><i class="fa-solid fa-pen-to-square"></i></button>
-          <button class="btn-action-icon danger" onclick="confirmDeleteSeries('${s.id}', '${escapeHtml(s.title)}')"><i class="fa-solid fa-trash-can"></i></button>
+          <button class="btn-action-icon edit" onclick="quickRenameTitle('${s.id}', 'series')" title="Quick Rename Title" style="color:#38bdf8;"><i class="fa-solid fa-i-cursor"></i></button>
+          <button class="btn-action-icon edit" onclick="openEditSeriesModal('${s.id}')" title="Edit Series"><i class="fa-solid fa-pen-to-square"></i></button>
+          <button class="btn-action-icon danger" data-id="${escapeHtml(s.id)}" data-title="${escapeHtml(s.title)}" onclick="confirmDeleteSeries(this.dataset.id, this.dataset.title)"><i class="fa-solid fa-trash-can"></i></button>
         </td>
       </tr>
     `;
@@ -894,6 +956,35 @@ function openAddSeriesModal() {
   document.getElementById('series-modal-title').innerHTML = '<i class="fa-solid fa-tv"></i> Add New Series';
   openModal('series-modal');
 }
+
+async function quickRenameTitle(id, type) {
+  const list = type === 'series' ? (state.series || []) : (state.movies || []);
+  const item = list.find(x => x.id === id);
+  if (!item) return;
+  const nextTitle = prompt(`নতুন টাইটেল লিখুন (${type === 'series' ? 'Series' : 'Movie'}):`, item.title || '');
+  if (!nextTitle || !nextTitle.trim() || nextTitle.trim() === item.title) return;
+  try {
+    const ep = type === 'series' ? 'series' : 'movie';
+    const payload = { ...item, title: nextTitle.trim() };
+    const res = await authFetch(`${API_BASE}/api/admin/${ep}/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const d = await res.json();
+    if (d && d.success) {
+      item.title = nextTitle.trim();
+      showToast(`✅ টাইটেল আপডেট হয়েছে: ${nextTitle.trim()}`);
+      if (type === 'series' && typeof renderSeriesTable === 'function') renderSeriesTable(state.series);
+      else if (typeof renderMoviesTable === 'function') renderMoviesTable(state.movies);
+    } else {
+      showToast(d.error || 'Rename failed', 'error');
+    }
+  } catch (e) {
+    showToast('Rename failed', 'error');
+  }
+}
+window.quickRenameTitle = quickRenameTitle;
 
 function openEditSeriesModal(id) {
   const series = state.series.find(s => s.id === id);
@@ -1514,32 +1605,64 @@ function renderAnnouncements(list) {
     const dislikes = item.dislikes || 0;
     const commentsCount = Array.isArray(item.comments) ? item.comments.length : 0;
     const isPopup = !!item.isPopup;
+    const hasPoll = !!(item.poll && item.poll.enabled && Array.isArray(item.poll.options));
+    const totalVotes = hasPoll ? item.poll.options.reduce((s, o) => s + (Number(o.votes) || 0), 0) : 0;
 
     return `
       <div class="card glass announcement-card">
         ${item.image ? `<img class="announcement-banner" src="${item.image}" alt="">` : ''}
         <div class="announcement-body">
           <div class="announcement-tags-row">
-            <span class="tag-pill">${escapeHtml(item.tag || 'NOTICE')}</span>
+            <span class="tag-pill">${escapeHtml(item.tag || (hasPoll ? 'POLL' : 'NOTICE'))}</span>
             <span class="announcement-date">${formatDate(item.createdAt)}</span>
           </div>
           <h4>${escapeHtml(item.title)}</h4>
-          <p>${escapeHtml(item.message)}</p>
+          ${item.message ? `<p>${escapeHtml(item.message)}</p>` : ''}
+
+          ${hasPoll ? `
+            <div style="margin: 10px 0; padding: 10px 12px; border-radius: 10px; background: rgba(0,242,254,0.06); border: 1px solid rgba(0,242,254,0.2);">
+              <div style="font-size: 12px; font-weight: 700; color: #00f2fe; margin-bottom: 8px; display:flex; justify-content:space-between;">
+                <span><i class="fa-solid fa-square-poll-vertical"></i> ${escapeHtml(item.poll.question || 'Viewer Poll')}</span>
+                <span style="color:#94a3b8; font-weight:600;">${totalVotes} votes</span>
+              </div>
+              ${item.poll.options.map(opt => {
+                const v = Number(opt.votes) || 0;
+                const pct = totalVotes > 0 ? Math.round((v / totalVotes) * 100) : 0;
+                return `
+                  <div style="margin-bottom: 6px;">
+                    <div style="display:flex; justify-content:space-between; font-size:11.5px; color:#e2e8f0; margin-bottom:2px;">
+                      <span>${escapeHtml(opt.text)}</span>
+                      <span style="color:#38bdf8; font-weight:600;">${pct}% (${v})</span>
+                    </div>
+                    <div style="height:6px; border-radius:99px; background:rgba(255,255,255,0.08); overflow:hidden;">
+                      <div style="height:100%; width:${pct}%; background:linear-gradient(90deg,#00f2fe,#4facfe); border-radius:99px;"></div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : ''}
 
           <div class="announcement-reactions-row">
-            <span class="reaction-pill-badge like"><i class="fa-solid fa-thumbs-up"></i> ${likes} Likes</span>
-            <span class="reaction-pill-badge dislike"><i class="fa-solid fa-thumbs-down"></i> ${dislikes} Dislikes</span>
-            <span class="reaction-pill-badge comments" onclick="openNoticeCommentsModal('${item.id}')" title="Click to view all comments">
-              <i class="fa-solid fa-comments"></i> ${commentsCount} Comments
+            ${hasPoll ? `
+              <span class="reaction-pill-badge like" onclick="openPollVotersModal('${item.id}')" style="cursor:pointer; background:rgba(0,242,254,0.14); color:#00f2fe;" title="Click to see who voted for which option">
+                <i class="fa-solid fa-square-poll-vertical"></i> ${totalVotes} Votes (View Voters)
+              </span>
+            ` : `
+              <span class="reaction-pill-badge like"><i class="fa-solid fa-thumbs-up"></i> ${likes} Likes</span>
+              <span class="reaction-pill-badge dislike"><i class="fa-solid fa-thumbs-down"></i> ${dislikes} Dislikes</span>
+            `}
+            <span class="reaction-pill-badge comments" onclick="openNoticeCommentsModal('${item.id}')" title="Click to view & reply to comments">
+              <i class="fa-solid fa-comments"></i> ${commentsCount} Comments${hasPoll ? ' &amp; Reply' : ''}
             </span>
           </div>
         </div>
 
         <div class="announcement-actions-bar">
-          <label class="toggle-control" title="Toggle active popup on v3.2.0 app launch">
+          <label class="toggle-control" title="Toggle active popup on app launch">
             <input type="checkbox" ${isPopup ? 'checked' : ''} onchange="toggleNoticePopup('${item.id}')">
             <span class="toggle-slider"></span>
-            <span class="toggle-label" style="font-size: 11.5px;">${isPopup ? 'Active Popup' : 'Normal Notice'}</span>
+            <span class="toggle-label" style="font-size: 11.5px;">${isPopup ? (hasPoll ? 'Active Poll' : 'Active Popup') : (hasPoll ? 'Closed Poll' : 'Normal Notice')}</span>
           </label>
           <div style="display: flex; gap: 6px;">
             <button class="btn-action-icon edit" onclick="openEditNotificationModal('${item.id}')" title="Edit"><i class="fa-solid fa-pen-to-square"></i></button>
@@ -1551,14 +1674,126 @@ function renderAnnouncements(list) {
   }).join('');
 }
 
+function toggleAdminPollFields(enabled) {
+  const builder = document.getElementById('notif-poll-builder');
+  if (!builder) return;
+  builder.style.display = enabled ? 'block' : 'none';
+  if (enabled) {
+    const listEl = document.getElementById('notif-poll-options-list');
+    if (listEl && listEl.children.length < 2) {
+      renderAdminPollOptions([]);
+    }
+  }
+}
+
+function addAdminPollOptionInput(value = '', optId = '') {
+  const listEl = document.getElementById('notif-poll-options-list');
+  if (!listEl) return;
+  if (listEl.children.length >= 6) {
+    showToast('Maximum 6 poll options allowed', 'error');
+    return;
+  }
+  const idx = listEl.children.length + 1;
+  const row = document.createElement('div');
+  row.className = 'admin-poll-opt-row';
+  row.style.cssText = 'display:flex; gap:8px; align-items:center;';
+  row.innerHTML = `
+    <input type="text" class="admin-poll-opt-input" data-opt-id="${escapeHtml(optId || ('opt_' + Date.now() + '_' + idx))}" value="${escapeHtml(value)}" placeholder="Option ${idx}" style="flex:1;">
+    <button type="button" class="btn-action-icon danger" onclick="this.parentElement.remove()" title="Remove Option"><i class="fa-solid fa-xmark"></i></button>
+  `;
+  listEl.appendChild(row);
+}
+
+function renderAdminPollOptions(options = []) {
+  const listEl = document.getElementById('notif-poll-options-list');
+  if (!listEl) return;
+  listEl.innerHTML = '';
+  const items = Array.isArray(options) && options.length >= 2 ? options : [{ text: '' }, { text: '' }];
+  items.slice(0, 6).forEach((o, i) => addAdminPollOptionInput(o.text || '', o.id || `opt_${i + 1}`));
+}
+
+window.toggleAdminPollFields = toggleAdminPollFields;
+window.addAdminPollOptionInput = addAdminPollOptionInput;
+
+function openPollVotersModal(notifId) {
+  const notif = (state.announcements || []).find(n => n.id === notifId);
+  if (!notif || !notif.poll) return;
+
+  const titleEl = document.getElementById('poll-voters-modal-title');
+  if (titleEl) titleEl.innerHTML = `<i class="fa-solid fa-square-poll-vertical" style="color:#00f2fe;"></i> Voters: ${escapeHtml(notif.poll.question || notif.title || 'Poll')}`;
+
+  const opts = Array.isArray(notif.poll.options) ? notif.poll.options : [];
+  const optMap = {};
+  opts.forEach(o => { optMap[o.id] = o.text; });
+
+  const userVotes = (notif.poll.userVotes && typeof notif.poll.userVotes === 'object') ? notif.poll.userVotes : {};
+  const entries = Object.entries(userVotes).map(([uid, val]) => {
+    const optId = typeof val === 'string' ? val : val?.optionId;
+    const uName = typeof val === 'object' && val?.userName ? val.userName : 'Viewer';
+    const at = typeof val === 'object' && val?.at ? val.at : '';
+    return { uid, uName, optId, optText: optMap[optId] || optId || 'Unknown', at };
+  }).sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0));
+
+  const sumEl = document.getElementById('poll-voters-summary');
+  if (sumEl) {
+    sumEl.innerHTML = `<div style="display:flex; flex-wrap:wrap; gap:8px;">` + opts.map(o =>
+      `<span style="padding:4px 10px; border-radius:99px; background:rgba(0,242,254,0.12); border:1px solid rgba(0,242,254,0.28); color:#e2e8f0; font-size:12px;">${escapeHtml(o.text)}: <strong style="color:#00f2fe;">${Number(o.votes) || 0}</strong></span>`
+    ).join('') + `</div>`;
+  }
+
+  const tbody = document.getElementById('poll-voters-tbody');
+  if (tbody) {
+    if (entries.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="3" style="text-align:center; padding:24px; color:#94a3b8;">No votes recorded yet.</td></tr>';
+    } else {
+      tbody.innerHTML = entries.map(e => `
+        <tr>
+          <td style="color:#fff; font-weight:600;">${escapeHtml(e.uName)} <span style="color:#64748b; font-size:11px;">(${escapeHtml(e.uid)})</span></td>
+          <td><span style="padding:3px 10px; border-radius:99px; background:rgba(56,189,248,0.16); color:#38bdf8; font-size:12px; font-weight:600;">${escapeHtml(e.optText)}</span></td>
+          <td style="font-size:11.5px; color:#94a3b8;">${e.at ? new Date(e.at).toLocaleString() : '—'}</td>
+        </tr>
+      `).join('');
+    }
+  }
+
+  openModal('poll-voters-modal');
+}
+window.openPollVotersModal = openPollVotersModal;
+
 function openAddNotificationModal() {
   document.getElementById('notification-form').reset();
   document.getElementById('notif-id').value = '';
   document.getElementById('notif-tag').value = 'NOTICE';
   document.getElementById('notif-ispopup').checked = true;
+  const pollChk = document.getElementById('notif-poll-enabled');
+  if (pollChk) pollChk.checked = false;
+  const pollQ = document.getElementById('notif-poll-question');
+  if (pollQ) pollQ.value = '';
+  renderAdminPollOptions([]);
+  toggleAdminPollFields(false);
+  const subBtn = document.getElementById('notif-submit-btn');
+  if (subBtn) subBtn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Publish Notice';
   document.getElementById('notification-modal-title').innerHTML = '<i class="fa-solid fa-bullhorn"></i> Create In-App Popup Notice';
   openModal('notification-modal');
 }
+
+function openAddPollModal() {
+  document.getElementById('notification-form').reset();
+  document.getElementById('notif-id').value = '';
+  document.getElementById('notif-tag').value = 'POLL';
+  document.getElementById('notif-ispopup').checked = true;
+  const pollChk = document.getElementById('notif-poll-enabled');
+  if (pollChk) pollChk.checked = true;
+  const pollQ = document.getElementById('notif-poll-question');
+  if (pollQ) pollQ.value = '';
+  renderAdminPollOptions([]);
+  toggleAdminPollFields(true);
+  const subBtn = document.getElementById('notif-submit-btn');
+  if (subBtn) subBtn.innerHTML = '<i class="fa-solid fa-square-poll-vertical"></i> Publish Poll';
+  document.getElementById('notification-modal-title').innerHTML = '<i class="fa-solid fa-square-poll-vertical" style="color:#00f2fe;"></i> Create In-App Poll';
+  openModal('notification-modal');
+}
+window.openAddPollModal = openAddPollModal;
 
 function openEditNotificationModal(id) {
   const notif = state.announcements.find(n => n.id === id);
@@ -1573,6 +1808,14 @@ function openEditNotificationModal(id) {
   document.getElementById('notif-link').value = notif.link || '';
   document.getElementById('notif-ispopup').checked = !!notif.isPopup;
 
+  const pollEnabled = !!(notif.poll && notif.poll.enabled && Array.isArray(notif.poll.options) && notif.poll.options.length >= 2);
+  const pollChk = document.getElementById('notif-poll-enabled');
+  if (pollChk) pollChk.checked = pollEnabled;
+  const pollQ = document.getElementById('notif-poll-question');
+  if (pollQ) pollQ.value = pollEnabled ? (notif.poll.question || '') : '';
+  renderAdminPollOptions(pollEnabled ? notif.poll.options : []);
+  toggleAdminPollFields(pollEnabled);
+
   document.getElementById('notification-modal-title').innerHTML = '<i class="fa-solid fa-pen-to-square"></i> Edit Popup Notice';
   openModal('notification-modal');
 }
@@ -1580,6 +1823,22 @@ function openEditNotificationModal(id) {
 async function handleNotificationSubmit(e) {
   e.preventDefault();
   const id = document.getElementById('notif-id').value.trim();
+  const pollEnabled = !!document.getElementById('notif-poll-enabled')?.checked;
+  let poll = null;
+  if (pollEnabled) {
+    const q = (document.getElementById('notif-poll-question')?.value || '').trim();
+    const opts = Array.from(document.querySelectorAll('#notif-poll-options-list .admin-poll-opt-input'))
+      .map((inp, idx) => ({
+        id: inp.dataset.optId || `opt_${idx + 1}`,
+        text: inp.value.trim()
+      }))
+      .filter(o => o.text.length > 0);
+    if (opts.length < 2) {
+      showToast('Please enter at least 2 poll options', 'error');
+      return;
+    }
+    poll = { enabled: true, question: q, options: opts };
+  }
   const payload = {
     id: id || `notif_${Date.now()}`,
     title: document.getElementById('notif-title').value.trim(),
@@ -1588,6 +1847,7 @@ async function handleNotificationSubmit(e) {
     image: document.getElementById('notif-image').value.trim(),
     linkText: document.getElementById('notif-linktext').value.trim(),
     link: document.getElementById('notif-link').value.trim(),
+    poll,
     isPopup: document.getElementById('notif-ispopup').checked,
     active: true
   };
@@ -1638,6 +1898,339 @@ async function confirmDeleteNotification(id, title) {
     }
   } catch (err) {
     showToast(err.message, 'error');
+  }
+}
+
+// ============================================================
+// RUNNING NOTICE (BREAKING NEWS MARQUEE TICKER) MANAGEMENT
+// ============================================================
+
+async function loadRunningNotices() {
+  const tbody = document.getElementById('running-notices-tbody');
+  if (tbody) {
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding: 24px; color: #94a3b8;"><i class="fa-solid fa-spinner fa-spin"></i> Loading running notices...</td></tr>';
+  }
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/running-notices`);
+    const data = await res.json();
+    state.runningNotices = (data && data.notices) || [];
+    renderRunningNotices(state.runningNotices);
+  } catch (err) {
+    if (tbody) {
+      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding: 24px; color: #ef4444;">Failed to load running notices.</td></tr>';
+    }
+  }
+}
+
+function renderRunningNotices(list) {
+  const tbody = document.getElementById('running-notices-tbody');
+  const countBadge = document.getElementById('running-notices-total-badge');
+  const previewContainer = document.getElementById('active-running-notice-preview');
+  const navBadge = document.getElementById('badge-running-active');
+
+  if (countBadge) {
+    countBadge.innerText = `${list.length} Notices`;
+  }
+
+  const activeNotice = list.find(n => n.isActive === true);
+
+  if (navBadge) {
+    navBadge.style.display = activeNotice ? 'inline-block' : 'none';
+  }
+
+  // Render preview card
+  if (previewContainer) {
+    if (activeNotice) {
+      previewContainer.innerHTML = `
+        <div style="background: rgba(220, 38, 38, 0.15); border: 1px solid rgba(220, 38, 38, 0.4); border-radius: 12px; padding: 14px 18px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+            <strong style="color: #ffffff; font-size: 15px;">${escapeHtml(activeNotice.title)}</strong>
+            <span style="font-size: 11.5px; color: #fca5a5;">${formatDate(activeNotice.createdAt)}</span>
+          </div>
+          <div style="background: rgba(0,0,0,0.3); border-left: 3px solid #ef4444; padding: 8px 12px; border-radius: 6px; font-size: 13px; color: #fecaca; margin-bottom: 8px; font-family: monospace;">
+            <i class="fa-solid fa-bullhorn" style="margin-right: 6px; color: #ef4444;"></i>${escapeHtml(activeNotice.tickerText)}
+          </div>
+          ${activeNotice.content ? `<p style="font-size: 13px; color: #cbd5e1; margin: 0; line-height: 1.5; white-space: pre-wrap;">${escapeHtml(activeNotice.content)}</p>` : ''}
+        </div>
+      `;
+    } else {
+      previewContainer.innerHTML = `
+        <div style="text-align: center; padding: 16px; color: #94a3b8;">
+          <i class="fa-solid fa-bell-slash" style="font-size: 20px; margin-bottom: 6px; display: block; opacity: 0.5;"></i>
+          <span>No running notice is currently active on the ticker. Toggle one active below.</span>
+        </div>
+      `;
+    }
+  }
+
+  if (!tbody) return;
+
+  if (!list || list.length === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="5" style="text-align: center; padding: 36px 16px; color: #94a3b8;">
+          <p style="margin-bottom: 12px; font-size: 14px;">No running notices created yet.</p>
+          <button class="btn-primary" onclick="openNewRunningNoticeModal()" style="background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);">
+            <i class="fa-solid fa-plus"></i> Create First Running Notice
+          </button>
+        </td>
+      </tr>
+    `;
+    return;
+  }
+
+  tbody.innerHTML = list.map(item => {
+    const isActive = !!item.isActive;
+    return `
+      <tr style="${isActive ? 'background: rgba(239, 68, 68, 0.08);' : ''}">
+        <td style="text-align: center; vertical-align: middle;">
+          <label style="cursor: pointer; display: inline-flex; align-items: center; justify-content: center;">
+            <input type="checkbox" ${isActive ? 'checked' : ''} onchange="toggleRunningNoticeActive('${item.id}', this.checked)" style="width: 18px; height: 18px; accent-color: #ef4444; cursor: pointer;">
+          </label>
+        </td>
+        <td style="vertical-align: middle;">
+          <strong style="color: #ffffff; font-size: 13.5px; display: block;">${escapeHtml(item.title)}</strong>
+          ${isActive ? '<span style="display: inline-block; font-size: 10.5px; font-weight: 800; background: #dc2626; color: #fff; padding: 1px 6px; border-radius: 4px; margin-top: 3px;">ACTIVE ON TICKER</span>' : ''}
+        </td>
+        <td style="vertical-align: middle; color: #e2e8f0; font-size: 13px;">
+          <div style="max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+            ${escapeHtml(item.tickerText)}
+          </div>
+          ${item.content ? `<small style="color: #94a3b8; font-size: 11.5px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(item.content)}</small>` : ''}
+        </td>
+        <td style="vertical-align: middle; color: #94a3b8; font-size: 12.5px;">
+          ${formatDate(item.createdAt)}
+        </td>
+        <td style="text-align: right; vertical-align: middle;">
+          <div style="display: flex; align-items: center; justify-content: flex-end; gap: 6px;">
+            <button class="btn-sm-secondary" onclick="openRunningNoticeCommentsModal('${item.id}')" title="View &amp; Reply Comments" style="padding: 6px 10px; border-radius: 6px; background: rgba(56,189,248,0.18); color: #38bdf8; border: 1px solid rgba(56,189,248,0.3); cursor: pointer;">
+              <i class="fa-solid fa-comments"></i> ${Array.isArray(item.comments) ? item.comments.length : 0}
+            </button>
+            <button class="btn-sm-secondary" onclick="openEditRunningNoticeModal('${item.id}')" title="Edit Notice" style="padding: 6px 10px; border-radius: 6px; background: rgba(255,255,255,0.08); color: #fff; border: none; cursor: pointer;">
+              <i class="fa-solid fa-pen-to-square"></i>
+            </button>
+            <button class="btn-sm-danger" onclick="deleteRunningNotice('${item.id}')" title="Delete Notice" style="padding: 6px 10px; border-radius: 6px; background: rgba(239,68,68,0.2); color: #fca5a5; border: 1px solid rgba(239,68,68,0.3); cursor: pointer;">
+              <i class="fa-solid fa-trash"></i>
+            </button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function openRunningNoticeCommentsModal(noticeId) {
+  const notice = (state.runningNotices || []).find(n => n.id === noticeId);
+  if (!notice) return;
+  let modal = document.getElementById('running-notice-comments-modal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'running-notice-comments-modal';
+    modal.className = 'modal-overlay';
+    modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.75);display:none;align-items:center;justify-content:center;z-index:9999;padding:16px;';
+    modal.innerHTML = `
+      <div class="glass" style="width:100%;max-width:600px;max-height:85vh;overflow-y:auto;border-radius:16px;padding:20px;border:1px solid rgba(255,255,255,0.12);background:#0f172a;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+          <h3 id="rnCommentsModalTitle" style="margin:0;color:#fff;font-size:16px;">Running Notice Comments</h3>
+          <button onclick="document.getElementById('running-notice-comments-modal').style.display='none'" style="background:none;border:none;color:#94a3b8;font-size:20px;cursor:pointer;">&times;</button>
+        </div>
+        <div id="rnCommentsModalBody"></div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+  }
+  document.getElementById('rnCommentsModalTitle').textContent = `Comments: ${notice.title || 'Running Notice'}`;
+  renderRunningNoticeCommentsModalBody(notice);
+  modal.style.display = 'flex';
+}
+window.openRunningNoticeCommentsModal = openRunningNoticeCommentsModal;
+
+function renderRunningNoticeCommentsModalBody(notice) {
+  const body = document.getElementById('rnCommentsModalBody');
+  if (!body) return;
+  const comments = Array.isArray(notice.comments) ? notice.comments : [];
+  if (comments.length === 0) {
+    body.innerHTML = '<div style="text-align:center;padding:30px;color:#94a3b8;">No comments on this running notice yet.</div>';
+    return;
+  }
+  body.innerHTML = comments.slice().reverse().map(c => {
+    const repliesHtml = Array.isArray(c.replies) && c.replies.length > 0
+      ? c.replies.map(r => `
+          <div style="margin-top:6px;padding:7px 10px;border-radius:8px;background:rgba(0,242,254,0.1);border-left:3px solid #00f2fe;">
+            <div style="font-size:11px;color:#00f2fe;font-weight:700;">${escapeHtml(r.author || 'FOBS TV Admin')} <span style="color:#64748b;font-weight:400;">• ${formatDate(r.createdAt)}</span></div>
+            <div style="font-size:12.5px;color:#f1f5f9;margin-top:2px;">${escapeHtml(r.text || '')}</div>
+          </div>
+        `).join('')
+      : '';
+    return `
+      <div style="padding:12px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);margin-bottom:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong style="color:#38bdf8;font-size:13px;">${escapeHtml(c.name || 'FOBS Member')}</strong>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="font-size:11px;color:#64748b;">${formatDate(c.createdAt)}</span>
+            <button onclick="deleteRunningNoticeAdminComment('${notice.id}','${c.id}')" style="background:rgba(239,68,68,0.18);color:#f87171;border:none;border-radius:5px;padding:3px 7px;cursor:pointer;font-size:11px;" title="Delete"><i class="fa-solid fa-trash"></i></button>
+          </div>
+        </div>
+        <div style="color:#e2e8f0;font-size:13px;margin:6px 0;">${escapeHtml(c.text || '')}</div>
+        ${repliesHtml}
+        <div style="display:flex;gap:8px;margin-top:8px;">
+          <input type="text" id="rn-reply-input-${c.id}" placeholder="Write admin reply..." style="flex:1;padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.14);background:rgba(15,23,42,0.8);color:#fff;font-size:12.5px;" />
+          <button onclick="sendRunningNoticeCommentReply('${notice.id}','${c.id}')" class="btn-primary" style="padding:6px 12px;font-size:12px;">Reply</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+async function sendRunningNoticeCommentReply(noticeId, commentId) {
+  const input = document.getElementById(`rn-reply-input-${commentId}`);
+  const replyText = input ? input.value.trim() : '';
+  if (!replyText) { showToast('Please type a reply message', 'warning'); return; }
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/running-notices/${encodeURIComponent(noticeId)}/comments/${encodeURIComponent(commentId)}/reply`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reply: replyText, author: 'FOBS TV Admin' })
+    });
+    const data = await res.json();
+    if (data.success) {
+      showToast('Running notice reply sent!');
+      const notice = (state.runningNotices || []).find(n => n.id === noticeId);
+      if (notice && Array.isArray(notice.comments)) {
+        const c = notice.comments.find(x => x.id === commentId);
+        if (c) {
+          if (!Array.isArray(c.replies)) c.replies = [];
+          c.replies.push(data.reply);
+          renderRunningNoticeCommentsModalBody(notice);
+        }
+      }
+    } else {
+      showToast(data.error || 'Failed to reply', 'error');
+    }
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+window.sendRunningNoticeCommentReply = sendRunningNoticeCommentReply;
+
+async function deleteRunningNoticeAdminComment(noticeId, commentId) {
+  if (!confirm('Delete this comment?')) return;
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/running-notices/${encodeURIComponent(noticeId)}/comments/${encodeURIComponent(commentId)}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (data.success) {
+      showToast('Comment deleted');
+      const notice = (state.runningNotices || []).find(n => n.id === noticeId);
+      if (notice && Array.isArray(notice.comments)) {
+        notice.comments = notice.comments.filter(x => x.id !== commentId);
+        renderRunningNoticeCommentsModalBody(notice);
+        renderRunningNotices(state.runningNotices);
+      }
+    }
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+window.deleteRunningNoticeAdminComment = deleteRunningNoticeAdminComment;
+
+function openNewRunningNoticeModal() {
+  const form = document.getElementById('running-notice-form');
+  if (form) form.reset();
+  document.getElementById('rn-id').value = '';
+  document.getElementById('rn-is-active').checked = true;
+  document.getElementById('running-notice-modal-title').innerHTML = '<i class="fa-solid fa-newspaper" style="color: #ef4444;"></i> Create Running Notice';
+  openModal('running-notice-modal');
+}
+
+function openEditRunningNoticeModal(id) {
+  const notice = (state.runningNotices || []).find(n => n.id === id);
+  if (!notice) return;
+
+  document.getElementById('rn-id').value = notice.id;
+  document.getElementById('rn-title').value = notice.title || '';
+  document.getElementById('rn-ticker-text').value = notice.tickerText || '';
+  document.getElementById('rn-content').value = notice.content || notice.details || '';
+  document.getElementById('rn-is-active').checked = !!notice.isActive;
+  document.getElementById('running-notice-modal-title').innerHTML = '<i class="fa-solid fa-pen-to-square" style="color: #ef4444;"></i> Edit Running Notice';
+  openModal('running-notice-modal');
+}
+
+async function handleSaveRunningNotice(e) {
+  e.preventDefault();
+  const id = document.getElementById('rn-id').value.trim();
+  const title = document.getElementById('rn-title').value.trim();
+  const tickerText = document.getElementById('rn-ticker-text').value.trim();
+  const content = document.getElementById('rn-content').value.trim();
+  const isActive = document.getElementById('rn-is-active').checked;
+
+  if (!title || !tickerText) {
+    showToast('Title and Ticker Headline are required', 'error');
+    return;
+  }
+
+  const payload = {
+    id: id || undefined,
+    title,
+    tickerText,
+    content,
+    isActive
+  };
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/running-notices`, {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (data && data.success) {
+      showToast('Running Notice saved successfully!');
+      closeModal('running-notice-modal');
+      loadRunningNotices();
+    } else {
+      showToast(data.error || 'Failed to save notice', 'error');
+    }
+  } catch (err) {
+    showToast('Error saving notice: ' + err.message, 'error');
+  }
+}
+
+async function toggleRunningNoticeActive(id, forcedStatus) {
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/running-notices/${id}/toggle`, {
+      method: 'PATCH',
+      body: JSON.stringify({ isActive: forcedStatus })
+    });
+    const data = await res.json();
+    if (data && data.success) {
+      showToast(forcedStatus ? 'Notice set as active on ticker!' : 'Notice deactivated.');
+      loadRunningNotices();
+    } else {
+      showToast(data.error || 'Failed to toggle status', 'error');
+      loadRunningNotices();
+    }
+  } catch (err) {
+    showToast('Error updating status: ' + err.message, 'error');
+    loadRunningNotices();
+  }
+}
+
+async function deleteRunningNotice(id) {
+  if (!confirm('Are you sure you want to delete this running notice?')) return;
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/running-notices/${id}`, {
+      method: 'DELETE'
+    });
+    const data = await res.json();
+    if (data && data.success) {
+      showToast('Notice deleted successfully.');
+      loadRunningNotices();
+    } else {
+      showToast(data.error || 'Failed to delete notice', 'error');
+    }
+  } catch (err) {
+    showToast('Error deleting notice: ' + err.message, 'error');
   }
 }
 
@@ -1993,11 +2586,11 @@ async function confirmDeleteMediaComment(mediaId, commentId) {
 }
 
 // ============================================================
-// v3.2.0 APP AUDIENCE & ACTIVE DEVICES
+// v3.3.4 APP AUDIENCE & ACTIVE DEVICES
 // ============================================================
 
-let userAudienceFilter = 'all';
-let userVersionFilter = 'all'; // Default to ALL versions so every single member is visible!
+let userAudienceFilter = 'registered';
+let userVersionFilter = '3.3.4'; // Default to v3.3.4 & Registered Members
 
 function setUserVersionFilter(ver) {
   userVersionFilter = ver;
@@ -2031,10 +2624,10 @@ function getUserCategory(u) {
 
 function updateUserStatsCounts() {
   let list = state.users || [];
-  if (userVersionFilter === '3.2.0') {
-    list = list.filter(u => u.appVersion === '3.2.0' || (u.appVersion && u.appVersion.includes('3.2.0')));
+  if (userVersionFilter === '3.3.4') {
+    list = list.filter(u => u.appVersion === '3.3.4' || (u.appVersion && u.appVersion.includes('3.3.4')));
   } else if (userVersionFilter === 'older') {
-    list = list.filter(u => !(u.appVersion === '3.2.0' || (u.appVersion && u.appVersion.includes('3.2.0'))));
+    list = list.filter(u => !(u.appVersion === '3.3.4' || (u.appVersion && u.appVersion.includes('3.3.4'))));
   }
 
   const appCount = list.filter(u => getUserCategory(u) === 'app').length;
@@ -2056,11 +2649,23 @@ function updateUserStatsCounts() {
   if (document.getElementById('chip-count-exe')) document.getElementById('chip-count-exe').innerText = exeCount;
   if (document.getElementById('chip-count-registered')) document.getElementById('chip-count-registered').innerText = regCount;
   if (document.getElementById('chip-count-online')) document.getElementById('chip-count-online').innerText = onlineCount;
+
+  // Sync mobile category dropdown options
+  const mSelect = document.getElementById('users-mobile-category-select');
+  if (mSelect) {
+    const opts = mSelect.options;
+    if (opts[0]) opts[0].text = `🌐 All Audience (${list.length})`;
+    if (opts[1]) opts[1].text = `📱 Mobile App (${appCount})`;
+    if (opts[2]) opts[2].text = `📺 Android TV (${tvCount})`;
+    if (opts[3]) opts[3].text = `💻 Windows PC (${exeCount})`;
+    if (opts[4]) opts[4].text = `🛡️ Members (${regCount})`;
+    if (opts[5]) opts[5].text = `🟢 Online Now (${onlineCount})`;
+  }
 }
 
 async function loadUsers() {
   const tbody = document.getElementById('users-tbody');
-  tbody.innerHTML = '<tr><td colspan="9" class="text-center">Loading v3.2.0 audience...</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="9" class="text-center">Loading v3.3.4 audience...</td></tr>';
 
   try {
     const res = await authFetch(`${API_BASE}/api/admin/users`);
@@ -2070,27 +2675,129 @@ async function loadUsers() {
     updateUserStatsCounts();
     filterUsersTable();
   } catch (err) {
-    tbody.innerHTML = '<tr><td colspan="9" class="text-center error-text">Failed to load v3.2.0 audience.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="9" class="text-center error-text">Failed to load v3.3.4 audience.</td></tr>';
   }
 }
+
+let usersCurrentPage = 1;
+const USERS_PAGE_SIZE = 10;
+
+function changeUsersPage(delta) {
+  usersCurrentPage += delta;
+  if (usersCurrentPage < 1) usersCurrentPage = 1;
+  filterUsersTable(false);
+}
+window.changeUsersPage = changeUsersPage;
+
+function toggleUserRowDetails(userId) {
+  const drawer = document.getElementById(`drawer-${userId}`);
+  const btn = document.getElementById(`btn-toggle-${userId}`);
+  if (!drawer) return;
+  const isHidden = (drawer.style.display === 'none' || !drawer.style.display);
+  drawer.style.display = isHidden ? 'block' : 'none';
+  if (btn) {
+    const icon = btn.querySelector('i');
+    if (icon) icon.style.transform = isHidden ? 'rotate(180deg)' : 'rotate(0deg)';
+  }
+}
+window.toggleUserRowDetails = toggleUserRowDetails;
+
+function toggleUserActionDropdown(event, userId) {
+  if (event) {
+    event.stopPropagation();
+    event.preventDefault();
+  }
+  const menu = document.getElementById(`user-actions-menu-${userId}`);
+  if (!menu) return;
+  const isAlreadyActive = menu.classList.contains('active');
+  closeAllUserActionDropdowns();
+  if (!isAlreadyActive) {
+    const btn = event ? (event.currentTarget || event.target) : null;
+    if (btn && btn.getBoundingClientRect) {
+      const rect = btn.getBoundingClientRect();
+      if (rect.bottom + 230 > window.innerHeight) {
+        menu.classList.add('dropup');
+      } else {
+        menu.classList.remove('dropup');
+      }
+    }
+    menu.classList.add('active');
+  }
+}
+window.toggleUserActionDropdown = toggleUserActionDropdown;
+
+function closeAllUserActionDropdowns() {
+  document.querySelectorAll('.user-actions-dropdown-menu.active').forEach(m => {
+    m.classList.remove('active');
+  });
+}
+window.closeAllUserActionDropdowns = closeAllUserActionDropdowns;
+
+// Global outside-click dismiss for user action menus
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.user-action-dropdown-wrap')) {
+    closeAllUserActionDropdowns();
+  }
+});
+
+function handleUserAction(action, userId) {
+  closeAllUserActionDropdowns();
+  if (action === 'history') {
+    openUserHistoryModal(userId);
+  } else if (action === 'alert') {
+    openSendUserAlertModal(userId);
+  } else if (action === 'email') {
+    adminEditUserEmail(userId);
+  } else if (action === 'block') {
+    confirmToggleBlockUser(userId);
+  } else if (action === 'copy') {
+    const u = (state.users || []).find(x => String(x.id) === String(userId) || String(x.googleId) === String(userId)) || {};
+    const textToCopy = (u.email && u.email.includes('@') && u.email !== 'Google User')
+      ? u.email
+      : (u.ip || u.id || u.googleId || userId);
+    copyToClipboard(textToCopy);
+  }
+}
+window.handleUserAction = handleUserAction;
+
+function getUserCategoryLabel(u) {
+  const cat = getUserCategory(u);
+  if (cat === 'exe') return '<i class="fa-brands fa-windows" style="color: #c084fc;"></i> EXE';
+  if (cat === 'tv') return '<i class="fa-solid fa-tv" style="color: #fbbf24;"></i> TV';
+  return '<i class="fa-brands fa-android" style="color: #38bdf8;"></i> App';
+}
+window.getUserCategoryLabel = getUserCategoryLabel;
 
 function setUserAudienceFilter(type) {
   userAudienceFilter = type;
   document.querySelectorAll('#tab-users .btn-filter-chip').forEach(btn => btn.classList.remove('active'));
   const activeBtn = document.getElementById(`chip-users-${type}`);
   if (activeBtn) activeBtn.classList.add('active');
-  filterUsersTable();
+  const mSelect = document.getElementById('users-mobile-category-select');
+  if (mSelect && mSelect.value !== type) mSelect.value = type;
+  filterUsersTable(true);
 }
 
-function filterUsersTable() {
+function setUserVersionFilter(val) {
+  userVersionFilter = val;
+  const dSelect = document.getElementById('users-version-filter');
+  const mSelect = document.getElementById('users-mobile-version-select');
+  if (dSelect && dSelect.value !== val) dSelect.value = val;
+  if (mSelect && mSelect.value !== val) mSelect.value = val;
+  filterUsersTable(true);
+}
+window.setUserVersionFilter = setUserVersionFilter;
+
+function filterUsersTable(resetPage = true) {
+  if (resetPage) usersCurrentPage = 1;
   const query = (document.getElementById('users-search-input')?.value || '').trim().toLowerCase();
   const filtered = (state.users || []).filter(u => {
     // Version filter
-    if (userVersionFilter === '3.2.0') {
-      const isV320 = u.appVersion === '3.2.0' || (u.appVersion && u.appVersion.includes('3.2.0'));
+    if (userVersionFilter === '3.3.4') {
+      const isV320 = u.appVersion === '3.3.4' || (u.appVersion && u.appVersion.includes('3.3.4'));
       if (!isV320) return false;
     } else if (userVersionFilter === 'older') {
-      const isV320 = u.appVersion === '3.2.0' || (u.appVersion && u.appVersion.includes('3.2.0'));
+      const isV320 = u.appVersion === '3.3.4' || (u.appVersion && u.appVersion.includes('3.3.4'));
       if (isV320) return false;
     }
 
@@ -2098,7 +2805,10 @@ function filterUsersTable() {
     if (userAudienceFilter === 'app' && getUserCategory(u) !== 'app') return false;
     if (userAudienceFilter === 'tv' && getUserCategory(u) !== 'tv') return false;
     if (userAudienceFilter === 'exe' && getUserCategory(u) !== 'exe') return false;
-    if (userAudienceFilter === 'registered' && u.type !== 'Registered Member') return false;
+    if (userAudienceFilter === 'registered') {
+      const isReg = u.type === 'Registered Member' || (u.email && u.email.includes('@') && u.email !== 'Google User' && !u.email.includes('@placeholder.'));
+      if (!isReg) return false;
+    }
     if (userAudienceFilter === 'devices' && u.type === 'Registered Member') return false;
     if (userAudienceFilter === 'online' && !u.isOnline && u.status !== 'Online Now') return false;
 
@@ -2106,6 +2816,7 @@ function filterUsersTable() {
     if (!query) return true;
     return (u.name && u.name.toLowerCase().includes(query)) ||
       (u.id && String(u.id).toLowerCase().includes(query)) ||
+      (u.googleId && String(u.googleId).toLowerCase().includes(query)) ||
       (u.email && u.email.toLowerCase().includes(query)) ||
       (u.ip && u.ip.toLowerCase().includes(query)) ||
       (u.deviceModel && u.deviceModel.toLowerCase().includes(query)) ||
@@ -2118,20 +2829,44 @@ function filterUsersTable() {
 
 function renderUsersTable(usersList) {
   const tbody = document.getElementById('users-tbody');
+  const paginationBar = document.getElementById('users-pagination-bar');
+  const paginationInfo = document.getElementById('users-pagination-info');
+  const pageIndicator = document.getElementById('users-page-indicator');
+  const btnPrev = document.getElementById('btn-users-prev');
+  const btnNext = document.getElementById('btn-users-next');
+
   if (!usersList || usersList.length === 0) {
     let emptyMsg = 'No audience records matching this filter.';
     if (userAudienceFilter === 'app') emptyMsg = 'No Mobile App audience found on this filter.';
     else if (userAudienceFilter === 'tv') emptyMsg = 'No Android TV audience found on this filter.';
     else if (userAudienceFilter === 'exe') emptyMsg = 'No Windows PC (EXE) audience found on this filter.';
-    else if (userAudienceFilter === 'registered') emptyMsg = 'No registered Google accounts found on v3.2.0.';
+    else if (userAudienceFilter === 'registered') emptyMsg = 'No registered Google accounts found on v3.3.4.';
     else if (userAudienceFilter === 'online') emptyMsg = 'No users online in the last 10 minutes.';
     tbody.innerHTML = `<tr><td colspan="9" class="text-center" style="padding: 36px; color: #64748b;">${emptyMsg}</td></tr>`;
+    if (paginationBar) paginationBar.style.display = 'none';
     return;
   }
 
-  tbody.innerHTML = usersList.map(u => {
-    const isOnline = u.isOnline || u.status === 'Online Now';
-    const isReg = u.type === 'Registered Member' || u.type === 'Linked Member Device';
+  const total = usersList.length;
+  const totalPages = Math.ceil(total / USERS_PAGE_SIZE) || 1;
+  if (usersCurrentPage > totalPages) usersCurrentPage = totalPages;
+  if (usersCurrentPage < 1) usersCurrentPage = 1;
+
+  const startIdx = (usersCurrentPage - 1) * USERS_PAGE_SIZE;
+  const endIdx = Math.min(startIdx + USERS_PAGE_SIZE, total);
+  const pagedList = usersList.slice(startIdx, endIdx);
+
+  if (paginationBar) {
+    paginationBar.style.display = 'flex';
+    if (paginationInfo) paginationInfo.textContent = `Showing ${startIdx + 1}–${endIdx} of ${total} audience records`;
+    if (pageIndicator) pageIndicator.textContent = `Page ${usersCurrentPage} of ${totalPages}`;
+    if (btnPrev) btnPrev.disabled = (usersCurrentPage <= 1);
+    if (btnNext) btnNext.disabled = (usersCurrentPage >= totalPages);
+  }
+
+  tbody.innerHTML = pagedList.map(u => {
+    const isOnline = Boolean(u.isOnline || u.status === 'Online Now');
+    const isReg = u.type === 'Registered Member' || u.type === 'App Member';
     const hasEmail = Boolean(u.email && u.email.includes('@') && u.email !== 'Google User' && !u.email.includes('@placeholder.'));
     const displayEmail = hasEmail ? u.email : '';
     const rawIp = u.ip || (u.email && (u.email.includes('.') && !u.email.includes('@')) ? u.email.replace('IP: ', '') : '');
@@ -2151,14 +2886,114 @@ function renderUsersTable(usersList) {
            ${isOnline ? '<span class="pulse-dot-green" style="position: absolute; bottom: 0; right: 0; border: 1.5px solid #0f172a;"></span>' : ''}
          </div>`;
 
+    const devicesCount = u.linkedDevices ? u.linkedDevices.length : (u.devicesCount || 1);
+    const rawVer = u.appVersion || u.version || '3.3.4';
+    const cleanVer = String(rawVer).startsWith('v') ? rawVer : ('v' + rawVer);
+    const isV320 = String(rawVer).includes('3.3.4');
+    const safeUserId = String(u.id || u.googleId || '').replace(/['"]/g, '');
+
     return `
-      <tr>
-        <td>
+      <tr id="user-row-${escapeHtml(safeUserId)}" class="user-data-row">
+        <!-- MOBILE CARD VIEW (Active on screens <= 768px) -->
+        <td class="user-mobile-card-td" colspan="9">
+          <div class="user-mobile-card-header" onclick="toggleUserRowDetails('${escapeHtml(safeUserId)}')">
+            <div style="display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1;">
+              ${avatarHtml}
+              <div style="min-width: 0; flex: 1;">
+                <div class="table-title-bold" style="font-size: 13.5px; color: ${isReg ? '#f8fafc' : '#e2e8f0'}; display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                  <span style="overflow: hidden; text-overflow: ellipsis;">${escapeHtml(displayName)}</span>
+                  ${u.isBlocked ? '<span style="font-size: 9px; background: rgba(239, 68, 68, 0.2); color: #f87171; padding: 1px 5px; border-radius: 4px; font-weight: 800;">BANNED</span>' : ''}
+                </div>
+                <div style="display: flex; align-items: center; gap: 6px; margin-top: 3px; flex-wrap: wrap;">
+                  <span class="badge-tag" style="background: ${isV320 ? 'rgba(34, 197, 94, 0.15)' : 'rgba(234, 179, 8, 0.15)'}; color: ${isV320 ? '#4ade80' : '#facc15'}; border: 1px solid ${isV320 ? 'rgba(34, 197, 94, 0.35)' : 'rgba(234, 179, 8, 0.35)'}; font-size: 10px; padding: 1px 6px;">
+                    ${escapeHtml(cleanVer)}
+                  </span>
+                  <span class="badge-tag" style="font-size: 10px; padding: 1px 6px;">
+                    ${getUserCategoryLabel(u)}
+                  </span>
+                </div>
+              </div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+              <span class="user-mobile-status-pill">
+                ${isOnline
+                  ? '<span class="status-pill-online" style="padding: 3px 8px; font-size: 11px;"><span class="pulse-dot-green"></span> Online</span>'
+                  : '<span class="status-pill-offline" style="padding: 3px 8px; font-size: 11px;">Offline</span>'}
+              </span>
+              <button type="button" class="btn-accordion-toggle" id="btn-toggle-${escapeHtml(safeUserId)}" style="width: 28px; height: 28px; border-radius: 6px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.1); color: #94a3b8; display: flex; align-items: center; justify-content: center; cursor: pointer;">
+                <i class="fa-solid fa-chevron-down" style="font-size: 11px; transition: transform 0.2s;"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Active Media strip on mobile -->
+          <div class="user-mobile-media-strip" style="margin-top: 8px; padding: 6px 10px; background: rgba(0, 0, 0, 0.25); border-radius: 6px; font-size: 11.5px;">
+            ${u.currentMedia ? `
+              <span style="color: #38bdf8; font-weight: 700;">
+                <i class="fa-solid fa-play" style="font-size: 9.5px; color: #00f2fe; margin-right: 4px;"></i>
+                ${escapeHtml(u.currentMedia.title)} ${u.currentMedia.season ? 'S' + u.currentMedia.season : ''}${u.currentMedia.episode ? 'E' + u.currentMedia.episode : ''}
+              </span>
+              <span style="color: #94a3b8; font-size: 10.5px; margin-left: 6px;">(${u.currentMedia.isPlaying ? 'Watching' : 'Paused'})</span>
+            ` : `
+              <span style="color: #64748b;">
+                <i class="fa-regular fa-compass" style="font-size: 10px; margin-right: 4px;"></i> Browsing Catalog
+              </span>
+            `}
+          </div>
+
+          <!-- Collapsible Dropdown Details (Toggled on click) -->
+          <div class="user-mobile-drawer" id="drawer-${escapeHtml(safeUserId)}" style="display: none; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.08);">
+            <div style="display: grid; grid-template-columns: 1fr; gap: 8px; font-size: 12px; margin-bottom: 12px;">
+              <div style="display: flex; justify-content: space-between; align-items: center;">
+                <span style="color: #94a3b8;"><i class="fa-solid fa-envelope" style="color: #c084fc; width: 16px;"></i> Email:</span>
+                <span style="font-weight: 600; color: #f1f5f9; user-select: all;">${escapeHtml(displayEmail || 'Guest Profile')}</span>
+              </div>
+              <div style="display: flex; justify-content: space-between; align-items: center;">
+                <span style="color: #94a3b8;"><i class="fa-solid fa-network-wired" style="color: #38bdf8; width: 16px;"></i> IP &amp; Device:</span>
+                <span style="color: #cbd5e1; font-family: var(--font-mono); font-size: 11px;">${escapeHtml(rawIp || 'Direct')} &bull; ${escapeHtml(u.deviceModel || 'Mobile')}</span>
+              </div>
+              <div style="display: flex; justify-content: space-between; align-items: center;">
+                <span style="color: #94a3b8;"><i class="fa-solid fa-clock" style="color: #fbbf24; width: 16px;"></i> Last Active:</span>
+                <span class="user-mobile-last-active-text" style="color: #cbd5e1;">${u.lastActiveAgo || formatTimeAgo(u.lastActive)}</span>
+              </div>
+            </div>
+
+            <!-- Touch Action Buttons on Mobile -->
+            <div class="user-mobile-actions-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(65px, 1fr)); gap: 6px;">
+              <button type="button" class="btn-mobile-act" onclick="handleUserAction('history', '${escapeHtml(safeUserId)}')" style="background: rgba(168, 85, 247, 0.15); border: 1px solid rgba(168, 85, 247, 0.35); color: #c084fc; border-radius: 8px; padding: 7px 4px; font-size: 11px; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;">
+                <i class="fa-solid fa-clock-rotate-left" style="font-size: 13px;"></i>
+                <span>History</span>
+              </button>
+              <button type="button" class="btn-mobile-act" onclick="handleUserAction('alert', '${escapeHtml(safeUserId)}')" style="background: rgba(56, 189, 248, 0.15); border: 1px solid rgba(56, 189, 248, 0.35); color: #38bdf8; border-radius: 8px; padding: 7px 4px; font-size: 11px; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;">
+                <i class="fa-solid fa-paper-plane" style="font-size: 13px;"></i>
+                <span>Message</span>
+              </button>
+              ${isReg ? `
+                <button type="button" class="btn-mobile-act" onclick="handleUserAction('email', '${escapeHtml(safeUserId)}')" style="background: rgba(192, 132, 252, 0.15); border: 1px solid rgba(192, 132, 252, 0.35); color: #e9d5ff; border-radius: 8px; padding: 7px 4px; font-size: 11px; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;">
+                  <i class="fa-solid fa-user-pen" style="font-size: 13px;"></i>
+                  <span>Edit</span>
+                </button>
+              ` : ''}
+              <button type="button" class="btn-mobile-act" onclick="handleUserAction('block', '${escapeHtml(safeUserId)}')" style="background: ${u.isBlocked ? 'rgba(34, 197, 94, 0.15)' : 'rgba(239, 68, 68, 0.15)'}; border: 1px solid ${u.isBlocked ? 'rgba(34, 197, 94, 0.35)' : 'rgba(239, 68, 68, 0.35)'}; color: ${u.isBlocked ? '#4ade80' : '#f87171'}; border-radius: 8px; padding: 7px 4px; font-size: 11px; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;">
+                <i class="fa-solid ${u.isBlocked ? 'fa-unlock' : 'fa-ban'}" style="font-size: 13px;"></i>
+                <span>${u.isBlocked ? 'Unblock' : 'Suspend'}</span>
+              </button>
+              <button type="button" class="btn-mobile-act" onclick="handleUserAction('copy', '${escapeHtml(safeUserId)}')" style="background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.12); color: #cbd5e1; border-radius: 8px; padding: 7px 4px; font-size: 11px; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;">
+                <i class="fa-regular fa-copy" style="font-size: 13px;"></i>
+                <span>Copy</span>
+              </button>
+            </div>
+          </div>
+        </td>
+
+        <!-- DESKTOP CELLS (Hidden <= 768px) -->
+        <td class="desktop-only-cell">
           <div style="display: flex; align-items: center; gap: 12px;">
             ${avatarHtml}
             <div>
-              <div class="table-title-bold" style="font-size: 13.5px; color: ${isReg ? '#f8fafc' : '#e2e8f0'}; font-weight: 700;">
+              <div class="table-title-bold" style="font-size: 13.5px; color: ${isReg ? '#f8fafc' : '#e2e8f0'}; font-weight: 700; display: flex; align-items: center; gap: 6px;">
                 ${escapeHtml(displayName)}
+                ${u.isBlocked ? '<span style="font-size: 10px; background: rgba(239, 68, 68, 0.2); color: #f87171; padding: 2px 6px; border-radius: 4px; font-weight: 800;">SUSPENDED</span>' : ''}
               </div>
               ${hasEmail ? `
                 <div style="font-size: 11.5px; color: #c084fc; font-weight: 600; display: flex; align-items: center; gap: 4px; margin-top: 2px;">
@@ -2177,7 +3012,7 @@ function renderUsersTable(usersList) {
             </div>
           </div>
         </td>
-        <td>
+        <td class="desktop-only-cell">
           <div style="display: flex; flex-direction: column; gap: 3px;">
             ${hasEmail ? `
               <div style="font-size: 13px; font-weight: 700; color: #f1f5f9; display: flex; align-items: center; gap: 6px;">
@@ -2185,14 +3020,7 @@ function renderUsersTable(usersList) {
                 <span style="user-select: all; color: #e9d5ff;">${escapeHtml(displayEmail)}</span>
               </div>
               <div class="table-meta-sub" style="font-size: 11px; color: #94a3b8;">
-                <i class="fa-solid fa-user-check" style="color: #38bdf8; margin-right: 3px;"></i> Verified Account &bull; ${escapeHtml(u.deviceModel || 'Mobile')}
-              </div>
-            ` : (isReg ? `
-              <div style="font-size: 12px; color: #94a3b8; font-weight: 500;">
-                <i class="fa-regular fa-envelope-open" style="font-size: 11px; margin-right: 4px; color: #fbbf24;"></i> No Email Registered
-              </div>
-              <div class="table-meta-sub" style="font-size: 11px; color: #64748b;">
-                Guest Profile &bull; ${escapeHtml(u.deviceModel || 'App')}
+                <i class="fa-solid fa-network-wired" style="color: #38bdf8; margin-right: 3px;"></i> IP: ${escapeHtml(rawIp || 'Direct')} &bull; ${escapeHtml(u.deviceModel || 'Mobile')}
               </div>
             ` : `
               <span style="font-weight: 600; font-size: 12.5px; color: #cbd5e1;">${escapeHtml(u.deviceModel || 'Android Phone')}</span>
@@ -2200,21 +3028,44 @@ function renderUsersTable(usersList) {
                 <i class="fa-solid fa-network-wired" style="font-size: 10px; margin-right: 3px;"></i>
                 ${escapeHtml(rawIp || 'Direct Connection')}
               </span>
-            `)}
+            `}
           </div>
         </td>
-        <td>
-          <span class="badge-tag" style="background: ${isReg ? 'rgba(168, 85, 247, 0.18)' : 'rgba(56, 189, 248, 0.12)'}; color: ${isReg ? '#c084fc' : '#38bdf8'}; font-weight: 700; border: 1px solid ${isReg ? 'rgba(168, 85, 247, 0.35)' : 'rgba(56, 189, 248, 0.25)'};">
-            ${isReg ? '<i class="fa-solid fa-user-shield"></i> Member' : '<i class="fa-brands fa-android"></i> App Device'}
-          </span>
-          ${isReg ? `<div class="table-meta-sub" style="font-size: 10.5px; margin-top: 3px;">Saved: ${u.watchlistCount || 0} &bull; History: ${u.historyCount || 0}</div>` : ''}
-        </td>
-        <td>
-          <span class="badge-tag quality" style="background: rgba(16, 185, 129, 0.18); color: #34d399; font-weight: 800; border: 1px solid rgba(16, 185, 129, 0.4);">
-            <i class="fa-solid fa-circle-check" style="margin-right: 3px;"></i> ${escapeHtml(u.appVersion ? ('v' + String(u.appVersion).replace(/^v/, '')) : 'v3.2.0')}
+        <td class="desktop-only-cell">
+          <span class="badge-tag" style="background: ${isV320 ? 'rgba(34, 197, 94, 0.15)' : 'rgba(234, 179, 8, 0.15)'}; color: ${isV320 ? '#4ade80' : '#facc15'}; border: 1px solid ${isV320 ? 'rgba(34, 197, 94, 0.35)' : 'rgba(234, 179, 8, 0.35)'}; font-weight: 700; font-size: 11px;">
+            <i class="fa-solid fa-code-branch" style="font-size: 9.5px; margin-right: 3px;"></i>${escapeHtml(cleanVer)}
           </span>
         </td>
-        <td>
+        <td class="desktop-only-cell">
+          <div style="display: flex; flex-direction: column; gap: 4px;">
+            <span class="badge-tag" style="background: ${isReg ? 'rgba(168, 85, 247, 0.18)' : 'rgba(56, 189, 248, 0.12)'}; color: ${isReg ? '#c084fc' : '#38bdf8'}; font-weight: 700; border: 1px solid ${isReg ? 'rgba(168, 85, 247, 0.35)' : 'rgba(56, 189, 248, 0.25)'}; width: fit-content;">
+              ${isReg ? '<i class="fa-solid fa-user-shield"></i> Member' : '<i class="fa-brands fa-android"></i> Guest'}
+            </span>
+            ${devicesCount > 1 ? `
+              <span class="badge-tag" style="background: rgba(14, 165, 233, 0.15); color: #38bdf8; font-size: 10.5px; width: fit-content;" title="${(u.linkedDevices || []).map(d => d.model + ' (' + d.platform + ')').join(', ')}">
+                <i class="fa-solid fa-mobile-screen"></i> ${devicesCount} Linked Devices
+              </span>
+            ` : ''}
+          </div>
+        </td>
+        <td class="desktop-only-cell user-live-media-cell">
+          ${u.currentMedia ? `
+            <div style="font-size: 12px; color: #38bdf8; font-weight: 700; display: flex; align-items: center; gap: 6px;">
+              <i class="fa-solid fa-play" style="color: #00f2fe; font-size: 10px;"></i>
+              <span style="max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                ${escapeHtml(u.currentMedia.title)} ${u.currentMedia.season ? 'S' + u.currentMedia.season : ''}${u.currentMedia.episode ? 'E' + u.currentMedia.episode : ''}
+              </span>
+            </div>
+            <div class="table-meta-sub" style="font-size: 10.5px; color: #94a3b8; margin-top: 2px;">
+              ${u.currentMedia.isPlaying ? '🟢 Watching Now' : '⏸ Paused'}
+            </div>
+          ` : `
+            <span style="font-size: 11.5px; color: #64748b;">
+              <i class="fa-regular fa-compass" style="font-size: 10.5px; margin-right: 3px;"></i> Browsing Catalog
+            </span>
+          `}
+        </td>
+        <td class="desktop-only-cell">
           ${(() => {
             const cat = getUserCategory(u);
             if (cat === 'exe') {
@@ -2226,36 +3077,60 @@ function renderUsersTable(usersList) {
             }
           })()}
         </td>
-        <td style="font-size: 12.5px; color: #94a3b8;">${formatDate(u.createdAt)}</td>
-        <td>
+        <td class="desktop-only-cell">
           <div style="font-size: 12.5px; font-weight: 600; color: #f1f5f9;" title="${u.lastActive}">${u.lastActiveAgo || formatTimeAgo(u.lastActive)}</div>
           <div class="table-meta-sub" style="font-size: 10.5px;">${formatDate(u.lastActive)}</div>
         </td>
-        <td>
+        <td class="desktop-only-cell user-live-status-cell">
           ${isOnline
             ? '<span class="status-pill-online"><span class="pulse-dot-green"></span> Online Now</span>'
             : (u.status === 'Active Recently'
                 ? '<span class="status-pill-recent"><i class="fa-solid fa-clock"></i> Recent</span>'
                 : '<span class="status-pill-offline">Offline</span>')}
         </td>
-        <td style="text-align: right; white-space: nowrap;">
-          ${isReg ? `
-            <button class="btn-action-icon" onclick="adminEditUserEmail('${escapeHtml(u.googleId || u.id)}', '${escapeHtml(u.name || '')}', '${escapeHtml(displayEmail)}')" title="Edit/Set User Email" style="margin-right: 4px; color: #c084fc;">
-              <i class="fa-solid fa-user-pen"></i>
+        <td class="desktop-only-cell" style="text-align: right; position: relative;">
+          <div class="user-action-dropdown-wrap">
+            <button type="button" class="btn-action-dropdown-trigger" onclick="toggleUserActionDropdown(event, '${escapeHtml(safeUserId)}')" title="User Actions">
+              <i class="fa-solid fa-ellipsis-vertical" style="color: #38bdf8;"></i>
+              <span>Action</span>
+              <i class="fa-solid fa-chevron-down" style="font-size: 9px; opacity: 0.75;"></i>
             </button>
-          ` : ''}
-          <button class="btn-action-icon" onclick="copyToClipboard('${escapeHtml(displayEmail || rawIp || u.id)}')" title="Copy Email / ID">
-            <i class="fa-regular fa-copy"></i>
-          </button>
+            <div id="user-actions-menu-${escapeHtml(safeUserId)}" class="user-actions-dropdown-menu">
+              <button type="button" class="user-actions-item" onclick="handleUserAction('history', '${escapeHtml(safeUserId)}')">
+                <i class="fa-solid fa-clock-rotate-left" style="color: #c084fc; width: 16px;"></i>
+                <span>Watch History</span>
+              </button>
+              <button type="button" class="user-actions-item" onclick="handleUserAction('alert', '${escapeHtml(safeUserId)}')">
+                <i class="fa-solid fa-paper-plane" style="color: #38bdf8; width: 16px;"></i>
+                <span>Direct Message</span>
+              </button>
+              ${isReg ? `
+                <button type="button" class="user-actions-item" onclick="handleUserAction('email', '${escapeHtml(safeUserId)}')">
+                  <i class="fa-solid fa-user-pen" style="color: #e9d5ff; width: 16px;"></i>
+                  <span>Edit Email</span>
+                </button>
+              ` : ''}
+              <button type="button" class="user-actions-item ${u.isBlocked ? 'unblock' : 'danger'}" onclick="handleUserAction('block', '${escapeHtml(safeUserId)}')">
+                <i class="fa-solid ${u.isBlocked ? 'fa-unlock' : 'fa-ban'}" style="width: 16px; color: ${u.isBlocked ? '#4ade80' : '#f87171'};"></i>
+                <span>${u.isBlocked ? 'Unblock User' : 'Suspend / Kick'}</span>
+              </button>
+              <button type="button" class="user-actions-item" onclick="handleUserAction('copy', '${escapeHtml(safeUserId)}')">
+                <i class="fa-regular fa-copy" style="color: #94a3b8; width: 16px;"></i>
+                <span>Copy ID / Email</span>
+              </button>
+            </div>
+          </div>
         </td>
       </tr>
     `;
   }).join('');
 }
 
-async function adminEditUserEmail(userId, userName, currentEmail) {
-  const promptVal = (currentEmail && currentEmail.includes('@') && currentEmail !== 'Google User') ? currentEmail : '';
-  const newEmail = prompt(`Enter/Update Google Email for ${userName || 'Member'}:`, promptVal);
+async function adminEditUserEmail(userId) {
+  const u = (state.users || []).find(x => String(x.id) === String(userId) || String(x.googleId) === String(userId)) || {};
+  const userName = u.name || 'Member';
+  const currentEmail = (u.email && u.email.includes('@') && u.email !== 'Google User') ? u.email : '';
+  const newEmail = prompt(`Enter/Update Google Email for ${userName}:`, currentEmail);
   if (!newEmail || !newEmail.trim()) return;
   const clean = newEmail.trim().toLowerCase();
   if (!clean.includes('@') || !clean.endsWith('@gmail.com')) {
@@ -2270,8 +3145,9 @@ async function adminEditUserEmail(userId, userName, currentEmail) {
     });
     const data = await res.json();
     if (data.success) {
-      showToast(`Email updated to ${clean} for ${userName || 'Member'}! 🎉`);
-      loadUsers();
+      showToast(`Email updated to ${clean} for ${userName}! 🎉`);
+      u.email = clean;
+      filterUsersTable(false);
     } else {
       showToast(data.error || 'Failed to update email', 'error');
     }
@@ -2282,16 +3158,16 @@ async function adminEditUserEmail(userId, userName, currentEmail) {
 window.adminEditUserEmail = adminEditUserEmail;
 
 async function purgeOldVersions() {
-  if (!confirm('This will purge all legacy user sessions and devices older than v3.2.0, keeping strictly v3.2.0 verified users. Continue?')) return;
+  if (!confirm('This will purge all legacy user sessions and devices older than v3.3.4, keeping strictly v3.3.4 verified users. Continue?')) return;
   try {
     const res = await authFetch(`${API_BASE}/api/admin/users/purge-old`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ version: '3.2.0' })
+      body: JSON.stringify({ version: '3.3.4' })
     });
     const data = await res.json();
     if (data.success) {
-      showToast(`Purged older records. Kept ${data.keptDevices} v3.2.0 devices and ${data.keptUsers} members.`);
+      showToast(`Purged older records. Kept ${data.keptDevices} v3.3.4 devices and ${data.keptUsers} members.`);
       loadUsers();
       loadDashboardData();
     }
@@ -2299,6 +3175,357 @@ async function purgeOldVersions() {
     showToast(err.message, 'error');
   }
 }
+
+// ----------------------------------------------------
+// LIVE USER PRESENCE STREAM & REAL-TIME ACTIONS
+// ----------------------------------------------------
+let _presenceEventSource = null;
+
+function initPresenceStream() {
+  if (_presenceEventSource) return;
+  try {
+    const token = authToken || sessionStorage.getItem('fobs_admin_jwt') || localStorage.getItem('fobs_admin_jwt') || '';
+    const es = new EventSource(`${API_BASE}/api/admin/live-presence-stream?token=${encodeURIComponent(token)}`);
+    es.onmessage = (event) => {
+      try {
+        const payload = JSON.parse(event.data);
+        if (payload.type === 'presence_update' && payload.presence) {
+          const p = payload.presence;
+          const target = (state.users || []).find(u => String(u.id) === String(p.id) || String(u.googleId) === String(p.id) || String(u.deviceId) === String(p.id));
+          if (target) {
+            target.isOnline = p.isOnline;
+            target.lastActive = p.lastActive;
+            target.currentMedia = p.currentMedia;
+            target.status = p.isOnline ? 'Online Now' : 'Offline';
+            target.lastActiveAgo = p.isOnline ? 'Active Now' : formatTimeAgo(p.lastActive);
+
+            // Micro-DOM update for the specific row without re-rendering the whole table:
+            const safeRowId = String(target.id || target.googleId || p.id).replace(/['"]/g, '');
+            const row = document.getElementById(`user-row-${safeRowId}`);
+            if (row) {
+              const statusCol = row.querySelector('.user-live-status-cell');
+              if (statusCol) {
+                statusCol.innerHTML = p.isOnline
+                  ? '<span class="status-pill-online"><span class="pulse-dot-green"></span> Online Now</span>'
+                  : '<span class="status-pill-offline">Offline</span>';
+              }
+              const mediaCol = row.querySelector('.user-live-media-cell');
+              if (mediaCol) {
+                if (p.currentMedia) {
+                  mediaCol.innerHTML = `
+                    <div style="font-size: 12px; color: #38bdf8; font-weight: 700; display: flex; align-items: center; gap: 6px;">
+                      <i class="fa-solid fa-play" style="color: #00f2fe; font-size: 10px;"></i>
+                      <span style="max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                        ${escapeHtml(p.currentMedia.title)} ${p.currentMedia.season ? 'S' + p.currentMedia.season : ''}${p.currentMedia.episode ? 'E' + p.currentMedia.episode : ''}
+                      </span>
+                    </div>
+                    <div class="table-meta-sub" style="font-size: 10.5px; color: #94a3b8; margin-top: 2px;">
+                      ${p.currentMedia.isPlaying ? '🟢 Watching Now' : '⏸ Paused'}
+                    </div>
+                  `;
+                } else {
+                  mediaCol.innerHTML = `
+                    <span style="font-size: 11.5px; color: #64748b;">
+                      <i class="fa-regular fa-compass" style="font-size: 10.5px; margin-right: 3px;"></i> Browsing Catalog
+                    </span>
+                  `;
+                }
+              }
+
+              // Mobile card updates:
+              const mobStatus = row.querySelector('.user-mobile-status-pill');
+              if (mobStatus) {
+                mobStatus.innerHTML = p.isOnline
+                  ? '<span class="status-pill-online" style="padding: 3px 8px; font-size: 11px;"><span class="pulse-dot-green"></span> Online</span>'
+                  : '<span class="status-pill-offline" style="padding: 3px 8px; font-size: 11px;">Offline</span>';
+              }
+              const mobMedia = row.querySelector('.user-mobile-media-strip');
+              if (mobMedia) {
+                if (p.currentMedia) {
+                  mobMedia.innerHTML = `
+                    <span style="color: #38bdf8; font-weight: 700;">
+                      <i class="fa-solid fa-play" style="font-size: 9.5px; color: #00f2fe; margin-right: 4px;"></i>
+                      ${escapeHtml(p.currentMedia.title)} ${p.currentMedia.season ? 'S' + p.currentMedia.season : ''}${p.currentMedia.episode ? 'E' + p.currentMedia.episode : ''}
+                    </span>
+                    <span style="color: #94a3b8; font-size: 10.5px; margin-left: 6px;">(${p.currentMedia.isPlaying ? 'Watching' : 'Paused'})</span>
+                  `;
+                } else {
+                  mobMedia.innerHTML = `
+                    <span style="color: #64748b;">
+                      <i class="fa-regular fa-compass" style="font-size: 10px; margin-right: 4px;"></i> Browsing Catalog
+                    </span>
+                  `;
+                }
+              }
+              const mobLastActive = row.querySelector('.user-mobile-last-active-text');
+              if (mobLastActive) {
+                mobLastActive.textContent = p.isOnline ? 'Active Now' : formatTimeAgo(p.lastActive);
+              }
+            }
+          }
+          // Update live metrics counts smoothly
+          updateUserStatsCounts();
+        }
+      } catch (err) {}
+    };
+    es.onerror = () => {
+      try { es.close(); } catch (_) {}
+      _presenceEventSource = null;
+      setTimeout(initPresenceStream, 15000);
+    };
+    _presenceEventSource = es;
+  } catch (e) {}
+}
+
+let _activeAlertExtraTargets = [];
+
+async function loadUserAlertThread() {
+  const targetId = document.getElementById('alert-target-id')?.value || '';
+  const box = document.getElementById('alert-thread-box');
+  if (!box || !targetId) return;
+  try {
+    const extraParam = encodeURIComponent(_activeAlertExtraTargets.join(','));
+    const res = await authFetch(`${API_BASE}/api/admin/users/${encodeURIComponent(targetId)}/alerts?extra=${extraParam}`);
+    const data = await res.json();
+    const list = (data && data.success && Array.isArray(data.messages)) ? data.messages : [];
+    if (list.length === 0) {
+      box.innerHTML = '<div style="color:#64748b; text-align:center; padding:10px;">No direct messages sent to this user yet.</div>';
+      return;
+    }
+    box.innerHTML = list.map(m => {
+      const replies = Array.isArray(m.replies) ? m.replies : [];
+      return `
+        <div style="padding:9px 11px; border-radius:10px; background:rgba(15,23,42,0.75); border:1px solid rgba(56,189,248,0.2);">
+          <div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:4px;">
+            <strong style="color:#e2e8f0;">${escapeHtml(m.title || 'Admin Message')}</strong>
+            <span style="font-size:10.5px; color:${m.delivered ? '#34d399' : '#fbbf24'};">${m.delivered ? 'Delivered' : 'Pending'}</span>
+          </div>
+          <div style="color:#cbd5e1; margin-bottom:6px;">${escapeHtml(m.message || '')}</div>
+          ${replies.length > 0 ? replies.map(r => `
+            <div style="margin-top:6px; padding:6px 9px; border-radius:8px; background:rgba(16,185,129,0.12); border-left:3px solid #10b981;">
+              <div style="font-size:11px; font-weight:700; color:#34d399;">User Reply (${escapeHtml(r.userName || 'Viewer')}):</div>
+              <div style="color:#f8fafc;">${escapeHtml(r.text || '')}</div>
+            </div>
+          `).join('') : '<div style="font-size:11px; color:#64748b;">No reply yet</div>'}
+        </div>
+      `;
+    }).join('');
+  } catch (_) {
+    box.innerHTML = '<div style="color:#f87171;">Failed to load messages.</div>';
+  }
+}
+window.loadUserAlertThread = loadUserAlertThread;
+
+function openSendUserAlertModal(userId) {
+  const modal = document.getElementById('modal-user-alert');
+  if (!modal) return;
+  const u = (state.users || []).find(x => String(x.id) === String(userId) || String(x.googleId) === String(userId)) || {};
+  const targetName = u.name || (u.email ? u.email.split('@')[0] : (u.deviceModel || 'Viewer'));
+  _activeAlertExtraTargets = [u.id, u.googleId, u.email, u.deviceId, u.viewerId].filter(Boolean).map(String);
+  const targetIdInput = document.getElementById('alert-target-id');
+  const targetNameInput = document.getElementById('alert-target-name');
+  const titleInput = document.getElementById('alert-msg-title');
+  const bodyInput = document.getElementById('alert-msg-body');
+  if (targetIdInput) targetIdInput.value = userId || '';
+  if (targetNameInput) targetNameInput.value = targetName;
+  if (titleInput) titleInput.value = '';
+  if (bodyInput) bodyInput.value = '';
+  openModal('modal-user-alert');
+  loadUserAlertThread();
+}
+window.openSendUserAlertModal = openSendUserAlertModal;
+
+function closeUserAlertModal() {
+  closeModal('modal-user-alert');
+}
+window.closeUserAlertModal = closeUserAlertModal;
+
+async function submitSendUserAlert() {
+  const targetId = document.getElementById('alert-target-id').value;
+  const targetName = document.getElementById('alert-target-name')?.value || '';
+  const title = (document.getElementById('alert-msg-title').value || '').trim();
+  const message = (document.getElementById('alert-msg-body').value || '').trim();
+  const type = document.getElementById('alert-msg-type').value;
+
+  if (!message) {
+    alert('Please enter a message content');
+    return;
+  }
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/users/${encodeURIComponent(targetId)}/alert`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, message, type, extraTargets: _activeAlertExtraTargets, targetName })
+    });
+    const data = await res.json();
+    if (data.success) {
+      showToast('Notification sent! It will pop up directly in their app. 🚀', 'success');
+      document.getElementById('alert-msg-body').value = '';
+      loadUserAlertThread();
+    } else {
+      showToast(data.error || 'Failed to send alert', 'error');
+    }
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+window.submitSendUserAlert = submitSendUserAlert;
+
+async function confirmToggleBlockUser(userId) {
+  const u = (state.users || []).find(x => String(x.id) === String(userId) || String(x.googleId) === String(userId)) || {};
+  const blockAction = !u.isBlocked;
+  const userName = u.name || (u.email ? u.email.split('@')[0] : (u.deviceModel || 'this user'));
+  const actionText = blockAction ? 'BLOCK / SUSPEND' : 'UNBLOCK';
+  if (!confirm(`Are you sure you want to ${actionText} ${userName}? ${blockAction ? 'Their app playback will be stopped immediately.' : ''}`)) return;
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/users/${encodeURIComponent(userId)}/toggle-block`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ blocked: blockAction })
+    });
+    const data = await res.json();
+    if (data.success) {
+      showToast(`User ${userName} successfully ${blockAction ? 'suspended' : 're-activated'}!`, 'success');
+      u.isBlocked = blockAction;
+      filterUsersTable(false);
+    } else {
+      showToast(data.error || 'Failed to update user status', 'error');
+    }
+  } catch (e) {
+    showToast(e.message, 'error');
+  }
+}
+window.confirmToggleBlockUser = confirmToggleBlockUser;
+
+// ============================================================
+// AUDIENCE FULLSCREEN & USER WATCH HISTORY
+// ============================================================
+
+function toggleUsersFullscreen() {
+  const section = document.getElementById('tab-users');
+  const btn = document.getElementById('btn-users-fullscreen');
+  if (!section) return;
+  section.classList.toggle('users-fullscreen');
+  const isFull = section.classList.contains('users-fullscreen');
+  if (btn) {
+    btn.innerHTML = isFull 
+      ? '<i class="fa-solid fa-compress"></i> <span>Exit Full Screen</span>' 
+      : '<i class="fa-solid fa-expand"></i> <span>Full Screen</span>';
+    btn.classList.toggle('btn-primary', isFull);
+    btn.classList.toggle('btn-secondary', !isFull);
+  }
+}
+window.toggleUsersFullscreen = toggleUsersFullscreen;
+
+async function openUserHistoryModal(userId) {
+  const modal = document.getElementById('modal-user-history');
+  const titleEl = document.getElementById('modal-user-history-title');
+  const subEl = document.getElementById('modal-user-history-subtitle');
+  const bodyEl = document.getElementById('modal-user-history-body');
+  const countEl = document.getElementById('modal-user-history-count');
+  if (!modal || !bodyEl) return;
+
+  const u = (state.users || []).find(x => String(x.id) === String(userId) || String(x.googleId) === String(userId)) || {};
+  const userName = u.name || (u.email ? u.email.split('@')[0] : (u.deviceModel || 'User'));
+  const userEmail = (u.email && u.email.includes('@') && u.email !== 'Google User') ? u.email : '';
+
+  if (titleEl) titleEl.innerHTML = `<i class="fa-solid fa-clock-rotate-left" style="color: #a855f7; margin-right: 6px;"></i> Watch History: ${escapeHtml(userName)}`;
+  if (subEl) subEl.textContent = userEmail ? `Account: ${userEmail} • ID: ${userId}` : `User ID: ${userId}`;
+  if (countEl) countEl.textContent = 'Loading history...';
+  bodyEl.innerHTML = `
+    <div style="text-align: center; padding: 40px; color: #94a3b8;">
+      <i class="fa-solid fa-spinner fa-spin" style="font-size: 24px; color: #38bdf8; margin-bottom: 12px;"></i>
+      <p>Fetching viewing history from database...</p>
+    </div>
+  `;
+  openModal('modal-user-history');
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/users/${encodeURIComponent(userId)}/history`);
+    const data = await res.json();
+    const history = (data && data.success && Array.isArray(data.history)) ? data.history : [];
+
+    countEl.textContent = `${history.length} watched title${history.length === 1 ? '' : 's'} recorded`;
+
+    if (history.length === 0) {
+      bodyEl.innerHTML = `
+        <div style="text-align: center; padding: 48px 20px; color: #64748b;">
+          <div style="width: 52px; height: 52px; border-radius: 50%; background: rgba(255, 255, 255, 0.04); display: flex; align-items: center; justify-content: center; margin: 0 auto 14px; font-size: 20px; color: #475569;">
+            <i class="fa-regular fa-clock"></i>
+          </div>
+          <h4 style="font-size: 14px; color: #94a3b8; margin: 0 0 6px;">No Watch History Found</h4>
+          <p style="font-size: 12px; color: #64748b; margin: 0;">This member hasn't watched any movies or series episodes yet.</p>
+        </div>
+      `;
+      return;
+    }
+
+    bodyEl.innerHTML = history.map(item => {
+      const isMovie = item.type === 'movie' || (!item.seasonNumber && !item.episodeNumber && item.type !== 'series');
+      const itemTitle = item.title || item.mediaTitle || 'Untitled Media';
+      const posterUrl = item.poster || item.posterUrl || '/images/default-poster.jpg';
+      const seasonText = item.seasonNumber ? `S${item.seasonNumber}` : (item.season ? `S${item.season}` : '');
+      const episodeText = item.episodeNumber ? `E${item.episodeNumber}` : (item.episode ? `E${item.episode}` : '');
+      const epLabel = (seasonText || episodeText) ? `${seasonText} ${episodeText}`.trim() : '';
+
+      const progressSec = Number(item.progressSeconds || item.currentTime || 0);
+      const durationSec = Number(item.durationSeconds || item.duration || 0);
+      let pct = 0;
+      if (item.percentage) pct = Math.min(100, Math.max(0, Math.round(item.percentage)));
+      else if (durationSec > 0) pct = Math.min(100, Math.max(0, Math.round((progressSec / durationSec) * 100)));
+      
+      const isCompleted = Boolean(item.completed || pct >= 92);
+      const timeAgo = item.updatedAt ? formatTimeAgo(item.updatedAt) : (item.watchedAt ? formatTimeAgo(item.watchedAt) : 'Recently');
+      const fullDate = item.updatedAt ? formatDate(item.updatedAt) : (item.watchedAt ? formatDate(item.watchedAt) : '');
+
+      return `
+        <div class="history-item-card">
+          <img src="${escapeHtml(posterUrl)}" alt="${escapeHtml(itemTitle)}" class="history-poster" onerror="this.src='/images/default-poster.jpg'">
+          <div class="history-info">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+              <span class="history-title" title="${escapeHtml(itemTitle)}">${escapeHtml(itemTitle)}</span>
+              <span style="font-size: 11px; color: #64748b; white-space: nowrap;" title="${escapeHtml(fullDate)}">${escapeHtml(timeAgo)}</span>
+            </div>
+            <div class="history-sub">
+              <span class="badge-tag" style="background: ${isMovie ? 'rgba(56, 189, 248, 0.15)' : 'rgba(245, 158, 11, 0.15)'}; color: ${isMovie ? '#38bdf8' : '#fbbf24'}; border: 1px solid ${isMovie ? 'rgba(56, 189, 248, 0.3)' : 'rgba(245, 158, 11, 0.3)'}; font-size: 10.5px;">
+                ${isMovie ? '🎬 Movie' : '📺 Series'}
+              </span>
+              ${epLabel ? `<span style="font-weight: 700; color: #e2e8f0; font-size: 11.5px;">${escapeHtml(epLabel)}</span>` : ''}
+              ${item.episodeTitle ? `<span style="color: #94a3b8; font-size: 11px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">&bull; ${escapeHtml(item.episodeTitle)}</span>` : ''}
+              ${isCompleted ? `
+                <span class="badge-tag" style="background: rgba(34, 197, 94, 0.15); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.3); font-size: 10.5px;">
+                  <i class="fa-solid fa-check"></i> Completed
+                </span>
+              ` : `
+                <span style="font-size: 11px; color: #38bdf8; font-weight: 600;">${pct}% watched</span>
+              `}
+            </div>
+            ${!isCompleted && pct > 0 ? `
+              <div class="history-bar-container">
+                <div class="history-bar-fill" style="width: ${pct}%;"></div>
+              </div>
+            ` : ''}
+          </div>
+        </div>
+      `;
+    }).join('');
+  } catch (err) {
+    bodyEl.innerHTML = `
+      <div style="text-align: center; padding: 36px; color: #ef4444;">
+        <i class="fa-solid fa-triangle-exclamation" style="font-size: 24px; margin-bottom: 8px;"></i>
+        <p>Failed to load user watch history: ${escapeHtml(err.message)}</p>
+      </div>
+    `;
+  }
+}
+window.openUserHistoryModal = openUserHistoryModal;
+
+function closeUserHistoryModal() {
+  closeModal('modal-user-history');
+}
+window.closeUserHistoryModal = closeUserHistoryModal;
 
 // ============================================================
 // VIDEO REPORTS & STREAM DIAGNOSTICS
@@ -2509,6 +3736,22 @@ function openReportReplyModal(reportId) {
   if (idEl) idEl.value = report.id || report._id;
   if (metaEl) metaEl.textContent = `To: ${report.userName || 'Viewer'} (${report.userEmail || 'In-App User'}) • Media: ${report.mediaTitle || 'Video'}`;
   if (quoteEl) quoteEl.textContent = `Report: "${report.reason || ''} ${report.details ? '- ' + report.details : ''}"`;
+  const urBox = document.getElementById('report-user-replies-box');
+  if (urBox) {
+    const uReplies = Array.isArray(report.userReplies) ? report.userReplies : [];
+    if (uReplies.length > 0) {
+      urBox.style.display = 'block';
+      urBox.innerHTML = `<div style="font-size:11.5px; color:#34d399; font-weight:700; margin-bottom:6px;">User Replies (${uReplies.length}):</div>` + uReplies.map(ur => `
+        <div style="padding:7px 10px; border-radius:8px; background:rgba(16,185,129,0.12); border-left:3px solid #10b981; margin-bottom:6px; font-size:12px;">
+          <div style="color:#34d399; font-weight:700; font-size:11px;">${escapeHtml(ur.userName || 'Viewer')} • ${ur.at ? new Date(ur.at).toLocaleString() : ''}</div>
+          <div style="color:#f8fafc;">${escapeHtml(ur.text || '')}</div>
+        </div>
+      `).join('');
+    } else {
+      urBox.style.display = 'none';
+      urBox.innerHTML = '';
+    }
+  }
   if (textEl) textEl.value = report.adminReply || 'সমস্যাটি সমাধান করা হয়েছে। দয়া করে আবার প্লে করে দেখুন। ধন্যবাদ!';
   openModal('report-reply-modal');
 }
@@ -2554,12 +3797,39 @@ async function handleReportReplySubmit(event) {
 
 function copyToClipboard(text) {
   if (!text) return;
-  navigator.clipboard.writeText(text).then(() => {
-    showToast('Copied to clipboard: ' + text);
-  }).catch(() => {
-    prompt('Copy value:', text);
-  });
+  const str = String(text).trim();
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(str).then(() => {
+      showToast('Copied to clipboard: ' + str);
+    }).catch(() => fallbackCopy(str));
+  } else {
+    fallbackCopy(str);
+  }
 }
+window.copyToClipboard = copyToClipboard;
+
+function fallbackCopy(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.left = '-9999px';
+  ta.style.top = '0';
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.select();
+  try {
+    const successful = document.execCommand('copy');
+    if (successful) {
+      showToast('Copied to clipboard: ' + text);
+    } else {
+      prompt('Copy value:', text);
+    }
+  } catch (err) {
+    prompt('Copy value:', text);
+  }
+  document.body.removeChild(ta);
+}
+window.fallbackCopy = fallbackCopy;
 
 // ============================================================
 // USER REQUESTS & PRE-BOOKINGS
@@ -4311,7 +5581,7 @@ async function handleImportSubmit(e) {
 }
 
 // ============================================================
-// v3.2.0 APP CONTROL & REMOTE CONFIG
+// v3.3.4 APP CONTROL & REMOTE CONFIG
 // ============================================================
 
 async function loadAppSettings() {
@@ -4320,8 +5590,8 @@ async function loadAppSettings() {
     const data = await res.json();
     const update = data.appUpdate || {};
 
-    document.getElementById('cfg-version-name').value = update.latestVersion || update.latestVersionName || 'v3.2.0';
-    document.getElementById('cfg-version-code').value = update.latestVersionCode || 17;
+    document.getElementById('cfg-version-name').value = update.latestVersion || update.latestVersionName || 'v3.3.4';
+    document.getElementById('cfg-version-code').value = update.latestVersionCode || 27;
     document.getElementById('cfg-download-url').value = update.downloadUrl || 'https://fobstv.duckdns.org/download/apk';
     document.getElementById('cfg-release-notes').value = Array.isArray(update.releaseNotes) ? update.releaseNotes.join('\n') : (update.releaseNotes || '');
     document.getElementById('cfg-force-update').checked = !!update.forceUpdate;
@@ -4336,8 +5606,8 @@ async function saveAppSettings(e) {
   const payload = {
     appUpdate: {
       latestVersion: document.getElementById('cfg-version-name').value.trim(),
-      latestVersionCode: parseInt(document.getElementById('cfg-version-code').value.trim(), 10) || 17,
-      minVersionCode: parseInt(document.getElementById('cfg-version-code').value.trim(), 10) || 17,
+      latestVersionCode: parseInt(document.getElementById('cfg-version-code').value.trim(), 10) || 27,
+      minVersionCode: parseInt(document.getElementById('cfg-version-code').value.trim(), 10) || 27,
       downloadUrl: document.getElementById('cfg-download-url').value.trim(),
       releaseNotes: document.getElementById('cfg-release-notes').value.trim(),
       forceUpdate: document.getElementById('cfg-force-update').checked,
@@ -4353,7 +5623,7 @@ async function saveAppSettings(e) {
     });
     const data = await res.json();
     if (data.success) {
-      showToast('v3.2.0 App Remote Configuration saved successfully!');
+      showToast('v3.3.4 App Remote Configuration saved successfully!');
     }
   } catch (err) {
     showToast(err.message, 'error');
@@ -4481,6 +5751,344 @@ function previewImage(elId, url) {
 // ============================================================
 state.latestMbItems = [];
 state.latestSelectedAudio = 'all';
+
+async function loadAutoImportStatus() {
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/auto-import/status`);
+    const data = await res.json();
+    if (!data || !data.success) return;
+    const badge = document.getElementById('autoImportBadge');
+    const txt = document.getElementById('autoImportStatusText');
+    const logsEl = document.getElementById('autoImportLogsList');
+    const navCountBadge = document.getElementById('badge-auto-import-count');
+    if (navCountBadge && typeof data.totalAutoImported === 'number') {
+      navCountBadge.textContent = String(data.totalAutoImported);
+    }
+    if (badge) {
+      badge.textContent = data.isRunning ? 'SYNCING...' : (data.enabled ? 'ACTIVE (20m)' : 'PAUSED');
+      badge.style.background = data.enabled ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.2)';
+      badge.style.color = data.enabled ? '#34d399' : '#f87171';
+    }
+    if (txt) {
+      const formatAiTime = (iso) => {
+        if (!iso) return 'Never yet';
+        const d = new Date(iso);
+        const diffMin = Math.max(0, Math.round((Date.now() - d.getTime()) / 60000));
+        const rel = diffMin < 1 ? 'Just now' : (diffMin < 60 ? `${diffMin}m ago` : `${Math.floor(diffMin / 60)}h ${diffMin % 60}m ago`);
+        return `${d.toLocaleString()} (${rel})`;
+      };
+      const lastStr = formatAiTime(data.lastRunAt);
+      const nextStr = data.nextRunAt ? ` • Next: ${new Date(data.nextRunAt).toLocaleTimeString()}` : '';
+      const sum = data.lastSummary ? ` | +${data.lastSummary.importedCount || 0} New, ${data.lastSummary.updatedSeriesCount || 0} Ep Updated` : '';
+      txt.textContent = `Every 20 mins • Last check: ${lastStr}${nextStr}${sum}`;
+    }
+    if (logsEl && Array.isArray(data.logs) && data.logs.length > 0) {
+      const importedLogs = data.logs.filter(l => l.action === 'imported').slice(0, 6);
+      const syncLogs = data.logs.filter(l => l.action !== 'imported').slice(0, 6);
+      const shownLogs = [...importedLogs, ...syncLogs].sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0)).slice(0, 10);
+      logsEl.style.display = 'block';
+      logsEl.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+          <span style="color:#94a3b8; font-size:11px;">Recent Sync Logs (Total Imported: ${data.totalAutoImported || 0})</span>
+          <a href="#auto-import" onclick="if(typeof switchTab==='function')switchTab('auto-import');return false;" style="color:#00f2fe; font-size:11px; text-decoration:underline;">View Full History →</a>
+        </div>
+        ${shownLogs.map(l => {
+          const tStr = l.at ? new Date(l.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+          const actLabel = l.action === 'imported' ? 'New' : (l.action === 'updated_episodes' ? 'Ep Update' : (l.action === 'sync_error' ? 'Error' : '20m Check'));
+          const actColor = l.action === 'imported' ? '#34d399' : (l.action === 'sync_error' ? '#f87171' : (l.action === 'updated_episodes' ? '#fbbf24' : '#94a3b8'));
+          return `<div style="padding:3px 0; border-top:1px solid rgba(255,255,255,0.06);"><span style="color:#64748b;">[${tStr}]</span> <b>${l.title}</b> — <span style="color:#38bdf8">${l.section || l.category || ''}</span> <span style="color:${actColor};">(${actLabel})</span></div>`;
+        }).join('')}
+      `;
+    } else if (logsEl && data.totalAutoImported > 0) {
+      logsEl.style.display = 'block';
+      logsEl.innerHTML = `<div style="padding:3px 0; color:#94a3b8;">Total Auto-Imported: <b>${data.totalAutoImported}</b> — <a href="#auto-import" onclick="if(typeof switchTab==='function')switchTab('auto-import');return false;" style="color:#00f2fe; text-decoration:underline;">Open Auto Import Tab →</a></div>`;
+    }
+  } catch (_) {}
+}
+
+async function toggleAutoImportEnabled(explicitState) {
+  try {
+    let nextEnabled = explicitState;
+    if (typeof nextEnabled !== 'boolean') {
+      const curRes = await authFetch(`${API_BASE}/api/admin/auto-import/status`);
+      const cur = await curRes.json();
+      nextEnabled = !(cur && cur.enabled);
+    }
+    const res = await authFetch(`${API_BASE}/api/admin/auto-import/settings`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: nextEnabled })
+    });
+    const d = await res.json();
+    if (d && d.success) {
+      showToast(nextEnabled ? '✅ 20-Min Auto-Import Enabled' : '⏸️ 20-Min Auto-Import Paused');
+      loadAutoImportStatus();
+      loadAutoImportTab();
+    }
+  } catch (e) {
+    showToast('Failed to toggle auto-import', 'error');
+  }
+}
+
+async function runAutoImportNow(fromTab = false) {
+  const btn = document.getElementById(fromTab ? 'btnRunAutoImportTabNow' : 'btnRunAutoImportNow');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Running...'; }
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/auto-import/run`, { method: 'POST' });
+    const d = await res.json();
+    if (d && d.success) {
+      const r = d.result || {};
+      showToast(`✅ Auto-Import Done: ${r.importedCount || 0} added, ${r.updatedSeriesCount || 0} series updated`);
+      loadAutoImportStatus();
+      loadAutoImportTab();
+    }
+  } catch (e) {
+    showToast('Auto-Import failed', 'error');
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-play"></i> Auto-Import Now'; }
+  }
+}
+
+state.autoImportedItems = [];
+state.autoImportLogs = [];
+state.autoImportLogFilter = 'all';
+
+function setAutoImportLogFilter(filter) {
+  state.autoImportLogFilter = filter || 'all';
+  document.querySelectorAll('#autoImportLogFilterBtns button').forEach(btn => {
+    const active = btn.getAttribute('data-log-filter') === state.autoImportLogFilter;
+    btn.style.borderColor = active ? '#00f2fe' : '';
+    btn.style.color = active ? '#00f2fe' : '';
+  });
+  renderAutoImportFullLogs();
+}
+window.setAutoImportLogFilter = setAutoImportLogFilter;
+
+function renderAutoImportFullLogs() {
+  const tbody = document.getElementById('autoImportFullLogsBody');
+  if (!tbody) return;
+  const f = state.autoImportLogFilter || 'all';
+  const logs = (state.autoImportLogs || []).filter(l => f === 'all' || l.action === f);
+  if (logs.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:24px; color:#94a3b8;">No matching auto-import logs yet.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = logs.map(l => {
+    const dt = l.at ? new Date(l.at).toLocaleString() : '—';
+    const actBadge = l.action === 'imported'
+      ? '<span style="padding:2px 8px; border-radius:99px; background:rgba(16,185,129,0.2); color:#34d399; font-size:11px;">New Import</span>'
+      : (l.action === 'updated_episodes'
+        ? '<span style="padding:2px 8px; border-radius:99px; background:rgba(251,191,36,0.2); color:#fbbf24; font-size:11px;">Ep Update</span>'
+        : (l.action === 'sync_error'
+          ? '<span style="padding:2px 8px; border-radius:99px; background:rgba(239,68,68,0.2); color:#f87171; font-size:11px;">Error</span>'
+          : '<span style="padding:2px 8px; border-radius:99px; background:rgba(56,189,248,0.18); color:#38bdf8; font-size:11px;">20m Check</span>'));
+    return `
+      <tr>
+        <td style="font-size:11.5px; color:#94a3b8; white-space:nowrap;">${dt}</td>
+        <td>${actBadge}</td>
+        <td style="font-weight:600; color:#fff;">${l.title || '—'}</td>
+        <td style="font-size:12px; color:#cbd5e1;">${l.category || '—'}</td>
+        <td style="font-size:12px; color:#38bdf8;">${l.section || '—'}</td>
+      </tr>
+    `;
+  }).join('');
+}
+window.renderAutoImportFullLogs = renderAutoImportFullLogs;
+
+async function loadAutoImportTab() {
+  try {
+    const [statusRes, itemsRes] = await Promise.all([
+      authFetch(`${API_BASE}/api/admin/auto-import/status`),
+      authFetch(`${API_BASE}/api/admin/auto-import/items`)
+    ]);
+    const st = await statusRes.json();
+    const itData = await itemsRes.json();
+    const items = (itData && itData.success && Array.isArray(itData.items)) ? itData.items : [];
+    state.autoImportedItems = items;
+    state.autoImportLogs = Array.isArray(st && st.logs) ? st.logs : [];
+
+    const badge = document.getElementById('badge-auto-import-count');
+    if (badge) badge.textContent = String(items.length);
+
+    const toggle = document.getElementById('autoImportMainToggle');
+    const toggleLbl = document.getElementById('autoImportToggleLabel');
+    if (toggle) toggle.checked = Boolean(st && st.enabled);
+    if (toggleLbl) {
+      toggleLbl.textContent = st && st.enabled ? 'ON (Every 20m)' : 'OFF (Paused)';
+      toggleLbl.style.color = st && st.enabled ? '#34d399' : '#f87171';
+    }
+
+    const totalEl = document.getElementById('aiStatTotal');
+    const statusEl = document.getElementById('aiStatStatus');
+    const lastRunEl = document.getElementById('aiStatLastRun');
+    const sumEl = document.getElementById('aiStatSummary');
+    if (totalEl) totalEl.textContent = String(items.length);
+    if (statusEl) {
+      statusEl.textContent = st.isRunning ? 'SYNCING...' : (st.enabled ? 'ACTIVE (20m)' : 'PAUSED');
+      statusEl.style.color = st.enabled ? '#34d399' : '#f87171';
+    }
+    if (lastRunEl) {
+      if (st.lastRunAt) {
+        const d = new Date(st.lastRunAt);
+        const diffMin = Math.max(0, Math.round((Date.now() - d.getTime()) / 60000));
+        const rel = diffMin < 1 ? 'Just now' : (diffMin < 60 ? `${diffMin}m ago` : `${Math.floor(diffMin / 60)}h ${diffMin % 60}m ago`);
+        const nextStr = st.nextRunAt ? `<div style="font-size:11px; color:#94a3b8; margin-top:2px;">Next: ${new Date(st.nextRunAt).toLocaleTimeString()}</div>` : '';
+        lastRunEl.innerHTML = `${d.toLocaleString()} <span style="color:#34d399;">(${rel})</span>${nextStr}`;
+      } else {
+        lastRunEl.textContent = 'Waiting first run';
+      }
+    }
+    if (sumEl && st.lastSummary) {
+      const dur = st.lastSummary.durationMs ? ` (${Math.round(st.lastSummary.durationMs / 1000)}s)` : '';
+      sumEl.textContent = `+${st.lastSummary.importedCount || 0} New • ${st.lastSummary.updatedSeriesCount || 0} Ep Updated • ${st.lastSummary.skippedDuplicate || 0} Dup${dur}`;
+    }
+
+    renderAutoImportItemsTable();
+    renderAutoImportFullLogs();
+  } catch (e) {
+    console.error('loadAutoImportTab error:', e);
+  }
+}
+
+function renderAutoImportItemsTable() {
+  const tbody = document.getElementById('autoImportItemsBody');
+  if (!tbody) return;
+  const q = (document.getElementById('autoImportSearchInput')?.value || '').trim().toLowerCase();
+  const list = (state.autoImportedItems || []).filter(it => {
+    if (!q) return true;
+    return `${it.title} ${it.category} ${it.section} ${it.type}`.toLowerCase().includes(q);
+  });
+
+  if (list.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:30px; color:#94a3b8;">No auto-imported items yet. Click "Auto-Import Now" or wait for the 20-minute cycle.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = list.map(it => {
+    const dt = it.addedAt ? new Date(it.addedAt).toLocaleString() : '—';
+    const typeBadge = it.type === 'series'
+      ? `<span style="padding:2px 8px; border-radius:99px; background:rgba(236,72,153,0.18); color:#f472b6; font-size:11px;">Series (${it.seasonsCount}S/${it.episodesCount}E)</span>`
+      : `<span style="padding:2px 8px; border-radius:99px; background:rgba(56,189,248,0.18); color:#38bdf8; font-size:11px;">Movie</span>`;
+    return `
+      <tr>
+        <td><img src="${it.poster || ''}" alt="" style="width:40px; height:56px; object-fit:cover; border-radius:6px; background:#0f172a;" /></td>
+        <td style="font-weight:600; color:#fff;">${it.title}</td>
+        <td>${typeBadge}</td>
+        <td>${it.category || '—'}</td>
+        <td><span style="padding:2px 8px; border-radius:99px; background:rgba(16,185,129,0.18); color:#34d399; font-size:11px;">${it.section || 'Latest'}</span></td>
+        <td style="font-size:12px; color:#cbd5e1;">${it.qualities || 'HD'}</td>
+        <td style="font-size:11.5px; color:#94a3b8;">${dt}</td>
+        <td style="text-align:right; white-space:nowrap;">
+          <button class="btn-secondary" onclick="editAutoImportedItem('${it.id}','${it.type}')" title="Edit" style="padding:5px 9px; font-size:11.5px;"><i class="fa-solid fa-pen"></i></button>
+          <button class="btn-secondary" onclick="addAutoImportedToTrending('${it.id}','${it.type}')" title="Add to Trending" style="padding:5px 9px; font-size:11.5px; color:#fb923c;"><i class="fa-solid fa-fire"></i></button>
+          <button class="btn-secondary" onclick="deleteAutoImportedItem('${it.id}','${it.type}')" title="Delete" style="padding:5px 9px; font-size:11.5px; color:#f87171;"><i class="fa-solid fa-trash"></i></button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function editAutoImportedItem(id, type) {
+  if (type === 'series' && typeof openEditSeriesModal === 'function') {
+    openEditSeriesModal(id);
+  } else if (typeof openEditMovieModal === 'function') {
+    openEditMovieModal(id);
+  }
+}
+
+async function addAutoImportedToTrending(id, type) {
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/auto-import/trending`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, type })
+    });
+    const d = await res.json();
+    if (d && d.success) showToast('🔥 Added to Top Trending!');
+  } catch (_) {
+    showToast('Failed to add to trending', 'error');
+  }
+}
+
+async function deleteAutoImportedItem(id, type) {
+  if (!confirm('এই কনটেন্টটি ডিলিট করতে চান?')) return;
+  try {
+    const ep = type === 'series' ? 'series' : 'movie';
+    const res = await authFetch(`${API_BASE}/api/admin/${ep}/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    const d = await res.json();
+    if (d && d.success) {
+      showToast('🗑️ Deleted successfully');
+      loadAutoImportTab();
+    } else {
+      showToast(d.error || 'Delete failed', 'error');
+    }
+  } catch (_) {
+    showToast('Delete failed', 'error');
+  }
+}
+
+window.loadAutoImportTab = loadAutoImportTab;
+window.renderAutoImportItemsTable = renderAutoImportItemsTable;
+window.editAutoImportedItem = editAutoImportedItem;
+window.addAutoImportedToTrending = addAutoImportedToTrending;
+window.deleteAutoImportedItem = deleteAutoImportedItem;
+
+state.syncLogsData = { autoLogs: [], manualLogs: [], activeSubTab: 'auto' };
+
+async function loadSubSyncLogsTab() {
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/activity/sync-logs`);
+    const data = await res.json();
+    if (!data || !data.success) return;
+    state.syncLogsData.autoLogs = Array.isArray(data.autoLogs) ? data.autoLogs : [];
+    state.syncLogsData.manualLogs = Array.isArray(data.manualLogs) ? data.manualLogs : [];
+    const autoEl = document.getElementById('syncCountAuto');
+    const manEl = document.getElementById('syncCountManual');
+    const badgeEl = document.getElementById('badge-sync-logs-count');
+    if (autoEl) autoEl.textContent = String(state.syncLogsData.autoLogs.length);
+    if (manEl) manEl.textContent = String(state.syncLogsData.manualLogs.length);
+    if (badgeEl) badgeEl.textContent = String(state.syncLogsData.autoLogs.length + state.syncLogsData.manualLogs.length);
+    renderSubSyncLogsTable();
+  } catch (e) {
+    console.error('loadSubSyncLogsTab error:', e);
+  }
+}
+
+function switchSubSyncSubTab(type, btn) {
+  state.syncLogsData.activeSubTab = type === 'manual' ? 'manual' : 'auto';
+  document.querySelectorAll('#btnSyncTabAuto, #btnSyncTabManual').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  renderSubSyncLogsTable();
+}
+
+function renderSubSyncLogsTable() {
+  const tbody = document.getElementById('subSyncLogsBody');
+  if (!tbody) return;
+  const list = state.syncLogsData.activeSubTab === 'manual' ? state.syncLogsData.manualLogs : state.syncLogsData.autoLogs;
+  if (!list || list.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:30px; color:#94a3b8;">No sync logs recorded yet.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = list.map(l => {
+    const off = Number(l.offsetSeconds || 0);
+    const offStr = `${off >= 0 ? '+' : ''}${off.toFixed(2)}s`;
+    const epStr = l.season > 0 ? `S${l.season} E${l.episode}` : 'Movie';
+    const dt = l.at ? new Date(l.at).toLocaleString() : '—';
+    const userDisplay = l.userEmail ? `${l.userName} <span style="color:#94a3b8; font-size:11px;">(${l.userEmail})</span>` : (l.userName || 'Guest');
+    return `
+      <tr>
+        <td style="color:#fff; font-weight:600;">${userDisplay}</td>
+        <td style="color:#e2e8f0;">${l.title || '—'}</td>
+        <td><span style="padding:2px 8px; border-radius:99px; background:rgba(56,189,248,0.16); color:#38bdf8; font-size:11px;">${epStr}</span></td>
+        <td><strong style="color:#00f2fe;">${offStr}</strong></td>
+        <td style="font-size:11.5px; color:#94a3b8;">${dt}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+window.loadSubSyncLogsTab = loadSubSyncLogsTab;
+window.switchSubSyncSubTab = switchSubSyncSubTab;
 
 async function loadLatestMovieBoxAdd(force = false) {
   const grid = document.getElementById('latest-mb-grid');
@@ -4931,9 +6539,10 @@ function renderCuratorList() {
     return `
       <tr style="border-bottom: 1px solid rgba(255,255,255,0.04);">
         <td style="text-align: center;">
-          <span style="display: inline-block; width: 34px; height: 34px; line-height: 34px; border-radius: 8px; font-weight: 800; font-size: 14px; background: ${rankBadgeColor}; color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.4);">
-            #${rank}
-          </span>
+          <input type="number" min="1" max="${Math.min(30, list.length)}" value="${rank}"
+            onchange="setCuratorRank(${index}, this.value)"
+            title="Type serial number (1, 2, 3...) and press Enter"
+            style="width: 48px; height: 34px; text-align: center; border-radius: 8px; font-weight: 800; font-size: 14px; background: ${rankBadgeColor}; color: #fff; border: 1px solid rgba(255,255,255,0.25); outline: none;">
         </td>
         <td>
           <img src="${getOptimizedImageUrl(poster)}" style="width: 44px; height: 60px; object-fit: cover; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1);" onerror="this.src='assets/fobs_logo.png'">
@@ -4977,6 +6586,21 @@ function renderCuratorList() {
   }).join('');
 }
 
+function setCuratorRank(index, newRankVal) {
+  const cat = state.activeCuratorCategory || 'movies';
+  const list = state.curatedRankings[cat] || [];
+  const targetIdx = Math.max(0, Math.min(list.length - 1, (parseInt(newRankVal, 10) || 1) - 1));
+  if (index < 0 || index >= list.length || index === targetIdx) {
+    renderCuratorList();
+    return;
+  }
+  const [moved] = list.splice(index, 1);
+  list.splice(targetIdx, 0, moved);
+  renderCuratorList();
+  showToast(`Moved to #${targetIdx + 1}! Click "Save Top 30 Rankings" to apply.`, 'info');
+}
+window.setCuratorRank = setCuratorRank;
+
 function moveCuratorItem(index, dir) {
   const cat = state.activeCuratorCategory || 'movies';
   const list = state.curatedRankings[cat] || [];
@@ -4999,30 +6623,35 @@ function removeCuratorItem(index) {
   }
 }
 
-function searchCuratorCandidates(query) {
+function searchCuratorCandidates(query, showRecent = false) {
   const dropdown = document.getElementById('curator-search-dropdown');
   if (!dropdown) return;
 
   const q = (query || '').toLowerCase().trim();
-  if (q.length < 2) {
+  if (!showRecent && q.length < 1) {
     dropdown.style.display = 'none';
     dropdown.innerHTML = '';
     return;
   }
 
-  const all = [...(state.movies || []), ...(state.series || [])];
+  const all = [
+    ...(state.movies || []).map(m => ({ ...m, _isSer: false })),
+    ...(state.series || []).map(s => ({ ...s, _isSer: true }))
+  ];
   const cat = state.activeCuratorCategory || 'movies';
-  const currentList = new Set(state.curatedRankings[cat] || []);
+  const currentList = new Set((state.curatedRankings[cat] || []).map(x => String(x)));
 
   const matches = all.filter(item => {
     const t = (item.title || '').toLowerCase();
     const ind = (item.industry || '').toLowerCase();
     const c = (item.category || '').toLowerCase();
-    if (cat === 'movies' && item.type === 'series') return false;
-    if (cat === 'series' && item.type !== 'series') return false;
-    if (cat === 'anime' && !c.includes('anime') && !ind.includes('anime')) return false;
-    return t.includes(q) || ind.includes(q);
-  }).slice(0, 10);
+    const itemId = String(item.id || '').toLowerCase();
+    if (cat === 'movies' && item._isSer) return false;
+    if (cat === 'series' && !item._isSer) return false;
+    if (cat === 'anime' && !c.includes('anime') && !ind.includes('anime') && !t.includes('anime')) return false;
+    if (!q) return true;
+    return t.includes(q) || ind.includes(q) || c.includes(q) || itemId.includes(q);
+  }).slice(0, 15);
 
   if (matches.length === 0) {
     dropdown.innerHTML = '<div style="padding: 10px; color: #64748b; font-size: 12px; text-align: center;">No catalog items matching "' + escapeHtml(q) + '"</div>';
@@ -5132,6 +6761,32 @@ function autoPopulateCuratorFromViews() {
 // ============================================================
 // ONGOING SERIES & MOVIES MANAGER
 // ============================================================
+
+async function syncOngoingFromAdmin() {
+  const btn = document.getElementById('btn-sync-ongoing');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Syncing...';
+  }
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/ongoing/sync`, { method: 'POST' });
+    const d = await res.json();
+    if (d && d.success) {
+      showToast(`✅ Ongoing Synced: +${d.addedOngoing || 0} added, ${d.updatedEpisodesSeries || 0} series episodes updated (Total: ${d.totalOngoing || 0})`);
+      if (typeof loadOngoingData === 'function') loadOngoingData();
+    } else {
+      showToast(d.error || 'Sync failed', 'error');
+    }
+  } catch (e) {
+    showToast('Ongoing sync failed', 'error');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fa-solid fa-rotate"></i> Sync Ongoing';
+    }
+  }
+}
+window.syncOngoingFromAdmin = syncOngoingFromAdmin;
 
 async function loadOngoingData() {
   const tbody = document.getElementById('ongoing-tbody');
