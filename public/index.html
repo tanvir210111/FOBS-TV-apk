@@ -1641,6 +1641,21 @@
               </button>
 
               <div class="ls-bottom-actions">
+                <button class="ls-action-pill ls-vol-pill" id="lsVolDownBtn" onclick="adjustPlayerVolumeBy(-0.1)"
+                  title="Volume Down">
+                  <i class="fa-solid fa-volume-low"></i>
+                  <span>Vol -</span>
+                </button>
+                <button class="ls-action-pill ls-vol-pill" id="lsMuteBtn" onclick="togglePlayerMute()"
+                  title="Mute / Unmute">
+                  <i class="fa-solid fa-volume-xmark" id="lsMuteIcon"></i>
+                  <span id="lsMuteLabel">Mute</span>
+                </button>
+                <button class="ls-action-pill ls-vol-pill" id="lsVolUpBtn" onclick="adjustPlayerVolumeBy(0.1)"
+                  title="Volume Up">
+                  <i class="fa-solid fa-volume-high"></i>
+                  <span>Vol +</span>
+                </button>
                 <button class="ls-action-pill" id="lsFitToggleBtn" onclick="toggleLandscapeFitFill()"
                   title="Fit / Fill Aspect Ratio">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -1660,6 +1675,12 @@
                     <path d="M7 9h10M7 13h6"></path>
                   </svg>
                   <span>Language</span>
+                </button>
+
+                <button class="ls-action-pill" id="lsSubToggleBtn" onclick="openSubtitleModal()"
+                  title="Subtitles">
+                  <i class="fa-solid fa-closed-captioning"></i>
+                  <span>Subtitle</span>
                 </button>
 
                 <button class="ls-action-pill" id="lsSpeedToggleBtn" onclick="toggleLandscapeDrawer('speed')"
@@ -1988,6 +2009,26 @@
 
         <!-- Quick Action Buttons -->
         <div class="action-buttons-strip">
+          <button class="action-strip-btn" id="btnActionPrevEp" onclick="playPreviousEpisode()"
+            title="Previous Episode" style="display: none;">
+            <i class="fa-solid fa-backward-step"></i>
+            <span>Prev Ep</span>
+          </button>
+          <button class="action-strip-btn" id="btnActionNextEp" onclick="playNextEpisode()"
+            title="Next Episode" style="display: none;">
+            <i class="fa-solid fa-forward-step"></i>
+            <span>Next Ep</span>
+          </button>
+          <button class="action-strip-btn" id="btnActionVolDown" onclick="adjustPlayerVolumeBy(-0.1)"
+            title="Volume Down">
+            <i class="fa-solid fa-volume-low"></i>
+            <span>Vol -</span>
+          </button>
+          <button class="action-strip-btn" id="btnActionVolUp" onclick="adjustPlayerVolumeBy(0.1)"
+            title="Volume Up">
+            <i class="fa-solid fa-volume-high"></i>
+            <span>Vol +</span>
+          </button>
           <button class="action-strip-btn" id="btnActionAddToList" onclick="toggleAddToList()" title="Add to My List">
             <i class="fa-solid fa-plus" id="actionAddToListIcon"></i>
             <span id="actionAddToListText">Add to list</span>
@@ -4101,8 +4142,8 @@
                                                           </div>
                                                         </div>
 
-                                                        <script src="app.js?v=4.0.6"></script>
-                                                        <script src="tv-nav.js" defer></script>
+                                                        <script src="app.js?v=4.0.7"></script>
+                                                        <script src="tv-nav.js?v=3.3.4" defer></script>
 </body>
 
 </html>

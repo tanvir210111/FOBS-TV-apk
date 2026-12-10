@@ -12871,3 +12871,47 @@ video::-webkit-media-controls-overlay-play-button {
   z-index: 20 !important;
   cursor: pointer !important;
 }
+
+/* ============================================================
+   SMART TV REMOTE FOCUS RINGS & PLAYER VOLUME PILLS (v3.3.4)
+   ============================================================ */
+.tv-focused,
+.fobs-ann-poll-opt.tv-focused,
+.announcement-react-btn.tv-focused,
+.announcement-dismiss-btn.tv-focused,
+.announcement-close-btn.tv-focused,
+.announcement-comment-send.tv-focused,
+.sheet-option-btn.tv-focused,
+.sheet-close-btn.tv-focused,
+.ls-center-btn.tv-focused,
+.ls-action-pill.tv-focused,
+.ls-icon-btn.tv-focused,
+.ls-mini-play-btn.tv-focused,
+.ls-header-action-btn.tv-focused,
+.ls-lock-pill-btn.tv-focused,
+.ls-speed-option.tv-focused,
+.ls-lang-item.tv-focused,
+.ls-drawer-close.tv-focused,
+.action-strip-btn.tv-focused,
+.dub-dropdown-btn.tv-focused,
+.sub-tab-btn.tv-focused,
+.sub-track-item.tv-focused,
+.sub-done-btn.tv-focused,
+#fobsUserReplyPopupOverlay button.tv-focused,
+#simpleLoginModalOverlay button.tv-focused,
+#simpleLoginModalOverlay input.tv-focused,
+#announcementPopupOverlay input.tv-focused,
+#lsProgressWrapper.tv-focused,
+#portraitProgressWrapper.tv-focused {
+  outline: 3px solid #00f2fe !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 4px rgba(0, 242, 254, 0.28), 0 0 22px rgba(0, 242, 254, 0.78) !important;
+  transform: scale(1.04) !important;
+  transition: transform 0.14s ease, box-shadow 0.14s ease !important;
+}
+
+.ls-vol-pill {
+  gap: 5px;
+  padding: 6px 10px !important;
+  font-size: 12px !important;
+}

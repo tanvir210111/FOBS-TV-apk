@@ -2595,6 +2595,23 @@ app.get('/download/apk', (req, res) => {
   return res.redirect(directApkUrl);
 });
 
+// Direct Smart TV v3.3.4 APK Download route
+app.get('/download/tv-apk', (req, res) => {
+  const candidates = [
+    path.join(__dirname, 'public', 'download', 'FOBS_TV_SmartTV_v3.3.4.apk'),
+    path.join(__dirname, 'public', 'download', 'FOBS_TV_TV_and_Mobile.apk')
+  ];
+  for (const apkPath of candidates) {
+    if (fs.existsSync(apkPath)) {
+      res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+      res.setHeader('Content-Disposition', 'attachment; filename="FOBS_TV_SmartTV_v3.3.4.apk"');
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      return res.sendFile(apkPath);
+    }
+  }
+  return res.redirect('/download');
+});
+
 // API: Add new content (Movie / Series / Live TV)
 app.post('/api/content', (req, res) => {
   const { type, title, language, genre, poster, streamUrl, rating, year, seasonsCount, episodes } = req.body;

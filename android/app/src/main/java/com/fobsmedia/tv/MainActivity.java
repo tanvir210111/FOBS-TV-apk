@@ -1,12 +1,15 @@
 package com.fobsmedia.tv;
 
+import android.app.UiModeManager;
 import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Bitmap;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -68,6 +71,32 @@ public class MainActivity extends BridgeActivity {
     private LocalStreamServer localStreamServer;
     private NativeDownloadManager nativeDownloadManager;
     private LoudnessEnhancer loudnessEnhancer = null;
+
+    private boolean isTvEnvironment() {
+        if (BuildConfig.IS_TV_EDITION) return true;
+        try {
+            UiModeManager uiModeManager = (UiModeManager) getSystemService(Context.UI_MODE_SERVICE);
+            if (uiModeManager != null && uiModeManager.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION) {
+                return true;
+            }
+            PackageManager pm = getPackageManager();
+            if (pm != null && (pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK) || !pm.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN))) {
+                return true;
+            }
+        } catch (Exception ignored) {}
+        return false;
+    }
+
+    private void emitJs(String js) {
+        try {
+            WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+            if (webView != null) {
+                webView.post(() -> {
+                    try { webView.evaluateJavascript(js, null); } catch (Exception ignored) {}
+                });
+            }
+        } catch (Exception ignored) {}
+    }
 
     private void showDownloadNotification(String title) {
         try {
@@ -235,8 +264,13 @@ public class MainActivity extends BridgeActivity {
         @Override
         public void onHideCustomView() {
             runOnUiThread(() -> {
-                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
-                showSystemUI();
+                if (isTvEnvironment()) {
+                    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                    hideSystemUI();
+                } else {
+                    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+                    showSystemUI();
+                }
                 WebView webView = getBridge() != null ? getBridge().getWebView() : null;
                 if (webView != null) {
                     webView.evaluateJavascript(
@@ -269,10 +303,25 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public boolean isTvDevice() {
+            return isTvEnvironment();
+        }
+
+        @JavascriptInterface
+        public boolean isTvEdition() {
+            return BuildConfig.IS_TV_EDITION;
+        }
+
+        @JavascriptInterface
         public void setPortrait() {
             runOnUiThread(() -> {
-                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
-                showSystemUI();
+                if (isTvEnvironment()) {
+                    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                    hideSystemUI();
+                } else {
+                    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+                    showSystemUI();
+                }
                 resetBrightnessToSystemDefault();
             });
         }
@@ -280,8 +329,13 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void setAuto() {
             runOnUiThread(() -> {
-                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
-                showSystemUI();
+                if (isTvEnvironment()) {
+                    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                    hideSystemUI();
+                } else {
+                    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                    showSystemUI();
+                }
                 resetBrightnessToSystemDefault();
             });
         }
@@ -892,7 +946,13 @@ public class MainActivity extends BridgeActivity {
 
         super.onCreate(savedInstanceState);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        if (isTvEnvironment()) {
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            hideSystemUI();
+        } else {
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        }
         
         // Match status and navigation bar color with intro video background seamlessly (#020C1C)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -1031,6 +1091,9 @@ public class MainActivity extends BridgeActivity {
             String defaultUa = settings.getUserAgentString();
             if (defaultUa != null) {
                 String cleanUa = defaultUa.replace("; wv", "").replace("Version/4.0 ", "");
+                if (isTvEnvironment() && !cleanUa.contains("Android TV")) {
+                    cleanUa = cleanUa + " Android TV Leanback SmartTV FOBS-TV-App/3.3.4";
+                }
                 settings.setUserAgentString(cleanUa);
             }
 
@@ -1060,6 +1123,66 @@ public class MainActivity extends BridgeActivity {
         } catch (Exception e) {
             e.printStackTrace();
         }
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event != null && event.getAction() == KeyEvent.ACTION_DOWN) {
+            int code = event.getKeyCode();
+            switch (code) {
+                case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+                    emitJs("if(typeof window.handleTvRemoteKey==='function') window.handleTvRemoteKey('play_pause');");
+                    return true;
+                case KeyEvent.KEYCODE_MEDIA_PLAY:
+                    emitJs("if(typeof window.handleTvRemoteKey==='function') window.handleTvRemoteKey('play');");
+                    return true;
+                case KeyEvent.KEYCODE_MEDIA_PAUSE:
+                    emitJs("if(typeof window.handleTvRemoteKey==='function') window.handleTvRemoteKey('pause');");
+                    return true;
+                case KeyEvent.KEYCODE_MEDIA_STOP:
+                    emitJs("if(typeof window.handleTvRemoteKey==='function') window.handleTvRemoteKey('stop');");
+                    return true;
+                case KeyEvent.KEYCODE_MEDIA_NEXT:
+                case KeyEvent.KEYCODE_CHANNEL_UP:
+                    emitJs("if(typeof window.handleTvRemoteKey==='function') window.handleTvRemoteKey('next');");
+                    return true;
+                case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
+                case KeyEvent.KEYCODE_CHANNEL_DOWN:
+                    emitJs("if(typeof window.handleTvRemoteKey==='function') window.handleTvRemoteKey('prev');");
+                    return true;
+                case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
+                    emitJs("if(typeof window.handleTvRemoteKey==='function') window.handleTvRemoteKey('ff');");
+                    return true;
+                case KeyEvent.KEYCODE_MEDIA_REWIND:
+                    emitJs("if(typeof window.handleTvRemoteKey==='function') window.handleTvRemoteKey('rw');");
+                    return true;
+                case KeyEvent.KEYCODE_CAPTIONS:
+                    emitJs("if(typeof window.handleTvRemoteKey==='function') window.handleTvRemoteKey('subtitles');");
+                    return true;
+                case KeyEvent.KEYCODE_MENU:
+                case KeyEvent.KEYCODE_INFO:
+                    emitJs("if(typeof window.handleTvRemoteKey==='function') window.handleTvRemoteKey('menu');");
+                    return true;
+                case KeyEvent.KEYCODE_VOLUME_UP:
+                case KeyEvent.KEYCODE_VOLUME_DOWN:
+                case KeyEvent.KEYCODE_VOLUME_MUTE:
+                    boolean volHandled = super.dispatchKeyEvent(event);
+                    try {
+                        AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                        if (am != null) {
+                            int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+                            int cur = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+                            float ratio = max > 0 ? (float) cur / (float) max : 0.5f;
+                            boolean muted = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && am.isStreamMute(AudioManager.STREAM_MUSIC);
+                            emitJs("if(typeof window.onNativeVolumeChanged==='function') window.onNativeVolumeChanged(" + ratio + "," + (muted || cur == 0) + ");");
+                        }
+                    } catch (Exception ignored) {}
+                    return volHandled;
+                default:
+                    break;
+            }
+        }
+        return super.dispatchKeyEvent(event);
     }
 
     @Override

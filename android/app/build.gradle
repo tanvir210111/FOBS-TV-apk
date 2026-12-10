@@ -3,10 +3,24 @@ apply plugin: 'com.android.application'
 android {
     namespace = "com.fobsmedia.tv"
     compileSdk = rootProject.ext.compileSdkVersion
+    buildFeatures {
+        buildConfig = true
+    }
+    flavorDimensions += "platform"
+    productFlavors {
+        mobile {
+            dimension "platform"
+            buildConfigField "boolean", "IS_TV_EDITION", "false"
+        }
+        tv {
+            dimension "platform"
+            buildConfigField "boolean", "IS_TV_EDITION", "true"
+        }
+    }
     sourceSets {
         main {
             assets {
-                exclude '**/*.apk'
+                exclude '**/*.apk', '**/download/**', '**/*.zip', '**/*.exe'
             }
         }
     }
@@ -20,7 +34,7 @@ android {
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
-            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:!*.apk'
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:!*.apk:!*.zip:!*.exe:!download'
         }
     }
     signingConfigs {

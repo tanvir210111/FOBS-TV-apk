@@ -234,12 +234,16 @@ window.isUserLoggedIn = isUserLoggedIn;
 function openSimpleLoginModal() {
   const overlay = document.getElementById('simpleLoginModalOverlay');
   if (overlay) {
+    overlay.classList.add('open');
     overlay.style.setProperty('display', 'flex', 'important');
-    overlay.style.setProperty('z-index', '99999999', 'important');
+    overlay.style.setProperty('align-items', 'center', 'important');
+    overlay.style.setProperty('justify-content', 'center', 'important');
+    overlay.style.setProperty('z-index', '2147483640', 'important');
     overlay.style.setProperty('position', 'fixed', 'important');
     overlay.style.setProperty('inset', '0', 'important');
     overlay.style.setProperty('visibility', 'visible', 'important');
     overlay.style.setProperty('opacity', '1', 'important');
+    overlay.style.setProperty('pointer-events', 'auto', 'important');
   }
   const vp = document.getElementById('mainVideoPlayer');
   if (vp && !vp.paused) {
@@ -257,7 +261,10 @@ window.openSimpleLoginModal = openSimpleLoginModal;
 function closeSimpleLoginModal(e) {
   if (e && e.target !== document.getElementById('simpleLoginModalOverlay') && !e.target.closest('.sheet-close-btn')) return;
   const overlay = document.getElementById('simpleLoginModalOverlay');
-  if (overlay) overlay.style.display = 'none';
+  if (overlay) {
+    overlay.classList.remove('open');
+    overlay.style.setProperty('display', 'none', 'important');
+  }
 
   // If user is NOT logged in and closed/cancelled the modal, ensure playback is unconditionally stopped
   if (typeof isUserLoggedIn === 'function' && !isUserLoggedIn()) {
@@ -1437,7 +1444,16 @@ async function loadRunningNoticeComments(noticeId) {
       return;
     }
 
-    listEl.innerHTML = comments.slice().reverse().map(c => `
+    listEl.innerHTML = comments.slice().reverse().map(c => {
+      const repliesHtml = Array.isArray(c.replies) && c.replies.length > 0
+        ? c.replies.map(r => `
+            <div style="margin-top:6px;padding:6px 9px;border-radius:8px;background:rgba(0,242,254,0.1);border-left:2px solid #00f2fe;">
+              <div style="font-size:10.5px;color:#00f2fe;font-weight:700;">🛡️ ${escapeHtml(r.author || 'FOBS TV Admin')} <span style="color:#64748b;font-weight:400;">• ${formatNoticeCommentTime(r.createdAt)}</span></div>
+              <div style="font-size:12px;color:#f1f5f9;margin-top:2px;">${escapeHtml(r.text || '')}</div>
+            </div>
+          `).join('')
+        : '';
+      return `
       <div class="announcement-comment-item">
         <img class="announcement-comment-avatar" src="${c.avatar || 'https://api.dicebear.com/7.x/bottts/svg?seed=' + encodeURIComponent(c.name || 'User')}" alt="">
         <div class="announcement-comment-content">
@@ -1446,9 +1462,11 @@ async function loadRunningNoticeComments(noticeId) {
             <span class="announcement-comment-time" style="font-size: 10px; color: #64748b;">${formatNoticeCommentTime(c.createdAt)}</span>
           </div>
           <div class="announcement-comment-text">${escapeHtml(c.text || '')}</div>
+          ${repliesHtml}
         </div>
       </div>
-    `).join('');
+    `;
+    }).join('');
   } catch (err) {
     console.warn('Failed to load notice comments:', err.message);
   }
@@ -3147,7 +3165,7 @@ function renderHomeFeeds() {
   const ongoingContainer = document.getElementById('ongoingList');
   const ongoingSection = document.getElementById('ongoingSection') || (ongoingContainer ? ongoingContainer.closest('.content-section') : null);
   if (ongoingContainer) {
-    const ongoingItems = appState.content.ongoing || [];
+    const ongoingItems = sortByReleaseDateDesc(appState.content.ongoing || []);
     if (ongoingItems.length > 0) {
       if (ongoingSection) ongoingSection.style.display = 'block';
       ongoingContainer.innerHTML = ongoingItems.map(item => {
@@ -3616,37 +3634,38 @@ function getMediaReleaseDate(item) {
   return '2000-01-01';
 }
 
-// Release Date Descending Sorter (Latest Releases Strictly First: 2026, 2025, 2024...)
+// Latest Added / Release Descending Sorter (Newest Uploaded / Updated Episodes First, then Release Year)
 function sortByReleaseDateDesc(list) {
   if (!Array.isArray(list)) return [];
   return [...list].sort((a, b) => {
-    // 1. Compare Year first (2026 > 2025 > 2024 > 2023...)
+    const tA = a.lastEpisodeAddedAt || a.updatedAt || a.addedAt || a.createdAt || a.autoImportedAt;
+    const tB = b.lastEpisodeAddedAt || b.updatedAt || b.addedAt || b.createdAt || b.autoImportedAt;
+    const msA = tA ? new Date(tA).getTime() : 0;
+    const msB = tB ? new Date(tB).getTime() : 0;
+    if (msA && msB && msA !== msB) return msB - msA;
+    if (msA && !msB) return -1;
+    if (!msA && msB) return 1;
+
+    // Fallback: Compare Year & Release Date
     const yearA = parseInt(a.year || 0, 10);
     const yearB = parseInt(b.year || 0, 10);
     if (yearA > 1900 && yearB > 1900 && yearA !== yearB) {
       return yearB - yearA;
     }
-    // 2. Compare exact release date string (YYYY-MM-DD)
     const dateA = getMediaReleaseDate(a);
     const dateB = getMediaReleaseDate(b);
     if (dateB !== dateA) {
       return dateB.localeCompare(dateA);
     }
-    // 3. Compare popularity / ratings
     const ratingA = parseFloat(a.imdbRating || a.rating || 0);
     const ratingB = parseFloat(b.imdbRating || b.rating || 0);
     if (ratingA !== ratingB) {
       return ratingB - ratingA;
     }
-    // 4. Compare views
-    const viewsA = parseInt(a.views || 0, 10);
-    const viewsB = parseInt(b.views || 0, 10);
-    if (viewsA !== viewsB) {
-      return viewsB - viewsA;
-    }
     return (b.id || '').localeCompare(a.id || '');
   });
 }
+window.sortByReleaseDateDesc = sortByReleaseDateDesc;
 
 // Unified Industry Categorization Predicates
 const isAnimeMedia = x => {
@@ -4032,7 +4051,7 @@ function openSectionDetail(sectionKey, title) {
       break;
 
     case 'ongoing':
-      items = appState.content.ongoing || [];
+      items = sortByReleaseDateDesc(appState.content.ongoing || []);
       break;
 
     case 'bangla-subtitle':
@@ -5185,7 +5204,8 @@ function openPlayerById(type, id) {
     if (hist) {
       const isSer = (type === 'series') || (hist.type === 'series');
       const cleanSub = String(hist.subjectId || hist.mediaId || id).replace(/^mb-[s|m]-/, '').replace(/-hindi$/, '');
-      const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+      let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+    if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
       item = {
         id: hist.mediaId || id,
         subjectId: cleanSub,
@@ -5224,7 +5244,8 @@ function openPlayerById(type, id) {
 
   // Lazy server lookup if catalog hasn't finished syncing yet
   if (id) {
-    const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+    let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+    if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
     fetch(`${apiBase}/api/media/${encodeURIComponent(id)}`)
       .then(r => (r && r.ok ? r.json() : null))
       .then(d => {
@@ -5280,16 +5301,32 @@ function openLiveTvPlayer(id) {
     return;
   }
 
-  const rawUrl = channel.streamUrl || (channel.servers && channel.servers[0]?.url) || '';
   const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
-  const proxiedHls = `${apiBase}/api/live-proxy?url=${encodeURIComponent(rawUrl)}`;
-  const proxiedTs = `${apiBase}/api/live-proxy?url=${encodeURIComponent(rawUrl.replace(/\.m3u8$/i, '.ts'))}`;
-
   const langLabel = channel.language ? (channel.language.toLowerCase().includes('audio') ? channel.language : `${channel.language} Audio`) : 'Live Audio';
 
-  // Server 1 is Direct Stream (Instant playback, zero lag)
-  // Server 2 is High-Speed HTTPS Proxy (reliable across all mobile carriers and BDIX restrictions)
-  // Server 3 is MPEG-TS Live Stream
+  const resolveLiveUrl = (raw) => {
+    const u = String(raw || '').trim();
+    if (!u) return '';
+    if (u.startsWith('http://') && window.location.protocol === 'https:') {
+      return `${apiBase}/api/live-proxy?url=${encodeURIComponent(u)}`;
+    }
+    return u;
+  };
+
+  const sourceServers = (Array.isArray(channel.servers) && channel.servers.length > 0)
+    ? channel.servers.filter(s => s && s.url)
+    : (channel.streamUrl ? [{ name: 'Server 1', url: channel.streamUrl, isDirect: true }] : []);
+
+  const mappedServers = sourceServers.map((s, idx) => ({
+    name: `Server ${idx + 1}`,
+    url: resolveLiveUrl(s.url),
+    rawUrl: s.url,
+    originalLabel: s.originalLabel || s.name || `Server ${idx + 1}`,
+    isDirect: true
+  }));
+
+  const rawUrl = (mappedServers[0] && mappedServers[0].url) || resolveLiveUrl(channel.streamUrl || '');
+
   const mockMedia = {
     id: channel.id,
     type: 'liveTv',
@@ -5301,13 +5338,9 @@ function openLiveTvPlayer(id) {
     rating: '9.9',
     imdbRating: '9.9',
     streamUrl: rawUrl,
-    rawStreamUrl: rawUrl,
+    rawStreamUrl: (mappedServers[0] && mappedServers[0].rawUrl) || channel.streamUrl || '',
     poster: channel.logo || channel.poster || 'assets/channels/channels.svg',
-    servers: [
-      { name: 'Server 1 (Direct Stream)', url: rawUrl, isDirect: true },
-      { name: 'Server 2 (High-Speed Proxy)', url: proxiedHls, isDirect: true },
-      { name: 'Server 3 (MPEG-TS Live)', url: proxiedTs, isDirect: true }
-    ],
+    servers: mappedServers,
     audioTracks: [langLabel],
     selectedAudio: langLabel
   };
@@ -5733,7 +5766,14 @@ window.getMediaDisplayCountry = getMediaDisplayCountry;
       }, 600);
     }
   } else {
-    if (seriesEpisodesWrapper) seriesEpisodesWrapper.style.display = 'none';
+    if (media && media.type === 'liveTv' && Array.isArray(media.servers) && media.servers.length > 0) {
+      if (seriesEpisodesWrapper) seriesEpisodesWrapper.style.setProperty('display', 'block', 'important');
+      if (typeof renderLiveTvServerPills === 'function') {
+        renderLiveTvServerPills(media.servers, 0);
+      }
+    } else {
+      if (seriesEpisodesWrapper) seriesEpisodesWrapper.style.display = 'none';
+    }
     const nextBtn = document.getElementById('lsCenterNextEpBtn');
     if (nextBtn) nextBtn.style.display = 'none';
     appState.currentEpisode = null;
@@ -5768,7 +5808,8 @@ window.getMediaDisplayCountry = getMediaDisplayCountry;
       const dPath = media?.detailPath || media?.mbDetailPath || '';
 
       if (sId) {
-        const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+        let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+    if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
         initialUrl = `${apiBase}/api/moviebox/stream?id=${encodeURIComponent(sId)}&path=${encodeURIComponent(dPath)}&se=0&ep=0&q=480`;
         appState.currentQuality = '480p';
       } else {
@@ -5832,6 +5873,33 @@ function renderServerPills(media) {
   const wrapper = document.getElementById('movieServersWrapper');
   if (wrapper) wrapper.style.display = 'none';
 }
+
+// Render Live TV Server Pills inside #seriesEpisodesWrapper (#episodesListRow)
+function renderLiveTvServerPills(servers, activeIndex = 0) {
+  const wrapper = document.getElementById('seriesEpisodesWrapper');
+  const row = document.getElementById('episodesListRow');
+  if (!wrapper || !row || !Array.isArray(servers) || servers.length === 0) return;
+  wrapper.style.setProperty('display', 'block', 'important');
+  row.innerHTML = servers.map((srv, idx) => `
+    <button class="ep-pill ep-wide ${idx === activeIndex ? 'active' : ''}" onclick="selectLiveTvServer(${idx})">
+      Server ${idx + 1}
+    </button>
+  `).join('');
+}
+
+function selectLiveTvServer(idx) {
+  const media = appState.currentMedia;
+  if (!media || media.type !== 'liveTv' || !Array.isArray(media.servers) || !media.servers[idx]) return;
+  appState.activeServerIndex = idx;
+  renderLiveTvServerPills(media.servers, idx);
+  const srv = media.servers[idx];
+  if (srv && srv.url) {
+    playStreamUrl(srv.url);
+    if (typeof showToast === 'function') showToast(`📡 Server ${idx + 1}`);
+  }
+}
+window.renderLiveTvServerPills = renderLiveTvServerPills;
+window.selectLiveTvServer = selectLiveTvServer;
 
 // Select Server Manually (no-op — single server mode)
 function selectServer(idx) {
@@ -5940,6 +6008,8 @@ function selectEpisode(idx) {
   // Immediately reset subtitles for clean episode transition
   subtitleState.cues = [];
   subtitleState.availableTracks = [];
+  subtitleState._failedTrackIds = new Set();
+  subtitleState._triedDynAi = false;
   subtitleState._loadToken = `ep_${idx}_${Date.now()}`;
   subtitleState._trackToken = null;
   hideSubtitleOverlay();
@@ -5955,11 +6025,15 @@ function selectEpisode(idx) {
 function updateNextEpisodeBtnVisibility() {
   const nextBtn = document.getElementById('lsCenterNextEpBtn');
   const prevBtn = document.getElementById('lsCenterPrevEpBtn');
+  const stripNextBtn = document.getElementById('btnActionNextEp');
+  const stripPrevBtn = document.getElementById('btnActionPrevEp');
   const media = appState.currentMedia;
   const isSeries = media && (media.type === 'series' || (media.seasons && media.seasons.length > 0) || (media.episodes && media.episodes.length > 0) || (media.id && media.id.startsWith('mb-s-')));
   if (!isSeries) {
     if (nextBtn) nextBtn.style.display = 'none';
     if (prevBtn) prevBtn.style.display = 'none';
+    if (stripNextBtn) stripNextBtn.style.display = 'none';
+    if (stripPrevBtn) stripPrevBtn.style.display = 'none';
     return;
   }
   const episodes = getActiveSeasonEpisodes(media);
@@ -5983,6 +6057,14 @@ function updateNextEpisodeBtnVisibility() {
       prevBtn.style.opacity = '0.5';
       prevBtn.style.cursor = 'default';
     }
+  }
+  if (stripNextBtn) {
+    stripNextBtn.style.display = 'flex';
+    stripNextBtn.style.opacity = (episodes && curIdx < episodes.length - 1) ? '1' : '0.45';
+  }
+  if (stripPrevBtn) {
+    stripPrevBtn.style.display = 'flex';
+    stripPrevBtn.style.opacity = (episodes && curIdx > 0) ? '1' : '0.45';
   }
 }
 window.updateNextEpisodeBtnVisibility = updateNextEpisodeBtnVisibility;
@@ -6114,7 +6196,10 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
   if (videoPlayer) {
     videoPlayer.style.display = 'block';
     videoPlayer._retryCount = 0;
+    videoPlayer._ignoreErrors = false;
+    videoPlayer._isChangingTrack = false;
   }
+  const playGen = (window._fobsPlayGen = (window._fobsPlayGen || 0) + 1);
 
   if (loader) loader.classList.add('active');
   const loaderText = loader ? loader.querySelector('.loader-text') : null;
@@ -6304,17 +6389,20 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
 
   // MovieBox dynamic stream redirect handler: Instant zero-delay playback + background quality discovery
   if (playableUrl.includes('/api/moviebox/stream')) {
-    const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+    let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+    if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
     const fullUrl = playableUrl.startsWith('http') ? playableUrl : (apiBase + (playableUrl.startsWith('/') ? '' : '/') + playableUrl);
     const jsonUrl = fullUrl.includes('?') ? (fullUrl + '&json=1') : (fullUrl + '?json=1');
 
     console.log('Playing MovieBox stream immediately:', fullUrl);
+    if (window._fobsLastCloseAt && (Date.now() - window._fobsLastCloseAt) < 350) {
+      await new Promise(r => setTimeout(r, 120));
+      if (window._fobsPlayGen !== playGen) return;
+    }
     videoPlayer.preload = 'auto';
     videoPlayer.muted = false;
-    if (videoPlayer.src !== fullUrl) {
-      videoPlayer.src = fullUrl;
-      try { videoPlayer.load(); } catch (e) {}
-    }
+    videoPlayer.src = fullUrl;
+    try { videoPlayer.load(); } catch (e) {}
     const safeTriggerPlay = () => {
       const p = videoPlayer.play();
       if (p && typeof p.catch === 'function') {
@@ -6346,11 +6434,12 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
     };
 
     const watchdogTimer = setTimeout(() => {
+      if (window._fobsPlayGen !== playGen) return;
       if (videoPlayer && (!videoPlayer.currentTime || videoPlayer.currentTime < 0.1) && videoPlayer.readyState < 1) {
-        console.warn('MovieBox stream buffering watchdog fired, switching to proxy fallback...');
+        console.warn('MovieBox stream buffering watchdog fired (4.5s), switching to direct CDN fallback...');
         doProxyFallback();
       }
-    }, 25000);
+    }, 4500);
 
     const cancelWatchdog = () => {
       clearTimeout(watchdogTimer);
@@ -8124,7 +8213,19 @@ async function setupSubtitlesForMedia(media) {
     if (subtitleState._loadToken !== loadToken) return;
     const data = await res.json();
     if (subtitleState._loadToken !== loadToken) return;
+    if (data && data.success && typeof data.savedOffset === 'number' && !isNaN(data.savedOffset)) {
+      subtitleState.syncOffset = data.savedOffset;
+    }
     if (data && data.success && Array.isArray(data.subtitles)) {
+      const fobsCustomOnly = data.subtitles.filter(sub => sub && (sub.isFobsSpecial || (sub.isCustom && /fobs/i.test(sub.label || sub.language || ''))));
+      if (fobsCustomOnly.length > 0) {
+        tracks.length = 0;
+        fobsCustomOnly.forEach(sub => tracks.push(sub));
+        subtitleState.availableTracks = tracks;
+        renderSubtitleLists();
+        selectSubtitleTrack(tracks[0].id);
+        return;
+      }
       data.subtitles.forEach(sub => {
         // Allow English, Bangla, and Admin Custom Uploaded Subtitles
         if (!sub.isCustom && sub.langCode !== 'en' && sub.langCode !== 'bn') return;
@@ -8470,8 +8571,8 @@ async function selectSubtitleTrack(trackId) {
 
   if (subtitleState._trackToken !== trackLoadToken) return;
 
-  // Strict Bengali content validation: Reject stale/cached English subtitles if a Bangla track was requested
-  if (track.langCode === 'bn' || (track.language && track.language.includes('Bangla'))) {
+  // Strict Bengali content validation: Reject stale/cached English subtitles if a Bangla track was requested (never reject admin custom uploads)
+  if (!track.isCustom && !track.isFobsSpecial && (track.langCode === 'bn' || (track.language && track.language.includes('Bangla')))) {
     const bnCount = loadedCues.filter(c => /[\u0980-\u09FF]/.test(c.text)).length;
     if (loadedCues.length > 0 && bnCount < Math.max(1, loadedCues.length * 0.25)) {
       console.warn('Selected Bangla track contained insufficient Bengali text (likely stale English cache). Resetting cues to fetch fresh AI translation...');
@@ -8509,15 +8610,24 @@ async function selectSubtitleTrack(trackId) {
       return;
     }
 
-    // If a human Bangla track failed, try the AI Auto-Translate Bangla track (NEVER switch to English!)
+    // If a human Bangla track failed, try another untried Bangla track ONCE (never ping-pong loop!)
     if (track.langCode === 'bn') {
-      const altBnTrack = subtitleState.availableTracks.find(t => t.id !== track.id && t.langCode === 'bn');
+      if (!subtitleState._failedTrackIds) subtitleState._failedTrackIds = new Set();
+      subtitleState._failedTrackIds.add(track.id);
+      const altBnTrack = subtitleState.availableTracks.find(
+        t => t.id !== track.id && t.langCode === 'bn' && !subtitleState._failedTrackIds.has(t.id)
+      );
       if (altBnTrack) {
-        console.log('Human Bangla subtitle not ready, auto-activating AI Bangla:', altBnTrack.id);
-        showToast('⚡ বাংলা এআই সাবটাইটেল স্বয়ংক্রিয়ভাবে সক্রিয় হচ্ছে...');
+        console.log('Bangla subtitle not ready, trying alternate once:', altBnTrack.id);
+        showToast('⚡ বাংলা সাবটাইটেল সক্রিয় হচ্ছে...');
         selectSubtitleTrack(altBnTrack.id);
         return;
       }
+      if (subtitleState._triedDynAi) {
+        console.warn('All Bangla subtitle tracks already attempted; stopping fallback loop.');
+        return;
+      }
+      subtitleState._triedDynAi = true;
       // If no alternate Bangla track in list, dynamically generate AI Bangla
       const validEnTrack = subtitleState.availableTracks.find(t => t.langCode === 'en' && (t.url || t.downloadUrl) && !t.url?.includes('/generate')) || subtitleState.availableTracks[0];
       const enUrl = validEnTrack?.url || validEnTrack?.downloadUrl || '';
@@ -9233,6 +9343,285 @@ function adjustSubtitleSync(delta) {
   }
 }
 
+// ============================================================
+// BACKGROUND ACCURATE AUTO-SYNC + MX-STYLE MANUAL SYNC + DONATION
+// ============================================================
+function getCurrentUserMetaForLog() {
+  try {
+    const u = (typeof authState !== 'undefined' && authState.user) || JSON.parse(localStorage.getItem('fobs_user') || 'null') || {};
+    const devId = localStorage.getItem('fobs_device_id') || '';
+    return {
+      userName: u.name || u.displayName || 'Guest Viewer',
+      userEmail: u.email || '',
+      deviceId: devId
+    };
+  } catch (_) {
+    return { userName: 'Guest Viewer', userEmail: '', deviceId: '' };
+  }
+}
+
+function sendSyncActivityLog(syncType, offsetSeconds) {
+  try {
+    const media = appState.currentMedia || {};
+    const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-'));
+    const se = isSeries ? (appState.currentSeason || 1) : 0;
+    const ep = isSeries ? (appState.currentEpisodeNumber || 1) : 0;
+    const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || '';
+    fetch(`${apiBase}/api/activity/sync-log`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        syncType,
+        ...getCurrentUserMetaForLog(),
+        mediaId: media.id || '',
+        title: media.title || '',
+        season: se,
+        episode: ep,
+        offsetSeconds: Number(offsetSeconds || 0)
+      })
+    }).catch(() => {});
+  } catch (_) {}
+}
+
+function sendDonationActivityLog(action = 'click_donation') {
+  try {
+    const media = appState.currentMedia || {};
+    const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || '';
+    fetch(`${apiBase}/api/activity/donation-log`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action,
+        ...getCurrentUserMetaForLog(),
+        mediaTitle: media.title || ''
+      })
+    }).catch(() => {});
+  } catch (_) {}
+}
+
+function getPlayerOverlayParent() {
+  return document.fullscreenElement || document.getElementById('playerModal') || document.body;
+}
+
+function showInPlayerSyncBanner(msg, durationMs = 4000) {
+  const host = getPlayerOverlayParent();
+  let b = document.getElementById('fobsAutoSyncBanner');
+  if (!b) {
+    b = document.createElement('div');
+    b.id = 'fobsAutoSyncBanner';
+    b.style.cssText = 'position:fixed; top:18px; left:50%; transform:translateX(-50%); z-index:2147483647 !important; background:rgba(15,23,42,0.95); color:#fff; border:1px solid rgba(0,242,254,0.55); border-radius:999px; padding:9px 18px; font-size:12.5px; font-weight:600; box-shadow:0 8px 28px rgba(0,0,0,0.6); max-width:90vw; text-align:center; pointer-events:none;';
+  }
+  if (b.parentNode !== host) host.appendChild(b);
+  b.textContent = msg;
+  b.style.display = 'block';
+  clearTimeout(b._hideT);
+  if (durationMs > 0) {
+    b._hideT = setTimeout(() => { b.style.display = 'none'; }, durationMs);
+  }
+}
+
+async function autoSyncSubtitlesToVideo() {
+  const media = appState.currentMedia;
+  if (!media || media.type === 'liveTv') return;
+  if (!subtitleState.cues || subtitleState.cues.length < 3) {
+    showInPlayerSyncBanner('প্রথমে একটি বাংলা বা ইংরেজি সাবটাইটেল সিলেক্ট করুন।', 3500);
+    return;
+  }
+
+  const btn = document.getElementById('btnSubAutoSync');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" style="color:#00f2fe;"></i><span style="color:#00f2fe;">Syncing...</span>';
+  }
+  showInPlayerSyncBanner('⏳ ব্যাকগ্রাউন্ডে সাবটাইটেল Auto-Sync চলছে (১-২ মিনিট সময় লাগতে পারে)...', 0);
+
+  try {
+    const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-'));
+    const se = isSeries ? (appState.currentSeason || 1) : 0;
+    const ep = isSeries ? (appState.currentEpisodeNumber || 1) : 0;
+    const subjectId = media.subjectId || media.mbSubjectId || (media.id || '').replace(/^mb-[sm]-/, '');
+    const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || '';
+    const activeTrack = (subtitleState.availableTracks || []).find(t => t.id === subtitleState.currentTrackId);
+    const langCode = activeTrack?.langCode || 'bn';
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 180000);
+    const res = await fetch(`${apiBase}/api/subtitles/semantic-auto-sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: controller.signal,
+      body: JSON.stringify({
+        mediaId: media.id,
+        subjectId,
+        detailPath: media.detailPath || '',
+        title: media.title || '',
+        season: se,
+        episode: ep,
+        langCode,
+        bsubCues: subtitleState.cues.slice(0, 450).map(c => ({
+          startTime: c.startTime ?? c.start ?? 0,
+          endTime: c.endTime ?? c.end ?? 0,
+          text: c.text || ''
+        }))
+      })
+    });
+    clearTimeout(timer);
+    const data = await res.json();
+    if (data && data.success && typeof data.offset === 'number') {
+      subtitleState.syncOffset = data.offset;
+      const vp = document.getElementById('mainVideoPlayer');
+      if (vp) renderActiveSubtitleCue((vp.currentTime || 0) + (appState.streamSeekOffset || 0));
+      const sign = data.offset >= 0 ? '+' : '';
+      sendSyncActivityLog('auto', data.offset);
+      showInPlayerSyncBanner(`✅ সাবটাইটেল সিঙ্ক সম্পন্ন ও ক্লাউডে সেভ হয়েছে (${sign}${data.offset.toFixed(1)}s)`, 4500);
+    } else {
+      showInPlayerSyncBanner('⚠️ অটো-সিঙ্ক ম্যাচ পাওয়া যায়নি, Manual Sync ব্যবহার করুন।', 4000);
+    }
+  } catch (err) {
+    showInPlayerSyncBanner('⚠️ Auto-Sync টাইমআউট হয়েছে, Manual Sync ব্যবহার করুন।', 4000);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fa-solid fa-bolt" style="color: #00f2fe;"></i><span style="color: #00f2fe; font-weight: 600;">Auto Sync</span>';
+    }
+  }
+}
+window.autoSyncSubtitlesToVideo = autoSyncSubtitlesToVideo;
+
+function attachDragAndPinchToSyncOverlay(modal) {
+  if (!modal || modal._gestureAttached) return;
+  modal._gestureAttached = true;
+  let tx = 0, ty = 0, scale = 1;
+  let dragging = false, startX = 0, startY = 0, baseTx = 0, baseTy = 0;
+  let pinching = false, startDist = 0, baseScale = 1;
+
+  const applyTransform = () => {
+    modal.style.transform = `translate3d(calc(-50% + ${tx}px), ${ty}px, 0) scale(${scale})`;
+  };
+
+  modal.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 2) {
+      pinching = true;
+      dragging = false;
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      startDist = Math.hypot(dx, dy) || 1;
+      baseScale = scale;
+    } else if (e.touches.length === 1 && !e.target.closest('button')) {
+      dragging = true;
+      pinching = false;
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
+      baseTx = tx;
+      baseTy = ty;
+    }
+  }, { passive: true });
+
+  modal.addEventListener('touchmove', (e) => {
+    if (pinching && e.touches.length === 2) {
+      e.preventDefault();
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const dist = Math.hypot(dx, dy) || startDist;
+      scale = Math.max(0.65, Math.min(1.65, baseScale * (dist / startDist)));
+      applyTransform();
+    } else if (dragging && e.touches.length === 1) {
+      e.preventDefault();
+      tx = baseTx + (e.touches[0].clientX - startX);
+      ty = baseTy + (e.touches[0].clientY - startY);
+      applyTransform();
+    }
+  }, { passive: false });
+
+  modal.addEventListener('touchend', (e) => {
+    if (e.touches.length < 2) pinching = false;
+    if (e.touches.length === 0) dragging = false;
+  }, { passive: true });
+}
+
+function openManualSubSyncModal() {
+  const host = getPlayerOverlayParent();
+  let modal = document.getElementById('fobsManualSyncOverlay');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'fobsManualSyncOverlay';
+    modal.style.cssText = 'position:fixed; left:50%; bottom:84px; transform:translate3d(-50%,0,0) scale(1); transform-origin:center center; z-index:2147483647 !important; width:min(92vw,370px); background:rgba(15,23,42,0.95); backdrop-filter:blur(14px); border:1px solid rgba(56,189,248,0.5); border-radius:16px; padding:14px 16px; color:#fff; box-shadow:0 16px 40px rgba(0,0,0,0.75); touch-action:none; user-select:none;';
+    modal.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; cursor:grab;">
+        <div style="font-weight:700; font-size:13.5px; color:#38bdf8;"><i class="fa-solid fa-sliders"></i> Subtitle Sync (Drag / Pinch)</div>
+        <button onclick="document.getElementById('fobsManualSyncOverlay').style.display='none'" style="background:none; border:none; color:#94a3b8; font-size:20px; line-height:1; cursor:pointer; padding:2px 6px;">&times;</button>
+      </div>
+      <div style="text-align:center; font-size:12px; color:#cbd5e1; margin-bottom:10px;">
+        Offset: <strong id="mxSyncOffsetVal" style="color:#00f2fe; font-size:15px;">0.0s</strong>
+      </div>
+      <div style="display:grid; grid-template-columns:repeat(6,1fr); gap:6px; margin-bottom:10px;">
+        <button onclick="adjustManualSubSync(-5)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">-5s</button>
+        <button onclick="adjustManualSubSync(-0.5)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">-0.5s</button>
+        <button onclick="adjustManualSubSync(-0.1)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">-0.1s</button>
+        <button onclick="adjustManualSubSync(0.1)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">+0.1s</button>
+        <button onclick="adjustManualSubSync(0.5)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">+0.5s</button>
+        <button onclick="adjustManualSubSync(5)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">+5s</button>
+      </div>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <button onclick="adjustManualSubSync(0, true)" style="flex:1; padding:8px; border-radius:8px; border:1px solid rgba(255,255,255,0.16); background:rgba(239,68,68,0.16); color:#fca5a5; font-weight:600; font-size:12px;">Reset (0.0s)</button>
+        <button onclick="document.getElementById('fobsManualSyncOverlay').style.display='none'" style="flex:1; padding:8px; border-radius:8px; border:none; background:#0284c7; color:#fff; font-weight:700; font-size:12px;">Done</button>
+      </div>
+    `;
+  }
+  if (modal.parentNode !== host) host.appendChild(modal);
+  attachDragAndPinchToSyncOverlay(modal);
+  modal.style.display = 'block';
+  const valEl = document.getElementById('mxSyncOffsetVal');
+  const cur = Number(subtitleState.syncOffset || 0);
+  if (valEl) valEl.textContent = `${cur >= 0 ? '+' : ''}${cur.toFixed(1)}s`;
+}
+
+function adjustManualSubSync(delta, reset = false) {
+  subtitleState.syncOffset = reset ? 0 : Number(((subtitleState.syncOffset || 0) + delta).toFixed(2));
+  const valEl = document.getElementById('mxSyncOffsetVal');
+  const cur = Number(subtitleState.syncOffset || 0);
+  if (valEl) valEl.textContent = `${cur >= 0 ? '+' : ''}${cur.toFixed(1)}s`;
+  const vp = document.getElementById('mainVideoPlayer');
+  if (vp) renderActiveSubtitleCue((vp.currentTime || 0) + (appState.streamSeekOffset || 0));
+  clearTimeout(window._manualSyncLogTimer);
+  window._manualSyncLogTimer = setTimeout(() => sendSyncActivityLog('manual', subtitleState.syncOffset || 0), 1200);
+}
+window.openManualSubSyncModal = openManualSubSyncModal;
+window.adjustManualSubSync = adjustManualSubSync;
+
+function openDonationModal() {
+  const host = getPlayerOverlayParent();
+  let modal = document.getElementById('fobsDonationModal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'fobsDonationModal';
+    modal.style.cssText = 'position:fixed; inset:0; z-index:2147483647 !important; background:rgba(2,6,23,0.82); backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; padding:16px;';
+    modal.innerHTML = `
+      <div style="width:min(92vw,390px); background:#0f172a; border:1px solid rgba(226,19,110,0.45); border-radius:18px; padding:20px; color:#fff; text-align:center; box-shadow:0 20px 50px rgba(0,0,0,0.7);">
+        <div style="width:52px; height:52px; margin:0 auto 12px; border-radius:50%; background:rgba(226,19,110,0.18); display:flex; align-items:center; justify-content:center; font-size:24px; color:#e2136e;">
+          <i class="fa-solid fa-heart"></i>
+        </div>
+        <h3 style="margin:0 0 8px; font-size:18px; color:#fff;">Support FOBS TV ❤️</h3>
+        <p style="margin:0 0 14px; font-size:13px; line-height:1.6; color:#cbd5e1;">
+          প্রিয় দর্শক, FOBS TV সম্পূর্ণ ফ্রি ও বিজ্ঞাপনমুক্ত রাখতে আমাদের মাসিক সার্ভার ও হাই-স্পিড স্ট্রিমিং খরচ বহন করতে হয়। অ্যাপটি ভালোবাসলে ও আমাদের পাশে থাকতে চাইলে নিচের বিকাশ নাম্বারে সামান্য ডোনেশন করে সহায়তা করতে পারেন। আপনার ছোট্ট সহযোগিতাই আমাদের এগিয়ে যাওয়ার অনুপ্রেরণা!
+        </p>
+        <div style="background:rgba(226,19,110,0.12); border:1px solid rgba(226,19,110,0.35); border-radius:12px; padding:12px; margin-bottom:14px;">
+          <div style="font-size:12px; color:#f9a8d4; font-weight:600;">bKash (Send Money)</div>
+          <div style="font-size:22px; font-weight:800; letter-spacing:1px; color:#fff; margin:4px 0;">01742336906</div>
+          <button onclick="navigator.clipboard?.writeText('01742336906'); sendDonationActivityLog('copy_bkash'); if(typeof showToast==='function') showToast('📋 bKash নাম্বার কপি হয়েছে: 01742336906');" style="margin-top:6px; padding:7px 14px; border-radius:8px; border:none; background:#e2136e; color:#fff; font-weight:700; font-size:12.5px; cursor:pointer;">
+            <i class="fa-regular fa-copy"></i> Copy Number
+          </button>
+        </div>
+        <button onclick="document.getElementById('fobsDonationModal').style.display='none'" style="width:100%; padding:10px; border-radius:10px; border:1px solid rgba(255,255,255,0.15); background:rgba(255,255,255,0.06); color:#cbd5e1; font-weight:600; cursor:pointer;">Close</button>
+      </div>
+    `;
+  }
+  if (modal.parentNode !== host) host.appendChild(modal);
+  modal.style.display = 'flex';
+  sendDonationActivityLog('click_donation');
+}
+window.openDonationModal = openDonationModal;
+
 function resetSubtitleSync() {
   subtitleState.syncOffset = 0.0;
   saveSubtitleSettings();
@@ -9244,6 +9633,285 @@ function resetSubtitleSync() {
   }
 }
 
+// ============================================================
+// BACKGROUND ACCURATE AUTO-SYNC + MX-STYLE MANUAL SYNC + DONATION
+// ============================================================
+function getCurrentUserMetaForLog() {
+  try {
+    const u = (typeof authState !== 'undefined' && authState.user) || JSON.parse(localStorage.getItem('fobs_user') || 'null') || {};
+    const devId = localStorage.getItem('fobs_device_id') || '';
+    return {
+      userName: u.name || u.displayName || 'Guest Viewer',
+      userEmail: u.email || '',
+      deviceId: devId
+    };
+  } catch (_) {
+    return { userName: 'Guest Viewer', userEmail: '', deviceId: '' };
+  }
+}
+
+function sendSyncActivityLog(syncType, offsetSeconds) {
+  try {
+    const media = appState.currentMedia || {};
+    const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-'));
+    const se = isSeries ? (appState.currentSeason || 1) : 0;
+    const ep = isSeries ? (appState.currentEpisodeNumber || 1) : 0;
+    const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || '';
+    fetch(`${apiBase}/api/activity/sync-log`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        syncType,
+        ...getCurrentUserMetaForLog(),
+        mediaId: media.id || '',
+        title: media.title || '',
+        season: se,
+        episode: ep,
+        offsetSeconds: Number(offsetSeconds || 0)
+      })
+    }).catch(() => {});
+  } catch (_) {}
+}
+
+function sendDonationActivityLog(action = 'click_donation') {
+  try {
+    const media = appState.currentMedia || {};
+    const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || '';
+    fetch(`${apiBase}/api/activity/donation-log`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action,
+        ...getCurrentUserMetaForLog(),
+        mediaTitle: media.title || ''
+      })
+    }).catch(() => {});
+  } catch (_) {}
+}
+
+function getPlayerOverlayParent() {
+  return document.fullscreenElement || document.getElementById('playerModal') || document.body;
+}
+
+function showInPlayerSyncBanner(msg, durationMs = 4000) {
+  const host = getPlayerOverlayParent();
+  let b = document.getElementById('fobsAutoSyncBanner');
+  if (!b) {
+    b = document.createElement('div');
+    b.id = 'fobsAutoSyncBanner';
+    b.style.cssText = 'position:fixed; top:18px; left:50%; transform:translateX(-50%); z-index:2147483647 !important; background:rgba(15,23,42,0.95); color:#fff; border:1px solid rgba(0,242,254,0.55); border-radius:999px; padding:9px 18px; font-size:12.5px; font-weight:600; box-shadow:0 8px 28px rgba(0,0,0,0.6); max-width:90vw; text-align:center; pointer-events:none;';
+  }
+  if (b.parentNode !== host) host.appendChild(b);
+  b.textContent = msg;
+  b.style.display = 'block';
+  clearTimeout(b._hideT);
+  if (durationMs > 0) {
+    b._hideT = setTimeout(() => { b.style.display = 'none'; }, durationMs);
+  }
+}
+
+async function autoSyncSubtitlesToVideo() {
+  const media = appState.currentMedia;
+  if (!media || media.type === 'liveTv') return;
+  if (!subtitleState.cues || subtitleState.cues.length < 3) {
+    showInPlayerSyncBanner('প্রথমে একটি বাংলা বা ইংরেজি সাবটাইটেল সিলেক্ট করুন।', 3500);
+    return;
+  }
+
+  const btn = document.getElementById('btnSubAutoSync');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" style="color:#00f2fe;"></i><span style="color:#00f2fe;">Syncing...</span>';
+  }
+  showInPlayerSyncBanner('⏳ ব্যাকগ্রাউন্ডে সাবটাইটেল Auto-Sync চলছে (১-২ মিনিট সময় লাগতে পারে)...', 0);
+
+  try {
+    const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-'));
+    const se = isSeries ? (appState.currentSeason || 1) : 0;
+    const ep = isSeries ? (appState.currentEpisodeNumber || 1) : 0;
+    const subjectId = media.subjectId || media.mbSubjectId || (media.id || '').replace(/^mb-[sm]-/, '');
+    const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || '';
+    const activeTrack = (subtitleState.availableTracks || []).find(t => t.id === subtitleState.currentTrackId);
+    const langCode = activeTrack?.langCode || 'bn';
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 180000);
+    const res = await fetch(`${apiBase}/api/subtitles/semantic-auto-sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: controller.signal,
+      body: JSON.stringify({
+        mediaId: media.id,
+        subjectId,
+        detailPath: media.detailPath || '',
+        title: media.title || '',
+        season: se,
+        episode: ep,
+        langCode,
+        bsubCues: subtitleState.cues.slice(0, 450).map(c => ({
+          startTime: c.startTime ?? c.start ?? 0,
+          endTime: c.endTime ?? c.end ?? 0,
+          text: c.text || ''
+        }))
+      })
+    });
+    clearTimeout(timer);
+    const data = await res.json();
+    if (data && data.success && typeof data.offset === 'number') {
+      subtitleState.syncOffset = data.offset;
+      const vp = document.getElementById('mainVideoPlayer');
+      if (vp) renderActiveSubtitleCue((vp.currentTime || 0) + (appState.streamSeekOffset || 0));
+      const sign = data.offset >= 0 ? '+' : '';
+      sendSyncActivityLog('auto', data.offset);
+      showInPlayerSyncBanner(`✅ সাবটাইটেল সিঙ্ক সম্পন্ন ও ক্লাউডে সেভ হয়েছে (${sign}${data.offset.toFixed(1)}s)`, 4500);
+    } else {
+      showInPlayerSyncBanner('⚠️ অটো-সিঙ্ক ম্যাচ পাওয়া যায়নি, Manual Sync ব্যবহার করুন।', 4000);
+    }
+  } catch (err) {
+    showInPlayerSyncBanner('⚠️ Auto-Sync টাইমআউট হয়েছে, Manual Sync ব্যবহার করুন।', 4000);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fa-solid fa-bolt" style="color: #00f2fe;"></i><span style="color: #00f2fe; font-weight: 600;">Auto Sync</span>';
+    }
+  }
+}
+window.autoSyncSubtitlesToVideo = autoSyncSubtitlesToVideo;
+
+function attachDragAndPinchToSyncOverlay(modal) {
+  if (!modal || modal._gestureAttached) return;
+  modal._gestureAttached = true;
+  let tx = 0, ty = 0, scale = 1;
+  let dragging = false, startX = 0, startY = 0, baseTx = 0, baseTy = 0;
+  let pinching = false, startDist = 0, baseScale = 1;
+
+  const applyTransform = () => {
+    modal.style.transform = `translate3d(calc(-50% + ${tx}px), ${ty}px, 0) scale(${scale})`;
+  };
+
+  modal.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 2) {
+      pinching = true;
+      dragging = false;
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      startDist = Math.hypot(dx, dy) || 1;
+      baseScale = scale;
+    } else if (e.touches.length === 1 && !e.target.closest('button')) {
+      dragging = true;
+      pinching = false;
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
+      baseTx = tx;
+      baseTy = ty;
+    }
+  }, { passive: true });
+
+  modal.addEventListener('touchmove', (e) => {
+    if (pinching && e.touches.length === 2) {
+      e.preventDefault();
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const dist = Math.hypot(dx, dy) || startDist;
+      scale = Math.max(0.65, Math.min(1.65, baseScale * (dist / startDist)));
+      applyTransform();
+    } else if (dragging && e.touches.length === 1) {
+      e.preventDefault();
+      tx = baseTx + (e.touches[0].clientX - startX);
+      ty = baseTy + (e.touches[0].clientY - startY);
+      applyTransform();
+    }
+  }, { passive: false });
+
+  modal.addEventListener('touchend', (e) => {
+    if (e.touches.length < 2) pinching = false;
+    if (e.touches.length === 0) dragging = false;
+  }, { passive: true });
+}
+
+function openManualSubSyncModal() {
+  const host = getPlayerOverlayParent();
+  let modal = document.getElementById('fobsManualSyncOverlay');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'fobsManualSyncOverlay';
+    modal.style.cssText = 'position:fixed; left:50%; bottom:84px; transform:translate3d(-50%,0,0) scale(1); transform-origin:center center; z-index:2147483647 !important; width:min(92vw,370px); background:rgba(15,23,42,0.95); backdrop-filter:blur(14px); border:1px solid rgba(56,189,248,0.5); border-radius:16px; padding:14px 16px; color:#fff; box-shadow:0 16px 40px rgba(0,0,0,0.75); touch-action:none; user-select:none;';
+    modal.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; cursor:grab;">
+        <div style="font-weight:700; font-size:13.5px; color:#38bdf8;"><i class="fa-solid fa-sliders"></i> Subtitle Sync (Drag / Pinch)</div>
+        <button onclick="document.getElementById('fobsManualSyncOverlay').style.display='none'" style="background:none; border:none; color:#94a3b8; font-size:20px; line-height:1; cursor:pointer; padding:2px 6px;">&times;</button>
+      </div>
+      <div style="text-align:center; font-size:12px; color:#cbd5e1; margin-bottom:10px;">
+        Offset: <strong id="mxSyncOffsetVal" style="color:#00f2fe; font-size:15px;">0.0s</strong>
+      </div>
+      <div style="display:grid; grid-template-columns:repeat(6,1fr); gap:6px; margin-bottom:10px;">
+        <button onclick="adjustManualSubSync(-5)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">-5s</button>
+        <button onclick="adjustManualSubSync(-0.5)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">-0.5s</button>
+        <button onclick="adjustManualSubSync(-0.1)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">-0.1s</button>
+        <button onclick="adjustManualSubSync(0.1)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">+0.1s</button>
+        <button onclick="adjustManualSubSync(0.5)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">+0.5s</button>
+        <button onclick="adjustManualSubSync(5)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">+5s</button>
+      </div>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <button onclick="adjustManualSubSync(0, true)" style="flex:1; padding:8px; border-radius:8px; border:1px solid rgba(255,255,255,0.16); background:rgba(239,68,68,0.16); color:#fca5a5; font-weight:600; font-size:12px;">Reset (0.0s)</button>
+        <button onclick="document.getElementById('fobsManualSyncOverlay').style.display='none'" style="flex:1; padding:8px; border-radius:8px; border:none; background:#0284c7; color:#fff; font-weight:700; font-size:12px;">Done</button>
+      </div>
+    `;
+  }
+  if (modal.parentNode !== host) host.appendChild(modal);
+  attachDragAndPinchToSyncOverlay(modal);
+  modal.style.display = 'block';
+  const valEl = document.getElementById('mxSyncOffsetVal');
+  const cur = Number(subtitleState.syncOffset || 0);
+  if (valEl) valEl.textContent = `${cur >= 0 ? '+' : ''}${cur.toFixed(1)}s`;
+}
+
+function adjustManualSubSync(delta, reset = false) {
+  subtitleState.syncOffset = reset ? 0 : Number(((subtitleState.syncOffset || 0) + delta).toFixed(2));
+  const valEl = document.getElementById('mxSyncOffsetVal');
+  const cur = Number(subtitleState.syncOffset || 0);
+  if (valEl) valEl.textContent = `${cur >= 0 ? '+' : ''}${cur.toFixed(1)}s`;
+  const vp = document.getElementById('mainVideoPlayer');
+  if (vp) renderActiveSubtitleCue((vp.currentTime || 0) + (appState.streamSeekOffset || 0));
+  clearTimeout(window._manualSyncLogTimer);
+  window._manualSyncLogTimer = setTimeout(() => sendSyncActivityLog('manual', subtitleState.syncOffset || 0), 1200);
+}
+window.openManualSubSyncModal = openManualSubSyncModal;
+window.adjustManualSubSync = adjustManualSubSync;
+
+function openDonationModal() {
+  const host = getPlayerOverlayParent();
+  let modal = document.getElementById('fobsDonationModal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'fobsDonationModal';
+    modal.style.cssText = 'position:fixed; inset:0; z-index:2147483647 !important; background:rgba(2,6,23,0.82); backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; padding:16px;';
+    modal.innerHTML = `
+      <div style="width:min(92vw,390px); background:#0f172a; border:1px solid rgba(226,19,110,0.45); border-radius:18px; padding:20px; color:#fff; text-align:center; box-shadow:0 20px 50px rgba(0,0,0,0.7);">
+        <div style="width:52px; height:52px; margin:0 auto 12px; border-radius:50%; background:rgba(226,19,110,0.18); display:flex; align-items:center; justify-content:center; font-size:24px; color:#e2136e;">
+          <i class="fa-solid fa-heart"></i>
+        </div>
+        <h3 style="margin:0 0 8px; font-size:18px; color:#fff;">Support FOBS TV ❤️</h3>
+        <p style="margin:0 0 14px; font-size:13px; line-height:1.6; color:#cbd5e1;">
+          প্রিয় দর্শক, FOBS TV সম্পূর্ণ ফ্রি ও বিজ্ঞাপনমুক্ত রাখতে আমাদের মাসিক সার্ভার ও হাই-স্পিড স্ট্রিমিং খরচ বহন করতে হয়। অ্যাপটি ভালোবাসলে ও আমাদের পাশে থাকতে চাইলে নিচের বিকাশ নাম্বারে সামান্য ডোনেশন করে সহায়তা করতে পারেন। আপনার ছোট্ট সহযোগিতাই আমাদের এগিয়ে যাওয়ার অনুপ্রেরণা!
+        </p>
+        <div style="background:rgba(226,19,110,0.12); border:1px solid rgba(226,19,110,0.35); border-radius:12px; padding:12px; margin-bottom:14px;">
+          <div style="font-size:12px; color:#f9a8d4; font-weight:600;">bKash (Send Money)</div>
+          <div style="font-size:22px; font-weight:800; letter-spacing:1px; color:#fff; margin:4px 0;">01742336906</div>
+          <button onclick="navigator.clipboard?.writeText('01742336906'); sendDonationActivityLog('copy_bkash'); if(typeof showToast==='function') showToast('📋 bKash নাম্বার কপি হয়েছে: 01742336906');" style="margin-top:6px; padding:7px 14px; border-radius:8px; border:none; background:#e2136e; color:#fff; font-weight:700; font-size:12.5px; cursor:pointer;">
+            <i class="fa-regular fa-copy"></i> Copy Number
+          </button>
+        </div>
+        <button onclick="document.getElementById('fobsDonationModal').style.display='none'" style="width:100%; padding:10px; border-radius:10px; border:1px solid rgba(255,255,255,0.15); background:rgba(255,255,255,0.06); color:#cbd5e1; font-weight:600; cursor:pointer;">Close</button>
+      </div>
+    `;
+  }
+  if (modal.parentNode !== host) host.appendChild(modal);
+  modal.style.display = 'flex';
+  sendDonationActivityLog('click_donation');
+}
+window.openDonationModal = openDonationModal;
+
 function handleSubtitleSyncSlider(val) {
   subtitleState.syncOffset = Math.round(parseFloat(val) * 10) / 10;
   saveSubtitleSettings();
@@ -9253,6 +9921,285 @@ function handleSubtitleSyncSlider(val) {
     renderActiveSubtitleCue((vp.currentTime || 0) + (appState.streamSeekOffset || 0));
   }
 }
+
+// ============================================================
+// BACKGROUND ACCURATE AUTO-SYNC + MX-STYLE MANUAL SYNC + DONATION
+// ============================================================
+function getCurrentUserMetaForLog() {
+  try {
+    const u = (typeof authState !== 'undefined' && authState.user) || JSON.parse(localStorage.getItem('fobs_user') || 'null') || {};
+    const devId = localStorage.getItem('fobs_device_id') || '';
+    return {
+      userName: u.name || u.displayName || 'Guest Viewer',
+      userEmail: u.email || '',
+      deviceId: devId
+    };
+  } catch (_) {
+    return { userName: 'Guest Viewer', userEmail: '', deviceId: '' };
+  }
+}
+
+function sendSyncActivityLog(syncType, offsetSeconds) {
+  try {
+    const media = appState.currentMedia || {};
+    const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-'));
+    const se = isSeries ? (appState.currentSeason || 1) : 0;
+    const ep = isSeries ? (appState.currentEpisodeNumber || 1) : 0;
+    const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || '';
+    fetch(`${apiBase}/api/activity/sync-log`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        syncType,
+        ...getCurrentUserMetaForLog(),
+        mediaId: media.id || '',
+        title: media.title || '',
+        season: se,
+        episode: ep,
+        offsetSeconds: Number(offsetSeconds || 0)
+      })
+    }).catch(() => {});
+  } catch (_) {}
+}
+
+function sendDonationActivityLog(action = 'click_donation') {
+  try {
+    const media = appState.currentMedia || {};
+    const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || '';
+    fetch(`${apiBase}/api/activity/donation-log`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action,
+        ...getCurrentUserMetaForLog(),
+        mediaTitle: media.title || ''
+      })
+    }).catch(() => {});
+  } catch (_) {}
+}
+
+function getPlayerOverlayParent() {
+  return document.fullscreenElement || document.getElementById('playerModal') || document.body;
+}
+
+function showInPlayerSyncBanner(msg, durationMs = 4000) {
+  const host = getPlayerOverlayParent();
+  let b = document.getElementById('fobsAutoSyncBanner');
+  if (!b) {
+    b = document.createElement('div');
+    b.id = 'fobsAutoSyncBanner';
+    b.style.cssText = 'position:fixed; top:18px; left:50%; transform:translateX(-50%); z-index:2147483647 !important; background:rgba(15,23,42,0.95); color:#fff; border:1px solid rgba(0,242,254,0.55); border-radius:999px; padding:9px 18px; font-size:12.5px; font-weight:600; box-shadow:0 8px 28px rgba(0,0,0,0.6); max-width:90vw; text-align:center; pointer-events:none;';
+  }
+  if (b.parentNode !== host) host.appendChild(b);
+  b.textContent = msg;
+  b.style.display = 'block';
+  clearTimeout(b._hideT);
+  if (durationMs > 0) {
+    b._hideT = setTimeout(() => { b.style.display = 'none'; }, durationMs);
+  }
+}
+
+async function autoSyncSubtitlesToVideo() {
+  const media = appState.currentMedia;
+  if (!media || media.type === 'liveTv') return;
+  if (!subtitleState.cues || subtitleState.cues.length < 3) {
+    showInPlayerSyncBanner('প্রথমে একটি বাংলা বা ইংরেজি সাবটাইটেল সিলেক্ট করুন।', 3500);
+    return;
+  }
+
+  const btn = document.getElementById('btnSubAutoSync');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" style="color:#00f2fe;"></i><span style="color:#00f2fe;">Syncing...</span>';
+  }
+  showInPlayerSyncBanner('⏳ ব্যাকগ্রাউন্ডে সাবটাইটেল Auto-Sync চলছে (১-২ মিনিট সময় লাগতে পারে)...', 0);
+
+  try {
+    const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-'));
+    const se = isSeries ? (appState.currentSeason || 1) : 0;
+    const ep = isSeries ? (appState.currentEpisodeNumber || 1) : 0;
+    const subjectId = media.subjectId || media.mbSubjectId || (media.id || '').replace(/^mb-[sm]-/, '');
+    const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || '';
+    const activeTrack = (subtitleState.availableTracks || []).find(t => t.id === subtitleState.currentTrackId);
+    const langCode = activeTrack?.langCode || 'bn';
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 180000);
+    const res = await fetch(`${apiBase}/api/subtitles/semantic-auto-sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: controller.signal,
+      body: JSON.stringify({
+        mediaId: media.id,
+        subjectId,
+        detailPath: media.detailPath || '',
+        title: media.title || '',
+        season: se,
+        episode: ep,
+        langCode,
+        bsubCues: subtitleState.cues.slice(0, 450).map(c => ({
+          startTime: c.startTime ?? c.start ?? 0,
+          endTime: c.endTime ?? c.end ?? 0,
+          text: c.text || ''
+        }))
+      })
+    });
+    clearTimeout(timer);
+    const data = await res.json();
+    if (data && data.success && typeof data.offset === 'number') {
+      subtitleState.syncOffset = data.offset;
+      const vp = document.getElementById('mainVideoPlayer');
+      if (vp) renderActiveSubtitleCue((vp.currentTime || 0) + (appState.streamSeekOffset || 0));
+      const sign = data.offset >= 0 ? '+' : '';
+      sendSyncActivityLog('auto', data.offset);
+      showInPlayerSyncBanner(`✅ সাবটাইটেল সিঙ্ক সম্পন্ন ও ক্লাউডে সেভ হয়েছে (${sign}${data.offset.toFixed(1)}s)`, 4500);
+    } else {
+      showInPlayerSyncBanner('⚠️ অটো-সিঙ্ক ম্যাচ পাওয়া যায়নি, Manual Sync ব্যবহার করুন।', 4000);
+    }
+  } catch (err) {
+    showInPlayerSyncBanner('⚠️ Auto-Sync টাইমআউট হয়েছে, Manual Sync ব্যবহার করুন।', 4000);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fa-solid fa-bolt" style="color: #00f2fe;"></i><span style="color: #00f2fe; font-weight: 600;">Auto Sync</span>';
+    }
+  }
+}
+window.autoSyncSubtitlesToVideo = autoSyncSubtitlesToVideo;
+
+function attachDragAndPinchToSyncOverlay(modal) {
+  if (!modal || modal._gestureAttached) return;
+  modal._gestureAttached = true;
+  let tx = 0, ty = 0, scale = 1;
+  let dragging = false, startX = 0, startY = 0, baseTx = 0, baseTy = 0;
+  let pinching = false, startDist = 0, baseScale = 1;
+
+  const applyTransform = () => {
+    modal.style.transform = `translate3d(calc(-50% + ${tx}px), ${ty}px, 0) scale(${scale})`;
+  };
+
+  modal.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 2) {
+      pinching = true;
+      dragging = false;
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      startDist = Math.hypot(dx, dy) || 1;
+      baseScale = scale;
+    } else if (e.touches.length === 1 && !e.target.closest('button')) {
+      dragging = true;
+      pinching = false;
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
+      baseTx = tx;
+      baseTy = ty;
+    }
+  }, { passive: true });
+
+  modal.addEventListener('touchmove', (e) => {
+    if (pinching && e.touches.length === 2) {
+      e.preventDefault();
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const dist = Math.hypot(dx, dy) || startDist;
+      scale = Math.max(0.65, Math.min(1.65, baseScale * (dist / startDist)));
+      applyTransform();
+    } else if (dragging && e.touches.length === 1) {
+      e.preventDefault();
+      tx = baseTx + (e.touches[0].clientX - startX);
+      ty = baseTy + (e.touches[0].clientY - startY);
+      applyTransform();
+    }
+  }, { passive: false });
+
+  modal.addEventListener('touchend', (e) => {
+    if (e.touches.length < 2) pinching = false;
+    if (e.touches.length === 0) dragging = false;
+  }, { passive: true });
+}
+
+function openManualSubSyncModal() {
+  const host = getPlayerOverlayParent();
+  let modal = document.getElementById('fobsManualSyncOverlay');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'fobsManualSyncOverlay';
+    modal.style.cssText = 'position:fixed; left:50%; bottom:84px; transform:translate3d(-50%,0,0) scale(1); transform-origin:center center; z-index:2147483647 !important; width:min(92vw,370px); background:rgba(15,23,42,0.95); backdrop-filter:blur(14px); border:1px solid rgba(56,189,248,0.5); border-radius:16px; padding:14px 16px; color:#fff; box-shadow:0 16px 40px rgba(0,0,0,0.75); touch-action:none; user-select:none;';
+    modal.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; cursor:grab;">
+        <div style="font-weight:700; font-size:13.5px; color:#38bdf8;"><i class="fa-solid fa-sliders"></i> Subtitle Sync (Drag / Pinch)</div>
+        <button onclick="document.getElementById('fobsManualSyncOverlay').style.display='none'" style="background:none; border:none; color:#94a3b8; font-size:20px; line-height:1; cursor:pointer; padding:2px 6px;">&times;</button>
+      </div>
+      <div style="text-align:center; font-size:12px; color:#cbd5e1; margin-bottom:10px;">
+        Offset: <strong id="mxSyncOffsetVal" style="color:#00f2fe; font-size:15px;">0.0s</strong>
+      </div>
+      <div style="display:grid; grid-template-columns:repeat(6,1fr); gap:6px; margin-bottom:10px;">
+        <button onclick="adjustManualSubSync(-5)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">-5s</button>
+        <button onclick="adjustManualSubSync(-0.5)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">-0.5s</button>
+        <button onclick="adjustManualSubSync(-0.1)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">-0.1s</button>
+        <button onclick="adjustManualSubSync(0.1)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">+0.1s</button>
+        <button onclick="adjustManualSubSync(0.5)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">+0.5s</button>
+        <button onclick="adjustManualSubSync(5)" style="padding:8px 2px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); color:#fff; font-weight:700; font-size:12px;">+5s</button>
+      </div>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <button onclick="adjustManualSubSync(0, true)" style="flex:1; padding:8px; border-radius:8px; border:1px solid rgba(255,255,255,0.16); background:rgba(239,68,68,0.16); color:#fca5a5; font-weight:600; font-size:12px;">Reset (0.0s)</button>
+        <button onclick="document.getElementById('fobsManualSyncOverlay').style.display='none'" style="flex:1; padding:8px; border-radius:8px; border:none; background:#0284c7; color:#fff; font-weight:700; font-size:12px;">Done</button>
+      </div>
+    `;
+  }
+  if (modal.parentNode !== host) host.appendChild(modal);
+  attachDragAndPinchToSyncOverlay(modal);
+  modal.style.display = 'block';
+  const valEl = document.getElementById('mxSyncOffsetVal');
+  const cur = Number(subtitleState.syncOffset || 0);
+  if (valEl) valEl.textContent = `${cur >= 0 ? '+' : ''}${cur.toFixed(1)}s`;
+}
+
+function adjustManualSubSync(delta, reset = false) {
+  subtitleState.syncOffset = reset ? 0 : Number(((subtitleState.syncOffset || 0) + delta).toFixed(2));
+  const valEl = document.getElementById('mxSyncOffsetVal');
+  const cur = Number(subtitleState.syncOffset || 0);
+  if (valEl) valEl.textContent = `${cur >= 0 ? '+' : ''}${cur.toFixed(1)}s`;
+  const vp = document.getElementById('mainVideoPlayer');
+  if (vp) renderActiveSubtitleCue((vp.currentTime || 0) + (appState.streamSeekOffset || 0));
+  clearTimeout(window._manualSyncLogTimer);
+  window._manualSyncLogTimer = setTimeout(() => sendSyncActivityLog('manual', subtitleState.syncOffset || 0), 1200);
+}
+window.openManualSubSyncModal = openManualSubSyncModal;
+window.adjustManualSubSync = adjustManualSubSync;
+
+function openDonationModal() {
+  const host = getPlayerOverlayParent();
+  let modal = document.getElementById('fobsDonationModal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'fobsDonationModal';
+    modal.style.cssText = 'position:fixed; inset:0; z-index:2147483647 !important; background:rgba(2,6,23,0.82); backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; padding:16px;';
+    modal.innerHTML = `
+      <div style="width:min(92vw,390px); background:#0f172a; border:1px solid rgba(226,19,110,0.45); border-radius:18px; padding:20px; color:#fff; text-align:center; box-shadow:0 20px 50px rgba(0,0,0,0.7);">
+        <div style="width:52px; height:52px; margin:0 auto 12px; border-radius:50%; background:rgba(226,19,110,0.18); display:flex; align-items:center; justify-content:center; font-size:24px; color:#e2136e;">
+          <i class="fa-solid fa-heart"></i>
+        </div>
+        <h3 style="margin:0 0 8px; font-size:18px; color:#fff;">Support FOBS TV ❤️</h3>
+        <p style="margin:0 0 14px; font-size:13px; line-height:1.6; color:#cbd5e1;">
+          প্রিয় দর্শক, FOBS TV সম্পূর্ণ ফ্রি ও বিজ্ঞাপনমুক্ত রাখতে আমাদের মাসিক সার্ভার ও হাই-স্পিড স্ট্রিমিং খরচ বহন করতে হয়। অ্যাপটি ভালোবাসলে ও আমাদের পাশে থাকতে চাইলে নিচের বিকাশ নাম্বারে সামান্য ডোনেশন করে সহায়তা করতে পারেন। আপনার ছোট্ট সহযোগিতাই আমাদের এগিয়ে যাওয়ার অনুপ্রেরণা!
+        </p>
+        <div style="background:rgba(226,19,110,0.12); border:1px solid rgba(226,19,110,0.35); border-radius:12px; padding:12px; margin-bottom:14px;">
+          <div style="font-size:12px; color:#f9a8d4; font-weight:600;">bKash (Send Money)</div>
+          <div style="font-size:22px; font-weight:800; letter-spacing:1px; color:#fff; margin:4px 0;">01742336906</div>
+          <button onclick="navigator.clipboard?.writeText('01742336906'); sendDonationActivityLog('copy_bkash'); if(typeof showToast==='function') showToast('📋 bKash নাম্বার কপি হয়েছে: 01742336906');" style="margin-top:6px; padding:7px 14px; border-radius:8px; border:none; background:#e2136e; color:#fff; font-weight:700; font-size:12.5px; cursor:pointer;">
+            <i class="fa-regular fa-copy"></i> Copy Number
+          </button>
+        </div>
+        <button onclick="document.getElementById('fobsDonationModal').style.display='none'" style="width:100%; padding:10px; border-radius:10px; border:1px solid rgba(255,255,255,0.15); background:rgba(255,255,255,0.06); color:#cbd5e1; font-weight:600; cursor:pointer;">Close</button>
+      </div>
+    `;
+  }
+  if (modal.parentNode !== host) host.appendChild(modal);
+  modal.style.display = 'flex';
+  sendDonationActivityLog('click_donation');
+}
+window.openDonationModal = openDonationModal;
 
 function updateSyncUI() {
   const badge = document.getElementById('subSyncValBadge');
@@ -9696,9 +10643,118 @@ function applyPlayerVolume(val) {
     video.volume = safeVol;
     video.muted = (safeVol <= 0);
   }
+  syncMuteBtnUI(safeVol <= 0);
 
   return safeVol;
 }
+
+function syncMuteBtnUI(isMuted) {
+  const muteIcon = document.getElementById('lsMuteIcon');
+  const muteLabel = document.getElementById('lsMuteLabel');
+  if (muteIcon) {
+    muteIcon.className = isMuted ? 'fa-solid fa-volume-xmark' : 'fa-solid fa-volume-high';
+  }
+  if (muteLabel) {
+    muteLabel.textContent = isMuted ? 'Unmute' : 'Mute';
+  }
+}
+
+function adjustPlayerVolumeBy(delta) {
+  const cur = (typeof getCurrentPlayerVolume === 'function') ? getCurrentPlayerVolume() : 1;
+  const next = Math.max(0, Math.min(1.0, Math.round((cur + delta) * 100) / 100));
+  applyPlayerVolume(next);
+  showGestureHud('volume', next);
+  if (typeof resetLandscapeControlsTimer === 'function') resetLandscapeControlsTimer();
+  return next;
+}
+window.adjustPlayerVolumeBy = adjustPlayerVolumeBy;
+
+function togglePlayerMute() {
+  const video = document.getElementById('mainVideoPlayer');
+  if (!video) return;
+  video.muted = !video.muted;
+  const effectiveVol = video.muted ? 0 : (getCurrentPlayerVolume() || 0.8);
+  if (!video.muted && video.volume <= 0) video.volume = effectiveVol;
+  syncMuteBtnUI(video.muted);
+  showGestureHud('volume', effectiveVol);
+  if (typeof resetLandscapeControlsTimer === 'function') resetLandscapeControlsTimer();
+}
+window.togglePlayerMute = togglePlayerMute;
+
+window.onNativeVolumeChanged = function(ratio, isMuted) {
+  const safeRatio = Math.max(0, Math.min(1.0, Number(ratio) || 0));
+  playerSoundLevel = safeRatio;
+  syncMuteBtnUI(Boolean(isMuted) || safeRatio <= 0);
+  const po = document.getElementById('playerOverlay');
+  if (po && po.classList.contains('open')) {
+    showGestureHud('volume', isMuted ? 0 : safeRatio);
+  }
+};
+
+window.handleTvRemoteKey = function(action) {
+  const po = document.getElementById('playerOverlay');
+  const isPlayerOpen = po && (po.classList.contains('open') || document.body.classList.contains('player-open'));
+  const video = document.getElementById('mainVideoPlayer');
+
+  if (action === 'menu') {
+    if (isPlayerOpen && typeof resetLandscapeControlsTimer === 'function') {
+      const lsUi = document.getElementById('landscapePlayerUI');
+      if (lsUi && !lsUi.classList.contains('controls-hidden')) {
+        lsUi.classList.add('controls-hidden');
+      } else {
+        resetLandscapeControlsTimer();
+      }
+    }
+    return;
+  }
+
+  if (!isPlayerOpen) return;
+  if (typeof resetLandscapeControlsTimer === 'function') resetLandscapeControlsTimer();
+
+  switch (action) {
+    case 'play_pause':
+      if (typeof togglePlayPauseVideo === 'function') togglePlayPauseVideo();
+      break;
+    case 'play':
+      if (video && video.paused && typeof togglePlayPauseVideo === 'function') togglePlayPauseVideo();
+      break;
+    case 'pause':
+      if (video && !video.paused && typeof togglePlayPauseVideo === 'function') togglePlayPauseVideo();
+      break;
+    case 'stop':
+      if (typeof handlePlayerBackClick === 'function') handlePlayerBackClick();
+      break;
+    case 'next':
+      if (appState?.currentMedia?.type === 'liveTv' && Array.isArray(appState.content?.liveTv) && appState.content.liveTv.length > 1) {
+        const list = appState.content.liveTv;
+        const idx = list.findIndex(c => c.id === appState.currentMedia.id);
+        const nextCh = list[(idx + 1) % list.length];
+        if (nextCh && typeof openPlayer === 'function') openPlayer(nextCh);
+      } else if (typeof playNextEpisode === 'function') {
+        playNextEpisode();
+      }
+      break;
+    case 'prev':
+      if (appState?.currentMedia?.type === 'liveTv' && Array.isArray(appState.content?.liveTv) && appState.content.liveTv.length > 1) {
+        const list = appState.content.liveTv;
+        const idx = list.findIndex(c => c.id === appState.currentMedia.id);
+        const prevCh = list[(idx - 1 + list.length) % list.length];
+        if (prevCh && typeof openPlayer === 'function') openPlayer(prevCh);
+      } else if (typeof playPreviousEpisode === 'function') {
+        playPreviousEpisode();
+      }
+      break;
+    case 'ff':
+      if (typeof seekRelative === 'function') seekRelative(10);
+      break;
+    case 'rw':
+      if (typeof seekRelative === 'function') seekRelative(-10);
+      break;
+    case 'subtitles':
+      if (typeof openSubtitleModal === 'function') openSubtitleModal();
+      break;
+  }
+};
 
 function showGestureHud(type, value) {
   const hud = document.getElementById('playerGestureHud');
@@ -10583,7 +11639,8 @@ function setupVideoListeners() {
       const resumeTime = videoPlayer._lastPlayhead || appState.pendingSeekTime || (videoPlayer.currentTime > 0 ? videoPlayer.currentTime : 0);
       console.log(`[Auto-Renew Stream] Retrying at ${resumeTime.toFixed(1)}s (attempt ${videoPlayer._retryCount}/3)...`);
 
-      const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+      let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+    if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
       let targetUrl = rawUrl ? (rawUrl.startsWith('http') ? rawUrl : `${apiBase}${rawUrl.startsWith('/') ? '' : '/'}${rawUrl}`) : '';
 
       // Moviebox Dynamic Token Self-Renewal Handler: strictly validates numeric 15-21 digit subject IDs
@@ -10730,11 +11787,21 @@ function closePlayer() {
 
   if (videoPlayer) {
     try {
+      videoPlayer._ignoreErrors = true;
+      videoPlayer._isChangingTrack = false;
       videoPlayer.pause();
+      videoPlayer.src = '';
       videoPlayer.removeAttribute('src');
       videoPlayer.load();
+      window._fobsLastCloseAt = Date.now();
+      setTimeout(() => {
+        if (videoPlayer) videoPlayer._ignoreErrors = false;
+      }, 150);
     } catch (_) {}
   }
+  const loaderEl = document.getElementById('videoLoader');
+  if (loaderEl) loaderEl.classList.remove('active');
+  if (typeof hideConnectingLoader === 'function') hideConnectingLoader(true);
 
   if (appState.viewsPollTimer) {
     clearInterval(appState.viewsPollTimer);
@@ -11550,13 +12617,24 @@ function renderBatchEpisodesList(seasonNum) {
     return epCopy;
   });
 
-  const selectedSet = new Set(preparedEpisodes.map((_, i) => i));
+  const prevBatch = appState._batchDownload;
+  const preserveUserSelection = Boolean(
+    prevBatch &&
+    prevBatch._userTouched &&
+    prevBatch.media?.id === media.id &&
+    prevBatch.season === seasonNum &&
+    prevBatch.selected
+  );
+  const selectedSet = preserveUserSelection
+    ? new Set([...prevBatch.selected].filter(i => i >= 0 && i < preparedEpisodes.length))
+    : new Set(preparedEpisodes.map((_, i) => i));
   appState._batchDownload = {
     media,
     isSeries,
     season: seasonNum,
     episodes: preparedEpisodes,
-    selected: selectedSet
+    selected: selectedSet,
+    _userTouched: preserveUserSelection
   };
 
   scrollList.innerHTML = preparedEpisodes.map((ep, idx) => {
@@ -11565,9 +12643,10 @@ function renderBatchEpisodesList(seasonNum) {
     const badgeText = isMovieItem ? 'MOVIE' : `EP ${epNum}`;
     const epTitle = isMovieItem ? media.title : (ep.title ? ep.title : `Episode ${epNum}`);
     const estSizeStr = ep.realSizeText || 'Calculating size...';
+    const isSel = selectedSet.has(idx);
 
     return `
-      <div class="dl-ep-item selected" id="dl_ep_item_${idx}" onclick="toggleBatchEpisode(${idx}, event)">
+      <div class="dl-ep-item ${isSel ? 'selected' : ''}" id="dl_ep_item_${idx}" onclick="toggleBatchEpisode(${idx}, event)">
         <div class="dl-ep-left">
           <span class="dl-ep-badge">${badgeText}</span>
           <div class="dl-ep-title-wrap">
@@ -11576,7 +12655,7 @@ function renderBatchEpisodesList(seasonNum) {
           </div>
         </div>
         <label class="dl-ep-checkbox" onclick="event.stopPropagation()">
-          <input type="checkbox" id="dl_ep_chk_${idx}" checked onclick="event.stopPropagation()" onchange="toggleBatchEpisode(${idx}, event)">
+          <input type="checkbox" id="dl_ep_chk_${idx}" ${isSel ? 'checked' : ''} onclick="event.stopPropagation()" onchange="toggleBatchEpisode(${idx}, event)">
           <span class="dl-checkbox-custom"><i class="fa-solid fa-check"></i></span>
         </label>
       </div>
@@ -11587,7 +12666,7 @@ function renderBatchEpisodesList(seasonNum) {
   if (totalCountEl) totalCountEl.innerText = preparedEpisodes.length;
 
   const selectAllChk = document.getElementById('dlSelectAllCheckbox');
-  if (selectAllChk) selectAllChk.checked = true;
+  if (selectAllChk) selectAllChk.checked = (selectedSet.size === preparedEpisodes.length && preparedEpisodes.length > 0);
 
   updateBatchSelectedSummary();
   fetchExactEpisodesSizes(media, isSeries ? seasonNum : 0);
@@ -11598,6 +12677,7 @@ window.renderBatchEpisodesList = renderBatchEpisodesList;
 function toggleBatchEpisode(index, ev) {
   const batchState = appState._batchDownload;
   if (!batchState || !batchState.selected) return;
+  batchState._userTouched = true;
 
   const chkEl = document.getElementById(`dl_ep_chk_${index}`);
 
@@ -11633,6 +12713,7 @@ window.toggleBatchEpisode = toggleBatchEpisode;
 function toggleSelectAllEpisodes(checked) {
   const batchState = appState._batchDownload;
   if (!batchState || !batchState.episodes) return;
+  batchState._userTouched = true;
 
   if (checked) {
     batchState.selected = new Set(batchState.episodes.map((_, i) => i));
@@ -11991,9 +13072,19 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
   if (window.AndroidApp && typeof window.AndroidApp.startNativeDownload === 'function') {
     const cleanSafeTitle = (title || 'video').replace(/[^a-zA-Z0-9_\-\u0980-\u09FF]/g, '_');
     const qNum = options.resolution || parseInt(quality, 10) || 480;
-    const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+    let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+    if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
     let proxiedDownloadUrl = url;
-    if (proxiedDownloadUrl.includes('/api/moviebox/stream')) {
+    const isDirectMbCdn = /hakunaymatata|bcdnxw|haildrop|fogtwist|sunburst|stormshade/i.test(proxiedDownloadUrl);
+    if (isDirectMbCdn) {
+      if (options && options.subjectId) {
+        const mbSe = options.isSeries ? (options.season || 1) : 0;
+        const mbEp = options.isSeries ? (options.episode || 1) : 0;
+        proxiedDownloadUrl = `${apiBase}/api/download?id=${encodeURIComponent(options.subjectId)}&path=${encodeURIComponent(options.detailPath || '')}&se=${mbSe}&ep=${mbEp}&q=${qNum}&title=${encodeURIComponent(cleanSafeTitle)}`;
+      } else {
+        proxiedDownloadUrl = `${apiBase}/api/download?url=${encodeURIComponent(proxiedDownloadUrl)}&q=${qNum}&title=${encodeURIComponent(cleanSafeTitle)}`;
+      }
+    } else if (proxiedDownloadUrl.includes('/api/moviebox/stream')) {
       try {
         const parsed = new URL(proxiedDownloadUrl.startsWith('http') ? proxiedDownloadUrl : `${apiBase}${proxiedDownloadUrl.startsWith('/') ? '' : '/'}${proxiedDownloadUrl}`);
         parsed.pathname = '/api/download';
@@ -12058,13 +13149,14 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
       };
       downloads.unshift(currentItem);
     } else {
+      currentItem.url = proxiedDownloadUrl;
       currentItem.status = 'downloading';
       currentItem.statusText = 'Connecting...';
       currentItem.paused = false;
       currentItem.failed = false;
     }
     currentItem._lastActivity = Date.now();
-    localStorage.setItem('fobs_downloads', JSON.stringify(downloads.slice(0, 30)));
+    localStorage.setItem('fobs_downloads', JSON.stringify(downloads.slice(0, 300)));
     renderDownloadsList();
 
     if (!resumeExistingId) {
@@ -12130,7 +13222,7 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
     currentItem.paused = false;
     if (options && Object.keys(options).length > 0) currentItem.options = options;
   }
-  localStorage.setItem('fobs_downloads', JSON.stringify(downloads.slice(0, 30)));
+  localStorage.setItem('fobs_downloads', JSON.stringify(downloads.slice(0, 300)));
   renderDownloadsList();
 
   if (!resumeExistingId) {
@@ -12188,7 +13280,8 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
     // Construct robust server-proxied download URL to completely bypass CORS, Referer and SSL handshake hangs
     const cleanSafeTitle = (title || 'video').replace(/[^a-zA-Z0-9_\-\u0980-\u09FF]/g, '_');
     const qNum = options.resolution || parseInt(quality, 10) || 480;
-    const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+    let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+    if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
 
     let proxiedDownloadUrl;
     if (url.includes('/api/download')) {
@@ -12773,8 +13866,18 @@ async function retryDownload(id, e) {
   localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
   renderDownloadsList();
 
+  let retryUrl = item.url;
+  const opts = item.options || { quality: currentQuality };
+  if (opts.subjectId) {
+    const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+    const qNum = opts.resolution || parseInt(currentQuality, 10) || 480;
+    const se = opts.isSeries ? (opts.season || 1) : 0;
+    const ep = opts.isSeries ? (opts.episode || 1) : 0;
+    retryUrl = `${apiBase}/api/download?id=${encodeURIComponent(opts.subjectId)}&path=${encodeURIComponent(opts.detailPath || '')}&se=${se}&ep=${ep}&q=${qNum}&_r=${Date.now()}`;
+  }
+
   showToast(`🔄 ${currentQuality} এ যেখান থেকে থেমেছিল সেখান থেকেই ডাউনলোড চালু হচ্ছে (${progressPercent}%)...`);
-  downloadMedia(item.url, item.title, item.options || { quality: currentQuality }, id);
+  downloadMedia(retryUrl, item.title, opts, id);
 }
 window.retryDownload = retryDownload;
 
@@ -13043,7 +14146,7 @@ async function playDownloadedMedia(id) {
       playerOverlay.classList.add('open');
       document.body.classList.add('player-open');
 
-      if (window.innerWidth > window.innerHeight) {
+      if (window.innerWidth < 768 && window.innerWidth > window.innerHeight) {
         enterFullscreenMode({ skipRotate: true });
       }
 
@@ -13174,7 +14277,8 @@ async function playDownloadedMedia(id) {
       if (offlineTracks.length === 0) {
         (async () => {
           try {
-            const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+            let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+    if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
             const cleanT = (offlineItem?.title || storedItem?.title || '')
               .replace(/\s*-\s*S\d+\s*Ep\s*\d+.*/i, '')
               .replace(/\s*-\s*Episode\s*\d+.*/i, '')
@@ -13360,17 +14464,36 @@ window.onNativeDownloadPaused = function(id) {
 };
 
 window.onNativeDownloadError = function(id, err) {
+  let shouldAutoRetry = false;
+  let retryItem = null;
   try {
     const downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
     const item = downloads.find(d => d && (d.id === id || String(id).includes(d.id)));
     if (item && item.status !== 'paused') {
-      item.status = 'failed';
-      item.failed = true;
-      item.statusText = 'Download Failed • Tap Retry';
+      const retries = Number(item._autoRetries || 0);
+      if (retries < 2) {
+        item._autoRetries = retries + 1;
+        item.status = 'downloading';
+        item.failed = false;
+        item._lastActivity = Date.now();
+        item.statusText = `Reconnecting (${item._autoRetries}/2)...`;
+        shouldAutoRetry = true;
+        retryItem = item;
+      } else {
+        item.status = 'failed';
+        item.failed = true;
+        item.statusText = 'Download Failed • Tap Retry';
+      }
       localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
     }
   } catch (_) {}
   if (typeof window.renderDownloadsList === 'function') window.renderDownloadsList();
+  if (shouldAutoRetry && retryItem) {
+    setTimeout(() => {
+      if (typeof window.retryDownload === 'function') window.retryDownload(retryItem.id);
+    }, 2500);
+    return;
+  }
   if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.processNext === 'function') {
     setTimeout(() => window.fobsDownloadQueue.processNext(), 1000);
   }
@@ -13623,33 +14746,39 @@ window.closeDownloadsView = closeDownloadsView;
 
 
 // Helper: Find paired language media item in catalog (Supports BOTH Movies and Series!)
-function findPairedMedia(media, targetLang) {
-  if (!media || !media.title) return null;
-  const isTargetOrig = /original|english|eng|korean|japanese|orig/i.test(targetLang || '');
+function getMediaAudioVariant(item) {
+  if (!item) return 'original';
+  if (item.audioVariant) return item.audioVariant;
+  const t = (item.title || '').toLowerCase();
+  const d = (item.dubLanguage || item.selectedAudio || '').toLowerCase();
+  if (item.isBangla === true || /bangla|bengali/i.test(t) || /bangla|bengali/i.test(d)) return 'bangla';
+  if (item.isUrdu === true || /\burdu\b/i.test(t) || /\burdu\b/i.test(d)) return 'urdu';
+  if (item.isHindi === true || /\bhindi\b/i.test(t) || /\bhindi\b/i.test(d)) return 'hindi';
+  return 'original';
+}
 
-  const curTitle = media.title;
-  const cleanCurTitle = curTitle
-    .replace(/\[.*?(?:hindi|orig|korean|english|dub|dual|cam).*?\]/gi, '')
-    .replace(/\(.*?(?:hindi|orig|korean|english|dub|dual|cam).*?\)/gi, '')
+function cleanMediaTitleForPairing(rawTitle) {
+  return String(rawTitle || '')
+    .replace(/\[.*?(?:hindi|bangla|bengali|urdu|orig|korean|english|dub|dual|cam).*?\]/gi, '')
+    .replace(/\(.*?(?:hindi|bangla|bengali|urdu|orig|korean|english|dub|dual|cam).*?\)/gi, '')
+    .replace(/\bS\d+(?:-S?\d+)?\b/gi, '')
     .replace(/\s+/g, ' ')
     .trim().toLowerCase();
+}
+
+function findPairedMedia(media, targetLang) {
+  if (!media || !media.title) return null;
+  const tl = String(targetLang || '').toLowerCase();
+  const targetVariant = /bangla|bengali/i.test(tl) ? 'bangla' : (/urdu/i.test(tl) ? 'urdu' : (/hindi/i.test(tl) ? 'hindi' : 'original'));
+  const cleanCurTitle = cleanMediaTitleForPairing(media.title);
 
   const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-'));
   const catalogList = isSeries ? (appState.content?.series || []) : (appState.content?.movies || []);
 
   const paired = catalogList.find(item => {
-    if (item.id === media.id) return false;
-    const itemTitle = item.title || '';
-    const cleanItemTitle = itemTitle
-      .replace(/\[.*?(?:hindi|orig|korean|english|dub|dual|cam).*?\]/gi, '')
-      .replace(/\(.*?(?:hindi|orig|korean|english|dub|dual|cam).*?\)/gi, '')
-      .replace(/\s+/g, ' ')
-      .trim().toLowerCase();
-
-    if (cleanItemTitle !== cleanCurTitle) return false;
-
-    const itemIsHindi = itemTitle.toLowerCase().includes('hindi') || item.dubLanguage === 'Hindi' || item.isHindi === true;
-    return isTargetOrig ? !itemIsHindi : itemIsHindi;
+    if (!item || item.id === media.id) return false;
+    if (cleanMediaTitleForPairing(item.title) !== cleanCurTitle) return false;
+    return getMediaAudioVariant(item) === targetVariant;
   });
 
   return paired || null;
@@ -13676,51 +14805,45 @@ function renderAudioTrackOptions(media) {
     return;
   }
 
-  const titleLower = (media.title || '').toLowerCase();
-  const isHindiCurrent = titleLower.includes('hindi') || media.dubLanguage === 'Hindi' || media.isHindi === true;
+  const curVariant = getMediaAudioVariant(media);
+  const currentTrackLabel = curVariant === 'bangla' ? 'Bangla dub' : (curVariant === 'urdu' ? 'Urdu dub' : (curVariant === 'hindi' ? 'Hindi dub' : 'Original audio'));
 
-  // 1. Check if a paired media exists in catalog (e.g. Hindi version <-> Original version)
-  const pairedItem = findPairedMedia(media, isHindiCurrent ? 'Original audio' : 'Hindi dub');
+  // 1. Dynamically discover all paired audio variants in catalog (Original, Hindi, Bangla, Urdu)
+  const dynamicTracks = [currentTrackLabel];
+  if (curVariant !== 'hindi' && findPairedMedia(media, 'Hindi dub')) dynamicTracks.push('Hindi dub');
+  if (curVariant !== 'bangla' && findPairedMedia(media, 'Bangla dub')) dynamicTracks.push('Bangla dub');
+  if (curVariant !== 'urdu' && findPairedMedia(media, 'Urdu dub')) dynamicTracks.push('Urdu dub');
+  if (curVariant !== 'original' && findPairedMedia(media, 'Original audio')) dynamicTracks.push('Original audio');
 
-  // 2. Check if this media has separate servers with different audios
+  // 2. Check if this media or episode has separate servers with different audios
   const hasMultiAudioServers = Array.isArray(media.servers) && media.servers.some(s => {
     const a = (s.audio || s.name || '').toLowerCase();
-    return isHindiCurrent ? /orig|korean|english|japanese/i.test(a) : /hindi/i.test(a);
+    return curVariant !== 'original' ? /orig|korean|english|japanese/i.test(a) : /hindi|bangla/i.test(a);
   });
 
-  // 3. Check episode servers if series
   const curEp = appState.currentEpisode;
   const hasEpMultiServers = curEp && Array.isArray(curEp.servers) && curEp.servers.some(s => {
     const a = (s.audio || s.name || '').toLowerCase();
-    return isHindiCurrent ? /orig|korean|english|japanese/i.test(a) : /hindi/i.test(a);
+    return curVariant !== 'original' ? /orig|korean|english|japanese/i.test(a) : /hindi|bangla/i.test(a);
   });
 
   let tracks = [];
   const audiosArr = Array.isArray(media.audioTracks) ? media.audioTracks : (Array.isArray(media.audios) ? media.audios : []);
-  if (pairedItem || hasMultiAudioServers || hasEpMultiServers) {
-    // Both versions exist! Show both options so user can switch seamlessly!
+  if (dynamicTracks.length > 1) {
+    tracks = dynamicTracks;
+  } else if (hasMultiAudioServers || hasEpMultiServers) {
     tracks = ['Hindi dub', 'Original audio'];
   } else if (audiosArr.length > 1) {
-    tracks = audiosArr.map(t => /hindi/i.test(t) ? 'Hindi dub' : (/orig/i.test(t) ? 'Original audio' : t));
+    tracks = audiosArr.map(t => /bangla|bengali/i.test(t) ? 'Bangla dub' : (/hindi/i.test(t) ? 'Hindi dub' : (/orig/i.test(t) ? 'Original audio' : t)));
   } else {
-    // ONLY ONE VERSION EXISTS! Show ONLY the real available language so users aren't misled!
-    tracks = isHindiCurrent ? ['Hindi dub'] : ['Original audio'];
+    tracks = [currentTrackLabel];
   }
 
   // Remove duplicates
   tracks = [...new Set(tracks)];
 
   // Default track selection: always respect current media's language first!
-  const isMediaHindi = isHindiCurrent || /hindi/i.test(media.dubLanguage || '') || /hindi/i.test(media.selectedAudio || '');
-  if (isHindiCurrent) {
-    appState.currentAudioTrack = 'Hindi dub';
-  } else if (isMediaHindi && tracks.includes('Hindi dub')) {
-    appState.currentAudioTrack = 'Hindi dub';
-  } else if (!isMediaHindi && tracks.includes('Original audio')) {
-    appState.currentAudioTrack = 'Original audio';
-  } else if (!appState.currentAudioTrack || !tracks.includes(appState.currentAudioTrack)) {
-    appState.currentAudioTrack = isHindiCurrent ? 'Hindi dub' : (tracks[0] || 'Original audio');
-  }
+  appState.currentAudioTrack = tracks.includes(currentTrackLabel) ? currentTrackLabel : (tracks[0] || currentTrackLabel);
 
   // 1. Update Dub Selector Text (Portrait)
   const dubText = document.getElementById('currentDubText');
@@ -15098,9 +16221,33 @@ window.handleAndroidBack = function() {
     return true;
   }
 
-  // -0.96. Live In-App Announcement & Notice Popup Modal
+  // -0.97. Simple Sign In Modal & Dynamic Reply Popup
+  const simpleLoginOv = document.getElementById('simpleLoginModalOverlay');
+  if (simpleLoginOv && (simpleLoginOv.classList.contains('open') || getComputedStyle(simpleLoginOv).display === 'flex')) {
+    if (typeof closeSimpleLoginModal === 'function') closeSimpleLoginModal();
+    return true;
+  }
+  const replyPop = document.getElementById('fobsUserReplyPopupOverlay');
+  if (replyPop) {
+    const closeEl = document.getElementById('fobsReplyPopClose') || document.getElementById('fobsReplyPopOk');
+    if (closeEl) closeEl.click();
+    else replyPop.remove();
+    return true;
+  }
+  const rnModal = document.getElementById('runningNoticeDetailModal');
+  if (rnModal && (rnModal.classList.contains('open') || getComputedStyle(rnModal).display === 'flex')) {
+    if (typeof closeRunningNoticeModal === 'function') closeRunningNoticeModal();
+    else rnModal.style.display = 'none';
+    return true;
+  }
+
+  // -0.96. Live In-App Announcement & Notice Popup Modal (Respect poll vote lock!)
   const annOverlay = document.getElementById('announcementPopupOverlay');
-  if (annOverlay && annOverlay.style.display !== 'none') {
+  if (annOverlay && (annOverlay.classList.contains('open') || getComputedStyle(annOverlay).display === 'flex')) {
+    if (window._fobsPollVoteLocked) {
+      if (typeof showToast === 'function') showToast('ভোট না দিয়ে এই পপআপ বন্ধ করা যাবে না!');
+      return true;
+    }
     closeAnnouncementPopup();
     return true;
   }
@@ -15365,11 +16512,13 @@ function checkAppUpdate(data) {
 
     currentAppUpdateConfig = updateInfo;
 
-    // Detect whether running in native Android / Capacitor environment
-    const isNative = (typeof window.Capacitor !== 'undefined' && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) ||
+    // Detect whether running in native Android / Capacitor environment (exclude Windows PC Electron App)
+    const isPcDesktop = Boolean(window.FobsDesktop) || /FOBS-TV-PC|Electron/i.test(navigator.userAgent || '');
+    const isNative = !isPcDesktop && (
+                     (typeof window.Capacitor !== 'undefined' && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) ||
                      window.location.protocol === 'capacitor:' ||
                      window.location.protocol === 'ionic:' ||
-                     (window.location.hostname === 'localhost' && !window.location.port);
+                     (window.location.hostname === 'localhost' && !window.location.port));
 
     // If in a regular web browser, do not show blocking APK update modal
     if (!isNative) {
@@ -15976,11 +17125,12 @@ function updateAuthUI() {
     if (meName) meName.textContent = currentUser.name || 'User';
     if (meEmail) meEmail.textContent = currentUser.email || '';
     if (meStatusPill) meStatusPill.classList.remove('hidden');
-    if (meLoginBtn) meLoginBtn.classList.add('hidden');
+    if (meLoginBtn) { meLoginBtn.classList.add('hidden'); meLoginBtn.style.setProperty('display', 'none', 'important'); }
+    if (profileBox) profileBox.classList.remove('hidden');
     if (meLogoutBtn) meLogoutBtn.classList.remove('hidden');
 
     const meUid = document.getElementById('meUidLabel');
-    if (meUid) meUid.textContent = `ID: ${(currentUser.googleId || '').slice(0, 10)}`;
+    if (meUid) meUid.textContent = currentUser.email || `ID: ${(currentUser.googleId || currentUser.id || '').slice(0, 10)}`;
 
     const commentUserAvatar = document.getElementById('commentInputUserAvatar');
     if (commentUserAvatar) {
@@ -16352,6 +17502,7 @@ function renderMeWatchHistorySlider() {
   }).join('');
 }
 window.renderMeWatchHistorySlider = renderMeWatchHistorySlider;
+window.renderMeHistorySlider = renderMeWatchHistorySlider;
 
 // 4. Settings Modal
 function openSettingsModal() {
@@ -16473,17 +17624,35 @@ async function submitMediaRequest(e) {
 
   try {
     const user = (typeof currentUser !== 'undefined' && currentUser) ? currentUser : JSON.parse(localStorage.getItem('fobs_user') || '{}');
-    await fetch(`${API_BASE_URL}/api/requests`, {
+    let deviceId = localStorage.getItem('fobs_device_id') || '';
+    if (!deviceId) {
+      deviceId = 'dev_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+      localStorage.setItem('fobs_device_id', deviceId);
+    }
+    let reqApi = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (typeof API_BASE_URL !== 'undefined' ? API_BASE_URL : 'https://fobstv.mediascopeit.tech');
+    if (/fobstv\.duckdns\.org/i.test(reqApi)) reqApi = 'https://fobstv.mediascopeit.tech';
+    const resp = await fetch(`${reqApi}/api/requests`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         title,
         year,
         type: currentReqType,
+        userId: user.id || user.googleId || '',
+        googleId: user.googleId || user.id || 'guest',
+        deviceId,
         userName: user.name || 'Viewer',
         userEmail: user.email || ''
       })
     });
+    const rData = await resp.json().catch(() => null);
+    if (rData && rData.request && rData.request.id) {
+      const prev = JSON.parse(localStorage.getItem('fobs_submitted_requests') || '[]');
+      if (!prev.includes(rData.request.id)) {
+        prev.unshift(rData.request.id);
+        localStorage.setItem('fobs_submitted_requests', JSON.stringify(prev.slice(0, 50)));
+      }
+    }
   } catch (_) {}
 
   showToast('🎉 ধন্যবাদ! আপনার রিকোয়েস্ট সফলভাবে জমা হয়েছে।');
@@ -16778,10 +17947,17 @@ if (typeof origSwitchMainTab === 'function') {
   };
 }
 
-// PC Player Keyboard Controls (Space, Left/Right Seek, Up/Down Volume, Mute, Fullscreen, Esc, Subtitle Resize)
+// PC & TV Player Keyboard / Media Remote Controls
 function setupPlayerKeyboardShortcuts() {
   if (window._playerKeyboardShortcutsAttached) return;
   window._playerKeyboardShortcutsAttached = true;
+
+  const isPcEnv = Boolean(
+    window.FobsDesktop ||
+    (window.process && window.process.type) ||
+    (/FOBS-TV-PC|Electron/i.test(navigator.userAgent || '')) ||
+    (/Windows NT|Macintosh/i.test(navigator.userAgent || '') && !/Android/i.test(navigator.userAgent || ''))
+  );
 
   window.addEventListener('keydown', (e) => {
     const active = document.activeElement;
@@ -16791,16 +17967,66 @@ function setupPlayerKeyboardShortcuts() {
 
     const playerOverlay = document.getElementById('playerOverlay');
     const video = document.getElementById('mainVideoPlayer');
-    if (!playerOverlay || playerOverlay.style.display === 'none' || !video) {
+    if (!playerOverlay || playerOverlay.style.display === 'none' || !playerOverlay.classList.contains('open') || !video) {
       return;
     }
 
     const key = e.key;
     const code = e.code;
 
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+
+    // Dedicated Hardware Media Remote Keys (Always active in player on PC & TV)
+    if (key === 'MediaPlayPause' || key === 'MediaPlay' || key === 'MediaPause') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof window.handleTvRemoteKey === 'function') {
+        window.handleTvRemoteKey(key === 'MediaPlay' ? 'play' : key === 'MediaPause' ? 'pause' : 'play_pause');
+      } else {
+        togglePlayPauseVideo();
+      }
+      return;
+    }
+    if (key === 'MediaTrackNext' || key === 'ChannelUp') {
+      e.preventDefault(); e.stopPropagation();
+      if (typeof window.handleTvRemoteKey === 'function') window.handleTvRemoteKey('next');
+      return;
+    }
+    if (key === 'MediaTrackPrevious' || key === 'ChannelDown') {
+      e.preventDefault(); e.stopPropagation();
+      if (typeof window.handleTvRemoteKey === 'function') window.handleTvRemoteKey('prev');
+      return;
+    }
+    if (key === 'MediaFastForward') {
+      e.preventDefault(); e.stopPropagation();
+      seekRelative(10);
+      return;
+    }
+    if (key === 'MediaRewind') {
+      e.preventDefault(); e.stopPropagation();
+      seekRelative(-10);
+      return;
+    }
+
+    // On Android TV / non-PC: let tv-nav.js navigate player controls freely unless controls are hidden in Fullscreen!
+    if (!isPcEnv) {
+      const topOverlay = document.querySelector(
+        '#announcementPopupOverlay.open, #simpleLoginModalOverlay.open, #languageSheetOverlay.open, #seasonSheetOverlay.open, #qualitySheetOverlay.open, #reportModalOverlay.open, #subtitleModal.open, .ls-side-drawer.open'
+      );
+      if (topOverlay) return;
+
+      const isFs = document.body.classList.contains('is-fullscreen');
+      const lsUi = document.getElementById('landscapePlayerUI');
+      const controlsHidden = lsUi && lsUi.classList.contains('controls-hidden');
+      if (!isFs || !controlsHidden) {
+        return; // Let tv-nav.js navigate buttons, episodes, drawers, volume pills, etc.
+      }
+    }
+
     // Space / K -> Play / Pause
     if (code === 'Space' || key === ' ' || code === 'KeyK' || key === 'k' || key === 'K') {
       e.preventDefault();
+      e.stopPropagation();
       togglePlayPauseVideo();
       return;
     }
@@ -16808,6 +18034,7 @@ function setupPlayerKeyboardShortcuts() {
     // Right Arrow / L -> Seek forward 10s
     if (code === 'ArrowRight' || key === 'ArrowRight' || code === 'KeyL' || key === 'l' || key === 'L') {
       e.preventDefault();
+      e.stopPropagation();
       seekRelative(10);
       return;
     }
@@ -16815,6 +18042,7 @@ function setupPlayerKeyboardShortcuts() {
     // Left Arrow / J -> Seek backward 10s
     if (code === 'ArrowLeft' || key === 'ArrowLeft' || code === 'KeyJ' || key === 'j' || key === 'J') {
       e.preventDefault();
+      e.stopPropagation();
       seekRelative(-10);
       return;
     }
@@ -16822,6 +18050,7 @@ function setupPlayerKeyboardShortcuts() {
     // Up Arrow -> Volume +5%
     if (code === 'ArrowUp' || key === 'ArrowUp') {
       e.preventDefault();
+      e.stopPropagation();
       const cur = getCurrentPlayerVolume();
       const next = Math.min(1.0, Math.round((cur + 0.05) * 100) / 100);
       applyPlayerVolume(next);
@@ -16829,9 +18058,16 @@ function setupPlayerKeyboardShortcuts() {
       return;
     }
 
-    // Down Arrow -> Volume -5%
+    // Down Arrow -> Volume -5% (or on TV with hidden controls, wake OSD controls instead)
     if (code === 'ArrowDown' || key === 'ArrowDown') {
+      if (!isPcEnv) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof resetLandscapeControlsTimer === 'function') resetLandscapeControlsTimer();
+        return;
+      }
       e.preventDefault();
+      e.stopPropagation();
       const cur = getCurrentPlayerVolume();
       const next = Math.max(0.0, Math.round((cur - 0.05) * 100) / 100);
       applyPlayerVolume(next);
@@ -16842,6 +18078,7 @@ function setupPlayerKeyboardShortcuts() {
     // M -> Mute toggle
     if (code === 'KeyM' || key === 'm' || key === 'M') {
       e.preventDefault();
+      e.stopPropagation();
       video.muted = !video.muted;
       const effectiveVol = video.muted ? 0 : (getCurrentPlayerVolume() || 1);
       showGestureHud('volume', effectiveVol);
@@ -16851,18 +18088,32 @@ function setupPlayerKeyboardShortcuts() {
     // F -> Fullscreen toggle
     if (code === 'KeyF' || key === 'f' || key === 'F') {
       e.preventDefault();
+      e.stopPropagation();
       togglePlayerFullscreen();
       return;
     }
 
-    // Escape -> Exit fullscreen or close player
+    // Escape -> Close top player sheet first, or exit fullscreen, or close player
     if (code === 'Escape' || key === 'Escape') {
+      const topPlayerSheet = document.querySelector(
+        '#languageSheetOverlay.open, #seasonSheetOverlay.open, #qualitySheetOverlay.open, #reportModalOverlay.open, #subtitleModal.open'
+      );
+      if (topPlayerSheet) {
+        e.preventDefault();
+        e.stopPropagation();
+        const closeBtn = topPlayerSheet.querySelector('.sheet-close-btn, .modal-close-btn');
+        if (closeBtn) closeBtn.click();
+        else { topPlayerSheet.classList.remove('open'); topPlayerSheet.style.display = 'none'; }
+        return;
+      }
       e.preventDefault();
-      if (document.fullscreenElement || document.webkitFullscreenElement) {
-        if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
-        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      e.stopPropagation();
+      if (document.fullscreenElement || document.webkitFullscreenElement || document.body.classList.contains('is-fullscreen')) {
+        if (typeof exitFullscreenMode === 'function') exitFullscreenMode();
+        else if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
       } else {
-        closePlayerModal();
+        if (typeof closePlayer === 'function') closePlayer();
+        else if (typeof closePlayerModal === 'function') closePlayerModal();
       }
       return;
     }

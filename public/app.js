@@ -6025,11 +6025,15 @@ function selectEpisode(idx) {
 function updateNextEpisodeBtnVisibility() {
   const nextBtn = document.getElementById('lsCenterNextEpBtn');
   const prevBtn = document.getElementById('lsCenterPrevEpBtn');
+  const stripNextBtn = document.getElementById('btnActionNextEp');
+  const stripPrevBtn = document.getElementById('btnActionPrevEp');
   const media = appState.currentMedia;
   const isSeries = media && (media.type === 'series' || (media.seasons && media.seasons.length > 0) || (media.episodes && media.episodes.length > 0) || (media.id && media.id.startsWith('mb-s-')));
   if (!isSeries) {
     if (nextBtn) nextBtn.style.display = 'none';
     if (prevBtn) prevBtn.style.display = 'none';
+    if (stripNextBtn) stripNextBtn.style.display = 'none';
+    if (stripPrevBtn) stripPrevBtn.style.display = 'none';
     return;
   }
   const episodes = getActiveSeasonEpisodes(media);
@@ -6053,6 +6057,14 @@ function updateNextEpisodeBtnVisibility() {
       prevBtn.style.opacity = '0.5';
       prevBtn.style.cursor = 'default';
     }
+  }
+  if (stripNextBtn) {
+    stripNextBtn.style.display = 'flex';
+    stripNextBtn.style.opacity = (episodes && curIdx < episodes.length - 1) ? '1' : '0.45';
+  }
+  if (stripPrevBtn) {
+    stripPrevBtn.style.display = 'flex';
+    stripPrevBtn.style.opacity = (episodes && curIdx > 0) ? '1' : '0.45';
   }
 }
 window.updateNextEpisodeBtnVisibility = updateNextEpisodeBtnVisibility;
@@ -10631,9 +10643,118 @@ function applyPlayerVolume(val) {
     video.volume = safeVol;
     video.muted = (safeVol <= 0);
   }
+  syncMuteBtnUI(safeVol <= 0);
 
   return safeVol;
 }
+
+function syncMuteBtnUI(isMuted) {
+  const muteIcon = document.getElementById('lsMuteIcon');
+  const muteLabel = document.getElementById('lsMuteLabel');
+  if (muteIcon) {
+    muteIcon.className = isMuted ? 'fa-solid fa-volume-xmark' : 'fa-solid fa-volume-high';
+  }
+  if (muteLabel) {
+    muteLabel.textContent = isMuted ? 'Unmute' : 'Mute';
+  }
+}
+
+function adjustPlayerVolumeBy(delta) {
+  const cur = (typeof getCurrentPlayerVolume === 'function') ? getCurrentPlayerVolume() : 1;
+  const next = Math.max(0, Math.min(1.0, Math.round((cur + delta) * 100) / 100));
+  applyPlayerVolume(next);
+  showGestureHud('volume', next);
+  if (typeof resetLandscapeControlsTimer === 'function') resetLandscapeControlsTimer();
+  return next;
+}
+window.adjustPlayerVolumeBy = adjustPlayerVolumeBy;
+
+function togglePlayerMute() {
+  const video = document.getElementById('mainVideoPlayer');
+  if (!video) return;
+  video.muted = !video.muted;
+  const effectiveVol = video.muted ? 0 : (getCurrentPlayerVolume() || 0.8);
+  if (!video.muted && video.volume <= 0) video.volume = effectiveVol;
+  syncMuteBtnUI(video.muted);
+  showGestureHud('volume', effectiveVol);
+  if (typeof resetLandscapeControlsTimer === 'function') resetLandscapeControlsTimer();
+}
+window.togglePlayerMute = togglePlayerMute;
+
+window.onNativeVolumeChanged = function(ratio, isMuted) {
+  const safeRatio = Math.max(0, Math.min(1.0, Number(ratio) || 0));
+  playerSoundLevel = safeRatio;
+  syncMuteBtnUI(Boolean(isMuted) || safeRatio <= 0);
+  const po = document.getElementById('playerOverlay');
+  if (po && po.classList.contains('open')) {
+    showGestureHud('volume', isMuted ? 0 : safeRatio);
+  }
+};
+
+window.handleTvRemoteKey = function(action) {
+  const po = document.getElementById('playerOverlay');
+  const isPlayerOpen = po && (po.classList.contains('open') || document.body.classList.contains('player-open'));
+  const video = document.getElementById('mainVideoPlayer');
+
+  if (action === 'menu') {
+    if (isPlayerOpen && typeof resetLandscapeControlsTimer === 'function') {
+      const lsUi = document.getElementById('landscapePlayerUI');
+      if (lsUi && !lsUi.classList.contains('controls-hidden')) {
+        lsUi.classList.add('controls-hidden');
+      } else {
+        resetLandscapeControlsTimer();
+      }
+    }
+    return;
+  }
+
+  if (!isPlayerOpen) return;
+  if (typeof resetLandscapeControlsTimer === 'function') resetLandscapeControlsTimer();
+
+  switch (action) {
+    case 'play_pause':
+      if (typeof togglePlayPauseVideo === 'function') togglePlayPauseVideo();
+      break;
+    case 'play':
+      if (video && video.paused && typeof togglePlayPauseVideo === 'function') togglePlayPauseVideo();
+      break;
+    case 'pause':
+      if (video && !video.paused && typeof togglePlayPauseVideo === 'function') togglePlayPauseVideo();
+      break;
+    case 'stop':
+      if (typeof handlePlayerBackClick === 'function') handlePlayerBackClick();
+      break;
+    case 'next':
+      if (appState?.currentMedia?.type === 'liveTv' && Array.isArray(appState.content?.liveTv) && appState.content.liveTv.length > 1) {
+        const list = appState.content.liveTv;
+        const idx = list.findIndex(c => c.id === appState.currentMedia.id);
+        const nextCh = list[(idx + 1) % list.length];
+        if (nextCh && typeof openPlayer === 'function') openPlayer(nextCh);
+      } else if (typeof playNextEpisode === 'function') {
+        playNextEpisode();
+      }
+      break;
+    case 'prev':
+      if (appState?.currentMedia?.type === 'liveTv' && Array.isArray(appState.content?.liveTv) && appState.content.liveTv.length > 1) {
+        const list = appState.content.liveTv;
+        const idx = list.findIndex(c => c.id === appState.currentMedia.id);
+        const prevCh = list[(idx - 1 + list.length) % list.length];
+        if (prevCh && typeof openPlayer === 'function') openPlayer(prevCh);
+      } else if (typeof playPreviousEpisode === 'function') {
+        playPreviousEpisode();
+      }
+      break;
+    case 'ff':
+      if (typeof seekRelative === 'function') seekRelative(10);
+      break;
+    case 'rw':
+      if (typeof seekRelative === 'function') seekRelative(-10);
+      break;
+    case 'subtitles':
+      if (typeof openSubtitleModal === 'function') openSubtitleModal();
+      break;
+  }
+};
 
 function showGestureHud(type, value) {
   const hud = document.getElementById('playerGestureHud');
@@ -16100,9 +16221,33 @@ window.handleAndroidBack = function() {
     return true;
   }
 
-  // -0.96. Live In-App Announcement & Notice Popup Modal
+  // -0.97. Simple Sign In Modal & Dynamic Reply Popup
+  const simpleLoginOv = document.getElementById('simpleLoginModalOverlay');
+  if (simpleLoginOv && (simpleLoginOv.classList.contains('open') || getComputedStyle(simpleLoginOv).display === 'flex')) {
+    if (typeof closeSimpleLoginModal === 'function') closeSimpleLoginModal();
+    return true;
+  }
+  const replyPop = document.getElementById('fobsUserReplyPopupOverlay');
+  if (replyPop) {
+    const closeEl = document.getElementById('fobsReplyPopClose') || document.getElementById('fobsReplyPopOk');
+    if (closeEl) closeEl.click();
+    else replyPop.remove();
+    return true;
+  }
+  const rnModal = document.getElementById('runningNoticeDetailModal');
+  if (rnModal && (rnModal.classList.contains('open') || getComputedStyle(rnModal).display === 'flex')) {
+    if (typeof closeRunningNoticeModal === 'function') closeRunningNoticeModal();
+    else rnModal.style.display = 'none';
+    return true;
+  }
+
+  // -0.96. Live In-App Announcement & Notice Popup Modal (Respect poll vote lock!)
   const annOverlay = document.getElementById('announcementPopupOverlay');
-  if (annOverlay && annOverlay.style.display !== 'none') {
+  if (annOverlay && (annOverlay.classList.contains('open') || getComputedStyle(annOverlay).display === 'flex')) {
+    if (window._fobsPollVoteLocked) {
+      if (typeof showToast === 'function') showToast('ভোট না দিয়ে এই পপআপ বন্ধ করা যাবে না!');
+      return true;
+    }
     closeAnnouncementPopup();
     return true;
   }
@@ -17802,10 +17947,17 @@ if (typeof origSwitchMainTab === 'function') {
   };
 }
 
-// PC Player Keyboard Controls (Space, Left/Right Seek, Up/Down Volume, Mute, Fullscreen, Esc, Subtitle Resize)
+// PC & TV Player Keyboard / Media Remote Controls
 function setupPlayerKeyboardShortcuts() {
   if (window._playerKeyboardShortcutsAttached) return;
   window._playerKeyboardShortcutsAttached = true;
+
+  const isPcEnv = Boolean(
+    window.FobsDesktop ||
+    (window.process && window.process.type) ||
+    (/FOBS-TV-PC|Electron/i.test(navigator.userAgent || '')) ||
+    (/Windows NT|Macintosh/i.test(navigator.userAgent || '') && !/Android/i.test(navigator.userAgent || ''))
+  );
 
   window.addEventListener('keydown', (e) => {
     const active = document.activeElement;
@@ -17815,7 +17967,7 @@ function setupPlayerKeyboardShortcuts() {
 
     const playerOverlay = document.getElementById('playerOverlay');
     const video = document.getElementById('mainVideoPlayer');
-    if (!playerOverlay || playerOverlay.style.display === 'none' || !video) {
+    if (!playerOverlay || playerOverlay.style.display === 'none' || !playerOverlay.classList.contains('open') || !video) {
       return;
     }
 
@@ -17823,6 +17975,53 @@ function setupPlayerKeyboardShortcuts() {
     const code = e.code;
 
     if (e.ctrlKey || e.altKey || e.metaKey) return;
+
+    // Dedicated Hardware Media Remote Keys (Always active in player on PC & TV)
+    if (key === 'MediaPlayPause' || key === 'MediaPlay' || key === 'MediaPause') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof window.handleTvRemoteKey === 'function') {
+        window.handleTvRemoteKey(key === 'MediaPlay' ? 'play' : key === 'MediaPause' ? 'pause' : 'play_pause');
+      } else {
+        togglePlayPauseVideo();
+      }
+      return;
+    }
+    if (key === 'MediaTrackNext' || key === 'ChannelUp') {
+      e.preventDefault(); e.stopPropagation();
+      if (typeof window.handleTvRemoteKey === 'function') window.handleTvRemoteKey('next');
+      return;
+    }
+    if (key === 'MediaTrackPrevious' || key === 'ChannelDown') {
+      e.preventDefault(); e.stopPropagation();
+      if (typeof window.handleTvRemoteKey === 'function') window.handleTvRemoteKey('prev');
+      return;
+    }
+    if (key === 'MediaFastForward') {
+      e.preventDefault(); e.stopPropagation();
+      seekRelative(10);
+      return;
+    }
+    if (key === 'MediaRewind') {
+      e.preventDefault(); e.stopPropagation();
+      seekRelative(-10);
+      return;
+    }
+
+    // On Android TV / non-PC: let tv-nav.js navigate player controls freely unless controls are hidden in Fullscreen!
+    if (!isPcEnv) {
+      const topOverlay = document.querySelector(
+        '#announcementPopupOverlay.open, #simpleLoginModalOverlay.open, #languageSheetOverlay.open, #seasonSheetOverlay.open, #qualitySheetOverlay.open, #reportModalOverlay.open, #subtitleModal.open, .ls-side-drawer.open'
+      );
+      if (topOverlay) return;
+
+      const isFs = document.body.classList.contains('is-fullscreen');
+      const lsUi = document.getElementById('landscapePlayerUI');
+      const controlsHidden = lsUi && lsUi.classList.contains('controls-hidden');
+      if (!isFs || !controlsHidden) {
+        return; // Let tv-nav.js navigate buttons, episodes, drawers, volume pills, etc.
+      }
+    }
 
     // Space / K -> Play / Pause
     if (code === 'Space' || key === ' ' || code === 'KeyK' || key === 'k' || key === 'K') {
@@ -17859,8 +18058,14 @@ function setupPlayerKeyboardShortcuts() {
       return;
     }
 
-    // Down Arrow -> Volume -5%
+    // Down Arrow -> Volume -5% (or on TV with hidden controls, wake OSD controls instead)
     if (code === 'ArrowDown' || key === 'ArrowDown') {
+      if (!isPcEnv) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof resetLandscapeControlsTimer === 'function') resetLandscapeControlsTimer();
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       const cur = getCurrentPlayerVolume();

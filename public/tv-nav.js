@@ -1,12 +1,48 @@
 /**
- * FOBS TV - Smart TV Remote (D-Pad) & PC Keyboard Navigation Engine
- * Fully compatible with Android TV, Tizen, webOS & PC Keyboard
+ * FOBS TV - Smart TV Remote (D-Pad) & PC Keyboard Navigation Engine v3.3.4
+ * Full support for Android TV, Google TV, Mi Box, Fire TV, Tizen, webOS & PC:
+ * - Any popup/modal (Announcements, Polls, Vote/Like/Comment/Close, Sign-In, DM Replies, Updates, Reports, Subtitles)
+ * - Full Player remote control (Play/Pause, Seekbar, Vol -/Mute/Vol +, Prev/Next Episode, Audio, Quality, Speed, Subtitles)
  */
 (function () {
   'use strict';
 
   let currentFocused = null;
   let isNavActive = false;
+
+  const MODAL_SELECTORS = [
+    '#simpleLoginModalOverlay',
+    '#fobsUserReplyPopupOverlay',
+    '#announcementPopupOverlay',
+    '#runningNoticeDetailModal',
+    '#appUpdateModal',
+    '#subtitleModal',
+    '#reportModalOverlay',
+    '#languageSheetOverlay',
+    '#seasonSheetOverlay',
+    '#qualitySheetOverlay',
+    '#downloadOptionsModal',
+    '#comingSoonBookingModal',
+    '#trailerPlayerModal',
+    '#preBookingsModal',
+    '#moreDetailsOverlay',
+    '#mediaRequestModal',
+    '#settingsModalOverlay',
+    '#feedbackModalOverlay',
+    '#messagesModalOverlay',
+    '#activityModalOverlay',
+    '#watchlistModalOverlay',
+    '#historyModalOverlay',
+    '#creditsOverlay',
+    '#downloadsOverlay',
+    '#communityOverlay',
+    '#fobsAuthModal',
+    '.ls-side-drawer.open',
+    '.bottom-sheet-overlay.open',
+    '.details-modal.open',
+    '.media-detail-overlay.open',
+    '.mb-fullscreen-page-overlay'
+  ];
 
   const FOCUSABLE_SELECTOR = [
     '.nav-tab-pill',
@@ -20,19 +56,32 @@
     '.media-card',
     '.bottom-tab-item',
     '.category-pill',
-    '.hero-backdrop-track',
     '.hero-peek-card',
-    '.hero-bottom-slider',
     '.live-channel-card',
     '.channel-card',
     '.genre-card',
     '.action-btn',
     '.nav-icon-btn',
     '.search-input',
+    '.player-nav-btn',
+    '.player-header-action-btn',
+    '.pt-mini-play-btn',
+    '.pt-action-btn',
+    '.ls-icon-btn',
+    '.ls-header-action-btn',
+    '.ls-lock-pill-btn',
+    '.ls-center-btn',
+    '.ls-mini-play-btn',
+    '.ls-action-pill',
+    '.ls-speed-option',
+    '.ls-lang-item',
+    '.ls-drawer-close',
     '.player-control-btn',
     '.action-strip-btn',
     '.dub-dropdown-btn',
     '.season-dropdown-btn',
+    '.cyan-community-pill',
+    '.sub-tab-btn',
     '.sheet-option-btn',
     '.sheet-close-btn',
     '.ep-pill',
@@ -40,56 +89,129 @@
     '.server-btn',
     '.subtitle-option',
     '.details-close-btn',
-    '.modal-close-btn'
+    '.modal-close-btn',
+    '.mb-profile-header',
+    '.mb-header-login-btn',
+    '.mb-menu-item',
+    '.mb-stat-box',
+    '.mb-logout-btn',
+    '.mb-page-back-btn',
+    '.mb-page-action-btn'
   ].join(', ');
 
-  function getVisibleFocusables() {
-    // 0. If a modal, dropdown bottom-sheet, or report dialog is open, constrain focus to it FIRST!
-    const activeTopModal = document.querySelector(`
-      #languageSheetOverlay.open,
-      #seasonSheetOverlay.open,
-      #qualitySheetOverlay.open,
-      #reportModalOverlay.open,
-      #subtitleModal.open,
-      .bottom-sheet-overlay.open,
-      .details-modal.open,
-      .media-detail-overlay.open
-    `);
-    if (activeTopModal && isVisible(activeTopModal)) {
-      const modalItems = Array.from(activeTopModal.querySelectorAll('button, .sheet-option-btn, .sheet-close-btn, input, textarea, [tabindex="0"]'))
-        .filter(isVisible);
-      if (modalItems.length > 0) return modalItems;
+  const MODAL_INTERACTIVE_SELECTOR = [
+    'button:not([disabled])',
+    'a[href]',
+    'input:not([type="hidden"]):not([disabled])',
+    'textarea:not([disabled])',
+    'select:not([disabled])',
+    '.fobs-ann-poll-opt',
+    '.announcement-react-btn',
+    '.announcement-dismiss-btn',
+    '.announcement-close-btn',
+    '.announcement-comment-send',
+    '.sheet-option-btn',
+    '.sheet-close-btn',
+    '.modal-close-btn',
+    '.ls-speed-option',
+    '.ls-lang-item',
+    '.ls-drawer-close',
+    '.sub-tab-btn',
+    '.sub-track-item',
+    '.sub-color-circle',
+    '.sub-done-btn',
+    '.subtitle-option-btn',
+    '.mb-page-back-btn',
+    '.mb-page-action-btn',
+    '[onclick]',
+    '[tabindex="0"]'
+  ].join(', ');
+
+  const isPcDesktopEnv = Boolean(
+    window.FobsDesktop ||
+    (window.process && window.process.type) ||
+    /FOBS-TV-PC|Electron/i.test(navigator.userAgent || '') ||
+    (/Windows NT|Macintosh/i.test(navigator.userAgent || '') && !/Android/i.test(navigator.userAgent || ''))
+  );
+
+  function isSmartTvEnv() {
+    if (window.AndroidApp && typeof window.AndroidApp.isTvDevice === 'function') {
+      try { if (window.AndroidApp.isTvDevice()) return true; } catch (_) {}
     }
-
-    // If player is open, allow player controls, action strip buttons, dub/season dropdowns, and episode pills
-    const isPlayerOpen = document.body.classList.contains('player-open') || 
-                         document.body.classList.contains('is-fullscreen') ||
-                         document.querySelector('.player-view-overlay.open');
-
-    if (isPlayerOpen) {
-      const playerOverlay = document.querySelector('.player-view-overlay');
-      if (playerOverlay) {
-        return Array.from(playerOverlay.querySelectorAll('button, .player-control-btn, .action-strip-btn, .dub-dropdown-btn, .season-dropdown-btn, .ep-pill, .episode-item, [tabindex="0"]'))
-          .filter(isVisible);
-      }
-    }
-
-    // If another fullscreen modal is open
-    const activeModal = document.querySelector('.mb-fullscreen-page-overlay:not([style*="display: none"]):not([style*="display:none"])');
-    if (activeModal && isVisible(activeModal)) {
-      return Array.from(activeModal.querySelectorAll('button, .details-btn, .episode-pill, .server-btn, [tabindex="0"]'))
-        .filter(isVisible);
-    }
-
-    return Array.from(document.querySelectorAll(FOCUSABLE_SELECTOR)).filter(isVisible);
+    return /Android TV|GoogleTV|Leanback|SmartTV|Tizen|Web0S|BRAVIA|AFT|AppleTV/i.test(navigator.userAgent || '');
   }
 
   function isVisible(el) {
-    if (!el || el.offsetParent === null) return false;
+    if (!el || !document.body.contains(el)) return false;
     const style = window.getComputedStyle(el);
     if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
     const rect = el.getBoundingClientRect();
     return rect.width > 0 && rect.height > 0;
+  }
+
+  function isOverlayOpen(el) {
+    if (!el || !isVisible(el)) return false;
+    if (el.id === 'appUpdateModal' && el.classList.contains('hidden')) return false;
+    const cs = window.getComputedStyle(el);
+    if (cs.pointerEvents === 'none') return false;
+    return true;
+  }
+
+  function getTopOpenModal() {
+    const candidates = [];
+    for (const sel of MODAL_SELECTORS) {
+      document.querySelectorAll(sel).forEach(el => {
+        if (isOverlayOpen(el)) {
+          const z = parseInt(window.getComputedStyle(el).zIndex, 10);
+          candidates.push({ el, z: Number.isFinite(z) ? z : 1000 });
+        }
+      });
+    }
+    if (!candidates.length) return null;
+    candidates.sort((a, b) => b.z - a.z);
+    return candidates[0].el;
+  }
+
+  function getVisibleFocusables() {
+    // 1. Top-most visible popup, poll, sign-in modal, or player side drawer captures D-Pad first
+    const topModal = getTopOpenModal();
+    if (topModal) {
+      const items = Array.from(topModal.querySelectorAll(MODAL_INTERACTIVE_SELECTOR)).filter(isVisible);
+      if (items.length > 0) return items;
+    }
+
+    // 2. If video player is open
+    const playerOverlay = document.getElementById('playerOverlay');
+    const isPlayerOpen = document.body.classList.contains('player-open') ||
+                         document.body.classList.contains('is-fullscreen') ||
+                         (playerOverlay && playerOverlay.classList.contains('open'));
+
+    if (isPlayerOpen && playerOverlay && isVisible(playerOverlay)) {
+      const isFs = document.body.classList.contains('is-fullscreen');
+      const lsUi = document.getElementById('landscapePlayerUI');
+      const lsControlsVisible = lsUi && isVisible(lsUi) && !lsUi.classList.contains('controls-hidden');
+      if (isFs && lsControlsVisible) {
+        const fsItems = Array.from(lsUi.querySelectorAll('button, .ls-action-pill, .ls-center-btn, .ls-icon-btn, .ls-mini-play-btn, .ls-header-action-btn, .ls-lock-pill-btn, #lsProgressWrapper, [tabindex="0"]'))
+          .filter(isVisible);
+        if (fsItems.length > 0) return fsItems;
+      }
+      const pItems = Array.from(playerOverlay.querySelectorAll(FOCUSABLE_SELECTOR + ', button, input, textarea, [tabindex="0"]'))
+        .filter(isVisible);
+      if (pItems.length > 0) return pItems;
+    }
+
+    // 3. Normal home / movies / series / liveTv / me view
+    return Array.from(document.querySelectorAll(FOCUSABLE_SELECTOR)).filter(isVisible);
+  }
+
+  function isEditableTarget(el) {
+    if (!el) return false;
+    const tag = (el.tagName || '').toUpperCase();
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+      const type = (el.type || '').toLowerCase();
+      return type !== 'button' && type !== 'submit' && type !== 'checkbox' && type !== 'radio' && type !== 'range';
+    }
+    return Boolean(el.isContentEditable);
   }
 
   function setFocus(el) {
@@ -99,11 +221,13 @@
     }
     currentFocused = el;
     currentFocused.classList.add('tv-focused');
-    try {
-      currentFocused.focus({ preventScroll: true });
-    } catch (_) {}
+    // Only natively focus non-text elements so TV software keyboard doesn't pop up during D-Pad scrolling
+    if (!isEditableTarget(el)) {
+      try { currentFocused.focus({ preventScroll: true }); } catch (_) {}
+    } else if (document.activeElement && isEditableTarget(document.activeElement) && document.activeElement !== el) {
+      try { document.activeElement.blur(); } catch (_) {}
+    }
 
-    // Smooth scroll into view
     try {
       currentFocused.scrollIntoView({
         behavior: 'smooth',
@@ -118,9 +242,10 @@
     const focusables = getVisibleFocusables();
     if (!focusables.length) return null;
 
-    if (!currentFocused || !document.body.contains(currentFocused) || !isVisible(currentFocused)) {
-      // Pick first visible item
-      return focusables[0];
+    if (!currentFocused || !document.body.contains(currentFocused) || !isVisible(currentFocused) || !focusables.includes(currentFocused)) {
+      // Pick logical initial focus inside modal/player/page
+      const preferred = focusables.find(f => f.classList.contains('fobs-ann-poll-opt') || f.id === 'lsCenterPlayPauseBtn' || f.classList.contains('btn-hero-watch'));
+      return preferred || focusables[0];
     }
 
     const curRect = currentFocused.getBoundingClientRect();
@@ -144,26 +269,25 @@
       let secondaryDist = 0;
 
       if (direction === 'right') {
-        isValidDirection = targetX > curX + 10;
+        isValidDirection = targetX > curX + 8;
         primaryDist = dx;
         secondaryDist = Math.abs(dy);
       } else if (direction === 'left') {
-        isValidDirection = targetX < curX - 10;
+        isValidDirection = targetX < curX - 8;
         primaryDist = -dx;
         secondaryDist = Math.abs(dy);
       } else if (direction === 'down') {
-        isValidDirection = targetY > curY + 10;
+        isValidDirection = targetY > curY + 8;
         primaryDist = dy;
         secondaryDist = Math.abs(dx);
       } else if (direction === 'up') {
-        isValidDirection = targetY < curY - 10;
+        isValidDirection = targetY < curY - 8;
         primaryDist = -dy;
         secondaryDist = Math.abs(dx);
       }
 
       if (isValidDirection) {
-        // Weight secondary distance higher to favor staying in same row/column
-        const distance = Math.hypot(primaryDist, secondaryDist * 2.2);
+        const distance = Math.hypot(primaryDist, secondaryDist * 2.1);
         if (distance < minDistance) {
           minDistance = distance;
           bestCandidate = el;
@@ -174,21 +298,57 @@
     return bestCandidate;
   }
 
-  function isEditableTarget(el) {
-    if (!el) return false;
-    const tag = (el.tagName || '').toUpperCase();
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
-      const type = (el.type || '').toLowerCase();
-      return type !== 'button' && type !== 'submit' && type !== 'checkbox' && type !== 'radio' && type !== 'range';
+  function triggerElementActivate(el) {
+    if (!el) return;
+    if (isEditableTarget(el)) {
+      try {
+        el.focus();
+        el.click();
+      } catch (_) {}
+      return;
     }
-    return Boolean(el.isContentEditable);
+    el.click();
   }
 
-  const isPcDesktopEnv = Boolean(
-    window.FobsDesktop ||
-    (window.process && window.process.type) ||
-    /FOBS-TV-PC|Electron|Windows NT|Macintosh/i.test(navigator.userAgent || '')
-  );
+  function handleBackNavigation() {
+    if (typeof window.handleAndroidBack === 'function') {
+      const handled = window.handleAndroidBack();
+      if (handled) return true;
+    }
+
+    const topModal = getTopOpenModal();
+    if (topModal) {
+      if (topModal.id === 'announcementPopupOverlay' && window._fobsPollVoteLocked) {
+        if (typeof window.showToast === 'function') window.showToast('ভোট না দিয়ে এই পপআপ বন্ধ করা যাবে না!');
+        return true;
+      }
+      const closeBtn = topModal.querySelector('.announcement-close-btn, .announcement-dismiss-btn, .sheet-close-btn, .modal-close-btn, .ls-drawer-close, .details-close-btn, .mb-page-back-btn, #fobsReplyPopClose');
+      if (closeBtn && isVisible(closeBtn)) {
+        closeBtn.click();
+      } else {
+        topModal.classList.remove('open');
+        topModal.style.display = 'none';
+      }
+      return true;
+    }
+
+    const isPlayerOpen = document.body.classList.contains('player-open') ||
+                         document.body.classList.contains('is-fullscreen') ||
+                         document.querySelector('.player-view-overlay.open');
+    if (isPlayerOpen) {
+      const closeBtn = document.getElementById('lsBackBtn') || document.getElementById('playerBackBtn');
+      if (closeBtn) closeBtn.click();
+      return true;
+    }
+
+    const homeTab = document.querySelector('.nav-tab-pill[data-tab="home"]') || document.querySelector('.bottom-tab-item[data-tab="home"]');
+    if (homeTab && !homeTab.classList.contains('active')) {
+      homeTab.click();
+      setFocus(homeTab);
+      return true;
+    }
+    return false;
+  }
 
   function handleKeyDown(e) {
     if (e.defaultPrevented) return;
@@ -196,124 +356,189 @@
     const keyCode = e.keyCode || e.which;
     const activeEl = document.activeElement;
 
-    // 1. Never hijack typing, Backspace, Space, Enter, or caret movement inside text inputs!
+    // 1. Inside text input / textarea when actively editing
     if (isEditableTarget(activeEl)) {
-      if (key === 'Escape' || keyCode === 27) {
+      if (key === 'Escape' || keyCode === 27 || keyCode === 4) {
         try { activeEl.blur(); } catch (_) {}
+        setFocus(activeEl);
         e.preventDefault();
+        return;
+      }
+      if ((key === 'ArrowDown' || keyCode === 40) && activeEl.tagName === 'INPUT') {
+        try { activeEl.blur(); } catch (_) {}
+        currentFocused = activeEl;
+        const next = findNextInDirection('down');
+        if (next) setFocus(next);
+        e.preventDefault();
+        return;
+      }
+      if ((key === 'ArrowUp' || keyCode === 38) && activeEl.tagName === 'INPUT') {
+        try { activeEl.blur(); } catch (_) {}
+        currentFocused = activeEl;
+        const prev = findNextInDirection('up');
+        if (prev) setFocus(prev);
+        e.preventDefault();
+        return;
       }
       return;
     }
 
-    // Ignore Ctrl / Alt / Meta shortcut combos on PC (e.g., Ctrl+R, Alt+Enter, Ctrl+C)
     if (e.ctrlKey || e.altKey || e.metaKey) return;
 
-    // 2. On PC Desktop, when the video player is actively open (and no modal sheet is open),
-    // let setupPlayerKeyboardShortcuts handle Space, Left/Right seek, Up/Down volume, F, M, and Esc
+    // 2. On PC Desktop, let setupPlayerKeyboardShortcuts handle player shortcuts when fullscreen/playing
     const isPlayerActive = document.body.classList.contains('player-open') ||
                            document.body.classList.contains('is-fullscreen') ||
                            Boolean(document.querySelector('#playerOverlay.open, .player-view-overlay.open'));
-    const hasOpenPlayerSheet = Boolean(document.querySelector(
-      '#languageSheetOverlay.open, #seasonSheetOverlay.open, #qualitySheetOverlay.open, #reportModalOverlay.open, #subtitleModal.open'
-    ));
-    if (isPcDesktopEnv && isPlayerActive && !hasOpenPlayerSheet) {
+    const topModal = getTopOpenModal();
+    if (isPcDesktopEnv && isPlayerActive && !topModal) {
       return;
     }
 
-    // Arrow Navigation
+    // 3. On Smart TV in Fullscreen when controls are HIDDEN:
+    // OK / ArrowDown wakes OSD & focuses Play/Pause; Left/Right seeks; Up changes volume
+    const isFs = document.body.classList.contains('is-fullscreen');
+    const lsUi = document.getElementById('landscapePlayerUI');
+    const controlsHidden = lsUi && lsUi.classList.contains('controls-hidden');
+    if (isPlayerActive && !topModal && isFs && controlsHidden) {
+      if (key === 'Enter' || key === ' ' || key === 'Select' || keyCode === 13 || keyCode === 23 || keyCode === 66 || key === 'ArrowDown' || keyCode === 40) {
+        e.preventDefault();
+        if (typeof window.resetLandscapeControlsTimer === 'function') window.resetLandscapeControlsTimer();
+        const playBtn = document.getElementById('lsCenterPlayPauseBtn');
+        if (playBtn) setFocus(playBtn);
+        return;
+      }
+      if (key === 'ArrowRight' || keyCode === 39) {
+        e.preventDefault();
+        if (typeof window.seekRelative === 'function') window.seekRelative(10);
+        return;
+      }
+      if (key === 'ArrowLeft' || keyCode === 37) {
+        e.preventDefault();
+        if (typeof window.seekRelative === 'function') window.seekRelative(-10);
+        return;
+      }
+      if (key === 'ArrowUp' || keyCode === 38) {
+        e.preventDefault();
+        if (typeof window.adjustPlayerVolumeBy === 'function') window.adjustPlayerVolumeBy(0.05);
+        return;
+      }
+    }
+
+    // Keep player OSD timer awake during remote navigation
+    if (isPlayerActive && !topModal && typeof window.resetLandscapeControlsTimer === 'function') {
+      if ([37, 38, 39, 40, 13, 23, 66].includes(keyCode) || ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter', 'Select'].includes(key)) {
+        window.resetLandscapeControlsTimer();
+      }
+    }
+
+    // If Progress Seekbar is focused in player, Left/Right seeks!
+    if (currentFocused && (currentFocused.id === 'lsProgressWrapper' || currentFocused.id === 'portraitProgressWrapper')) {
+      if (key === 'ArrowRight' || keyCode === 39) {
+        if (typeof window.seekRelative === 'function') window.seekRelative(10);
+        e.preventDefault();
+        return;
+      }
+      if (key === 'ArrowLeft' || keyCode === 37) {
+        if (typeof window.seekRelative === 'function') window.seekRelative(-10);
+        e.preventDefault();
+        return;
+      }
+    }
+
+    // 4. D-Pad Arrow Navigation
     if (key === 'ArrowRight' || keyCode === 39) {
       const next = findNextInDirection('right');
-      if (next) {
-        setFocus(next);
-        e.preventDefault();
-      }
+      if (next) { setFocus(next); e.preventDefault(); }
     } else if (key === 'ArrowLeft' || keyCode === 37) {
       const next = findNextInDirection('left');
-      if (next) {
-        setFocus(next);
-        e.preventDefault();
-      }
+      if (next) { setFocus(next); e.preventDefault(); }
     } else if (key === 'ArrowDown' || keyCode === 40) {
       const next = findNextInDirection('down');
-      if (next) {
-        setFocus(next);
-        e.preventDefault();
-      }
+      if (next) { setFocus(next); e.preventDefault(); }
     } else if (key === 'ArrowUp' || keyCode === 38) {
       const next = findNextInDirection('up');
-      if (next) {
-        setFocus(next);
+      if (next) { setFocus(next); e.preventDefault(); }
+    } else if (key === 'Enter' || key === 'Select' || keyCode === 13 || keyCode === 23 || keyCode === 66 || (!isPcDesktopEnv && (key === ' ' || keyCode === 32))) {
+      if (currentFocused && isVisible(currentFocused)) {
+        triggerElementActivate(currentFocused);
         e.preventDefault();
-      }
-    } else if (key === 'Enter' || keyCode === 13) {
-      if (currentFocused && currentFocused !== activeEl) {
-        currentFocused.click();
-        e.preventDefault();
-      } else if (currentFocused && isNavActive) {
-        currentFocused.click();
-        e.preventDefault();
+      } else {
+        const focusables = getVisibleFocusables();
+        if (focusables.length > 0) {
+          setFocus(focusables[0]);
+          triggerElementActivate(focusables[0]);
+          e.preventDefault();
+        }
       }
     } else if (key === 'Escape' || keyCode === 27 || (!isPcDesktopEnv && (key === 'Backspace' || keyCode === 8)) || keyCode === 10009 || keyCode === 461 || keyCode === 4) {
-      // Handle Back Navigation
-      // 0. If top modal / sheet is open -> close it first!
-      const activeSheet = document.querySelector(`
-        #languageSheetOverlay.open,
-        #seasonSheetOverlay.open,
-        #qualitySheetOverlay.open,
-        #reportModalOverlay.open,
-        #subtitleModal.open,
-        .bottom-sheet-overlay.open
-      `);
-      if (activeSheet) {
-        const sheetClose = activeSheet.querySelector('.sheet-close-btn, .modal-close-btn');
-        if (sheetClose) {
-          sheetClose.click();
-        } else {
-          activeSheet.classList.remove('open');
-          activeSheet.style.display = 'none';
-        }
-        e.preventDefault();
-        return;
-      }
-
-      // 1. If player open -> exit player
-      const isPlayerOpen = document.body.classList.contains('player-open') || 
-                           document.body.classList.contains('is-fullscreen') ||
-                           document.querySelector('.player-view-overlay.open');
-      if (isPlayerOpen) {
-        const closeBtn = document.getElementById('playerBackBtn') || document.querySelector('.player-back-btn');
-        if (closeBtn) closeBtn.click();
-        e.preventDefault();
-        return;
-      }
-
-      // 2. If details modal open -> close modal
-      const closeDetailBtn = document.querySelector('.details-close-btn, .modal-close-btn');
-      if (closeDetailBtn && isVisible(closeDetailBtn)) {
-        closeDetailBtn.click();
-        e.preventDefault();
-        return;
-      }
-
-      // 3. If in another tab -> switch to Home
-      const homeTab = document.querySelector('.bottom-tab-item[data-tab="home"]') || document.querySelector('.bottom-tab-item:first-child');
-      if (homeTab && !homeTab.classList.contains('active')) {
-        homeTab.click();
-        setFocus(homeTab);
+      if (handleBackNavigation()) {
         e.preventDefault();
       }
     }
   }
 
-  // Remove focus class on mouse move so mouse usage remains natural
+  // Auto-focus inside newly opened popups / polls / modals on Smart TV
+  let lastTopModalEl = null;
+  function syncModalFocusOnTv() {
+    if (!isSmartTvEnv() && !isNavActive) return;
+    const topModal = getTopOpenModal();
+    if (topModal && topModal !== lastTopModalEl) {
+      lastTopModalEl = topModal;
+      setTimeout(() => {
+        const items = Array.from(topModal.querySelectorAll(MODAL_INTERACTIVE_SELECTOR)).filter(isVisible);
+        if (items.length > 0) {
+          const preferred = items.find(i =>
+            i.classList.contains('fobs-ann-poll-opt') ||
+            i.id === 'simpleLoginNameInput' ||
+            i.classList.contains('ls-speed-option') ||
+            i.classList.contains('ls-lang-item') ||
+            i.classList.contains('sheet-option-btn')
+          );
+          setFocus(preferred || items[0]);
+        }
+      }, 120);
+    } else if (!topModal && lastTopModalEl) {
+      lastTopModalEl = null;
+      if (isSmartTvEnv()) {
+        setTimeout(() => {
+          const focusables = getVisibleFocusables();
+          if (focusables.length > 0 && (!currentFocused || !isVisible(currentFocused))) {
+            setFocus(focusables[0]);
+          }
+        }, 120);
+      }
+    }
+  }
+
+  try {
+    const obs = new MutationObserver(() => syncModalFocusOnTv());
+    if (document.body) {
+      obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+    } else {
+      document.addEventListener('DOMContentLoaded', () => {
+        obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+      });
+    }
+  } catch (_) {}
+
+  // Initialize first focus cleanly on Smart TV
+  if (isSmartTvEnv()) {
+    setTimeout(() => {
+      const items = getVisibleFocusables();
+      if (items.length > 0 && !currentFocused) setFocus(items[0]);
+    }, 1500);
+  }
+
+  // Remove focus highlight on mouse movement on PC so desktop mouse stays clean
   window.addEventListener('mousemove', function () {
-    if (isNavActive && currentFocused) {
+    if (isNavActive && currentFocused && isPcDesktopEnv) {
       currentFocused.classList.remove('tv-focused');
       isNavActive = false;
     }
   }, { passive: true });
 
   window.addEventListener('keydown', handleKeyDown);
+  window.fobsTvNavSyncFocus = syncModalFocusOnTv;
 
-  console.log('🎮 FOBS TV Remote & Keyboard D-Pad Navigation Engine Active');
+  console.log('🎮 FOBS TV Remote & Keyboard D-Pad Navigation Engine v3.3.4 Active');
 })();

@@ -1761,6 +1761,7 @@ body.is-livetv .action-strip-btn[onclick*="openSubtitleModal"],
 body.is-livetv #playerSubtitleBtnLabel,
 body.is-livetv #actionSubIcon,
 body.is-livetv #btnSubAutoSync,
+body.is-livetv #btnSubManualSync,
 body.is-livetv .auto-sync-btn,
 body.is-livetv #btnActionDownload,
 body.is-livetv .action-strip-btn[onclick*="triggerDownload"],
@@ -1781,14 +1782,18 @@ body.is-livetv .quality-selector {
 }
 
 body.is-livetv .action-buttons-strip {
-  display: flex !important;
-  flex-direction: row !important;
-  gap: 10px !important;
-  justify-content: flex-start !important;
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
 }
 body.is-livetv .action-buttons-strip .action-strip-btn {
-  flex: 0 0 calc(33.333% - 7px) !important;
-  max-width: 120px !important;
+  flex: initial !important;
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  padding: 8px 2px !important;
 }
 
 .action-strip-btn {
@@ -12761,6 +12766,33 @@ body.is-fullscreen .ls-player-ui .ls-side-drawer.open {
 #simpleLoginModal * {
   pointer-events: auto !important;
 }
+#simpleLoginModalOverlay.open,
+#simpleLoginModalOverlay[style*="display: flex"] {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 16px !important;
+  background: rgba(0, 0, 0, 0.88) !important;
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
+  z-index: 2147483640 !important;
+}
+#simpleLoginModal {
+  width: 100% !important;
+  max-width: 420px !important;
+  background: linear-gradient(160deg, #161925 0%, #0e1018 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border-radius: 20px !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.82) !important;
+  overflow: hidden !important;
+  color: #fff !important;
+  margin: auto !important;
+}
+#simpleLoginModal .sheet-header {
+  padding: 16px 20px !important;
+  margin-bottom: 0 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
 #subtitleModal.open {
   display: flex !important;
   z-index: 2147483600 !important;
@@ -12838,4 +12870,48 @@ video::-webkit-media-controls-overlay-play-button {
   pointer-events: auto !important;
   z-index: 20 !important;
   cursor: pointer !important;
+}
+
+/* ============================================================
+   SMART TV REMOTE FOCUS RINGS & PLAYER VOLUME PILLS (v3.3.4)
+   ============================================================ */
+.tv-focused,
+.fobs-ann-poll-opt.tv-focused,
+.announcement-react-btn.tv-focused,
+.announcement-dismiss-btn.tv-focused,
+.announcement-close-btn.tv-focused,
+.announcement-comment-send.tv-focused,
+.sheet-option-btn.tv-focused,
+.sheet-close-btn.tv-focused,
+.ls-center-btn.tv-focused,
+.ls-action-pill.tv-focused,
+.ls-icon-btn.tv-focused,
+.ls-mini-play-btn.tv-focused,
+.ls-header-action-btn.tv-focused,
+.ls-lock-pill-btn.tv-focused,
+.ls-speed-option.tv-focused,
+.ls-lang-item.tv-focused,
+.ls-drawer-close.tv-focused,
+.action-strip-btn.tv-focused,
+.dub-dropdown-btn.tv-focused,
+.sub-tab-btn.tv-focused,
+.sub-track-item.tv-focused,
+.sub-done-btn.tv-focused,
+#fobsUserReplyPopupOverlay button.tv-focused,
+#simpleLoginModalOverlay button.tv-focused,
+#simpleLoginModalOverlay input.tv-focused,
+#announcementPopupOverlay input.tv-focused,
+#lsProgressWrapper.tv-focused,
+#portraitProgressWrapper.tv-focused {
+  outline: 3px solid #00f2fe !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 4px rgba(0, 242, 254, 0.28), 0 0 22px rgba(0, 242, 254, 0.78) !important;
+  transform: scale(1.04) !important;
+  transition: transform 0.14s ease, box-shadow 0.14s ease !important;
+}
+
+.ls-vol-pill {
+  gap: 5px;
+  padding: 6px 10px !important;
+  font-size: 12px !important;
 }
