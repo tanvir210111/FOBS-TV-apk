@@ -462,6 +462,9 @@
       if (currentFocused && isVisible(currentFocused)) {
         triggerElementActivate(currentFocused);
         e.preventDefault();
+      } else if (activeEl && activeEl !== document.body && activeEl !== document.documentElement && isVisible(activeEl)) {
+        triggerElementActivate(activeEl);
+        e.preventDefault();
       } else {
         const focusables = getVisibleFocusables();
         if (focusables.length > 0) {
@@ -536,6 +539,18 @@
       isNavActive = false;
     }
   }, { passive: true });
+
+  // Sync currentFocused when native element receives focus on Smart TV
+  document.addEventListener('focusin', function (e) {
+    if (!isSmartTvEnv()) return;
+    const t = e.target;
+    if (t && t !== document.body && t !== document.documentElement && !isEditableTarget(t) && isVisible(t)) {
+      if (currentFocused && currentFocused !== t) currentFocused.classList.remove('tv-focused');
+      currentFocused = t;
+      t.classList.add('tv-focused');
+      isNavActive = true;
+    }
+  }, true);
 
   window.addEventListener('keydown', handleKeyDown);
   window.fobsTvNavSyncFocus = syncModalFocusOnTv;

@@ -10620,6 +10620,19 @@ function setScreenWakeState(active) {
 }
 window.setScreenWakeState = setScreenWakeState;
 
+function getCurrentPlayerVolume() {
+  try {
+    if (window.AndroidApp && typeof window.AndroidApp.getDeviceVolume === 'function') {
+      const devVol = Number(window.AndroidApp.getDeviceVolume());
+      if (Number.isFinite(devVol) && devVol >= 0) return Math.max(0, Math.min(1, devVol));
+    }
+  } catch (_) {}
+  const video = document.getElementById('mainVideoPlayer');
+  if (video && Number.isFinite(video.volume)) return video.muted ? 0 : video.volume;
+  return (typeof playerSoundLevel === 'number' && Number.isFinite(playerSoundLevel)) ? playerSoundLevel : 1.0;
+}
+window.getCurrentPlayerVolume = getCurrentPlayerVolume;
+
 function applyPlayerVolume(val) {
   const safeVol = Math.max(0, Math.min(1.0, Number(val))); // 0.0 to 1.0 (100% full volume)
   playerSoundLevel = safeVol;
@@ -12331,141 +12344,6 @@ async function likeMediaComment(commentId, btnElement) {
     const data = await res.json();
     if (res.ok && data.success) {
       if (btnElement) {
-        const countSpan = btnElement.querySelector('.comment-like-count');
-        if (countSpan) countSpan.textContent = data.likes;
-        btnElement.classList.add('liked');
-        const heartIcon = btnElement.querySelector('i');
-        if (heartIcon) {
-          heartIcon.classList.remove('fa-regular');
-          heartIcon.classList.add('fa-solid');
-        }
-      }
-    }
-  } catch (err) {
-    console.warn('Like comment failed:', err.message);
-  }
-}
-
-// Fullscreen Image Lightbox
-function openCommentLightbox(imageUrl) {
-  if (!imageUrl) return;
-  const modal = document.getElementById('commentImageLightbox');
-  const img = document.getElementById('commentLightboxImg');
-  if (img) img.src = imageUrl;
-  if (modal) modal.style.display = 'flex';
-}
-
-function closeCommentLightbox(event) {
-  if (event && event.stopPropagation) event.stopPropagation();
-  const modal = document.getElementById('commentImageLightbox');
-  if (modal) modal.style.display = 'none';
-  const img = document.getElementById('commentLightboxImg');
-  if (img) img.src = '';
-}
-
-
-// ============================================================
-// FULLY ACTIVE OFFLINE VIDEO DOWNLOAD ENGINE
-// Quality selection (1080P/720P/480P), LocalStorage Persistence & Downloads Tab
-// ============================================================
-
-let currentDownloadQuality = '480P';
-let currentDownloadSize = '140 MB';
-
-// Serial Download Queue Engine (processes episodes 1-by-1 at full speed)
-const fobsDownloadQueue = {
-  isProcessing: false,
-  _lastProcessStart: 0,
-  async processNext() {
-    const now = Date.now();
-    const list = getStoredDownloadsList();
-    const activeTasks = window.activeDownloadTasks || {};
-    const isJsActive = Object.values(activeTasks).some(t => t && t.isDownloading && !t.isPaused);
-    const isStoredActive = list.some(d => d && d.status === 'downloading' && !d.paused && (Date.now() - (d._lastActivity || 0) < 60000));
-    const isAnyActive = isJsActive || isStoredActive;
-
-    if (this.isProcessing && !isAnyActive && (now - (this._lastProcessStart || 0) > 30000)) {
-      console.warn('Resetting stuck fobsDownloadQueue lock');
-      this.isProcessing = false;
-    }
-    if (this.isProcessing) return;
-    if (isAnyActive) return;
-
-    const nextQueued = list.find(d => d && d.status === 'queued');
-    if (!nextQueued) {
-      this.isProcessing = false;
-      return;
-    }
-
-    this.isProcessing = true;
-    this._lastProcessStart = Date.now();
-    try {
-      await downloadMedia(nextQueued.url, nextQueued.title, nextQueued.options || {}, nextQueued.id);
-    } catch (e) {
-      console.warn('Queue item failed or paused:', e);
-    } finally {
-      this.isProcessing = false;
-    }
-  },
-  enqueue(item) {
-    const list = getStoredDownloadsList();
-    const existingIdx = list.findIndex(d => d && d.id === item.id);
-    if (existingIdx !== -1) {
-      list[existingIdx] = { ...list[existingIdx], ...item, status: 'queued' };
-    } else {
-      list.push({ ...item, status: 'queued' });
-    }
-    localStorage.setItem('fobs_downloads', JSON.stringify(list));
-    renderDownloadsList();
-    setTimeout(() => this.processNext(), 150);
-  }
-};
-window.fobsDownloadQueue = fobsDownloadQueue;
-
-window.addEventListener('online', () => {
-  if (window.fobsDownloadQueue) window.fobsDownloadQueue.processNext();
-});
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && window.fobsDownloadQueue) {
-    window.fobsDownloadQueue.processNext();
-  }
-});
-
-// Helper: Compute realistic dynamic episode size (deterministic variation per episode)
-function computeDynamicEpisodeSize(qNum, epNum, isMovie, durationMins = 0) {
-  const r = parseInt(qNum, 10) || 480;
-  if (isMovie) {
-    let baseMb = r >= 1080 ? 1250 : (r >= 720 ? 680 : 380);
-    const hash = Math.sin((epNum || 1) * 313 + r * 17) * 10000;
-    const variance = ((hash - Math.floor(hash)) * 0.2) - 0.1;
-    const estMb = Math.round(baseMb * (1 + variance));
-    return {
-      bytes: estMb * 1024 * 1024,
-      text: estMb >= 1024 ? `~${(estMb / 1024).toFixed(2)} GB` : `~${estMb} MB`
-    };
-  }
-
-  let baseMb;
-  if (r >= 1080) baseMb = 390;
-  else if (r >= 720) baseMb = 240;
-  else if (r >= 480) baseMb = 145;
-  else baseMb = 120;
-
-  const hash = Math.sin((epNum || 1) * 997 + r * 13) * 10000;
-  const varianceFactor = ((hash - Math.floor(hash)) * 0.28) - 0.14;
-  let estMb = Math.round(baseMb * (1 + varianceFactor));
-
-  if (durationMins > 0) {
-    const perMin = r >= 1080 ? 8.2 : (r >= 720 ? 5.1 : (r >= 480 ? 3.1 : 2.5));
-    estMb = Math.round(durationMins * perMin * (1 + (varianceFactor * 0.4)));
-  }
-
-  const bytes = estMb * 1024 * 1024;
-  const text = estMb >= 1024 ? `~${(estMb / 1024).toFixed(2)} GB` : `~${estMb} MB`;
-  return { bytes, text };
-}
-window.computeDynamicEpisodeSize = computeDynamicEpisodeSize;
-
 function getEpisodeEstimatedSize(quality, ep = null, idx = 0) {
   if (ep && ep.realSizeText) {
     return ep.realSizeText;
