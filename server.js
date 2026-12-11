@@ -29,6 +29,7 @@ const app = express();
 const PORT = process.env.PORT || 7000;
 
 const movieboxService = require('./services/movieboxService');
+const hdhub4uService = require('./services/hdhub4uService');
 const movieboxStreamCache = new Map(); // key -> { media, timestamp }
 const movieboxResolvingMap = new Map(); // key -> in-flight promise for deduplication
 const streamFirstChunkCache = new Map(); // cleanUrlHash -> { buffer, contentType, totalLength }
@@ -622,7 +623,7 @@ app.use((req, res, next) => {
 
   // 3. Block third-party sites that strip Referer (<meta name="referrer" content="no-referrer">) on JSON/API endpoints
   // (Allow media stream endpoints if Referer was omitted by Android WebView/ExoPlayer native <video> stack)
-  const isMediaStreamRoute = (p.startsWith('/api/moviebox/stream') && req.query.json !== '1') || p.startsWith('/api/stream') || p.startsWith('/api/live-proxy') || p.startsWith('/api/speedo');
+  const isMediaStreamRoute = (p.startsWith('/api/moviebox/stream') && req.query.json !== '1') || p.startsWith('/api/hdhub4u/stream') || p.startsWith('/api/hdhub4u/proxy') || p.startsWith('/api/stream') || p.startsWith('/api/live-proxy') || p.startsWith('/api/speedo');
   if (secFetchSite === 'cross-site' && !origin && !referer && !isMediaStreamRoute) {
     return res.status(403).json({ success: false, error: 'Forbidden: cross-site hotlinking blocked' });
   }
@@ -642,6 +643,10 @@ app.use((req, res, next) => {
   // 5. Per-IP Sliding-Window Rate Limiting
   if (p === '/api/content') {
     if (!checkApiRateLimit(rawIp, 'content', 15, 5 * 60 * 1000)) {
+      return res.status(429).json({ success: false, error: 'Too many requests' });
+    }
+  } else if (p.startsWith('/api/hdhub4u/stream') || p.startsWith('/api/hdhub4u/proxy')) {
+    if (!checkApiRateLimit(rawIp, 'hdhubhls', 500, 60 * 1000)) {
       return res.status(429).json({ success: false, error: 'Too many requests' });
     }
   } else if (p.startsWith('/api/moviebox/stream') || p.startsWith('/api/subtitles')) {
@@ -1926,6 +1931,261 @@ app.get('/api/moviebox/resolve', async (req, res) => {
     res.json({ ok: true, media });
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// API: HDHub4u TV (hdplay4u.tv) Auto-Renewing HLS Master & Segment Proxy
+// Unseals `pa!~` on demand and rewrites master/media playlists + TS segments with proper MIME types
+function encodeHdhubTarget(rawUrl) {
+  return Buffer.from(String(rawUrl || ''), 'utf8').toString('base64url');
+}
+
+function decodeHdhubTarget(b64u, fallbackRaw) {
+  if (b64u) {
+    try {
+      const decoded = Buffer.from(String(b64u), 'base64url').toString('utf8');
+      if (/^https?:\/\//i.test(decoded)) return decoded;
+    } catch (_) {}
+  }
+  if (fallbackRaw && /^https?:\/\//i.test(String(fallbackRaw))) return String(fallbackRaw);
+  return '';
+}
+
+function buildHdhubAbsoluteUri(rawLine, baseOrigin, basePath) {
+  const trimmed = String(rawLine || '').trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith('//')) return `https:${trimmed}`;
+  if (trimmed.startsWith('/')) return `${baseOrigin}${trimmed}`;
+  return `${baseOrigin}${basePath}${trimmed}`;
+}
+
+function rewriteHdhubMasterPlaylist(m3u8Text, upstreamMasterUrl, req, prefLang = 'hi') {
+  const parsed = new URL(upstreamMasterUrl);
+  const baseOrigin = parsed.origin;
+  const basePath = parsed.pathname.substring(0, parsed.pathname.lastIndexOf('/') + 1);
+  const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
+  const host = req.headers['x-forwarded-host'] || req.get('host') || 'fobstv.mediascopeit.tech';
+  const plProxyBase = `${proto}://${host}/api/hdhub4u/proxy/playlist.m3u8?b64u=`;
+
+  const lines = String(m3u8Text || '').split(/\r?\n/);
+
+  // Pick which audio line should get DEFAULT=YES based on prefLang (`hi` vs `orig`)
+  const audioLineIndices = [];
+  lines.forEach((line, idx) => {
+    if (/^#EXT-X-MEDIA:/i.test(line) && /TYPE=AUDIO/i.test(line)) {
+      const langM = line.match(/LANGUAGE="([^"]+)"/i);
+      const chM = line.match(/CHANNELS="([^"]+)"/i);
+      const nameM = line.match(/NAME="([^"]+)"/i);
+      audioLineIndices.push({
+        idx,
+        lang: (langM ? langM[1] : '').toLowerCase(),
+        channels: chM ? chM[1] : '2',
+        name: (nameM ? nameM[1] : '').toLowerCase()
+      });
+    }
+  });
+
+  let preferredAudioIdx = -1;
+  if (audioLineIndices.length > 0) {
+    const wantHindi = /^hi/i.test(String(prefLang || ''));
+    if (wantHindi) {
+      const hiStereo = audioLineIndices.find(a => a.lang === 'hi' && a.channels === '2');
+      const hiAny = audioLineIndices.find(a => a.lang === 'hi' || a.name.includes('hindi'));
+      preferredAudioIdx = (hiStereo || hiAny)?.idx ?? -1;
+    } else if (/^orig/i.test(String(prefLang || ''))) {
+      // Non-Hindi stereo preferred; if non-English original (ko/ja/zh/tr/ta/te/bn) exists use it, else en stereo
+      const nonHiNonEnStereo = audioLineIndices.find(a => a.lang && a.lang !== 'hi' && a.lang !== 'en' && a.channels === '2');
+      const enStereo = audioLineIndices.find(a => a.lang === 'en' && a.channels === '2');
+      const nonHiStereo = audioLineIndices.find(a => a.lang !== 'hi' && a.channels === '2');
+      const nonHiAny = audioLineIndices.find(a => a.lang !== 'hi');
+      preferredAudioIdx = (nonHiNonEnStereo || enStereo || nonHiStereo || nonHiAny)?.idx ?? -1;
+    } else {
+      const targetL = String(prefLang || '').toLowerCase().slice(0, 2);
+      const exactStereo = audioLineIndices.find(a => a.lang === targetL && a.channels === '2');
+      const exactAny = audioLineIndices.find(a => a.lang === targetL);
+      preferredAudioIdx = (exactStereo || exactAny)?.idx ?? -1;
+    }
+  }
+
+  return lines.map((line, idx) => {
+    const trimmed = line.trim();
+    if (!trimmed) return line;
+    if (trimmed.startsWith('#')) {
+      let updated = line;
+      if (preferredAudioIdx !== -1 && /^#EXT-X-MEDIA:/i.test(updated) && /TYPE=AUDIO/i.test(updated)) {
+        const isPref = idx === preferredAudioIdx;
+        if (/DEFAULT=(YES|NO)/i.test(updated)) {
+          updated = updated.replace(/DEFAULT=(YES|NO)/gi, `DEFAULT=${isPref ? 'YES' : 'NO'}`);
+        } else {
+          updated += `,DEFAULT=${isPref ? 'YES' : 'NO'}`;
+        }
+        if (isPref) {
+          updated = updated.replace(/AUTOSELECT=(YES|NO)/gi, 'AUTOSELECT=YES');
+        }
+      }
+      updated = updated.replace(/URI="([^"]+)"/gi, (_, uriVal) => {
+        const abs = buildHdhubAbsoluteUri(uriVal, baseOrigin, basePath);
+        return `URI="${plProxyBase}${encodeHdhubTarget(abs)}"`;
+      });
+      return updated;
+    }
+    const abs = buildHdhubAbsoluteUri(trimmed, baseOrigin, basePath);
+    return `${plProxyBase}${encodeHdhubTarget(abs)}`;
+  }).join('\n');
+}
+
+app.all(['/api/hdhub4u/stream', '/api/hdhub4u/stream/master.m3u8'], async (req, res) => {
+  applySafeCorsHeaders(req, res);
+  res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Range, Content-Type, Accept, Origin');
+  if (req.method === 'OPTIONS') return res.status(200).end();
+
+  const imdb = String(req.query.imdb || req.query.id || '').trim().toLowerCase();
+  const se = parseInt(req.query.se || req.query.season || '0', 10) || 0;
+  const ep = parseInt(req.query.ep || req.query.episode || '0', 10) || 0;
+  const prefLang = String(req.query.lang || 'hi').trim().toLowerCase();
+  if (!/^tt\d+$/.test(imdb)) {
+    return res.status(400).json({ ok: false, error: 'Valid IMDb ID (imdb=tt...) is required' });
+  }
+
+  try {
+    let resolved = await hdhub4uService.resolveHlsStream(imdb, se, ep);
+    if (!resolved || !resolved.masterM3u8Url) {
+      return res.status(404).send('HDHub4u stream not found');
+    }
+
+    if (req.query.json === '1') {
+      return res.json({
+        ok: true,
+        imdbId: resolved.imdbId,
+        season: resolved.season,
+        episode: resolved.episode,
+        languages: resolved.languages,
+        m3u8Url: `/api/hdhub4u/stream/master.m3u8?imdb=${encodeURIComponent(imdb)}${se ? `&se=${se}&ep=${ep}` : ''}&lang=${encodeURIComponent(prefLang)}`
+      });
+    }
+
+    let m3u8Resp;
+    try {
+      m3u8Resp = await axios.get(resolved.masterM3u8Url, {
+        httpsAgent: hdhub4uService.hdhubAgent,
+        headers: hdhub4uService.DEFAULT_HEADERS,
+        timeout: 12000,
+        maxRedirects: 5,
+        responseType: 'text',
+        validateStatus: s => s >= 200 && s < 400
+      });
+    } catch (firstErr) {
+      // Force refresh unsealed token if cached upstream URL expired
+      resolved = await hdhub4uService.resolveHlsStream(imdb, se, ep, { forceRefresh: true });
+      if (!resolved || !resolved.masterM3u8Url) throw firstErr;
+      m3u8Resp = await axios.get(resolved.masterM3u8Url, {
+        httpsAgent: hdhub4uService.hdhubAgent,
+        headers: hdhub4uService.DEFAULT_HEADERS,
+        timeout: 12000,
+        maxRedirects: 5,
+        responseType: 'text',
+        validateStatus: s => s >= 200 && s < 400
+      });
+    }
+
+    const finalMasterUrl = m3u8Resp.request?.res?.responseUrl || resolved.masterM3u8Url;
+    const rewritten = rewriteHdhubMasterPlaylist(m3u8Resp.data, finalMasterUrl, req, prefLang);
+
+    res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('X-Accel-Buffering', 'no');
+    if (req.method === 'HEAD') return res.end();
+    return res.send(rewritten);
+  } catch (err) {
+    console.warn(`[HDHub4u Stream] Error (${imdb} s${se}e${ep}):`, err.message);
+    if (!res.headersSent) return res.status(502).send('HDHub4u upstream stream error');
+  }
+});
+
+app.all(['/api/hdhub4u/proxy', '/api/hdhub4u/proxy/playlist.m3u8', '/api/hdhub4u/proxy/seg.ts'], async (req, res) => {
+  applySafeCorsHeaders(req, res);
+  res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Range, Content-Type, Accept, Origin');
+  res.setHeader('X-Accel-Buffering', 'no');
+  if (req.method === 'OPTIONS') return res.status(200).end();
+
+  const targetUrl = decodeHdhubTarget(req.query.b64u, req.query.u || req.query.url);
+  if (!targetUrl) return res.status(400).send('Missing valid target url');
+
+  const isPlaylist = req.path.endsWith('playlist.m3u8') || req.query.pl === '1';
+
+  try {
+    if (isPlaylist) {
+      const m3u8Resp = await axios.get(targetUrl, {
+        httpsAgent: hdhub4uService.hdhubAgent,
+        headers: hdhub4uService.DEFAULT_HEADERS,
+        timeout: 12000,
+        maxRedirects: 5,
+        responseType: 'text',
+        validateStatus: s => s >= 200 && s < 400
+      });
+      const finalUrl = m3u8Resp.request?.res?.responseUrl || targetUrl;
+      const parsed = new URL(finalUrl);
+      const baseOrigin = parsed.origin;
+      const basePath = parsed.pathname.substring(0, parsed.pathname.lastIndexOf('/') + 1);
+      const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
+      const host = req.headers['x-forwarded-host'] || req.get('host') || 'fobstv.mediascopeit.tech';
+      const segProxyBase = `${proto}://${host}/api/hdhub4u/proxy/seg.ts?b64u=`;
+
+      const rewritten = String(m3u8Resp.data || '').split(/\r?\n/).map(line => {
+        const trimmed = line.trim();
+        if (!trimmed) return line;
+        if (trimmed.startsWith('#')) {
+          return line.replace(/URI="([^"]+)"/gi, (_, uriVal) => {
+            const abs = buildHdhubAbsoluteUri(uriVal, baseOrigin, basePath);
+            return `URI="${segProxyBase}${encodeHdhubTarget(abs)}"`;
+          });
+        }
+        const abs = buildHdhubAbsoluteUri(trimmed, baseOrigin, basePath);
+        return `${segProxyBase}${encodeHdhubTarget(abs)}`;
+      }).join('\n');
+
+      res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      if (req.method === 'HEAD') return res.end();
+      return res.send(rewritten);
+    }
+
+    // Binary TS / fMP4 segment or VTT subtitle chunk
+    const upHeaders = { ...hdhub4uService.DEFAULT_HEADERS };
+    if (req.headers.range) upHeaders['Range'] = req.headers.range;
+
+    const segResp = await axios.get(targetUrl, {
+      httpsAgent: hdhub4uService.hdhubAgent,
+      headers: upHeaders,
+      timeout: 20000,
+      maxRedirects: 5,
+      responseType: 'stream',
+      validateStatus: s => (s >= 200 && s < 400) || s === 416
+    });
+
+    const rawCt = String(segResp.headers['content-type'] || '').toLowerCase();
+    let outCt = 'video/mp2t';
+    if (rawCt.includes('vtt') || targetUrl.includes('.vtt')) outCt = 'text/vtt; charset=utf-8';
+    else if (rawCt.includes('mp4') && !rawCt.includes('text/')) outCt = 'video/mp4';
+
+    res.status(segResp.status === 206 ? 206 : (segResp.status === 416 ? 416 : 200));
+    res.setHeader('Content-Type', outCt);
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    if (segResp.headers['content-length']) res.setHeader('Content-Length', segResp.headers['content-length']);
+    if (segResp.headers['content-range']) res.setHeader('Content-Range', segResp.headers['content-range']);
+
+    req.on('close', () => {
+      try { segResp.data.destroy(); } catch (_) {}
+    });
+    segResp.data.pipe(res);
+  } catch (err) {
+    if (!res.headersSent) {
+      res.status(502).send('HDHub4u proxy error: ' + err.message);
+    }
   }
 });
 
@@ -6154,6 +6414,57 @@ app.post('/api/admin/moviebox/quick-import', adminService.authenticate, async (r
     if (item.addToFobsSpecial) adminService.addItemToSpecialSection('fobsSpecial', movieObj.id, 'movie');
     _contentApiCache = { payload: null, etag: null, timestamp: 0 };
     res.json({ success: true, item: movieObj, saveResult });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ============================================================
+// HDHUB4U TV (hdplay4u.tv) ADMIN FEED, SEARCH, LINK EXTRACTOR & 1-CLICK IMPORTER
+// ============================================================
+app.get('/api/admin/hdhub4u/feed', adminService.authenticate, async (req, res) => {
+  try {
+    const result = await adminService.getHdhub4uFeed({
+      filter: req.query.filter || 'latest',
+      pages: req.query.pages || 3,
+      force: req.query.refresh === 'true' || req.query.force === 'true'
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/admin/hdhub4u/search', adminService.authenticate, async (req, res) => {
+  try {
+    const result = await adminService.searchHdhub4u(req.query.q || '', req.query.page || 1);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/hdhub4u/extract-link', adminService.authenticate, async (req, res) => {
+  try {
+    const { link, url, query, q } = req.body || {};
+    const input = link || url || query || q || req.query.url || req.query.link;
+    if (!input) {
+      return res.status(400).json({ success: false, error: 'HDHub4u TV (hdplay4u.tv) link or IMDb ID is required' });
+    }
+    const result = await adminService.extractHdhub4uLink(input);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/hdhub4u/import', adminService.authenticate, async (req, res) => {
+  try {
+    const result = await adminService.importHdhub4uItem(req.body || {});
+    if (result && result.success) {
+      _contentApiCache = { payload: null, etag: null, timestamp: 0 };
+    }
+    res.json(result);
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }

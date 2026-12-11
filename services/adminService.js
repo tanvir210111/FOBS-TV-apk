@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const jwt = require('jsonwebtoken');
 const movieboxService = require('./movieboxService');
+const hdhub4uService = require('./hdhub4uService');
 const dbService = require('./dbService');
 
 const CONTENT_FILE = path.join(__dirname, '..', 'data', 'content.json');
@@ -3126,8 +3127,9 @@ class AdminService {
       }
     }
 
-    // Auto-repair episodes if subjectId exists and episodes are missing or empty
-    if (series.subjectId && (!series.episodes || series.episodes.length === 0)) {
+    // Auto-repair episodes if subjectId exists (MovieBox only) and episodes are missing or empty
+    const isHdhubSeries = series.source === 'hdhub4u' || String(series.id || '').startsWith('hdhub-');
+    if (!isHdhubSeries && series.subjectId && (!series.episodes || series.episodes.length === 0)) {
       const sId = series.subjectId;
       const dPath = series.detailPath || '';
       if (!Array.isArray(series.seasons) || series.seasons.length === 0) {
@@ -6148,6 +6150,295 @@ class AdminService {
         seasons: detectedSeasons
       }
     };
+  }
+
+  // ==========================================
+  // HDHUB4U TV (hdplay4u.tv) LIVE FEED, EXTRACTOR & 1-CLICK IMPORTER
+  // ==========================================
+  buildCatalogLookupSet() {
+    const content = readContent();
+    const all = [...(content.movies || []), ...(content.series || [])];
+    const idSet = new Set();
+    const cleanHindiSet = new Set();
+    const cleanOrigSet = new Set();
+
+    for (const m of all) {
+      if (m.id) idSet.add(String(m.id).toLowerCase());
+      if (m.imdbId) {
+        const im = String(m.imdbId).toLowerCase();
+        idSet.add(im);
+        idSet.add(`hdhub-m-${im}`);
+        idSet.add(`hdhub-s-${im}`);
+      }
+      const norm = this.normTitle(m.cleanTitle || m.originalTitle || m.title || '');
+      if (norm) {
+        const isH = Boolean(m.isHindi || /hindi/i.test(m.title || '') || /hindi/i.test(m.dubLanguage || '') || /hindi/i.test(m.category || ''));
+        if (isH) cleanHindiSet.add(`${m.type || 'movie'}:${norm}`);
+        else cleanOrigSet.add(`${m.type || 'movie'}:${norm}`);
+      }
+    }
+    return { idSet, cleanHindiSet, cleanOrigSet };
+  }
+
+  decorateHdhub4uItem(item, lookup) {
+    if (!item) return null;
+    const type = item.type === 'series' ? 'series' : 'movie';
+    const isBolly = item.industry === 'Bollywood';
+    const isHindi = Boolean(item.isHindi);
+    const isHindiDubbed = isHindi && !isBolly;
+    const industry = item.industry || 'Hollywood';
+    const category = item.category || this.detectCategory(industry, type, isHindi, false);
+    const imdbLower = String(item.imdbId || '').toLowerCase();
+    const norm = this.normTitle(item.cleanTitle || item.title || '');
+
+    const alreadyImported = Boolean(
+      (item.id && lookup.idSet.has(String(item.id).toLowerCase())) ||
+      (imdbLower && (lookup.idSet.has(imdbLower) || lookup.idSet.has(`hdhub-${type === 'series' ? 's' : 'm'}-${imdbLower}`))) ||
+      (norm && (isHindi ? lookup.cleanHindiSet.has(`${type}:${norm}`) : lookup.cleanOrigSet.has(`${type}:${norm}`)))
+    );
+
+    const displayTitle = item.displayTitle || ((isHindiDubbed && !/\[hindi\]/i.test(item.title || ''))
+      ? `${item.title} [Hindi]`
+      : item.title);
+
+    return {
+      ...item,
+      title: displayTitle,
+      cleanTitle: item.cleanTitle || item.title,
+      industry,
+      category,
+      isHindi,
+      alreadyImported
+    };
+  }
+
+  async getHdhub4uFeed(options = {}) {
+    const rawItems = await hdhub4uService.getLatestFeed({
+      filter: options.filter || 'latest',
+      pages: options.pages || 3,
+      force: options.force === true || options.force === 'true'
+    });
+    const lookup = this.buildCatalogLookupSet();
+    const items = rawItems.map(it => this.decorateHdhub4uItem(it, lookup)).filter(Boolean);
+    return {
+      success: true,
+      total: items.length,
+      counts: {
+        all: items.length,
+        hindi: items.filter(i => i.hasHindi || i.isHindi).length,
+        original: items.filter(i => !i.hasHindi && !i.isHindi).length
+      },
+      items
+    };
+  }
+
+  async searchHdhub4u(query, page = 1) {
+    const rawItems = await hdhub4uService.searchTitles(query, page);
+    const lookup = this.buildCatalogLookupSet();
+    const items = rawItems.map(it => this.decorateHdhub4uItem(it, lookup)).filter(Boolean);
+    return { success: true, total: items.length, items };
+  }
+
+  async extractHdhub4uLink(input) {
+    const extracted = await hdhub4uService.extractLinkOrId(input);
+    const lookup = this.buildCatalogLookupSet();
+    const decorated = this.decorateHdhub4uItem(extracted, lookup);
+    return { success: true, item: decorated };
+  }
+
+  async importHdhub4uItem(payload = {}) {
+    if (!payload || (!payload.imdbId && !payload.sourceUrl && !payload.title)) {
+      throw new Error('Valid HDHub4u TV item or IMDb ID is required');
+    }
+
+    // If importing a series from feed (without resolved seasons/episodes) or missing streamUrl, extract full metadata & episodes first
+    let item = { ...payload };
+    const isSeries = item.type === 'series' || String(item.watchPath || '').startsWith('/series/');
+    const needsFullExtract = (isSeries && (!Array.isArray(item.seasons) || item.seasons.length === 0)) || (!isSeries && !item.streamUrl);
+
+    if (needsFullExtract) {
+      const targetRef = item.sourceUrl || item.watchPath || item.imdbId;
+      const fullExtracted = await hdhub4uService.extractLinkOrId(targetRef);
+      item = {
+        ...fullExtracted,
+        ...item,
+        seasons: Array.isArray(fullExtracted.seasons) && fullExtracted.seasons.length > 0 ? fullExtracted.seasons : item.seasons,
+        seasonsCount: fullExtracted.seasonsCount || item.seasonsCount,
+        episodesCount: fullExtracted.episodesCount || item.episodesCount,
+        streamUrl: fullExtracted.streamUrl || item.streamUrl,
+        description: item.description || fullExtracted.description || ''
+      };
+    }
+
+    const imdbId = String(item.imdbId || item.subjectId || '').toLowerCase();
+    const industry = item.industry || 'Hollywood';
+    const isHindi = item.isHindi !== undefined ? !!item.isHindi : Boolean(item.hasHindi);
+    const isBangla = !!item.addToBanglaSubtitle || !!item.hasBangla;
+    const finalType = isSeries ? 'series' : 'movie';
+    const category = item.category || this.detectCategory(industry, finalType, isHindi, false);
+    const cleanTitle = (item.cleanTitle || item.originalTitle || item.title || 'Untitled').replace(/\s*\[hindi\]/gi, '').trim();
+    const finalTitle = (isHindi && industry !== 'Bollywood' && !/\[hindi\]/i.test(item.title || ''))
+      ? `${cleanTitle} [Hindi]`
+      : (item.title || cleanTitle);
+    const audioLangLabel = isHindi ? 'Hindi Dubbed' : 'Original Audio';
+    const langParam = isHindi ? 'hi' : 'orig';
+
+    if (finalType === 'series') {
+      const seasons = (Array.isArray(item.seasons) && item.seasons.length > 0 ? item.seasons : [{ seasonNumber: 1, title: 'Season 1', episodes: [{ episode: 1, title: 'Episode 1' }] }]).map(s => {
+        const seNum = s.seasonNumber || s.season || 1;
+        const eps = (Array.isArray(s.episodes) ? s.episodes : []).map(ep => {
+          const epNum = ep.episodeNumber || ep.episode || 1;
+          const primaryStream = `/api/hdhub4u/stream/master.m3u8?imdb=${encodeURIComponent(imdbId)}&se=${seNum}&ep=${epNum}&lang=${langParam}`;
+          const epServers = [
+            {
+              name: `Server 1 (HDHub4u 1080p ${isHindi ? 'Hindi' : 'HD'})`,
+              url: primaryStream,
+              quality: '1080p',
+              audio: audioLangLabel,
+              isDirect: true
+            }
+          ];
+          if (item.isMultiAudio && isHindi) {
+            epServers.push({
+              name: 'Server 2 (Original Audio 1080p)',
+              url: `/api/hdhub4u/stream/master.m3u8?imdb=${encodeURIComponent(imdbId)}&se=${seNum}&ep=${epNum}&lang=orig`,
+              quality: '1080p',
+              audio: 'Original Audio',
+              isDirect: true
+            });
+          }
+          return {
+            ...ep,
+            id: ep.id || `hdhub-s-${imdbId}_s${seNum}_e${epNum}`,
+            episode: epNum,
+            episodeNumber: epNum,
+            number: String(epNum).padStart(2, '0'),
+            season: seNum,
+            seasonNumber: seNum,
+            title: ep.title || `Episode ${epNum}`,
+            still: ep.still || ep.thumbnail || item.backdrop || item.poster || '',
+            thumbnail: ep.thumbnail || ep.still || item.backdrop || item.poster || '',
+            streamUrl: primaryStream,
+            servers: epServers
+          };
+        });
+        return {
+          season: seNum,
+          seasonNumber: seNum,
+          title: s.title || `Season ${seNum}`,
+          episodesCount: eps.length,
+          episodes: eps
+        };
+      });
+
+      const firstEps = seasons[0]?.episodes || [];
+      const seriesObj = {
+        id: `hdhub-s-${imdbId}`,
+        imdbId,
+        tmdbId: item.tmdbId || null,
+        subjectId: imdbId,
+        source: 'hdhub4u',
+        sourceUrl: item.sourceUrl || `https://hdplay4u.tv/series/${imdbId}`,
+        title: finalTitle,
+        cleanTitle,
+        originalTitle: cleanTitle,
+        year: String(item.year || '2026'),
+        rating: String(item.rating || '8.5'),
+        imdbRating: String(item.rating || '8.5'),
+        poster: item.poster || '',
+        backdrop: item.backdrop || item.cover || item.poster || '',
+        cover: item.cover || item.backdrop || item.poster || '',
+        genre: item.genre || 'Drama, Action',
+        industry,
+        category,
+        language: isHindi ? 'Hindi' : 'Original',
+        dubLanguage: audioLangLabel,
+        isHindi,
+        hasBanglaSub: isBangla,
+        audioTracks: item.isMultiAudio ? ['Hindi Dubbed', 'Original Audio'] : [audioLangLabel],
+        selectedAudio: audioLangLabel,
+        badgeLeft: item.resolution || '1080p FHD',
+        badgeRight: isBangla ? 'Bangla Sub' : (isHindi ? 'Hindi Dub' : 'Original'),
+        description: item.description || item.overview || '',
+        seasonsCount: seasons.length,
+        episodesCount: seasons.reduce((sum, x) => sum + x.episodes.length, 0),
+        seasons,
+        episodes: firstEps,
+        streamUrl: firstEps[0]?.streamUrl || `/api/hdhub4u/stream/master.m3u8?imdb=${encodeURIComponent(imdbId)}&se=1&ep=1&lang=${langParam}`,
+        isCustom: true,
+        isFeatured: !!item.isFeatured,
+        type: 'series'
+      };
+
+      const saveResult = this.saveSeries(seriesObj);
+      if (item.addToBanglaSubtitle) this.addItemToSpecialSection('banglaSubtitle', seriesObj.id, 'series');
+      if (item.addToFobsSpecial) this.addItemToSpecialSection('fobsSpecial', seriesObj.id, 'series');
+      return { success: true, item: seriesObj, saveResult };
+    }
+
+    const primaryMovieUrl = `/api/hdhub4u/stream/master.m3u8?imdb=${encodeURIComponent(imdbId)}&lang=${langParam}`;
+    const movieServers = [
+      {
+        name: `Server 1 (HDHub4u 1080p ${isHindi ? 'Hindi' : 'HD'})`,
+        url: primaryMovieUrl,
+        quality: '1080p',
+        audio: audioLangLabel,
+        isDirect: true
+      }
+    ];
+    if (item.isMultiAudio && isHindi) {
+      movieServers.push({
+        name: 'Server 2 (Original Audio 1080p)',
+        url: `/api/hdhub4u/stream/master.m3u8?imdb=${encodeURIComponent(imdbId)}&lang=orig`,
+        quality: '1080p',
+        audio: 'Original Audio',
+        isDirect: true
+      });
+    }
+
+    const movieObj = {
+      id: `hdhub-m-${imdbId}`,
+      imdbId,
+      tmdbId: item.tmdbId || null,
+      subjectId: imdbId,
+      source: 'hdhub4u',
+      sourceUrl: item.sourceUrl || `https://hdplay4u.tv/watch/${imdbId}`,
+      title: finalTitle,
+      cleanTitle,
+      originalTitle: cleanTitle,
+      year: String(item.year || '2026'),
+      rating: String(item.rating || '8.4'),
+      imdbRating: String(item.rating || '8.4'),
+      poster: item.poster || '',
+      backdrop: item.backdrop || item.cover || item.poster || '',
+      cover: item.cover || item.backdrop || item.poster || '',
+      genre: item.genre || 'Action, Drama',
+      duration: item.duration || '2h 10m',
+      industry,
+      category,
+      language: isHindi ? 'Hindi' : 'Original',
+      dubLanguage: audioLangLabel,
+      isHindi,
+      hasBanglaSub: isBangla,
+      audioTracks: item.isMultiAudio ? ['Hindi Dubbed', 'Original Audio'] : [audioLangLabel],
+      selectedAudio: audioLangLabel,
+      streamUrl: primaryMovieUrl,
+      directStreamUrl: primaryMovieUrl,
+      releaseDate: item.releaseDate || `${item.year || '2026'}-01-01`,
+      badgeLeft: item.resolution || '1080p FHD',
+      badgeRight: isBangla ? 'Bangla Sub' : (isHindi ? 'Hindi Dub' : 'Original'),
+      views: 1500,
+      servers: movieServers,
+      description: item.description || item.overview || '',
+      isCustom: true,
+      isFeatured: !!item.isFeatured,
+      type: 'movie'
+    };
+
+    const saveResult = this.saveMovie(movieObj);
+    if (item.addToBanglaSubtitle) this.addItemToSpecialSection('banglaSubtitle', movieObj.id, 'movie');
+    if (item.addToFobsSpecial) this.addItemToSpecialSection('fobsSpecial', movieObj.id, 'movie');
+    return { success: true, item: movieObj, saveResult };
   }
 
 }

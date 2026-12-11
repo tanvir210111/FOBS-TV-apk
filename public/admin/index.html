@@ -134,6 +134,18 @@
           <span id="badge-sync-logs-count" class="badge-count" style="background:rgba(0,242,254,0.18); color:#00f2fe;">0</span>
         </a>
 
+        <div class="nav-section-label">HDHUB4U TV</div>
+        <a href="#hdhub4u-feed" class="nav-item highlight-cyan" data-tab="hdhub4u-feed">
+          <i class="fa-solid fa-fire-flame-curved" style="color: #f97316;"></i>
+          <span>Latest HDHub4u TV Feed</span>
+          <span id="badge-hdhub4u-count" class="badge-pill live" style="background:rgba(249,115,22,0.2); color:#fb923c; border-color:rgba(249,115,22,0.45); margin-left:auto;">Auto</span>
+        </a>
+        <a href="#hdhub4u-extractor" class="nav-item highlight-cyan" data-tab="hdhub4u-extractor">
+          <i class="fa-solid fa-bolt-lightning" style="color: #38bdf8;"></i>
+          <span>HDHub4u TV Link Extractor</span>
+          <span class="badge-pill live" style="background: rgba(56, 189, 248, 0.2); color: #38bdf8; border-color: rgba(56, 189, 248, 0.4); margin-left: auto;">1-Click</span>
+        </a>
+
         <div class="nav-section-label">DYNAMIC APP CONTROL</div>
         <a href="#organize" class="nav-item highlight-cyan" data-tab="organize">
           <i class="fa-solid fa-shapes" style="color: #38bdf8;"></i>
@@ -1666,6 +1678,148 @@
         </div>
       </section>
 
+      <!-- TAB: LATEST HDHUB4U TV FEED -->
+      <section id="tab-hdhub4u-feed" class="tab-content">
+        <div class="section-top-bar glass">
+          <div class="section-desc">
+            <h3><i class="fa-solid fa-fire-flame-curved" style="color: #fb923c;"></i> Latest HDHub4u TV Feed</h3>
+            <p>Automatically syncs latest Bollywood, Hollywood, South Indian &amp; OTT Series from HDHub4u TV (<code>hdplay4u.tv</code>) with 1-Click Import.</p>
+          </div>
+          <div style="display:flex; align-items:center; gap:10px;">
+            <button class="btn-primary glow" onclick="loadHdhub4uFeed(null, true)">
+              <i class="fa-solid fa-rotate"></i> Check Latest Now
+            </button>
+          </div>
+        </div>
+
+        <!-- AUDIO TABS -->
+        <div class="latest-audio-tabs glass">
+          <button class="latest-audio-tab hdhub-audio-tab active" data-audio="all" onclick="selectHdhubAudio('all', this)">
+            <i class="fa-solid fa-layer-group"></i> All Latest (<span id="hdhub-count-all">0</span>)
+          </button>
+          <button class="latest-audio-tab hdhub-audio-tab" data-audio="hindi" onclick="selectHdhubAudio('hindi', this)">
+            <i class="fa-solid fa-microphone"></i> Hindi Dubbed / Multi (<span id="hdhub-count-hindi">0</span>)
+          </button>
+          <button class="latest-audio-tab hdhub-audio-tab" data-audio="original" onclick="selectHdhubAudio('original', this)">
+            <i class="fa-solid fa-headphones"></i> Original Audio (<span id="hdhub-count-original">0</span>)
+          </button>
+        </div>
+
+        <!-- LIVE SEARCH ON HDHUB4U TV -->
+        <div class="importer-search-wrap glass" style="margin-top: 14px;">
+          <input type="text" id="hdhub-search-input"
+            placeholder="Search HDHub4u TV movies &amp; series (e.g. Panchayat, Dark, Pushpa, Citadel, tt0892769)..."
+            onkeypress="if(event.key==='Enter') searchHdhub4uFeed()">
+          <button class="btn-primary glow" onclick="searchHdhub4uFeed()">
+            <i class="fa-solid fa-magnifying-glass"></i> Search HDHub4u TV
+          </button>
+        </div>
+
+        <!-- CATEGORY & OTT SOURCE TABS -->
+        <div class="importer-tabs" id="hdhub-source-tabs">
+          <button class="importer-tab-btn hdhub-feed-tab active" onclick="loadHdhub4uFeed('latest', false, this)"><i class="fa-solid fa-bolt"></i> Latest Added</button>
+          <button class="importer-tab-btn hdhub-feed-tab" onclick="loadHdhub4uFeed('movie', false, this)"><i class="fa-solid fa-film"></i> Movies</button>
+          <button class="importer-tab-btn hdhub-feed-tab" onclick="loadHdhub4uFeed('series', false, this)"><i class="fa-solid fa-tv"></i> Web Series</button>
+          <button class="importer-tab-btn hdhub-feed-tab" onclick="loadHdhub4uFeed('hindi', false, this)"><i class="fa-solid fa-volume-high"></i> Hindi Audio</button>
+          <button class="importer-tab-btn hdhub-feed-tab" onclick="loadHdhub4uFeed('bollywood', false, this)"><i class="fa-solid fa-music"></i> Bollywood</button>
+          <button class="importer-tab-btn hdhub-feed-tab" onclick="loadHdhub4uFeed('hollywood', false, this)"><i class="fa-solid fa-clapperboard"></i> Hollywood</button>
+          <button class="importer-tab-btn hdhub-feed-tab" onclick="loadHdhub4uFeed('south', false, this)"><i class="fa-solid fa-fire"></i> South Indian</button>
+          <button class="importer-tab-btn hdhub-feed-tab" onclick="loadHdhub4uFeed('korean', false, this)"><i class="fa-solid fa-heart"></i> Korean</button>
+          <button class="importer-tab-btn hdhub-feed-tab" onclick="loadHdhub4uFeed('netflix', false, this)"><i class="fa-solid fa-n"></i> Netflix</button>
+          <button class="importer-tab-btn hdhub-feed-tab" onclick="loadHdhub4uFeed('prime-video', false, this)"><i class="fa-brands fa-amazon"></i> Prime Video</button>
+          <button class="importer-tab-btn hdhub-feed-tab" onclick="loadHdhub4uFeed('jiohotstar', false, this)"><i class="fa-solid fa-star"></i> JioHotstar</button>
+          <button class="importer-tab-btn hdhub-feed-tab" onclick="loadHdhub4uFeed('zee5', false, this)"><i class="fa-solid fa-z"></i> Zee5</button>
+          <button class="importer-tab-btn hdhub-feed-tab" onclick="loadHdhub4uFeed('sonyliv', false, this)"><i class="fa-solid fa-play"></i> SonyLIV</button>
+        </div>
+
+        <!-- FILTERS -->
+        <div class="importer-filter-panel glass" style="margin-top: 12px;">
+          <div class="importer-filter-title">
+            <div style="display:flex; align-items:center; gap:8px;">
+              <i class="fa-solid fa-sliders" style="color:var(--primary);"></i>
+              <span style="font-weight:600; font-size:13.5px;">HDHub4u TV Quick Filters</span>
+            </div>
+            <div class="importer-count-badge">
+              Showing <span id="hdhub-count-shown">0</span> of <span id="hdhub-count-total">0</span> items
+            </div>
+          </div>
+          <div class="importer-filter-grid">
+            <div class="importer-filter-col">
+              <label><i class="fa-solid fa-tv"></i> Type</label>
+              <select id="hdhub-filter-type" class="custom-select" onchange="applyHdhubFeedFilters()">
+                <option value="all">All (Movies &amp; Series)</option>
+                <option value="movie">Movies Only</option>
+                <option value="series">Series Only</option>
+              </select>
+            </div>
+            <div class="importer-filter-col">
+              <label><i class="fa-solid fa-earth-americas"></i> Industry</label>
+              <select id="hdhub-filter-industry" class="custom-select" onchange="applyHdhubFeedFilters()">
+                <option value="all">All Industries</option>
+                <option value="Bollywood">Bollywood</option>
+                <option value="Hollywood">Hollywood</option>
+                <option value="South Indian">South Indian</option>
+                <option value="Korean">Korean</option>
+                <option value="Japanese">Japanese</option>
+                <option value="Chinese">Chinese</option>
+                <option value="Bengali">Bengali</option>
+              </select>
+            </div>
+            <div class="importer-filter-col">
+              <label><i class="fa-solid fa-check-double"></i> Status</label>
+              <select id="hdhub-filter-status" class="custom-select" onchange="applyHdhubFeedFilters()">
+                <option value="all">All Titles</option>
+                <option value="unimported">🚀 Unimported Only</option>
+                <option value="imported">✅ Already Imported</option>
+              </select>
+            </div>
+            <div class="importer-filter-col">
+              <label><i class="fa-solid fa-filter"></i> Filter Visible List</label>
+              <input type="text" id="hdhub-filter-text" class="custom-select" placeholder="Filter by title or genre..."
+                oninput="applyHdhubFeedFilters()">
+            </div>
+          </div>
+        </div>
+
+        <div class="importer-grid" id="hdhub4u-feed-grid" style="margin-top: 18px;"></div>
+      </section>
+
+      <!-- TAB: HDHUB4U TV LINK EXTRACTOR -->
+      <section id="tab-hdhub4u-extractor" class="tab-content">
+        <div class="section-top-bar glass">
+          <div class="section-desc">
+            <h3><i class="fa-solid fa-bolt-lightning" style="color: #38bdf8;"></i> HDHub4u TV Link Extractor</h3>
+            <p>Paste any HDHub4u TV (<code>hdplay4u.tv</code>) movie or series link to auto-extract multi-audio 1080p HLS streams &amp; 1-Click Import into FOBS TV.</p>
+          </div>
+        </div>
+
+        <div class="link-extractor-card glass">
+          <div class="extractor-header">
+            <div class="extractor-badge"><i class="fa-solid fa-bolt-lightning"></i> HDHub4u TV Direct Link Extractor</div>
+            <h4 class="extractor-title">Import by HDHub4u TV (<code>hdplay4u.tv</code>) Link or IMDb ID</h4>
+            <p class="extractor-desc">Paste any link like <code>https://hdplay4u.tv/watch/tt0892769</code>,
+              <code>https://hdplay4u.tv/series/tt12004706</code>, episode link, or IMDb ID (<code>tt...</code>) to extract 1080p HLS stream, all seasons &amp; 1-click import.</p>
+          </div>
+          <div class="extractor-input-row">
+            <div class="extractor-input-wrap">
+              <i class="fa-solid fa-link extractor-input-icon"></i>
+              <input type="text" id="hdhub-link-input"
+                placeholder="Paste hdplay4u.tv link (e.g. https://hdplay4u.tv/watch/tt0892769 or https://hdplay4u.tv/series/tt12004706)..."
+                oninput="handleHdhubExtractorInput(this.value)" onkeydown="if(event.key==='Enter') handleHdhubLinkExtract()">
+              <button type="button" class="extractor-clear-btn" id="btn-clear-hdhub-link" onclick="clearHdhubLinkExtractor()"
+                title="Clear" style="display:none;">
+                <i class="fa-solid fa-xmark"></i>
+              </button>
+            </div>
+            <button type="button" class="btn-primary glow extractor-action-btn" id="btn-extract-hdhub-link"
+              onclick="handleHdhubLinkExtract()">
+              <i class="fa-solid fa-wand-magic-sparkles"></i> Extract &amp; Preview
+            </button>
+          </div>
+          <div id="hdhub-extract-preview-container" class="extractor-preview-area" style="display:none;"></div>
+        </div>
+      </section>
+
       <!-- TAB 9: MOVIEBOX IMPORTER -->
       <section id="tab-importer" class="tab-content">
         <div class="section-top-bar glass">
@@ -3155,11 +3309,72 @@
     </div>
   </div>
 
+  <!-- MODAL: HDHUB4U TV CUSTOMIZE & IMPORT -->
+  <div id="hdhub-customize-modal" class="modal-backdrop">
+    <div class="modal-card glass modal-md">
+      <div class="modal-header">
+        <div>
+          <h3><i class="fa-solid fa-fire-flame-curved" style="color: #fb923c;"></i> Customize HDHub4u TV Import</h3>
+          <p style="color: #94a3b8; font-size: 12.5px;">Adjust title, category, industry, or audio before saving to FOBS TV</p>
+        </div>
+        <button class="modal-close-btn" onclick="closeModal('hdhub-customize-modal')"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="modal-body" style="padding: 18px 20px; display:flex; flex-direction:column; gap:12px;">
+        <div class="form-group">
+          <label>Title in FOBS TV</label>
+          <input type="text" id="hdhub-cust-title" class="custom-select" placeholder="Title">
+        </div>
+        <div class="form-row">
+          <div class="form-group flex-1">
+            <label>Industry</label>
+            <select id="hdhub-cust-industry" class="custom-select" onchange="syncHdhubCustomizeCategory()">
+              <option value="Bollywood">Bollywood</option>
+              <option value="Hollywood">Hollywood</option>
+              <option value="South Indian">South Indian</option>
+              <option value="Korean">Korean</option>
+              <option value="Japanese">Japanese</option>
+              <option value="Chinese">Chinese</option>
+              <option value="Anime">Anime</option>
+              <option value="Turkish">Turkish</option>
+              <option value="Thai">Thai</option>
+              <option value="Bengali">Bengali</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div class="form-group flex-1">
+            <label>Category</label>
+            <input type="text" id="hdhub-cust-category" class="custom-select" list="imp-category-list">
+          </div>
+        </div>
+        <div class="form-row" style="gap:16px; flex-wrap:wrap;">
+          <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px;">
+            <input type="checkbox" id="hdhub-cust-ishindi" onchange="syncHdhubCustomizeCategory()"> Hindi Dubbed / Hindi Audio
+          </label>
+          <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; color:#4ade80;">
+            <input type="checkbox" id="hdhub-cust-bsub"> Add to Bangla Subtitle
+          </label>
+          <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; color:#fbbf24;">
+            <input type="checkbox" id="hdhub-cust-special"> FOBS Team Special
+          </label>
+          <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; color:#38bdf8;">
+            <input type="checkbox" id="hdhub-cust-featured"> Feature in Hero Banner
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer" style="display:flex; justify-content:flex-end; gap:10px; padding:14px 20px; border-top:1px solid rgba(255,255,255,0.08);">
+        <button type="button" class="btn-secondary" onclick="closeModal('hdhub-customize-modal')">Cancel</button>
+        <button type="button" class="btn-primary glow" id="btn-hdhub-cust-submit" onclick="submitHdhubCustomizeImport()">
+          <i class="fa-solid fa-bolt-lightning"></i> Import Now
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- TOAST NOTIFICATION CONTAINER -->
   <div id="toast-container" class="toast-container"></div>
 
   <!-- SCRIPTS -->
-  <script src="/admin/admin.js?v=5.0.0"></script>
+  <script src="/admin/admin.js?v=5.1.0"></script>
 </body>
 
 </html>

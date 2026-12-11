@@ -6326,7 +6326,12 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
   }
 
   // Live TV & HLS playback engine (.m3u8) with automatic WebKit native fallback
-  const isLiveOrM3u8 = playableUrl.includes('.m3u8') || (appState.currentMedia && appState.currentMedia.type === 'liveTv');
+  if (playableUrl && playableUrl.startsWith('/api/')) {
+    let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+    if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
+    if (apiBase) playableUrl = apiBase + playableUrl;
+  }
+  const isLiveOrM3u8 = playableUrl.includes('.m3u8') || playableUrl.includes('/api/hdhub4u/stream') || (appState.currentMedia && appState.currentMedia.type === 'liveTv');
   if (isLiveOrM3u8) {
     if (window.Hls && window.Hls.isSupported()) {
       console.log('Playing stream via HLS.js engine:', playableUrl);
@@ -6345,6 +6350,13 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
       hls.loadSource(playableUrl);
       hls.attachMedia(videoPlayer);
       hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
+        if (Array.isArray(hls.levels) && hls.levels.length > 0) {
+          appState.availableQualities = hls.levels.map((lv, idx) => ({
+            resolution: lv.height || (idx === 0 ? 1080 : 720),
+            hlsLevel: idx,
+            url: playableUrl
+          }));
+        }
         if (seekTime && seekTime > 0) videoPlayer.currentTime = seekTime;
         const playPromise = videoPlayer.play();
         if (playPromise && typeof playPromise.catch === 'function') {
@@ -15116,6 +15128,22 @@ function selectVideoQuality(quality, isAuto = false) {
   const isSeries = currentMedia.type === 'series' || (currentMedia.seasons && currentMedia.seasons.length > 0);
   const activeObj = isSeries ? (appState.currentEpisode || (currentMedia.seasons?.[0]?.episodes?.[0])) : currentMedia;
   if (!activeObj) return;
+
+  // Instant HLS Quality Switch if activeHlsPlayer has levels
+  if (window.activeHlsPlayer && Array.isArray(window.activeHlsPlayer.levels) && window.activeHlsPlayer.levels.length > 0) {
+    if (isAuto || targetQ === 'auto') {
+      window.activeHlsPlayer.currentLevel = -1;
+      return;
+    }
+    let bestIdx = 0;
+    let bestDiff = 99999;
+    window.activeHlsPlayer.levels.forEach((lv, i) => {
+      const diff = Math.abs((lv.height || 0) - targetResNum);
+      if (diff < bestDiff) { bestDiff = diff; bestIdx = i; }
+    });
+    window.activeHlsPlayer.currentLevel = bestIdx;
+    return;
+  }
 
   let targetStreamUrl = null;
 

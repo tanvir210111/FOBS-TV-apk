@@ -1,12 +1,12 @@
-// FOBS TV Live OTA Patch v3.6.8 - Smart TV Permanent Widescreen & Landscape Lock + PC Desktop UX + Poll + Direct Message + Video Report Reply
+// FOBS TV Live OTA Patch v3.6.9 - HDHub4u TV HLS Support + Smart TV Lock + PC UX + Poll + Direct Message
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.6.8';
+  window.FOBS_LIVE_PATCH_VERSION = '3.6.9';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
     }
-    if (window._fobsIsolatedPollVer === '3.6.8') return;
-    window._fobsIsolatedPollVer = '3.6.8';
+    if (window._fobsIsolatedPollVer === '3.6.9') return;
+    window._fobsIsolatedPollVer = '3.6.9';
 
     const getApiBaseP = () => {
       let b = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
@@ -767,7 +767,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.6.8';
+  window.FOBS_LIVE_PATCH_VERSION = '3.6.9';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -862,6 +862,14 @@
     if (typeof window.playStreamUrl === 'function' && !window.playStreamUrl._fobsFastSwitchV2) {
       const _origPlayStream = window.playStreamUrl;
       window.playStreamUrl = async function (url) {
+        if (url && typeof url === 'string' && url.startsWith('/api/hdhub4u/')) {
+          let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+          if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
+          if (apiBase) {
+            url = apiBase + url;
+            arguments[0] = url;
+          }
+        }
         if (window._fobsSecondVidWatchdog) {
           clearTimeout(window._fobsSecondVidWatchdog);
           window._fobsSecondVidWatchdog = null;
@@ -2864,9 +2872,15 @@
         const _origPm = window.playMedia;
         window.playMedia = function (url) {
           failAttempt = 0;
-          if (url && typeof url === 'string' && BLOCKED_CDN_RE.test(url) && !url.includes('/api/')) {
+          if (url && typeof url === 'string') {
+          if (url.startsWith('/api/hdhub4u/')) {
+            let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+            if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
+            if (apiBase) arguments[0] = apiBase + url;
+          } else if (BLOCKED_CDN_RE.test(url) && !url.includes('/api/')) {
             arguments[0] = `https://fobstv.mediascopeit.tech/api/stream?url=${encodeURIComponent(url)}`;
           }
+        }
           setTimeout(() => {
             if (vpFail && vpFail.readyState < 1 && vpFail.currentTime < 0.05) {
               trySwitchHost();
