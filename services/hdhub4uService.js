@@ -28,6 +28,7 @@ const DEFAULT_HEADERS = {
 
 const feedCache = new Map();
 const streamResolveCache = new Map();
+const streamInfoCache = new Map();
 
 function decodeHtmlEntities(str = '') {
   return String(str || '')
@@ -528,6 +529,276 @@ async function resolveHlsStream(imdbId, season = 0, episode = 0, options = {}) {
   return data;
 }
 
+function normalizeHlsResolution(width = 0, height = 0, stableId = '') {
+  const sid = String(stableId || '');
+  const sidM = sid.match(/\b(2160|1080|720|480|360)\b/);
+  if (sidM) return parseInt(sidM[1], 10);
+  const w = parseInt(width || 0, 10) || 0;
+  const h = parseInt(height || 0, 10) || 0;
+  if (w >= 3600 || h >= 2000) return 2160;
+  if (w >= 1800 || h >= 1000) return 1080;
+  if (w >= 1200 || h >= 680) return 720;
+  if (w >= 800 || h >= 440) return 480;
+  if (w >= 500 || h >= 320) return 360;
+  return h || 360;
+}
+
+function formatHdhubSizeText(bytes = 0) {
+  const b = Number(bytes) || 0;
+  if (b <= 0) return '';
+  const mb = b / (1024 * 1024);
+  if (mb >= 1024) return `~${(mb / 1024).toFixed(2)} GB`;
+  return `~${Math.max(1, Math.round(mb))} MB`;
+}
+
+function resolveHdhubAbsUrl(rel, baseOrigin, basePath) {
+  const t = String(rel || '').trim();
+  if (!t) return '';
+  if (/^https?:\/\//i.test(t)) return t;
+  if (t.startsWith('//')) return `https:${t}`;
+  if (t.startsWith('/')) return `${baseOrigin}${t}`;
+  return `${baseOrigin}${basePath}${t}`;
+}
+
+function parseHlsMasterMetadata(m3u8Text = '', upstreamMasterUrl = '') {
+  const parsed = new URL(upstreamMasterUrl);
+  const baseOrigin = parsed.origin;
+  const basePath = parsed.pathname.substring(0, parsed.pathname.lastIndexOf('/') + 1);
+  const lines = String(m3u8Text || '').split(/\r?\n/);
+
+  const rawVariants = [];
+  const rawAudio = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line) continue;
+
+    if (/^#EXT-X-MEDIA:/i.test(line) && /TYPE=AUDIO/i.test(line)) {
+      const name = (line.match(/NAME="([^"]+)"/i) || [])[1] || 'Audio';
+      const lang = ((line.match(/LANGUAGE="([^"]+)"/i) || [])[1] || '').toLowerCase();
+      const channels = ((line.match(/CHANNELS="([^"]+)"/i) || [])[1] || '2').trim();
+      const uri = ((line.match(/URI="([^"]+)"/i) || [])[1] || '').trim();
+      const isDefault = /DEFAULT=YES/i.test(line);
+      if (uri) {
+        rawAudio.push({
+          name: name.trim(),
+          cleanName: name.replace(/\s*\(5\.1\)/gi, '').trim(),
+          lang: lang || 'und',
+          channels,
+          isDefault,
+          uri: resolveHdhubAbsUrl(uri, baseOrigin, basePath)
+        });
+      }
+    } else if (/^#EXT-X-STREAM-INF:/i.test(line)) {
+      const bw = parseInt((line.match(/\bBANDWIDTH=(\d+)/i) || [])[1] || '0', 10) || 0;
+      const avgBw = parseInt((line.match(/AVERAGE-BANDWIDTH=(\d+)/i) || [])[1] || '0', 10) || bw;
+      const resM = line.match(/RESOLUTION=(\d+)x(\d+)/i);
+      const width = resM ? parseInt(resM[1], 10) : 0;
+      const height = resM ? parseInt(resM[2], 10) : 0;
+      const stableId = (line.match(/STABLE-VARIANT-ID="([^"]+)"/i) || [])[1] || '';
+      const nextUriLine = (lines[i + 1] || '').trim();
+      if (nextUriLine && !nextUriLine.startsWith('#')) {
+        const resolution = normalizeHlsResolution(width, height, stableId);
+        rawVariants.push({
+          resolution,
+          label: `${resolution}p`,
+          width,
+          height,
+          bandwidth: bw,
+          avgBandwidth: avgBw,
+          stableId,
+          url: resolveHdhubAbsUrl(nextUriLine, baseOrigin, basePath)
+        });
+      }
+    }
+  }
+
+  // Deduplicate variants by normalized resolution, keeping ascending order (lowest -> highest)
+  const varByRes = new Map();
+  for (const v of rawVariants) {
+    if (!varByRes.has(v.resolution)) {
+      varByRes.set(v.resolution, v);
+    }
+  }
+  const variants = Array.from(varByRes.values()).sort((a, b) => a.resolution - b.resolution);
+
+  // Deduplicate audio tracks by clean language name, preferring stereo (CHANNELS="2") over 5.1
+  const audioMap = new Map();
+  for (const a of rawAudio) {
+    const key = `${a.lang}_${a.cleanName.toLowerCase()}`;
+    const existing = audioMap.get(key);
+    if (!existing || (existing.channels !== '2' && a.channels === '2')) {
+      audioMap.set(key, {
+        code: a.lang,
+        name: a.cleanName,
+        label: a.cleanName,
+        channels: a.channels,
+        isDefault: a.isDefault,
+        uri: a.uri
+      });
+    }
+  }
+  const audioTracks = Array.from(audioMap.values());
+
+  return { variants, audioTracks };
+}
+
+/**
+ * Resolve full HLS quality variants, real duration-based file sizes, and audio tracks for any HDHub4u Movie or Episode
+ */
+async function getStreamInfo(imdbId, season = 0, episode = 0, options = {}) {
+  const cleanImdb = String(imdbId || '').trim().toLowerCase();
+  if (!/^tt\d+$/.test(cleanImdb)) return null;
+
+  const seNum = parseInt(season || '0', 10) || 0;
+  const epNum = parseInt(episode || '0', 10) || 0;
+  const cacheKey = `${cleanImdb}_s${seNum}_e${epNum}`;
+
+  if (!options.forceRefresh && streamInfoCache.has(cacheKey)) {
+    const hit = streamInfoCache.get(cacheKey);
+    if (Date.now() - hit.ts < 20 * 60 * 1000) return hit.data;
+  }
+
+  const resolved = await resolveHlsStream(cleanImdb, seNum, epNum, options);
+  if (!resolved || !resolved.masterM3u8Url) return null;
+
+  const fetchText = async (u) => {
+    const resp = await axios.get(u, {
+      httpsAgent: hdhubAgent,
+      headers: DEFAULT_HEADERS,
+      timeout: 12000,
+      maxRedirects: 5,
+      responseType: 'text',
+      validateStatus: s => s >= 200 && s < 400
+    });
+    return { text: String(resp.data || ''), finalUrl: resp.request?.res?.responseUrl || u };
+  };
+
+  let masterResp;
+  try {
+    masterResp = await fetchText(resolved.masterM3u8Url);
+  } catch (err) {
+    const refreshed = await resolveHlsStream(cleanImdb, seNum, epNum, { ...options, forceRefresh: true });
+    if (!refreshed || !refreshed.masterM3u8Url) throw err;
+    masterResp = await fetchText(refreshed.masterM3u8Url);
+  }
+
+  const { variants, audioTracks } = parseHlsMasterMetadata(masterResp.text, masterResp.finalUrl);
+
+  // Measure real media duration by fetching the lowest variant playlist (#EXTINF sum)
+  let durationSeconds = 0;
+  const sampleVariant = variants[0];
+  if (sampleVariant?.url) {
+    try {
+      const vp = await fetchText(sampleVariant.url);
+      const matches = vp.text.match(/#EXTINF:([0-9.]+)/g) || [];
+      durationSeconds = matches.reduce((sum, m) => sum + (parseFloat(m.split(':')[1]) || 0), 0);
+    } catch (_) {}
+  }
+
+  if (!durationSeconds || durationSeconds <= 0) {
+    const runtimeMin = resolved.paPlay?.movie?.runtime_minutes || 0;
+    durationSeconds = runtimeMin > 0 ? runtimeMin * 60 : ((seNum > 0 || epNum > 0) ? 2400 : 7200);
+  }
+
+  // Approximate AAC stereo audio bitrate (~128 kbps) when separated from muxed video playlist
+  const audioBps = audioTracks.length > 0 ? 128000 : 0;
+  const qualities = variants.map((v, idx) => {
+    const totalBps = (v.avgBandwidth || v.bandwidth || (v.resolution >= 1080 ? 2500000 : v.resolution >= 720 ? 1300000 : 700000)) + audioBps;
+    const estBytes = Math.max(5 * 1024 * 1024, Math.round((totalBps / 8) * durationSeconds));
+    return {
+      resolution: v.resolution,
+      label: `${v.resolution}p`,
+      width: v.width,
+      height: v.height,
+      bandwidth: v.bandwidth,
+      avgBandwidth: v.avgBandwidth,
+      size: estBytes,
+      sizeBytes: estBytes,
+      sizeText: formatHdhubSizeText(estBytes),
+      hlsLevelIndex: idx,
+      url: v.url
+    };
+  });
+
+  const info = {
+    ok: true,
+    imdbId: cleanImdb,
+    season: resolved.season,
+    episode: resolved.episode,
+    durationSeconds: Math.round(durationSeconds),
+    qualities,
+    audioTracks,
+    masterM3u8Url: masterResp.finalUrl
+  };
+
+  streamInfoCache.set(cacheKey, { ts: Date.now(), data: info });
+  return info;
+}
+
+/**
+ * Fetch per-episode quality + size info for an HDHub4u Movie (se=0) or Series Season (bounded concurrency)
+ */
+async function getEpisodesInfo(imdbId, season = 1, epNumbers = [], options = {}) {
+  const cleanImdb = String(imdbId || '').trim().toLowerCase();
+  if (!/^tt\d+$/.test(cleanImdb)) return [];
+
+  const seNum = parseInt(season || '0', 10) || 0;
+  const isMovie = seNum === 0 || options.isMovie === true;
+  if (isMovie) {
+    const info = await getStreamInfo(cleanImdb, 0, 0, options).catch(() => null);
+    if (!info) return [];
+    return [{
+      isMovie: true,
+      episode: 1,
+      durationSeconds: info.durationSeconds,
+      qualities: info.qualities,
+      audioTracks: info.audioTracks
+    }];
+  }
+
+  let targets = Array.isArray(epNumbers)
+    ? epNumbers.map(n => parseInt(n, 10)).filter(n => n > 0)
+    : [];
+
+  if (targets.length === 0) {
+    try {
+      const sPad = String(Math.max(1, seNum)).padStart(2, '0');
+      const { html } = await fetchHtml(`/series/${cleanImdb}/s-${sPad}/ep-01`);
+      const eps = parseEpisodesFromSeriesHtml(html, cleanImdb, seNum);
+      targets = eps.map(e => e.episode).filter(Boolean);
+    } catch (_) {}
+  }
+
+  if (targets.length === 0) targets = [1];
+  targets = [...new Set(targets)].slice(0, 30);
+
+  const results = new Array(targets.length);
+  const concurrency = 4;
+  let cursor = 0;
+
+  async function worker() {
+    while (cursor < targets.length) {
+      const idx = cursor++;
+      const epNum = targets[idx];
+      const info = await getStreamInfo(cleanImdb, seNum, epNum, options).catch(() => null);
+      if (info) {
+        results[idx] = {
+          isMovie: false,
+          season: seNum,
+          episode: epNum,
+          durationSeconds: info.durationSeconds,
+          qualities: info.qualities,
+          audioTracks: info.audioTracks
+        };
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: Math.min(concurrency, targets.length) }, () => worker()));
+  return results.filter(Boolean);
+}
+
 /**
  * Full extraction for any HDHub4u TV / hdplay4u.tv link, IMDb ID, or title query!
  * Returns complete movie or multi-season series metadata ready for 1-Click Import into FOBS TV.
@@ -608,6 +879,19 @@ async function extractLinkOrId(rawInput = '') {
     throw new Error('Failed to unseal HDHub4u TV HLS stream token');
   }
 
+  // Probe live HLS variants & audio tracks best-effort so extracted item knows all qualities & tracks upfront
+  const probeImdb = String((isSeries ? (paPlay.item?.imdb_id || paPlay.item?.key) : paPlay.movie?.imdb_id) || knownSearchMeta?.imdbId || '').toLowerCase();
+  let probedInfo = null;
+  if (/^tt\d+$/.test(probeImdb)) {
+    probedInfo = await Promise.race([
+      getStreamInfo(probeImdb, isSeries ? 1 : 0, isSeries ? 1 : 0).catch(() => null),
+      new Promise(r => setTimeout(() => r(null), 5000))
+    ]);
+  }
+  const probedQualities = (probedInfo?.qualities?.length ? probedInfo.qualities.map(q => q.label) : ['360p', '720p', '1080p']);
+  const probedLangNames = (probedInfo?.audioTracks?.length ? probedInfo.audioTracks.map(a => a.name) : []);
+  const finalLangNames = probedLangNames.length > 0 ? probedLangNames : langNames;
+
   if (!isSeries) {
     const mv = paPlay.movie || {};
     const imdbId = String(mv.imdb_id || knownSearchMeta?.imdbId || '').toLowerCase();
@@ -650,8 +934,11 @@ async function extractLinkOrId(rawInput = '') {
       genres,
       industry,
       langs: langsCodes,
-      langLabels: langNames,
-      audioSummary: langNames.length ? langNames.join(' • ') : (isHindi ? 'Hindi' : 'Original'),
+      langLabels: finalLangNames,
+      audioTracks: finalLangNames.length ? finalLangNames : (isHindi ? ['Hindi'] : ['Original']),
+      audioSummary: finalLangNames.length ? finalLangNames.join(' • ') : (isHindi ? 'Hindi' : 'Original'),
+      qualities: probedQualities,
+      qualityDetails: probedInfo?.qualities || [],
       hasHindi,
       hasBangla,
       hasEnglish,
@@ -779,8 +1066,11 @@ async function extractLinkOrId(rawInput = '') {
     genres,
     industry,
     langs: langsCodes,
-    langLabels: langNames,
-    audioSummary: langNames.length ? langNames.join(' • ') : (isHindi ? 'Hindi' : 'Original'),
+    langLabels: finalLangNames,
+    audioTracks: finalLangNames.length ? finalLangNames : (isHindi ? ['Hindi'] : ['Original']),
+    audioSummary: finalLangNames.length ? finalLangNames.join(' • ') : (isHindi ? 'Hindi' : 'Original'),
+    qualities: probedQualities,
+    qualityDetails: probedInfo?.qualities || [],
     hasHindi,
     hasBangla,
     hasEnglish,
@@ -802,5 +1092,7 @@ module.exports = {
   getLatestFeed,
   searchTitles,
   resolveHlsStream,
+  getStreamInfo,
+  getEpisodesInfo,
   extractLinkOrId
 };

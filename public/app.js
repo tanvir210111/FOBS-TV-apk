@@ -5040,6 +5040,220 @@ function getLowestResolutionServer(activeObj, isOrig) {
   return sorted[0] || null;
 }
 
+// HDHub4u Dynamic Qualities, Audio Tracks & Episode Helpers
+function isHdhub4uMedia(media, url = '') {
+  const u = String(url || media?.streamUrl || media?.directStreamUrl || (Array.isArray(media?.servers) ? media.servers[0]?.url : '') || '');
+  return Boolean(
+    media?.source === 'hdhub4u' ||
+    (media?.id && String(media.id).startsWith('hdhub-')) ||
+    u.includes('/api/hdhub4u/')
+  );
+}
+window.isHdhub4uMedia = isHdhub4uMedia;
+
+function mapLangLabelToHdhubCode(lang = '') {
+  const l = String(lang || '').toLowerCase();
+  if (/hindi|\bhi\b/.test(l)) return 'hi';
+  if (/english|\ben\b/.test(l)) return 'en';
+  if (/bangla|bengali|\bbn\b/.test(l)) return 'bn';
+  if (/tamil|\bta\b/.test(l)) return 'ta';
+  if (/telugu|\bte\b/.test(l)) return 'te';
+  if (/malayalam|\bml\b/.test(l)) return 'ml';
+  if (/kannada|\bkn\b/.test(l)) return 'kn';
+  if (/korean|\bko\b/.test(l)) return 'ko';
+  if (/japanese|\bja\b/.test(l)) return 'ja';
+  if (/urdu|\bur\b/.test(l)) return 'ur';
+  if (/orig/.test(l)) return 'orig';
+  return 'hi';
+}
+
+function extractHdhubParams(media, ep = null, url = '') {
+  const candidate = String(url || ep?.streamUrl || media?.streamUrl || (Array.isArray(ep?.servers) ? ep.servers[0]?.url : '') || (Array.isArray(media?.servers) ? media.servers[0]?.url : '') || '');
+  let imdb = '';
+  let se = 0;
+  let epNum = 0;
+  let lang = '';
+  try {
+    const mImdb = candidate.match(/[?&]imdb=(tt\d+)/i);
+    const mSe = candidate.match(/[?&]se=(\d+)/i);
+    const mEp = candidate.match(/[?&]ep=(\d+)/i);
+    const mLang = candidate.match(/[?&]lang=([^&#]+)/i);
+    if (mImdb) imdb = mImdb[1].toLowerCase();
+    if (mSe) se = parseInt(mSe[1], 10) || 0;
+    if (mEp) epNum = parseInt(mEp[1], 10) || 0;
+    if (mLang) lang = decodeURIComponent(mLang[1]).toLowerCase();
+  } catch (_) {}
+  if (!imdb) {
+    const raw = String(media?.imdbId || media?.subjectId || media?.id || '');
+    const m = raw.match(/(tt\d+)/i);
+    if (m) imdb = m[1].toLowerCase();
+  }
+  const isSeries = media?.type === 'series' || (Array.isArray(media?.seasons) && media.seasons.length > 0) || (Array.isArray(media?.episodes) && media.episodes.length > 0);
+  if (isSeries) {
+    if (!se) se = (typeof appState !== 'undefined' && appState.currentSeason) ? appState.currentSeason : (ep?.season || 1);
+    if (!epNum) epNum = ep?.episode ?? ep?.episodeNumber ?? parseInt(ep?.number, 10) ?? 1;
+  }
+  if (!lang) {
+    lang = appState?.userSelectedAudioLang
+      ? mapLangLabelToHdhubCode(appState.userSelectedAudioLang)
+      : (media?.isHindi || /hindi/i.test(media?.title || '') ? 'hi' : 'orig');
+  }
+  return { imdb, se, ep: epNum, lang };
+}
+window.extractHdhubParams = extractHdhubParams;
+
+function normalizeHlsResolution(lv = {}) {
+  const sid = String(lv?.attrs?.['STABLE-VARIANT-ID'] || lv?.name || '');
+  const sidM = sid.match(/\b(2160|1080|720|480|360)\b/);
+  if (sidM) return parseInt(sidM[1], 10);
+  const w = parseInt(lv?.width || 0, 10) || 0;
+  const h = parseInt(lv?.height || 0, 10) || 0;
+  if (w >= 3600 || h >= 2000) return 2160;
+  if (w >= 1800 || h >= 1000) return 1080;
+  if (w >= 1200 || h >= 680) return 720;
+  if (w >= 800 || h >= 440) return 480;
+  if (w >= 500 || h >= 320) return 360;
+  return h || 360;
+}
+
+function buildHlsQualitiesList(hls, playableUrl, cachedInfo = null) {
+  const levels = Array.isArray(hls?.levels) ? hls.levels : [];
+  const infoQuals = Array.isArray(cachedInfo?.qualities) ? cachedInfo.qualities : [];
+  const map = new Map();
+  levels.forEach((lv, idx) => {
+    const resNum = normalizeHlsResolution(lv);
+    const infoMatch = infoQuals.find(q => parseInt(q.resolution, 10) === resNum);
+    if (!map.has(resNum)) {
+      map.set(resNum, {
+        resolution: resNum,
+        label: `${resNum}p`,
+        hlsLevel: idx,
+        width: lv.width || infoMatch?.width || 0,
+        height: lv.height || infoMatch?.height || 0,
+        bitrate: lv.bitrate || infoMatch?.bandwidth || 0,
+        size: infoMatch?.size || infoMatch?.sizeBytes || 0,
+        sizeBytes: infoMatch?.sizeBytes || infoMatch?.size || 0,
+        sizeText: infoMatch?.sizeText || '',
+        url: playableUrl
+      });
+    }
+  });
+  return Array.from(map.values()).sort((a, b) => a.resolution - b.resolution);
+}
+
+function syncHlsAudioTracks(hls, media) {
+  const tracks = Array.isArray(hls?.audioTracks) ? hls.audioTracks : [];
+  if (!tracks.length) return;
+
+  // Deduplicate cleanly by base language name, preferring stereo (CHANNELS="2" or non-5.1) over 5.1 surround
+  const byName = new Map();
+  tracks.forEach((t, idx) => {
+    const rawName = String(t.name || t.lang || `Audio ${idx + 1}`).trim();
+    const cleanName = rawName.replace(/\s*\(5\.1\)/gi, '').trim();
+    const isSurround = /5\.1|surround/i.test(rawName) || String(t.attrs?.CHANNELS || '') === '6';
+    const key = cleanName.toLowerCase();
+    const trackId = (t.id !== undefined && t.id !== null) ? t.id : idx;
+    const prev = byName.get(key);
+    if (!prev || (prev.isSurround && !isSurround)) {
+      byName.set(key, {
+        label: cleanName,
+        lang: String(t.lang || '').toLowerCase(),
+        trackId,
+        isSurround,
+        default: Boolean(t.default)
+      });
+    }
+  });
+
+  const options = Array.from(byName.values());
+  appState.hlsAudioOptions = options;
+  if (media) media._hdhubAudioTracks = options.map(o => o.label);
+
+  // Pick initial active track: user preference -> Hindi (if Hindi Dubbed) -> HLS default
+  let chosen = null;
+  if (appState.userSelectedAudioLang) {
+    const targetL = appState.userSelectedAudioLang.toLowerCase().replace(/\s*dub(bed)?|\s*audio/gi, '').trim();
+    chosen = options.find(o => o.label.toLowerCase() === targetL || o.lang === mapLangLabelToHdhubCode(targetL));
+  }
+  if (!chosen && (media?.isHindi || /hindi/i.test(media?.title || ''))) {
+    chosen = options.find(o => o.lang === 'hi' || /hindi/i.test(o.label));
+  }
+  if (!chosen) {
+    chosen = options.find(o => o.default) || options[0];
+  }
+  if (chosen && hls.audioTrack !== chosen.trackId) {
+    try { hls.audioTrack = chosen.trackId; } catch (_) {}
+  }
+  if (chosen) {
+    appState.currentAudioTrack = chosen.label;
+  }
+  if (media && typeof renderAudioTrackOptions === 'function') {
+    renderAudioTrackOptions(media);
+  }
+}
+
+async function syncHdhubMediaInfo(media, ep = null, url = '') {
+  if (!media || !isHdhub4uMedia(media, url)) return null;
+  const { imdb, se, ep: epNum } = extractHdhubParams(media, ep, url);
+  if (!imdb) return null;
+
+  const cacheKey = `${imdb}_s${se}_e${epNum}`;
+  media._hdhubInfoMap = media._hdhubInfoMap || {};
+  if (media._hdhubInfoMap[cacheKey]) {
+    const hit = media._hdhubInfoMap[cacheKey];
+    if (appState.currentMedia?.id === media.id) {
+      media._hdhubInfoCache = hit;
+      if (Array.isArray(hit.qualities) && hit.qualities.length > 0) {
+        appState.availableQualities = hit.qualities.map(q => ({ ...q, url: url || media.streamUrl }));
+        if (!appState.userExplicitQuality) {
+          appState.currentQuality = hit.qualities[0].label;
+        }
+        if (typeof renderDynamicQualityButtons === 'function') {
+          renderDynamicQualityButtons(appState.availableQualities, appState.currentQuality);
+        }
+      }
+      if (Array.isArray(hit.audioTracks) && hit.audioTracks.length > 0) {
+        media._hdhubAudioTracks = hit.audioTracks.map(a => a.name || a.label);
+        if (typeof renderAudioTrackOptions === 'function') renderAudioTrackOptions(media);
+      }
+    }
+    return hit;
+  }
+
+  try {
+    const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+    const res = await fetch(`${apiBase}/api/hdhub4u/info?imdb=${encodeURIComponent(imdb)}&se=${se}&ep=${epNum}`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data || !data.ok) return null;
+
+    media._hdhubInfoMap[cacheKey] = data;
+    if (appState.currentMedia?.id === media.id) {
+      media._hdhubInfoCache = data;
+      if (Array.isArray(data.qualities) && data.qualities.length > 0) {
+        const merged = data.qualities.map(q => {
+          const existing = (appState.availableQualities || []).find(x => parseInt(x.resolution, 10) === parseInt(q.resolution, 10));
+          return { ...q, hlsLevel: existing?.hlsLevel ?? q.hlsLevelIndex, url: existing?.url || url || media.streamUrl };
+        });
+        appState.availableQualities = merged;
+        if (!appState.userExplicitQuality && !window.activeHlsPlayer) {
+          appState.currentQuality = merged[0].label;
+        }
+        if (typeof renderDynamicQualityButtons === 'function') {
+          renderDynamicQualityButtons(appState.availableQualities, appState.currentQuality);
+        }
+      }
+      if (Array.isArray(data.audioTracks) && data.audioTracks.length > 0) {
+        media._hdhubAudioTracks = data.audioTracks.map(a => a.name || a.label);
+        if (typeof renderAudioTrackOptions === 'function') renderAudioTrackOptions(media);
+      }
+    }
+    return data;
+  } catch (_) {
+    return null;
+  }
+}
+
 // Helper: Resolve active stream URL matching the requested audio track
 function getActiveEpisodeStream(ep, audioTrack) {
   if (!ep) return '';
@@ -5050,6 +5264,23 @@ function getActiveEpisodeStream(ep, audioTrack) {
   const epNum = isMovie ? 0 : (ep?.episode ?? ep?.episodeNumber ?? parseInt(ep?.number, 10) ?? 1);
   const activeSeasonNum = (typeof appState !== 'undefined' && appState.currentSeason) ? appState.currentSeason : (ep?.season || 1);
   const seNum = isMovie ? 0 : activeSeasonNum;
+
+  // Check HDHub4u stream first (supports dynamic multi-audio language preference & multi-quality HLS)
+  const hdhubCandidate = [
+    ep?.streamUrl,
+    ...(Array.isArray(ep?.servers) ? ep.servers.map(s => s?.url) : []),
+    m?.streamUrl
+  ].find(u => typeof u === 'string' && u.includes('/api/hdhub4u/stream'));
+  if (hdhubCandidate) {
+    const pref = audioTrack || appState.userSelectedAudioLang;
+    if (pref) {
+      const code = mapLangLabelToHdhubCode(pref);
+      return hdhubCandidate.includes('lang=')
+        ? hdhubCandidate.replace(/([?&])lang=[^&#]*/i, `$1lang=${encodeURIComponent(code)}`)
+        : `${hdhubCandidate}${hdhubCandidate.includes('?') ? '&' : '?'}lang=${encodeURIComponent(code)}`;
+    }
+    return hdhubCandidate;
+  }
 
   // Preserve user-selected quality if explicit, otherwise default to 480p SD
   const targetQ = appState.userExplicitQuality
@@ -5113,6 +5344,10 @@ function switchSeason(seasonNumber) {
   if (appState.currentEpisode) {
     const activeEpStream = getActiveEpisodeStream(appState.currentEpisode);
     playStreamUrl(activeEpStream);
+    if (isHdhub4uMedia(appState.currentMedia, activeEpStream)) {
+      loadSeriesEpisodesQualityInfo(appState.currentMedia, seasonNumber);
+      syncHdhubMediaInfo(appState.currentMedia, appState.currentEpisode, activeEpStream);
+    }
   }
 }
 
@@ -5452,6 +5687,11 @@ function openPlayer(media, episodeIndex = null, resumeSeekTime = null) {
   window.appState = appState;
   appState.streamSeekOffset = 0;
   appState.pendingSeekTime = null;
+  appState.availableQualities = [];
+  appState.hlsAudioOptions = [];
+  appState.userExplicitQuality = false;
+  appState.selectedQuality = null;
+  appState.userSelectedAudioLang = null;
 
   // Preserve user's system device brightness and set video picture to natural baseline
   restoreSystemBrightness();
@@ -5753,12 +5993,20 @@ window.getMediaDisplayCountry = getMediaDisplayCountry;
     appState.activeServerIndex = 0;
     renderEpisodePills(activeEpisodes, targetEpIndex);
     renderServerPills(media);
-    updateQualityDisplay('480p');
+    const isHdhubSeries = isHdhub4uMedia(media);
+    if (isHdhubSeries) {
+      const initLowest = Array.isArray(media.qualityDetails) && media.qualityDetails[0]?.label ? media.qualityDetails[0].label : '360p';
+      appState.currentQuality = initLowest;
+      updateQualityDisplay(initLowest);
+    } else {
+      updateQualityDisplay('480p');
+    }
     loadSeriesEpisodesQualityInfo(media, appState.currentSeason || 1);
     if (typeof syncPlayerTitles === 'function') syncPlayerTitles();
     if (typeof updateNextEpisodeBtnVisibility === 'function') updateNextEpisodeBtnVisibility();
     const activeEpStream = getActiveEpisodeStream(appState.currentEpisode);
     playStreamUrl(activeEpStream, null, targetSeekTime);
+    if (isHdhubSeries) syncHdhubMediaInfo(media, appState.currentEpisode, activeEpStream);
 
     if (targetSeekTime && targetSeekTime > 5) {
       setTimeout(() => {
@@ -5783,7 +6031,14 @@ window.getMediaDisplayCountry = getMediaDisplayCountry;
     appState.currentEpisode = null;
     appState.activeServerIndex = 0;
     renderServerPills(media);
-    updateQualityDisplay('480p');
+    const isHdhubMovie = isHdhub4uMedia(media);
+    if (isHdhubMovie) {
+      const initLowest = Array.isArray(media.qualityDetails) && media.qualityDetails[0]?.label ? media.qualityDetails[0].label : '360p';
+      appState.currentQuality = initLowest;
+      updateQualityDisplay(initLowest);
+    } else {
+      updateQualityDisplay('480p');
+    }
     if (typeof syncPlayerTitles === 'function') syncPlayerTitles();
 
     if (targetSeekTime === null && savedProgress && savedProgress.progressSeconds > 5) {
@@ -5839,6 +6094,9 @@ window.getMediaDisplayCountry = getMediaDisplayCountry;
     }
 
     playStreamUrl(initialUrl, null, targetSeekTime);
+    if (isHdhub4uMedia(media, initialUrl)) {
+      syncHdhubMediaInfo(media, null, initialUrl);
+    }
 
     if (targetSeekTime && targetSeekTime > 5) {
       setTimeout(() => {
@@ -5913,6 +6171,50 @@ function selectServer(idx) {
 // Fetch Series Episodes Quality and File Size Info for MovieBox-style dynamic resolution filtering
 async function loadSeriesEpisodesQualityInfo(media, seasonNum = 1) {
   if (!media) return;
+  const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+
+  // HDHub4u dynamic episode qualities + size resolution
+  if (isHdhub4uMedia(media)) {
+    const { imdb } = extractHdhubParams(media, appState.currentEpisode);
+    if (!imdb) return;
+    const seasonEps = typeof getActiveSeasonEpisodes === 'function' ? getActiveSeasonEpisodes(media) : [];
+    const epNums = seasonEps.map((e, i) => e?.episode ?? e?.episodeNumber ?? e?.number ?? (i + 1)).filter(Boolean).join(',');
+    try {
+      const res = await fetch(`${apiBase}/api/hdhub4u/episodes-info?imdb=${encodeURIComponent(imdb)}&se=${seasonNum}&eps=${encodeURIComponent(epNums)}&_t=${Date.now()}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data && data.ok && Array.isArray(data.episodes) && data.episodes.length > 0) {
+        media._episodesInfoMap = media._episodesInfoMap || {};
+        media._episodesInfoMap[seasonNum] = data.episodes;
+        media._episodesInfo = data.episodes;
+
+        const firstInfo = data.episodes[0];
+        if (firstInfo && Array.isArray(firstInfo.qualities) && firstInfo.qualities.length > 0 && appState.currentMedia?.id === media.id) {
+          const sortedQ = [...firstInfo.qualities].sort((a, b) => a.resolution - b.resolution);
+          if (!appState.userExplicitQuality && !window.activeHlsPlayer) {
+            appState.currentQuality = sortedQ[0].label;
+            updateQualityDisplay(sortedQ[0].label);
+          }
+          if (!Array.isArray(appState.availableQualities) || appState.availableQualities.length === 0) {
+            appState.availableQualities = sortedQ;
+            if (typeof renderDynamicQualityButtons === 'function') {
+              renderDynamicQualityButtons(sortedQ, appState.currentQuality);
+            }
+          }
+          if (Array.isArray(firstInfo.audioTracks) && firstInfo.audioTracks.length > 0 && (!appState.hlsAudioOptions || appState.hlsAudioOptions.length === 0)) {
+            media._hdhubAudioTracks = firstInfo.audioTracks.map(a => a.name || a.label);
+            if (typeof renderAudioTrackOptions === 'function') renderAudioTrackOptions(media);
+          }
+        }
+        const activeEpisodes = getActiveSeasonEpisodes(media);
+        if (activeEpisodes) renderEpisodePills(activeEpisodes, appState.currentEpisodeIndex || 0);
+      }
+    } catch (err) {
+      console.warn('HDHub4u loadSeriesEpisodesQualityInfo error:', err);
+    }
+    return;
+  }
+
   const sId = media.subjectId || media.mbSubjectId || (media.id && media.id.startsWith('mb-s-') ? media.id.replace('mb-s-', '') : null) || (media.id && media.id.startsWith('mb-m-') ? media.id.replace('mb-m-', '').replace(/-hindi$/, '') : null) || '';
   const dPath = media.detailPath || media.mbDetailPath || '';
   if (!sId) return;
@@ -6024,6 +6326,9 @@ function selectEpisode(idx) {
   if (typeof updateNextEpisodeBtnVisibility === 'function') updateNextEpisodeBtnVisibility();
   const activeEpStream = getActiveEpisodeStream(appState.currentEpisode);
   playStreamUrl(activeEpStream);
+  if (isHdhub4uMedia(appState.currentMedia, activeEpStream)) {
+    syncHdhubMediaInfo(appState.currentMedia, appState.currentEpisode, activeEpStream);
+  }
 }
 
 function updateNextEpisodeBtnVisibility() {
@@ -6333,30 +6638,56 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
   }
   const isLiveOrM3u8 = playableUrl.includes('.m3u8') || playableUrl.includes('/api/hdhub4u/stream') || (appState.currentMedia && appState.currentMedia.type === 'liveTv');
   if (isLiveOrM3u8) {
+    const isHdhubStream = playableUrl.includes('/api/hdhub4u/');
     if (window.Hls && window.Hls.isSupported()) {
       console.log('Playing stream via HLS.js engine:', playableUrl);
       const hls = new window.Hls({
         enableWorker: true,
         lowLatencyMode: false,
         startFragPrefetch: true,
+        startLevel: appState.userExplicitQuality ? -1 : 0,
         maxBufferLength: 30,
         maxMaxBufferLength: 60,
         maxBufferSize: 30 * 1000 * 1000,
-        manifestLoadingTimeOut: 10000,
+        manifestLoadingTimeOut: 12000,
         manifestLoadingMaxRetry: 4,
-        levelLoadingTimeOut: 10000,
+        levelLoadingTimeOut: 12000,
         fragLoadingTimeOut: 15000
       });
       hls.loadSource(playableUrl);
       hls.attachMedia(videoPlayer);
       hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
         if (Array.isArray(hls.levels) && hls.levels.length > 0) {
-          appState.availableQualities = hls.levels.map((lv, idx) => ({
-            resolution: lv.height || (idx === 0 ? 1080 : 720),
-            hlsLevel: idx,
-            url: playableUrl
-          }));
+          const builtQuals = buildHlsQualitiesList(hls, playableUrl, appState.currentMedia?._hdhubInfoCache);
+          appState.availableQualities = builtQuals;
+
+          // Default to lowest quality unless user explicitly chose a resolution (or Auto)
+          let chosenIdx = builtQuals[0]?.hlsLevel ?? 0;
+          let chosenLabel = builtQuals[0]?.label || '360p';
+          if (appState.userExplicitQuality && appState.selectedQuality) {
+            if (String(appState.selectedQuality).toLowerCase() === 'auto') {
+              chosenIdx = -1;
+              chosenLabel = 'Auto';
+            } else {
+              const targetRes = parseInt(appState.selectedQuality, 10);
+              const matched = builtQuals.find(q => q.resolution === targetRes)
+                || builtQuals.reduce((b, c) => Math.abs(c.resolution - targetRes) < Math.abs(b.resolution - targetRes) ? c : b, builtQuals[0]);
+              if (matched) {
+                chosenIdx = matched.hlsLevel;
+                chosenLabel = matched.label;
+              }
+            }
+          }
+          hls.startLevel = chosenIdx === -1 ? 0 : chosenIdx;
+          hls.currentLevel = chosenIdx;
+          appState.currentQuality = chosenLabel;
+          if (typeof renderDynamicQualityButtons === 'function') {
+            renderDynamicQualityButtons(builtQuals, chosenLabel);
+          } else if (typeof updateQualityDisplay === 'function') {
+            updateQualityDisplay(chosenLabel);
+          }
         }
+        syncHlsAudioTracks(hls, appState.currentMedia);
         if (seekTime && seekTime > 0) videoPlayer.currentTime = seekTime;
         const playPromise = videoPlayer.play();
         if (playPromise && typeof playPromise.catch === 'function') {
@@ -6367,6 +6698,9 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
         }
         if (loader) loader.classList.remove('active');
         if (typeof hideConnectingLoader === 'function') hideConnectingLoader(true);
+      });
+      hls.on(window.Hls.Events.AUDIO_TRACKS_UPDATED, () => {
+        syncHlsAudioTracks(hls, appState.currentMedia);
       });
       hls.on(window.Hls.Events.FRAG_LOADED, () => {
         if (loader) loader.classList.remove('active');
@@ -6391,12 +6725,18 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
         }
       });
       window.activeHlsPlayer = hls;
+      if (isHdhubStream && appState.currentMedia) {
+        syncHdhubMediaInfo(appState.currentMedia, appState.currentEpisode, playableUrl);
+      }
       return;
     } else if (videoPlayer && videoPlayer.canPlayType('application/vnd.apple.mpegurl')) {
       console.log('Playing stream via native WebKit/Apple HLS:', playableUrl);
       videoPlayer.src = playableUrl;
       videoPlayer.load();
       videoPlayer.play().catch(() => {});
+      if (isHdhubStream && appState.currentMedia) {
+        syncHdhubMediaInfo(appState.currentMedia, appState.currentEpisode, playableUrl);
+      }
       if (loader) loader.classList.remove('active');
       if (typeof hideConnectingLoader === 'function') hideConnectingLoader(true);
       return;
@@ -7742,16 +8082,21 @@ function updateQualityDisplay(quality) {
 
 function renderDynamicQualityButtons(qualities, activeQuality) {
   const list = Array.isArray(qualities) ? qualities : [];
-  const curNum = parseInt(activeQuality || appState.currentQuality || '480', 10) || 480;
+  const isAutoActive = String(activeQuality || appState.currentQuality || '').toLowerCase() === 'auto';
+  const curNum = isAutoActive ? -1 : (parseInt(activeQuality || appState.currentQuality || '480', 10) || 480);
   const normalized = [];
   const seen = new Set();
   for (const q of list) {
     const resNum = parseInt(typeof q === 'object' ? (q.resolution || q.quality || q.label) : q, 10);
     if (!resNum || seen.has(resNum)) continue;
     seen.add(resNum);
-    const sizeMb = (typeof q === 'object' && q.size) ? ` (${(Number(q.size) / (1024 * 1024)).toFixed(0)} MB)` : '';
+    let sizeSuffix = '';
+    if (typeof q === 'object') {
+      if (q.sizeText) sizeSuffix = ` (${q.sizeText.replace(/^~/, '')})`;
+      else if (q.size) sizeSuffix = ` (${(Number(q.size) / (1024 * 1024)).toFixed(0)} MB)`;
+    }
     const tag = resNum >= 2160 ? '4K' : (resNum >= 1080 ? 'FHD' : (resNum >= 720 ? 'HD' : 'SD'));
-    normalized.push({ resNum, label: `${resNum}P ${tag}${sizeMb}`, shortLabel: `${resNum}P ${tag}` });
+    normalized.push({ resNum, label: `${resNum}P ${tag}${sizeSuffix}`, shortLabel: `${resNum}P ${tag}` });
   }
   normalized.sort((a, b) => a.resNum - b.resNum);
   if (normalized.length === 0) return;
@@ -7764,8 +8109,9 @@ function renderDynamicQualityButtons(qualities, activeQuality) {
         ${q.resNum === curNum ? '<i class="fa-solid fa-check" style="color: #00f2fe; font-size: 13px; margin-left: 8px;"></i>' : ''}
       </button>
     `).join('') + `
-      <button class="ls-speed-option" data-quality="auto" onclick="setLandscapeQuality('Auto')">
+      <button class="ls-speed-option ${isAutoActive ? 'active' : ''}" data-quality="auto" onclick="setLandscapeQuality('Auto')">
         <span>Auto</span>
+        ${isAutoActive ? '<i class="fa-solid fa-check" style="color: #00f2fe; font-size: 13px; margin-left: 8px;"></i>' : ''}
       </button>
     `;
   }
@@ -7778,12 +8124,13 @@ function renderDynamicQualityButtons(qualities, activeQuality) {
         ${q.resNum === curNum ? '<i class="fa-solid fa-check" style="color: #00d26a; margin-left: auto;"></i>' : ''}
       </button>
     `).join('') + `
-      <button class="sheet-option-btn" data-q="0" onclick="selectVideoQuality('Auto')">
+      <button class="sheet-option-btn ${isAutoActive ? 'selected' : ''}" data-q="0" onclick="selectVideoQuality('Auto')">
         <span>Auto (Adaptive)</span>
+        ${isAutoActive ? '<i class="fa-solid fa-check" style="color: #00d26a; margin-left: auto;"></i>' : ''}
       </button>
     `;
   }
-  updateQualityDisplay(activeQuality || appState.currentQuality || '480p');
+  updateQualityDisplay(activeQuality || appState.currentQuality || `${normalized[0].resNum}p`);
 }
 window.renderDynamicQualityButtons = renderDynamicQualityButtons;
 
@@ -12304,30 +12651,6 @@ async function handleCommentSubmit(event) {
 
   const notice = document.getElementById('commentLoginNotice');
   if (!currentUser) {
-    if (notice) notice.style.display = 'flex';
-    showToast('Please sign in with Google to post comments 🔐');
-    triggerGoogleLogin();
-    return;
-  }
-
-  if (notice) notice.style.display = 'none';
-
-  if (!appState.currentMedia) {
-    showToast('No active movie or series selected');
-    return;
-  }
-
-  const textInput = document.getElementById('commentTextInput');
-  const commentText = textInput ? textInput.value.trim() : '';
-
-  if (!commentText && !selectedCommentImageData) {
-    showToast('Please write a comment or attach a picture ✍️');
-    return;
-  }
-
-  const sendBtn = document.getElementById('commentSendBtn');
-  if (sendBtn) {
-    sendBtn.disabled = true;
     sendBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
   }
 
@@ -12565,16 +12888,101 @@ function switchBatchQuality(quality) {
 }
 window.switchBatchQuality = switchBatchQuality;
 
+function renderDownloadQualityTabs(media) {
+  const container = document.getElementById('dlQualityTabs');
+  if (!container) return;
+
+  const isHdhub = isHdhub4uMedia(media);
+  let tabs = [];
+  if (isHdhub) {
+    const rawQuals = (Array.isArray(appState.availableQualities) && appState.availableQualities.length > 0)
+      ? appState.availableQualities
+      : ((Array.isArray(media?._episodesInfo) && media._episodesInfo[0]?.qualities?.length > 0)
+        ? media._episodesInfo[0].qualities
+        : (Array.isArray(media?.qualityDetails) && media.qualityDetails.length > 0
+          ? media.qualityDetails
+          : (Array.isArray(media?.qualities) && media.qualities.length > 0 ? media.qualities : [360, 720, 1080])));
+
+    const seen = new Set();
+    for (const q of rawQuals) {
+      const resNum = parseInt(typeof q === 'object' ? (q.resolution || q.quality || q.label) : q, 10);
+      if (!resNum || seen.has(resNum)) continue;
+      seen.add(resNum);
+      const qKey = `${resNum}P`;
+      const sizeStr = (typeof q === 'object' && q.sizeText) ? q.sizeText.replace(/^~/, '') : (resNum >= 1080 ? 'Crisp' : (resNum >= 720 ? 'Standard' : 'Data Saver'));
+      const iconHtml = resNum >= 1080
+        ? '<i class="fa-solid fa-crown" style="color: #a855f7;"></i>'
+        : (resNum >= 720
+          ? '<i class="fa-solid fa-film" style="color: #00f2fe;"></i>'
+          : '<i class="fa-solid fa-bolt" style="color: #f59e0b;"></i>');
+      const tag = resNum >= 2160 ? '4K' : (resNum >= 1080 ? 'FHD' : (resNum >= 720 ? 'HD' : 'SD'));
+      tabs.push({ resNum, qKey, label: `${qKey} ${tag}`, sub: sizeStr, iconHtml });
+    }
+    tabs.sort((a, b) => a.resNum - b.resNum);
+  }
+
+  if (tabs.length === 0) {
+    tabs = [
+      { resNum: 480, qKey: '480P', label: '480P SD', sub: 'Data Saver', iconHtml: '<i class="fa-solid fa-bolt" style="color: #f59e0b;"></i>' },
+      { resNum: 720, qKey: '720P', label: '720P HD', sub: 'Standard', iconHtml: '<i class="fa-solid fa-film" style="color: #00f2fe;"></i>' },
+      { resNum: 1080, qKey: '1080P', label: '1080P FHD', sub: 'Crisp', iconHtml: '<i class="fa-solid fa-crown" style="color: #a855f7;"></i>' }
+    ];
+  }
+
+  if (!tabs.some(t => t.qKey === currentDownloadQuality)) {
+    currentDownloadQuality = tabs[0].qKey;
+  }
+
+  container.innerHTML = tabs.map(t => `
+    <button type="button" class="dl-q-tab ${t.qKey === currentDownloadQuality ? 'active' : ''}" data-quality="${t.qKey}" onclick="switchBatchQuality('${t.qKey}')">
+      ${t.iconHtml} ${t.label} <span class="dl-tab-sub">${t.sub}</span>
+    </button>
+  `).join('');
+}
+
 async function fetchExactEpisodesSizes(media, seasonNum) {
   if (!media) return;
-  const sId = media.subjectId || media.mbSubjectId || (media.id && media.id.startsWith('mb-s-') ? media.id.replace('mb-s-', '') : null) || (media.id && media.id.startsWith('mb-m-') ? media.id.replace('mb-m-', '').replace(/-hindi$/, '') : null) || '';
-  const dPath = media.detailPath || media.mbDetailPath || '';
-  if (!sId) return;
-
   const isSeries = media.type === 'series' || (media.episodes && media.episodes.length > 0) || (media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-')) || (media.id && media.id.startsWith('kmdl-s-'));
   const seParam = isSeries ? (seasonNum || 1) : 0;
   const typeParam = isSeries ? '' : '&type=movie';
-  const apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.duckdns.org');
+  let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+  if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
+
+  if (isHdhub4uMedia(media)) {
+    const { imdb } = extractHdhubParams(media, appState.currentEpisode);
+    if (!imdb) return;
+    const cacheKey = `${imdb}_s${seParam}`;
+    media._hdhubDlInfoCache = media._hdhubDlInfoCache || {};
+    if (media._hdhubDlInfoCache[cacheKey]) {
+      media._episodesInfo = media._hdhubDlInfoCache[cacheKey];
+      renderDownloadQualityTabs(media);
+      return;
+    }
+    const seasonEps = isSeries && typeof getActiveSeasonEpisodes === 'function' ? (getActiveSeasonEpisodes(media) || []) : [];
+    const epNums = isSeries ? seasonEps.map((e, i) => e?.episode ?? e?.episodeNumber ?? e?.number ?? (i + 1)).filter(Boolean).join(',') : '';
+    try {
+      const res = await fetch(`${apiBase}/api/hdhub4u/episodes-info?imdb=${encodeURIComponent(imdb)}&se=${seParam}${epNums ? `&eps=${encodeURIComponent(epNums)}` : ''}${typeParam}&_t=${Date.now()}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data && data.ok && Array.isArray(data.episodes) && data.episodes.length > 0) {
+        media._hdhubDlInfoCache[cacheKey] = data.episodes;
+        media._episodesInfo = data.episodes;
+        renderDownloadQualityTabs(media);
+        if (typeof window.filterDownloadEpisodesModal === 'function') {
+          window.filterDownloadEpisodesModal();
+        } else {
+          renderBatchEpisodesList(seasonNum);
+        }
+      }
+    } catch (err) {
+      console.warn('HDHub4u fetchExactEpisodesSizes error:', err.message);
+    }
+    return;
+  }
+
+  const sId = media.subjectId || media.mbSubjectId || (media.id && media.id.startsWith('mb-s-') ? media.id.replace('mb-s-', '') : null) || (media.id && media.id.startsWith('mb-m-') ? media.id.replace('mb-m-', '').replace(/-hindi$/, '') : null) || '';
+  const dPath = media.detailPath || media.mbDetailPath || '';
+  if (!sId) return;
 
   try {
     const res = await fetch(`${apiBase}/api/moviebox/episodes-info?id=${encodeURIComponent(sId)}&path=${encodeURIComponent(dPath)}&se=${seParam}${typeParam}&_t=${Date.now()}`);
@@ -12852,8 +13260,18 @@ function triggerDownload() {
   let activeTitle = media.title;
   let activePoster = media.poster || 'assets/fobs_logo.png';
 
-  // Default to 480P Data Saver
-  currentDownloadQuality = currentDownloadQuality || '480P';
+  // Default to lowest available quality (e.g. 360P for HDHub4u, 480P for MovieBox)
+  if (isHdhub4uMedia(media)) {
+    const availQ = Array.isArray(appState.availableQualities) && appState.availableQualities.length > 0
+      ? [...appState.availableQualities].sort((a, b) => a.resolution - b.resolution)
+      : (Array.isArray(media.qualityDetails) && media.qualityDetails.length > 0
+        ? [...media.qualityDetails].sort((a, b) => a.resolution - b.resolution)
+        : [{ resolution: 360 }]);
+    currentDownloadQuality = `${availQ[0].resolution}P`;
+  } else {
+    currentDownloadQuality = '480P';
+  }
+  renderDownloadQualityTabs(media);
 
   const modal = document.getElementById('downloadOptionsModal');
   const headerTitle = document.getElementById('dlModalHeaderTitle');
@@ -12997,18 +13415,23 @@ function confirmBatchDownload() {
     const seNum = batchState.season || appState.currentSeason || 1;
     const approxMb = targetResNum >= 1080 ? 520 : (targetResNum >= 720 ? 280 : 140);
 
+    const isHdhub = isHdhub4uMedia(media);
+    const hdhubMeta = isHdhub ? extractHdhubParams(media, appState.currentEpisode) : null;
+
     selectedIndices.forEach(idx => {
       const ep = batchState.episodes[idx];
       const epNum = ep ? (ep.episode ?? ep.episodeNumber ?? ep.number ?? (idx + 1)) : (idx + 1);
       const epTitle = ep?.title ? `${media.title} - ${ep.title}` : `${media.title} - S${seNum} Ep ${epNum}`;
-      const epPoster = ep?.stillPath || media.poster || 'assets/fobs_logo.png';
+      const epPoster = ep?.stillPath || ep?.thumbnail || media.poster || 'assets/fobs_logo.png';
       const taskId = `dl_${subjectId || media.id}_s${seNum}_e${epNum}_${currentDownloadQuality}`;
       const epRealSize = ep?.realSizeText || getEpisodeEstimatedSize(currentDownloadQuality, ep, idx);
       const epRealBytes = ep?.realSizeBytes || 0;
       const epRealQuality = ep?.realQuality || currentDownloadQuality;
 
-      // Construct server stream URL with STRICT resolution matching
-      const downloadEndpointUrl = `/api/moviebox/stream?id=${encodeURIComponent(subjectId)}&path=${encodeURIComponent(detailPath)}&se=${seNum}&ep=${epNum}&q=${targetResNum}`;
+      const safeTitleParam = encodeURIComponent((epTitle || 'video').replace(/[^a-zA-Z0-9_\-\u0980-\u09FF ]/g, '_'));
+      const downloadEndpointUrl = isHdhub && hdhubMeta?.imdb
+        ? `/api/hdhub4u/download?imdb=${encodeURIComponent(hdhubMeta.imdb)}&se=${seNum}&ep=${epNum}&q=${targetResNum}&lang=${encodeURIComponent(hdhubMeta.lang || 'hi')}&title=${safeTitleParam}`
+        : `/api/moviebox/stream?id=${encodeURIComponent(subjectId)}&path=${encodeURIComponent(detailPath)}&se=${seNum}&ep=${epNum}&q=${targetResNum}`;
 
       fobsDownloadQueue.enqueue({
         id: taskId,
@@ -13056,7 +13479,12 @@ function confirmBatchDownload() {
   const realBytes = ep?.realSizeBytes || 0;
   const realQuality = ep?.realQuality || currentDownloadQuality;
   const taskId = `dl_${subjectId || media.id}_movie_${realQuality}`;
-  const downloadEndpointUrl = `/api/moviebox/stream?id=${encodeURIComponent(subjectId)}&path=${encodeURIComponent(detailPath)}&se=0&ep=0&q=${targetResNum}`;
+  const isHdhubMovie = isHdhub4uMedia(media);
+  const hdhubMovieMeta = isHdhubMovie ? extractHdhubParams(media, null) : null;
+  const safeMovieTitleParam = encodeURIComponent((movieTitle || 'video').replace(/[^a-zA-Z0-9_\-\u0980-\u09FF ]/g, '_'));
+  const downloadEndpointUrl = isHdhubMovie && hdhubMovieMeta?.imdb
+    ? `/api/hdhub4u/download?imdb=${encodeURIComponent(hdhubMovieMeta.imdb)}&se=0&ep=0&q=${targetResNum}&lang=${encodeURIComponent(hdhubMovieMeta.lang || 'hi')}&title=${safeMovieTitleParam}`
+    : `/api/moviebox/stream?id=${encodeURIComponent(subjectId)}&path=${encodeURIComponent(detailPath)}&se=0&ep=0&q=${targetResNum}`;
 
   fobsDownloadQueue.enqueue({
     id: taskId,
@@ -13333,7 +13761,7 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
     if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
 
     let proxiedDownloadUrl;
-    if (url.includes('/api/download')) {
+    if (url.includes('/api/download') || url.includes('/api/hdhub4u/download')) {
       // Already an /api/download endpoint: DO NOT re-wrap inside ?url= to prevent recursive proxy loops!
       proxiedDownloadUrl = url.startsWith('http') ? url : `${apiBase}${url.startsWith('/') ? '' : '/'}${url}`;
       if (!proxiedDownloadUrl.includes('title=')) {
@@ -14876,23 +15304,45 @@ function renderAudioTrackOptions(media) {
     return curVariant !== 'original' ? /orig|korean|english|japanese/i.test(a) : /hindi|bangla/i.test(a);
   });
 
+  // 0. Priority: Live HLS Multi-Audio Tracks / HDHub4u Audio Tracks
+  const hlsOpts = (Array.isArray(appState.hlsAudioOptions) && appState.hlsAudioOptions.length > 0)
+    ? appState.hlsAudioOptions.map(o => o.label)
+    : [];
+  const cachedHdhubTracks = (Array.isArray(media._hdhubAudioTracks) && media._hdhubAudioTracks.length > 0)
+    ? media._hdhubAudioTracks
+    : (Array.isArray(media._hdhubInfoCache?.audioTracks) ? media._hdhubInfoCache.audioTracks.map(a => a.name || a.label) : []);
+
   let tracks = [];
   const audiosArr = Array.isArray(media.audioTracks) ? media.audioTracks : (Array.isArray(media.audios) ? media.audios : []);
-  if (dynamicTracks.length > 1) {
+  if (hlsOpts.length > 0) {
+    tracks = [...hlsOpts];
+  } else if (cachedHdhubTracks.length > 0) {
+    tracks = [...cachedHdhubTracks];
+  } else if (dynamicTracks.length > 1) {
     tracks = dynamicTracks;
   } else if (hasMultiAudioServers || hasEpMultiServers) {
     tracks = ['Hindi dub', 'Original audio'];
   } else if (audiosArr.length > 1) {
-    tracks = audiosArr.map(t => /bangla|bengali/i.test(t) ? 'Bangla dub' : (/hindi/i.test(t) ? 'Hindi dub' : (/orig/i.test(t) ? 'Original audio' : t)));
+    tracks = isHdhub4uMedia(media)
+      ? audiosArr.map(t => String(t).replace(/\s*\(5\.1\)/gi, '').trim())
+      : audiosArr.map(t => /bangla|bengali/i.test(t) ? 'Bangla dub' : (/hindi/i.test(t) ? 'Hindi dub' : (/orig/i.test(t) ? 'Original audio' : t)));
   } else {
     tracks = [currentTrackLabel];
   }
 
   // Remove duplicates
-  tracks = [...new Set(tracks)];
+  tracks = [...new Set(tracks.filter(Boolean))];
 
-  // Default track selection: always respect current media's language first!
-  appState.currentAudioTrack = tracks.includes(currentTrackLabel) ? currentTrackLabel : (tracks[0] || currentTrackLabel);
+  // Default track selection: preserve active HLS / user-chosen audio track if present in tracks
+  if (appState.currentAudioTrack && tracks.includes(appState.currentAudioTrack)) {
+    // keep current active HLS/user track
+  } else if (hlsOpts.length > 0 || cachedHdhubTracks.length > 0 || isHdhub4uMedia(media)) {
+    const preferHindi = curVariant === 'hindi' || media.isHindi;
+    const hiMatch = tracks.find(t => /hindi/i.test(t));
+    appState.currentAudioTrack = (preferHindi && hiMatch) ? hiMatch : (tracks[0] || currentTrackLabel);
+  } else {
+    appState.currentAudioTrack = tracks.includes(currentTrackLabel) ? currentTrackLabel : (tracks[0] || currentTrackLabel);
+  }
 
   // 1. Update Dub Selector Text (Portrait)
   const dubText = document.getElementById('currentDubText');
@@ -14978,6 +15428,58 @@ function switchAudioTrack(lang) {
 
   const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-'));
 
+  // 0. Instant Live In-Player HLS Audio Switch (Multi-Audio HLS streams e.g. HDHub4u)
+  if (window.activeHlsPlayer && Array.isArray(window.activeHlsPlayer.audioTracks) && window.activeHlsPlayer.audioTracks.length > 0) {
+    const cleanTarget = String(lang || '').replace(/\s*dub(bed)?|\s*audio/gi, '').trim().toLowerCase();
+    const targetCode = mapLangLabelToHdhubCode(lang);
+    const opts = Array.isArray(appState.hlsAudioOptions) ? appState.hlsAudioOptions : [];
+    let matchedOpt = opts.find(o => o.label.toLowerCase() === cleanTarget || o.label.toLowerCase() === String(lang || '').toLowerCase());
+    if (!matchedOpt) {
+      matchedOpt = opts.find(o => o.lang === targetCode);
+    }
+    if (matchedOpt && matchedOpt.trackId !== undefined) {
+      try {
+        window.activeHlsPlayer.audioTrack = matchedOpt.trackId;
+      } catch (_) {}
+      appState.currentAudioTrack = matchedOpt.label;
+      appState.userSelectedAudioLang = matchedOpt.label;
+      if (dubText) dubText.innerText = matchedOpt.label;
+      document.querySelectorAll('#languageOptionsList .sheet-option-btn').forEach(btn => {
+        btn.classList.toggle('selected', btn.innerText.toLowerCase().includes(matchedOpt.label.toLowerCase()));
+      });
+      document.querySelectorAll('#lsAudioOptionsList .ls-lang-item').forEach(item => {
+        const isTarget = item.querySelector('span')?.innerText.toLowerCase().includes(matchedOpt.label.toLowerCase());
+        item.classList.toggle('active', Boolean(isTarget));
+        const check = item.querySelector('.ls-check-icon');
+        if (check) check.classList.toggle('hidden', !isTarget);
+      });
+      if (videoPlayer) {
+        setTimeout(() => {
+          if (videoPlayer) {
+            videoPlayer._ignoreErrors = false;
+            videoPlayer._isChangingTrack = false;
+            videoPlayer.play().catch(() => {});
+          }
+        }, 120);
+      }
+      showToast(`🔄 Audio switched to: ${matchedOpt.label} 🎧`);
+      return;
+    }
+  }
+
+  // 0b. Native WebKit/Safari HLS audio language switch via query parameter
+  const activeUrlSrc = videoPlayer?.currentSrc || videoPlayer?.src || appState.currentStreamUrl || '';
+  if (isHdhub4uMedia(media, activeUrlSrc) && activeUrlSrc.includes('/api/hdhub4u/stream')) {
+    const code = mapLangLabelToHdhubCode(lang);
+    appState.userSelectedAudioLang = lang;
+    const nextUrl = activeUrlSrc.includes('lang=')
+      ? activeUrlSrc.replace(/([?&])lang=[^&#]*/i, `$1lang=${encodeURIComponent(code)}`)
+      : `${activeUrlSrc}${activeUrlSrc.includes('?') ? '&' : '?'}lang=${encodeURIComponent(code)}`;
+    playStreamUrl(nextUrl, null, curTime);
+    showToast(`🔄 Audio switched to: ${lang} 🎧`);
+    return;
+  }
+
   // 1. Check for paired media item in catalog (Works seamlessly for BOTH Movies and Series!)
   const pairedItem = findPairedMedia(media, lang);
   if (pairedItem) {
@@ -15047,18 +15549,22 @@ function openQualitySheet() {
   const container = document.getElementById('qualityOptionsList');
   if (container) {
     const avail = appState.availableQualities || [];
+    if (avail.length > 0 && typeof renderDynamicQualityButtons === 'function') {
+      renderDynamicQualityButtons(avail, appState.currentQuality || `${avail[0].resolution}p`);
+    }
     const availResSet = new Set(avail.map(q => parseInt(q.resolution, 10)).filter(n => !isNaN(n) && n > 0));
 
     const buttons = container.querySelectorAll('.sheet-option-btn');
     buttons.forEach(btn => {
       const qVal = parseInt(btn.getAttribute('data-q') || '', 10);
       if (availResSet.size > 0 && qVal > 0) {
-        const isAvail = availResSet.has(qVal) || (qVal === 480 && availResSet.has(360));
+        const isAvail = availResSet.has(qVal) || (qVal === 480 && availResSet.has(360) && !availResSet.has(480) && avail.some(x => x.resolution === 480));
         btn.style.display = isAvail ? 'flex' : 'none';
       } else {
         btn.style.display = 'flex';
       }
-      const curQ = parseInt(appState.currentQuality || '480', 10);
+      const isAutoCur = String(appState.currentQuality || '').toLowerCase() === 'auto';
+      const curQ = isAutoCur ? 0 : (parseInt(appState.currentQuality || '480', 10) || 480);
       btn.classList.toggle('selected', qVal === curQ);
     });
   }
@@ -15100,13 +15606,17 @@ function selectVideoQuality(quality, isAuto = false) {
     return;
   }
 
-  const targetQ = (quality || '480p').toLowerCase();
-  const targetResNum = parseInt(targetQ, 10) || (targetQ === 'auto' ? 480 : 720);
+  const targetQ = String(quality || '480p').toLowerCase();
+  const isTargetAuto = isAuto || targetQ === 'auto';
+  const targetResNum = isTargetAuto ? 0 : (parseInt(targetQ, 10) || 480);
   appState.userExplicitQuality = true;
-  appState.selectedQuality = `${targetResNum}p`;
-  appState.currentQuality = `${targetResNum}p`;
+  appState.selectedQuality = isTargetAuto ? 'Auto' : `${targetResNum}p`;
+  appState.currentQuality = isTargetAuto ? 'Auto' : `${targetResNum}p`;
 
-  updateQualityDisplay(`${targetResNum}p`);
+  updateQualityDisplay(appState.currentQuality);
+  if (Array.isArray(appState.availableQualities) && appState.availableQualities.length > 0 && typeof renderDynamicQualityButtons === 'function') {
+    renderDynamicQualityButtons(appState.availableQualities, appState.currentQuality);
+  }
 
   const overlay = document.getElementById('qualitySheetOverlay');
   if (overlay) {
@@ -15115,7 +15625,11 @@ function selectVideoQuality(quality, isAuto = false) {
   }
 
   if (!isAuto && typeof showToast === 'function') {
-    showToast(`Quality set to ${targetResNum}p ${targetResNum >= 1080 ? 'FHD' : targetResNum >= 720 ? 'HD' : 'SD'}`);
+    if (isTargetAuto) {
+      showToast('Quality set to Auto (Adaptive)');
+    } else {
+      showToast(`Quality set to ${targetResNum}p ${targetResNum >= 2160 ? '4K' : targetResNum >= 1080 ? 'FHD' : targetResNum >= 720 ? 'HD' : 'SD'}`);
+    }
   }
 
   // Switch stream URL while preserving current video playback timestamp
@@ -15131,17 +15645,30 @@ function selectVideoQuality(quality, isAuto = false) {
 
   // Instant HLS Quality Switch if activeHlsPlayer has levels
   if (window.activeHlsPlayer && Array.isArray(window.activeHlsPlayer.levels) && window.activeHlsPlayer.levels.length > 0) {
-    if (isAuto || targetQ === 'auto') {
+    if (isTargetAuto) {
       window.activeHlsPlayer.currentLevel = -1;
       return;
     }
     let bestIdx = 0;
     let bestDiff = 99999;
     window.activeHlsPlayer.levels.forEach((lv, i) => {
-      const diff = Math.abs((lv.height || 0) - targetResNum);
+      const normRes = normalizeHlsResolution(lv);
+      const diff = Math.abs(normRes - targetResNum);
       if (diff < bestDiff) { bestDiff = diff; bestIdx = i; }
     });
     window.activeHlsPlayer.currentLevel = bestIdx;
+    return;
+  }
+
+  // Native WebKit/Apple HLS fallback for HDHub4u when HLS.js is not used
+  const curStream = videoPlayer.currentSrc || videoPlayer.src || appState.currentStreamUrl || '';
+  if (isHdhub4uMedia(currentMedia, curStream) && curStream.includes('/api/hdhub4u/stream')) {
+    const clean = curStream.replace(/([?&])(q|single)=[^&#]*/gi, '').replace(/[?&]$/, '');
+    const nextUrl = isTargetAuto
+      ? clean
+      : `${clean}${clean.includes('?') ? '&' : '?'}q=${targetResNum}&single=1`;
+    const seekPos = videoPlayer.currentTime || 0;
+    playStreamUrl(nextUrl, null, seekPos);
     return;
   }
 

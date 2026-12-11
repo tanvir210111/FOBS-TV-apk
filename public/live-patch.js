@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.6.9 - HDHub4u TV HLS Support + Smart TV Lock + PC UX + Poll + Direct Message
+// FOBS TV Live OTA Patch v3.7.0 - HDHub4u TV Multi-Quality (Lowest Default) + Multi-Audio + Dynamic Download + Smart TV Lock
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.6.9';
+  window.FOBS_LIVE_PATCH_VERSION = '3.7.0';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -767,7 +767,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.6.9';
+  window.FOBS_LIVE_PATCH_VERSION = '3.7.0';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -3710,6 +3710,9 @@
     if (typeof origRenderAudio === 'function') {
       window.renderAudioTrackOptions = function (media) {
         if (!media || media.type === 'liveTv') return origRenderAudio.apply(this, arguments);
+        if (media.source === 'hdhub4u' || String(media.id || '').startsWith('hdhub-') || String(media.streamUrl || '').includes('/api/hdhub4u/')) {
+          return origRenderAudio.apply(this, arguments);
+        }
         const curVar = getVariant(media);
         const curLbl = curVar === 'bangla' ? 'Bangla dub' : (curVar === 'urdu' ? 'Urdu dub' : (curVar === 'hindi' ? 'Hindi dub' : 'Original audio'));
         const dyn = [curLbl];
@@ -4030,4 +4033,128 @@
 
     setTimeout(checkUserNotificationsAndUpdates, 2800);
   }
+})();
+
+// HDHub4u TV Dynamic Multi-Quality, Lowest Default, Multi-Audio & Dynamic Download OTA (v3.7.0)
+(function () {
+  if (typeof window === 'undefined' || window._fobsHdhubOtaV370) return;
+  window._fobsHdhubOtaV370 = true;
+
+  function isHdhubItem(m, u) {
+    const s = String(u || m?.streamUrl || m?.directStreamUrl || (Array.isArray(m?.servers) ? m.servers[0]?.url : '') || '');
+    return Boolean(m?.source === 'hdhub4u' || (m?.id && String(m.id).startsWith('hdhub-')) || s.includes('/api/hdhub4u/'));
+  }
+
+  function normRes(lv) {
+    const sid = String(lv?.attrs?.['STABLE-VARIANT-ID'] || lv?.name || '');
+    const sidM = sid.match(/\b(2160|1080|720|480|360)\b/);
+    if (sidM) return parseInt(sidM[1], 10);
+    const w = parseInt(lv?.width || 0, 10) || 0;
+    const h = parseInt(lv?.height || 0, 10) || 0;
+    if (w >= 3600 || h >= 2000) return 2160;
+    if (w >= 1800 || h >= 1000) return 1080;
+    if (w >= 1200 || h >= 680) return 720;
+    if (w >= 800 || h >= 440) return 480;
+    if (w >= 500 || h >= 320) return 360;
+    return h || 360;
+  }
+
+  function applyApkOtaHooks() {
+    if (typeof window.isHdhub4uMedia === 'function') return;
+
+    const origPlayStreamUrl = window.playStreamUrl;
+    if (typeof origPlayStreamUrl === 'function' && !origPlayStreamUrl._hdhubV370) {
+      window.playStreamUrl = function (url) {
+        const res = origPlayStreamUrl.apply(this, arguments);
+        const u = String(url || '');
+        if (u.includes('/api/hdhub4u/') && window.activeHlsPlayer && window.Hls) {
+          const hls = window.activeHlsPlayer;
+          hls.startLevel = 0;
+          const syncHls = () => {
+            const st = window.appState || {};
+            if (Array.isArray(hls.levels) && hls.levels.length > 0) {
+              const seen = new Set();
+              const qList = hls.levels.map((lv, idx) => ({
+                resolution: normRes(lv),
+                label: `${normRes(lv)}p`,
+                hlsLevel: idx,
+                url: u
+              })).filter(x => { if (seen.has(x.resolution)) return false; seen.add(x.resolution); return true; })
+                .sort((a, b) => a.resolution - b.resolution);
+              st.availableQualities = qList;
+              if (!st.userExplicitQuality && qList[0]) {
+                hls.currentLevel = qList[0].hlsLevel;
+                st.currentQuality = qList[0].label;
+              }
+              if (typeof window.renderDynamicQualityButtons === 'function') {
+                window.renderDynamicQualityButtons(qList, st.currentQuality);
+              }
+            }
+            if (Array.isArray(hls.audioTracks) && hls.audioTracks.length > 0) {
+              const map = new Map();
+              hls.audioTracks.forEach((t, idx) => {
+                const nm = String(t.name || t.lang || `Audio ${idx + 1}`).replace(/\s*\(5\.1\)/gi, '').trim();
+                const isSur = /5\.1/i.test(String(t.name || ''));
+                const id = (t.id !== undefined) ? t.id : idx;
+                const k = nm.toLowerCase();
+                if (!map.has(k) || (map.get(k).isSur && !isSur)) {
+                  map.set(k, { label: nm, lang: String(t.lang || '').toLowerCase(), trackId: id, isSur, default: !!t.default });
+                }
+              });
+              st.hlsAudioOptions = Array.from(map.values());
+              const hi = st.hlsAudioOptions.find(o => o.lang === 'hi' || /hindi/i.test(o.label));
+              const chosen = (st.currentMedia?.isHindi && hi) ? hi : (st.hlsAudioOptions.find(o => o.default) || st.hlsAudioOptions[0]);
+              if (chosen) {
+                try { hls.audioTrack = chosen.trackId; } catch (_) {}
+                st.currentAudioTrack = chosen.label;
+              }
+              if (typeof window.renderAudioTrackOptions === 'function' && st.currentMedia) {
+                st.currentMedia._hdhubAudioTracks = st.hlsAudioOptions.map(o => o.label);
+                window.renderAudioTrackOptions(st.currentMedia);
+              }
+            }
+          };
+          hls.on(window.Hls.Events.MANIFEST_PARSED, syncHls);
+          hls.on(window.Hls.Events.AUDIO_TRACKS_UPDATED, syncHls);
+        }
+        return res;
+      };
+      window.playStreamUrl._hdhubV370 = true;
+    }
+
+    const origSelectQ = window.selectVideoQuality;
+    if (typeof origSelectQ === 'function' && !origSelectQ._hdhubV370) {
+      window.selectVideoQuality = function (quality, isAuto) {
+        const st = window.appState || {};
+        if (window.activeHlsPlayer && Array.isArray(window.activeHlsPlayer.levels) && isHdhubItem(st.currentMedia)) {
+          const targetQ = String(quality || '').toLowerCase();
+          if (isAuto || targetQ === 'auto') {
+            window.activeHlsPlayer.currentLevel = -1;
+            st.currentQuality = 'Auto';
+          } else {
+            const tNum = parseInt(targetQ, 10) || 360;
+            let bestIdx = 0, bestDiff = 99999;
+            window.activeHlsPlayer.levels.forEach((lv, i) => {
+              const d = Math.abs(normRes(lv) - tNum);
+              if (d < bestDiff) { bestDiff = d; bestIdx = i; }
+            });
+            window.activeHlsPlayer.currentLevel = bestIdx;
+            st.currentQuality = `${tNum}p`;
+            st.selectedQuality = `${tNum}p`;
+            st.userExplicitQuality = true;
+          }
+          if (typeof window.renderDynamicQualityButtons === 'function' && st.availableQualities) {
+            window.renderDynamicQualityButtons(st.availableQualities, st.currentQuality);
+          }
+          const ov = document.getElementById('qualitySheetOverlay');
+          if (ov) { ov.classList.remove('open'); ov.style.setProperty('display', 'none', 'important'); }
+          return;
+        }
+        return origSelectQ.apply(this, arguments);
+      };
+      window.selectVideoQuality._hdhubV370 = true;
+    }
+  }
+
+  setTimeout(applyApkOtaHooks, 400);
 })();

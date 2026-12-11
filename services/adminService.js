@@ -6355,7 +6355,13 @@ class AdminService {
         dubLanguage: audioLangLabel,
         isHindi,
         hasBanglaSub: isBangla,
-        audioTracks: item.isMultiAudio ? ['Hindi Dubbed', 'Original Audio'] : [audioLangLabel],
+        audioTracks: (Array.isArray(item.audioTracks) && item.audioTracks.length > 0)
+          ? item.audioTracks
+          : (Array.isArray(item.langLabels) && item.langLabels.length > 0
+            ? item.langLabels
+            : (item.isMultiAudio ? ['Hindi Dubbed', 'Original Audio'] : [audioLangLabel])),
+        qualities: Array.isArray(item.qualities) && item.qualities.length > 0 ? item.qualities : ['360p', '720p', '1080p'],
+        qualityDetails: Array.isArray(item.qualityDetails) ? item.qualityDetails : [],
         selectedAudio: audioLangLabel,
         badgeLeft: item.resolution || '1080p FHD',
         badgeRight: isBangla ? 'Bangla Sub' : (isHindi ? 'Hindi Dub' : 'Original'),
@@ -6420,7 +6426,13 @@ class AdminService {
       dubLanguage: audioLangLabel,
       isHindi,
       hasBanglaSub: isBangla,
-      audioTracks: item.isMultiAudio ? ['Hindi Dubbed', 'Original Audio'] : [audioLangLabel],
+      audioTracks: (Array.isArray(item.audioTracks) && item.audioTracks.length > 0)
+        ? item.audioTracks
+        : (Array.isArray(item.langLabels) && item.langLabels.length > 0
+          ? item.langLabels
+          : (item.isMultiAudio ? ['Hindi Dubbed', 'Original Audio'] : [audioLangLabel])),
+      qualities: Array.isArray(item.qualities) && item.qualities.length > 0 ? item.qualities : ['360p', '720p', '1080p'],
+      qualityDetails: Array.isArray(item.qualityDetails) ? item.qualityDetails : [],
       selectedAudio: audioLangLabel,
       streamUrl: primaryMovieUrl,
       directStreamUrl: primaryMovieUrl,
