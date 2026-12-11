@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.7.0 - HDHub4u TV Multi-Quality (Lowest Default) + Multi-Audio + Dynamic Download + Smart TV Lock
+// FOBS TV Live OTA Patch v3.7.1 - HDHub4u TV APK/PC Full Playback, Lowest Default, Multi-Audio & Dynamic Download + Smart TV Lock
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.7.0';
+  window.FOBS_LIVE_PATCH_VERSION = '3.7.1';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -767,7 +767,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.7.0';
+  window.FOBS_LIVE_PATCH_VERSION = '3.7.1';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -808,10 +808,8 @@
     }
   } catch (_) {}
 
-  // 1. Surgical fix for 2nd-video spinning & stuck subtitle toast (no new APK needed)
-  if (!window._fobsSecondVideoFixApplied) {
-    window._fobsSecondVideoFixApplied = true;
-
+  // 1. Surgical fix for 2nd-video spinning & stuck subtitle toast (safe across async parse timing)
+  function installSecondVideoFixHooks() {
     const cleanupPlayerState = () => {
       if (window._fobsSecondVidWatchdog) {
         clearTimeout(window._fobsSecondVidWatchdog);
@@ -841,7 +839,6 @@
       const loaderEl = document.getElementById('videoLoader');
       if (loaderEl) loaderEl.classList.remove('active');
       if (typeof window.hideConnectingLoader === 'function') window.hideConnectingLoader(true);
-      // Dismiss any stuck toast (e.g. "Loading Bangla (বাংলা) - AI Auto-Translate")
       const toast = document.getElementById('toastNotification') || document.querySelector('.toast-notification, .toast');
       if (toast && toast.textContent && toast.textContent.includes('Loading Bangla')) {
         toast.classList.remove('show', 'active');
@@ -862,13 +859,23 @@
     if (typeof window.playStreamUrl === 'function' && !window.playStreamUrl._fobsFastSwitchV2) {
       const _origPlayStream = window.playStreamUrl;
       window.playStreamUrl = async function (url) {
-        if (url && typeof url === 'string' && url.startsWith('/api/hdhub4u/')) {
+        if (url && typeof url === 'string' && url.startsWith('/api/')) {
           let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
           if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
           if (apiBase) {
             url = apiBase + url;
             arguments[0] = url;
           }
+        }
+        if (url && (String(url).includes('.m3u8') || String(url).includes('/api/hdhub4u/')) && !window.Hls) {
+          await new Promise((resolve) => {
+            const sc = document.createElement('script');
+            sc.src = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';
+            sc.onload = resolve;
+            sc.onerror = resolve;
+            setTimeout(resolve, 6000);
+            document.head.appendChild(sc);
+          });
         }
         if (window._fobsSecondVidWatchdog) {
           clearTimeout(window._fobsSecondVidWatchdog);
@@ -913,6 +920,22 @@
       };
       window.playStreamUrl._fobsFastSwitchV2 = true;
     }
+  }
+  installSecondVideoFixHooks();
+  if (typeof document !== 'undefined') {
+    document.addEventListener('DOMContentLoaded', installSecondVideoFixHooks);
+  }
+  let _svfTries = 0;
+  const _svfTimer = setInterval(() => {
+    _svfTries++;
+    installSecondVideoFixHooks();
+    if ((window.playStreamUrl && window.playStreamUrl._fobsFastSwitchV2) || _svfTries >= 30) {
+      clearInterval(_svfTimer);
+    }
+  }, 250);
+
+  if (!window._fobsSecondVideoFixApplied) {
+    window._fobsSecondVideoFixApplied = true;
 
     // 1b. Fix In-App Download Options Modal blinking up/down & ensure Downloads view sits above player
     if (!document.getElementById('fobsDlModalNoBlinkStyle')) {
@@ -4035,10 +4058,10 @@
   }
 })();
 
-// HDHub4u TV Dynamic Multi-Quality, Lowest Default, Multi-Audio & Dynamic Download OTA (v3.7.0)
+// HDHub4u TV Dynamic Multi-Quality, Lowest Default, Multi-Audio & Dynamic Download OTA (v3.7.1)
 (function () {
-  if (typeof window === 'undefined' || window._fobsHdhubOtaV370) return;
-  window._fobsHdhubOtaV370 = true;
+  if (typeof window === 'undefined' || window._fobsHdhubOtaV371) return;
+  window._fobsHdhubOtaV371 = true;
 
   function isHdhubItem(m, u) {
     const s = String(u || m?.streamUrl || m?.directStreamUrl || (Array.isArray(m?.servers) ? m.servers[0]?.url : '') || '');
@@ -4060,18 +4083,32 @@
   }
 
   function applyApkOtaHooks() {
-    if (typeof window.isHdhub4uMedia === 'function') return;
+    if (typeof window.isHdhub4uMedia === 'function') return true;
+    if (typeof window.playStreamUrl !== 'function') return false;
 
     const origPlayStreamUrl = window.playStreamUrl;
-    if (typeof origPlayStreamUrl === 'function' && !origPlayStreamUrl._hdhubV370) {
-      window.playStreamUrl = function (url) {
-        const res = origPlayStreamUrl.apply(this, arguments);
+    if (!origPlayStreamUrl._hdhubV371) {
+      window.playStreamUrl = async function (url) {
+        if (url && typeof url === 'string' && url.startsWith('/api/')) {
+          let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+          if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
+          if (apiBase) {
+            url = apiBase + url;
+            arguments[0] = url;
+          }
+        }
         const u = String(url || '');
+        const res = await origPlayStreamUrl.apply(this, arguments);
         if (u.includes('/api/hdhub4u/') && window.activeHlsPlayer && window.Hls) {
           const hls = window.activeHlsPlayer;
-          hls.startLevel = 0;
+          const st = window.appState || {};
+          if (!st.userExplicitQuality) {
+            hls.startLevel = 0;
+            hls.loadLevel = 0;
+            hls.nextLevel = 0;
+            hls.currentLevel = 0;
+          }
           const syncHls = () => {
-            const st = window.appState || {};
             if (Array.isArray(hls.levels) && hls.levels.length > 0) {
               const seen = new Set();
               const qList = hls.levels.map((lv, idx) => ({
@@ -4083,6 +4120,9 @@
                 .sort((a, b) => a.resolution - b.resolution);
               st.availableQualities = qList;
               if (!st.userExplicitQuality && qList[0]) {
+                hls.startLevel = qList[0].hlsLevel;
+                hls.nextLevel = qList[0].hlsLevel;
+                hls.loadLevel = qList[0].hlsLevel;
                 hls.currentLevel = qList[0].hlsLevel;
                 st.currentQuality = qList[0].label;
               }
@@ -4119,16 +4159,18 @@
         }
         return res;
       };
-      window.playStreamUrl._hdhubV370 = true;
+      window.playStreamUrl._hdhubV371 = true;
     }
 
     const origSelectQ = window.selectVideoQuality;
-    if (typeof origSelectQ === 'function' && !origSelectQ._hdhubV370) {
+    if (typeof origSelectQ === 'function' && !origSelectQ._hdhubV371) {
       window.selectVideoQuality = function (quality, isAuto) {
         const st = window.appState || {};
         if (window.activeHlsPlayer && Array.isArray(window.activeHlsPlayer.levels) && isHdhubItem(st.currentMedia)) {
           const targetQ = String(quality || '').toLowerCase();
           if (isAuto || targetQ === 'auto') {
+            window.activeHlsPlayer.nextLevel = -1;
+            window.activeHlsPlayer.loadLevel = -1;
             window.activeHlsPlayer.currentLevel = -1;
             st.currentQuality = 'Auto';
           } else {
@@ -4138,6 +4180,9 @@
               const d = Math.abs(normRes(lv) - tNum);
               if (d < bestDiff) { bestDiff = d; bestIdx = i; }
             });
+            window.activeHlsPlayer.startLevel = bestIdx;
+            window.activeHlsPlayer.nextLevel = bestIdx;
+            window.activeHlsPlayer.loadLevel = bestIdx;
             window.activeHlsPlayer.currentLevel = bestIdx;
             st.currentQuality = `${tNum}p`;
             st.selectedQuality = `${tNum}p`;
@@ -4152,9 +4197,43 @@
         }
         return origSelectQ.apply(this, arguments);
       };
-      window.selectVideoQuality._hdhubV370 = true;
+      window.selectVideoQuality._hdhubV371 = true;
     }
+
+    const origSwitchAudio = window.switchAudioTrack;
+    if (typeof origSwitchAudio === 'function' && !origSwitchAudio._hdhubV371) {
+      window.switchAudioTrack = function (lang) {
+        const st = window.appState || {};
+        if (window.activeHlsPlayer && Array.isArray(window.activeHlsPlayer.audioTracks) && isHdhubItem(st.currentMedia)) {
+          const cleanT = String(lang || '').replace(/\s*dub(bed)?|\s*audio/gi, '').trim().toLowerCase();
+          const opts = st.hlsAudioOptions || [];
+          const matched = opts.find(o => o.label.toLowerCase() === cleanT || o.label.toLowerCase().includes(cleanT));
+          if (matched) {
+            try { window.activeHlsPlayer.audioTrack = matched.trackId; } catch (_) {}
+            st.currentAudioTrack = matched.label;
+            const dt = document.getElementById('currentDubText');
+            if (dt) dt.innerText = matched.label;
+            document.querySelectorAll('#languageOptionsList .sheet-option-btn').forEach(b => b.classList.toggle('selected', b.innerText.toLowerCase().includes(matched.label.toLowerCase())));
+            const vp = document.getElementById('mainVideoPlayer');
+            if (vp) setTimeout(() => vp.play().catch(() => {}), 100);
+            if (typeof window.showToast === 'function') window.showToast(`🔄 Audio switched to: ${matched.label} 🎧`);
+            return;
+          }
+        }
+        return origSwitchAudio.apply(this, arguments);
+      };
+      window.switchAudioTrack._hdhubV371 = true;
+    }
+
+    return true;
   }
 
-  setTimeout(applyApkOtaHooks, 400);
+  if (!applyApkOtaHooks()) {
+    if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', applyApkOtaHooks);
+    let _tries = 0;
+    const _tm = setInterval(() => {
+      _tries++;
+      if (applyApkOtaHooks() || _tries >= 40) clearInterval(_tm);
+    }, 250);
+  }
 })();

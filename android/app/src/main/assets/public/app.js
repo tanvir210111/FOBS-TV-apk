@@ -6639,6 +6639,18 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
   const isLiveOrM3u8 = playableUrl.includes('.m3u8') || playableUrl.includes('/api/hdhub4u/stream') || (appState.currentMedia && appState.currentMedia.type === 'liveTv');
   if (isLiveOrM3u8) {
     const isHdhubStream = playableUrl.includes('/api/hdhub4u/');
+    if (!window.Hls && typeof document !== 'undefined') {
+      try {
+        await new Promise((resolve) => {
+          const sc = document.createElement('script');
+          sc.src = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';
+          sc.onload = resolve;
+          sc.onerror = resolve;
+          setTimeout(resolve, 6000);
+          document.head.appendChild(sc);
+        });
+      } catch (_) {}
+    }
     if (window.Hls && window.Hls.isSupported()) {
       console.log('Playing stream via HLS.js engine:', playableUrl);
       const hls = new window.Hls({
@@ -6649,10 +6661,10 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
         maxBufferLength: 30,
         maxMaxBufferLength: 60,
         maxBufferSize: 30 * 1000 * 1000,
-        manifestLoadingTimeOut: 12000,
+        manifestLoadingTimeOut: 25000,
         manifestLoadingMaxRetry: 4,
-        levelLoadingTimeOut: 12000,
-        fragLoadingTimeOut: 15000
+        levelLoadingTimeOut: 20000,
+        fragLoadingTimeOut: 25000
       });
       hls.loadSource(playableUrl);
       hls.attachMedia(videoPlayer);
@@ -6708,11 +6720,21 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
         if (loader) loader.classList.remove('active');
         if (typeof hideConnectingLoader === 'function') hideConnectingLoader(true);
       });
+      let netRecoverCount = 0;
       hls.on(window.Hls.Events.ERROR, (event, data) => {
         if (data.fatal) {
           console.warn('HLS.js fatal error encountered:', data.type, data.details);
-          if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR) {
-            hls.startLoad();
+          if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR && netRecoverCount < 3) {
+            netRecoverCount++;
+            setTimeout(() => {
+              try {
+                if (data.details === window.Hls.ErrorDetails.MANIFEST_LOAD_ERROR || data.details === window.Hls.ErrorDetails.MANIFEST_LOAD_TIMEOUT) {
+                  hls.loadSource(playableUrl);
+                } else {
+                  hls.startLoad();
+                }
+              } catch (_) {}
+            }, 600);
           } else if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) {
             hls.recoverMediaError();
           } else {

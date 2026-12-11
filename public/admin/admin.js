@@ -8232,21 +8232,18 @@ function renderHdhubFeedGrid(items) {
     const btnHtml = item.alreadyImported
       ? `<div class="importer-card-imported-bar" style="margin-top:8px;">
           <span class="badge-already-imported"><i class="fa-solid fa-circle-check"></i> Imported</span>
-          <button type="button" class="btn-importer-update" onclick="event.stopPropagation(); quickImportHdhubFeedItem(${idx}, this)" title="Re-sync / Update episodes">
+          <button type="button" class="btn-importer-update" onclick="event.stopPropagation(); openHdhubAutoImportModal(${idx})" title="Auto-detect &amp; Update seasons/episodes">
             <i class="fa-solid fa-arrows-rotate"></i> Update
           </button>
         </div>`
       : `<div style="display:flex; gap:6px; margin-top:8px;">
-          <button type="button" class="btn-primary glow importer-card-btn" style="flex:1; margin-top:0;" onclick="event.stopPropagation(); quickImportHdhubFeedItem(${idx}, this)">
+          <button type="button" class="btn-primary glow importer-card-btn" style="flex:1; margin-top:0;" onclick="event.stopPropagation(); openHdhubAutoImportModal(${idx})">
             <i class="fa-solid fa-wand-magic-sparkles"></i> 1-Click Import
-          </button>
-          <button type="button" class="btn-secondary" onclick="event.stopPropagation(); openHdhubCustomizeModal(state.hdhubFilteredItems[${idx}], 'feed')" title="Customize before import" style="padding:0 10px; border-radius:8px;">
-            <i class="fa-solid fa-sliders"></i>
           </button>
         </div>`;
 
     return `
-      <div class="importer-card" style="position:relative;">
+      <div class="importer-card" onclick="openHdhubAutoImportModal(${idx})" style="position:relative; cursor:pointer;">
         <div class="importer-card-poster-wrap">
           <img src="${escapeHtml(item.poster || 'assets/fobs_logo.png')}" loading="lazy" decoding="async" onerror="this.src='assets/fobs_logo.png'" alt="${escapeHtml(item.title)}">
           ${audioBadge}
@@ -8400,7 +8397,17 @@ function renderHdhubExtractPreview(item) {
         </div>
         <div class="importer-card-info" style="padding: 12px;">
           <div class="importer-card-title" title="${escapeHtml(item.title)}" style="font-size: 14px; font-weight: 700;">${escapeHtml(item.title)}</div>
-          <div class="importer-card-sub" style="font-size: 11px; color: #94a3b8; margin-bottom: 8px;">${escapeHtml(subLine)}</div>
+          <div class="importer-card-sub" style="font-size: 11px; color: #94a3b8; margin-bottom: 6px;">${escapeHtml(subLine)}</div>
+          ${isSeries && Array.isArray(item.seasons) && item.seasons.length > 0 ? `
+            <div style="font-size: 10.5px; color: #38bdf8; background: rgba(56,189,248,0.08); border: 1px solid rgba(56,189,248,0.22); border-radius: 6px; padding: 5px 8px; margin-bottom: 6px;">
+              <strong>Seasons (${item.seasons.length}):</strong> ${item.seasons.map(s => `S${s.seasonNumber || s.season} (${(s.episodes || []).length} Ep)`).join(' • ')}
+            </div>
+          ` : ''}
+          ${Array.isArray(item.qualities) && item.qualities.length > 0 ? `
+            <div style="font-size: 10px; color: #cbd5e1; margin-bottom: 6px;">
+              <strong>Qualities:</strong> ${escapeHtml(item.qualities.join(' • '))}
+            </div>
+          ` : ''}
           <div style="display: flex; gap: 6px; margin: 8px 0;">
             <button type="button" onclick="toggleHdhubExtractedHindi(true)" style="flex: 1; padding: 5px 6px; font-size: 10.5px; font-weight: 700; border-radius: 6px; border: 1px solid ${item.isHindi ? '#ff7a00' : 'rgba(255,255,255,0.15)'}; background: ${item.isHindi ? 'linear-gradient(135deg, #ff7a00, #ff3d00)' : 'rgba(255,255,255,0.06)'}; color: #fff; cursor: pointer;">
               <i class="fa-solid fa-volume-high"></i> Hindi Dub
@@ -8475,17 +8482,154 @@ async function quickImportHdhubExtracted() {
   }
 }
 
-function openHdhubCustomizeModal(item, sourceKind) {
+function populateHdhubCustomizeFields(item) {
   if (!item) return;
-  currentHdhubCustomizeItem = { item, sourceKind };
   document.getElementById('hdhub-cust-title').value = item.title || '';
+  const posterEl = document.getElementById('hdhub-cust-poster-img');
+  if (posterEl) posterEl.src = item.poster || 'assets/fobs_logo.png';
   const indSel = document.getElementById('hdhub-cust-industry');
-  if (indSel && item.industry) indSel.value = item.industry;
+  if (indSel && item.industry) {
+    ensureIndustryOption?.('hdhub-cust-industry', item.industry);
+    indSel.value = item.industry;
+  }
   document.getElementById('hdhub-cust-ishindi').checked = !!item.isHindi;
   document.getElementById('hdhub-cust-category').value = item.category || computeCategoryFromIndustry(item.industry, item.type === 'series', !!item.isHindi);
   document.getElementById('hdhub-cust-bsub').checked = !!item.addToBanglaSubtitle;
   document.getElementById('hdhub-cust-special').checked = !!item.addToFobsSpecial;
   document.getElementById('hdhub-cust-featured').checked = !!item.isFeatured;
+
+  const pillsEl = document.getElementById('hdhub-cust-meta-pills');
+  if (pillsEl) {
+    const quals = (Array.isArray(item.qualities) && item.qualities.length > 0) ? item.qualities.join(' • ') : 'HLS Auto';
+    const audios = (Array.isArray(item.audioTracks) && item.audioTracks.length > 0)
+      ? item.audioTracks.join(' • ')
+      : (item.audioSummary || (item.isHindi ? 'Hindi' : 'Original'));
+    pillsEl.innerHTML = `
+      <span style="padding:3px 8px; border-radius:6px; background:rgba(56,189,248,0.14); color:#38bdf8; border:1px solid rgba(56,189,248,0.3); font-weight:600;">${escapeHtml(item.type === 'series' ? 'Web Series' : 'Movie')} • ${escapeHtml(item.year || '2026')}</span>
+      <span style="padding:3px 8px; border-radius:6px; background:rgba(249,115,22,0.14); color:#fb923c; border:1px solid rgba(249,115,22,0.3); font-weight:600;"><i class="fa-solid fa-volume-high"></i> ${escapeHtml(audios)}</span>
+      <span style="padding:3px 8px; border-radius:6px; background:rgba(16,185,129,0.14); color:#34d399; border:1px solid rgba(16,185,129,0.3); font-weight:600;"><i class="fa-solid fa-film"></i> ${escapeHtml(quals)}</span>
+    `;
+  }
+
+  const seasonWrap = document.getElementById('hdhub-cust-season-wrap');
+  const seasonSel = document.getElementById('hdhub-cust-season-select');
+  if (seasonWrap && seasonSel) {
+    if (item.type === 'series' && Array.isArray(item.seasons) && item.seasons.length > 0) {
+      seasonWrap.style.display = 'block';
+      const totalEps = item.seasons.reduce((sum, s) => sum + ((s.episodes || []).length), 0);
+      seasonSel.innerHTML = `
+        <option value="all">🌟 All Seasons (${item.seasons.length} Seasons • ${totalEps} Episodes)</option>
+        ${item.seasons.map(s => {
+          const sn = s.seasonNumber || s.season || 1;
+          const cnt = (s.episodes || []).length;
+          return `<option value="${sn}">Season ${sn} (${cnt} Episodes)</option>`;
+        }).join('')}
+      `;
+      renderHdhubCustEpisodesPreview();
+    } else {
+      seasonWrap.style.display = 'none';
+      seasonSel.innerHTML = '';
+    }
+  }
+}
+
+function renderHdhubCustEpisodesPreview() {
+  const box = document.getElementById('hdhub-cust-episodes-preview');
+  const seasonSel = document.getElementById('hdhub-cust-season-select');
+  const item = currentHdhubCustomizeItem?.item;
+  if (!box || !item || !Array.isArray(item.seasons)) return;
+
+  const picked = seasonSel ? seasonSel.value : 'all';
+  const targetSeasons = picked === 'all'
+    ? item.seasons
+    : item.seasons.filter(s => String(s.seasonNumber || s.season) === String(picked));
+
+  const flatEps = [];
+  targetSeasons.forEach(s => {
+    const sn = s.seasonNumber || s.season || 1;
+    (s.episodes || []).forEach(ep => {
+      flatEps.push({ sn, epNum: ep.episode || ep.episodeNumber || 1, title: ep.title || `Episode ${ep.episode || 1}`, dur: ep.duration || '' });
+    });
+  });
+
+  box.innerHTML = flatEps.map(e => `
+    <div style="background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); border-radius:8px; padding:6px 10px; font-size:11.5px; display:flex; align-items:center; justify-content:space-between; gap:6px;">
+      <span style="color:#f8fafc; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+        <span style="color:#fb923c;">S${String(e.sn).padStart(2, '0')}E${String(e.epNum).padStart(2, '0')}</span> ${escapeHtml(e.title)}
+      </span>
+      ${e.dur ? `<span style="color:#94a3b8; font-size:10.5px; flex-shrink:0;">${escapeHtml(e.dur)}</span>` : ''}
+    </div>
+  `).join('');
+}
+
+async function openHdhubAutoImportModal(idx) {
+  const feedItem = state.hdhubFilteredItems?.[idx];
+  if (!feedItem) return;
+
+  currentHdhubCustomizeItem = { item: { ...feedItem }, sourceKind: 'feed', feedIndex: idx };
+  populateHdhubCustomizeFields(currentHdhubCustomizeItem.item);
+
+  const statusEl = document.getElementById('hdhub-cust-autodetect-status');
+  const submitBtn = document.getElementById('btn-hdhub-cust-submit');
+  if (statusEl) {
+    statusEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin" style="color:#fb923c;"></i> Auto-detecting ALL seasons, episodes, audio tracks &amp; stream qualities from HDHub4u TV...';
+  }
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Detecting...';
+  }
+  openModal('hdhub-customize-modal');
+
+  try {
+    const targetRef = feedItem.sourceUrl || feedItem.watchPath || feedItem.imdbId;
+    const res = await authFetch(`${API_BASE}/api/admin/hdhub4u/extract-link`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ link: targetRef })
+    });
+    const data = await res.json();
+    if (!data || !data.success || !data.item) throw new Error(data?.error || 'Auto-detect failed');
+
+    const fullItem = { ...feedItem, ...data.item };
+    currentHdhubCustomizeItem.item = fullItem;
+    populateHdhubCustomizeFields(fullItem);
+
+    if (statusEl) {
+      if (fullItem.type === 'series' && Array.isArray(fullItem.seasons) && fullItem.seasons.length > 0) {
+        const totalEps = fullItem.seasons.reduce((sum, s) => sum + ((s.episodes || []).length), 0);
+        const breakdown = fullItem.seasons.map(s => `S${s.seasonNumber || s.season}: ${(s.episodes || []).length} eps`).join(' • ');
+        statusEl.innerHTML = `<i class="fa-solid fa-circle-check" style="color:#10b981;"></i> <strong>Auto-Detected:</strong> ${fullItem.seasons.length} Season(s) (${totalEps} Episodes) &bull; ${escapeHtml(fullItem.industry)} (${escapeHtml(fullItem.category)})<br><small style="color:#94a3b8;">${escapeHtml(breakdown)}</small>`;
+      } else {
+        const quals = (fullItem.qualities || []).join(', ') || '1080p HLS';
+        const tracks = (fullItem.audioTracks || []).join(', ') || fullItem.audioSummary || 'Audio Ready';
+        statusEl.innerHTML = `<i class="fa-solid fa-circle-check" style="color:#10b981;"></i> <strong>Auto-Detected Movie:</strong> ${escapeHtml(fullItem.industry)} (${escapeHtml(fullItem.category)}) &bull; Qualities: ${escapeHtml(quals)} &bull; Audio: ${escapeHtml(tracks)}`;
+      }
+    }
+  } catch (err) {
+    if (statusEl) {
+      statusEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation" style="color:#fbbf24;"></i> Partial metadata loaded (${escapeHtml(err.message)}). You can still review and import.`;
+    }
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = '<i class="fa-solid fa-bolt-lightning"></i> Confirm &amp; Import';
+    }
+  }
+}
+
+function openHdhubCustomizeModal(item, sourceKind) {
+  if (!item) return;
+  currentHdhubCustomizeItem = { item: { ...item }, sourceKind };
+  populateHdhubCustomizeFields(currentHdhubCustomizeItem.item);
+  const statusEl = document.getElementById('hdhub-cust-autodetect-status');
+  if (statusEl) {
+    if (item.type === 'series' && Array.isArray(item.seasons) && item.seasons.length > 0) {
+      const totalEps = item.seasons.reduce((sum, s) => sum + ((s.episodes || []).length), 0);
+      statusEl.innerHTML = `<i class="fa-solid fa-circle-check" style="color:#10b981;"></i> <strong>Ready to Import:</strong> ${item.seasons.length} Season(s) (${totalEps} Episodes) &bull; ${escapeHtml(item.category || '')}`;
+    } else {
+      statusEl.innerHTML = `<i class="fa-solid fa-circle-check" style="color:#10b981;"></i> <strong>Ready to Import:</strong> ${escapeHtml(item.title)} (${escapeHtml(item.category || '')})`;
+    }
+  }
   openModal('hdhub-customize-modal');
 }
 
@@ -8508,8 +8652,16 @@ async function submitHdhubCustomizeImport() {
   const btn = document.getElementById('btn-hdhub-cust-submit');
   if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Importing...'; }
 
+  const seasonSel = document.getElementById('hdhub-cust-season-select');
+  const pickedSeason = seasonSel ? seasonSel.value : 'all';
+  let filteredSeasons = item.seasons;
+  if (item.type === 'series' && Array.isArray(item.seasons) && pickedSeason && pickedSeason !== 'all') {
+    filteredSeasons = item.seasons.filter(s => String(s.seasonNumber || s.season) === String(pickedSeason));
+  }
+
   const payload = {
     ...item,
+    seasons: filteredSeasons,
     title: document.getElementById('hdhub-cust-title').value.trim() || item.title,
     industry: document.getElementById('hdhub-cust-industry').value || item.industry,
     category: document.getElementById('hdhub-cust-category').value.trim() || item.category,
@@ -8528,10 +8680,17 @@ async function submitHdhubCustomizeImport() {
     const data = await res.json();
     if (!data || !data.success) throw new Error(data?.error || 'Import failed');
     item.alreadyImported = true;
+    const rawMatch = (state.hdhubRawItems || []).find(r => r.id === item.id || r.imdbId === item.imdbId);
+    if (rawMatch) rawMatch.alreadyImported = true;
+    const filteredMatch = (state.hdhubFilteredItems || []).find(r => r.id === item.id || r.imdbId === item.imdbId);
+    if (filteredMatch) filteredMatch.alreadyImported = true;
     closeModal('hdhub-customize-modal');
-    showToast(`✅ "${data.item?.title || payload.title}" imported to FOBS TV!`, 'success', 4500);
+    showToast(`✅ "${data.item?.title || payload.title}" imported to FOBS TV & saved to MongoDB!`, 'success', 4500);
     if (sourceKind === 'feed') renderHdhubFeedGrid(state.hdhubFilteredItems);
-    else if (sourceKind === 'extractor' && currentHdhubExtractedItem) renderHdhubExtractPreview(currentHdhubExtractedItem);
+    else if (sourceKind === 'extractor' && currentHdhubExtractedItem) {
+      currentHdhubExtractedItem.alreadyImported = true;
+      renderHdhubExtractPreview(currentHdhubExtractedItem);
+    }
     if (typeof loadMovies === 'function') loadMovies();
     if (typeof loadSeries === 'function') loadSeries();
     if (typeof loadDashboardData === 'function') loadDashboardData();
@@ -8551,6 +8710,8 @@ window.handleHdhubExtractorInput = handleHdhubExtractorInput;
 window.clearHdhubLinkExtractor = clearHdhubLinkExtractor;
 window.handleHdhubLinkExtract = handleHdhubLinkExtract;
 window.quickImportHdhubExtracted = quickImportHdhubExtracted;
+window.openHdhubAutoImportModal = openHdhubAutoImportModal;
+window.renderHdhubCustEpisodesPreview = renderHdhubCustEpisodesPreview;
 window.openHdhubCustomizeModal = openHdhubCustomizeModal;
 window.syncHdhubCustomizeCategory = syncHdhubCustomizeCategory;
 window.submitHdhubCustomizeImport = submitHdhubCustomizeImport;

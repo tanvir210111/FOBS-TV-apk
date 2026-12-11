@@ -436,19 +436,40 @@ function parseEpisodesFromSeriesHtml(html = '', imdbId = '', fallbackSeason = 1)
  */
 function parseSeasonPathsFromSeriesHtml(html = '', imdbId = '') {
   const seasonMap = new Map();
-  const chipRegex = /<a[^>]+class="(?:chip|season-card)\b[^"]*"[^>]*href="([^"]+)"[^>]*>/gi;
-  let m;
-  while ((m = chipRegex.exec(html)) !== null) {
-    const tag = m[0];
-    const href = m[1];
-    const sMatch = tag.match(/data-(?:season|s)="(\d+)"/i) || href.match(/\/s-0*(\d+)\//i);
-    if (sMatch) {
-      const sNum = parseInt(sMatch[1], 10);
-      if (sNum > 0 && !seasonMap.has(sNum)) {
-        seasonMap.set(sNum, href);
-      }
+  const addSeason = (sNum, href) => {
+    const n = parseInt(sNum, 10);
+    if (n > 0 && href && !seasonMap.has(n)) {
+      seasonMap.set(n, decodeHtmlEntities(href));
     }
+  };
+
+  // 1. Match any <a> tag linking to /series/.../s-XX (independent of attribute order or CSS classes)
+  const anchorRegex = /<a\b([^>]+)>/gi;
+  let m;
+  while ((m = anchorRegex.exec(html)) !== null) {
+    const attrs = m[1];
+    const hrefM = attrs.match(/\bhref=["']([^"']+)["']/i);
+    if (!hrefM) continue;
+    const href = hrefM[1];
+    if (!/\/series\//i.test(href)) continue;
+    const sAttr = attrs.match(/\bdata-(?:season|s)=["'](\d+)["']/i);
+    const sPath = href.match(/\/s-0*(\d+)(?:\/|$|\?|#)/i);
+    const sNum = sAttr ? sAttr[1] : (sPath ? sPath[1] : null);
+    if (sNum) addSeason(sNum, href);
   }
+
+  // 2. Also scan raw paths /series/tt.../s-XX in inline JSON/scripts/onclicks
+  const cleanId = String(imdbId || '').toLowerCase();
+  const pathRegex = cleanId
+    ? new RegExp(`(/series/${cleanId}/s-0*(\\d+)(?:/ep-0*\\d+)?)`, 'gi')
+    : /\/series\/tt\d+\/s-0*(\d+)(?:\/ep-0*\d+)?/gi;
+  let pm;
+  while ((pm = pathRegex.exec(html)) !== null) {
+    const fullHref = pm[0];
+    const sNum = cleanId ? pm[2] : pm[1];
+    if (sNum) addSeason(sNum, fullHref);
+  }
+
   return Array.from(seasonMap.entries())
     .sort((a, b) => a[0] - b[0])
     .map(([seasonNumber, href]) => ({ seasonNumber, href }));
@@ -969,13 +990,29 @@ async function extractLinkOrId(rawInput = '') {
   const poster = (it.poster || it.portrait || knownSearchMeta?.poster || '').replace(/\/t\/p\/original\//, '/t/p/w500/');
   const backdrop = (it.cover || it.landscape || knownSearchMeta?.backdrop || poster).replace(/\/t\/p\/original\//, '/t/p/w1280/');
 
-  // Determine which season `html` currently rendered, and fetch remaining seasons in parallel
-  const curUrlSeasonMatch = finalUrl.match(/\/s-0*(\d+)\//i);
+  // Determine which season `html` currently rendered, and fetch ALL remaining seasons in parallel
+  const curUrlSeasonMatch = finalUrl.match(/\/s-0*(\d+)(?:\/|$)/i);
   const currentRenderedSeason = curUrlSeasonMatch ? parseInt(curUrlSeasonMatch[1], 10) : 1;
   const seasonEntries = parseSeasonPathsFromSeriesHtml(html, imdbId);
-  if (seasonEntries.length === 0) {
+
+  // Ensure current rendered season and any range implied by series_badge (e.g. "S01-S05") are included
+  const existingSeasonNums = new Set(seasonEntries.map(s => s.seasonNumber));
+  if (!existingSeasonNums.has(currentRenderedSeason)) {
     seasonEntries.push({ seasonNumber: currentRenderedSeason, href: `/series/${imdbId}/s-${String(currentRenderedSeason).padStart(2, '0')}/ep-01` });
+    existingSeasonNums.add(currentRenderedSeason);
   }
+  const badgeRangeMatch = String(knownSearchMeta?.seriesBadge || '').match(/S0*(\d+)\s*-\s*S0*(\d+)/i);
+  if (badgeRangeMatch) {
+    const sStart = parseInt(badgeRangeMatch[1], 10) || 1;
+    const sEnd = Math.min(parseInt(badgeRangeMatch[2], 10) || sStart, 25);
+    for (let sn = sStart; sn <= sEnd; sn++) {
+      if (!existingSeasonNums.has(sn)) {
+        seasonEntries.push({ seasonNumber: sn, href: `/series/${imdbId}/s-${String(sn).padStart(2, '0')}/ep-01` });
+        existingSeasonNums.add(sn);
+      }
+    }
+  }
+  seasonEntries.sort((a, b) => a.seasonNumber - b.seasonNumber);
 
   const seasonsData = [];
   const otherSeasons = seasonEntries.filter(s => s.seasonNumber !== currentRenderedSeason);

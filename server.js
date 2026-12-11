@@ -2006,6 +2006,32 @@ function rewriteHdhubMasterPlaylist(m3u8Text, upstreamMasterUrl, req, prefLang =
     }
   }
 
+  // Deduplicate redundant 5.1 surround audio lines when a mobile/WebView-safe Stereo (CHANNELS="2") track exists
+  const stereoLangSet = new Set();
+  lines.forEach(line => {
+    if (/^#EXT-X-MEDIA:/i.test(line) && /TYPE=AUDIO/i.test(line)) {
+      const langM = line.match(/LANGUAGE="([^"]+)"/i);
+      const chM = line.match(/CHANNELS="([^"]+)"/i);
+      const nameM = line.match(/NAME="([^"]+)"/i);
+      const langKey = (langM ? langM[1] : '').toLowerCase() || (nameM ? nameM[1].replace(/\s*\(5\.1\)/gi, '').trim().toLowerCase() : '');
+      const ch = chM ? chM[1] : '2';
+      if (ch === '2' && langKey) stereoLangSet.add(langKey);
+    }
+  });
+  if (stereoLangSet.size > 0) {
+    lines = lines.filter(line => {
+      if (/^#EXT-X-MEDIA:/i.test(line) && /TYPE=AUDIO/i.test(line)) {
+        const langM = line.match(/LANGUAGE="([^"]+)"/i);
+        const chM = line.match(/CHANNELS="([^"]+)"/i);
+        const nameM = line.match(/NAME="([^"]+)"/i);
+        const langKey = (langM ? langM[1] : '').toLowerCase() || (nameM ? nameM[1].replace(/\s*\(5\.1\)/gi, '').trim().toLowerCase() : '');
+        const ch = chM ? chM[1] : '2';
+        if (ch !== '2' && stereoLangSet.has(langKey)) return false;
+      }
+      return true;
+    });
+  }
+
   // Pick which audio line should get DEFAULT=YES based on prefLang (`hi` vs `orig`)
   const audioLineIndices = [];
   lines.forEach((line, idx) => {

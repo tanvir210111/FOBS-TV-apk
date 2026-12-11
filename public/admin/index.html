@@ -3309,21 +3309,42 @@
     </div>
   </div>
 
-  <!-- MODAL: HDHUB4U TV CUSTOMIZE & IMPORT -->
+  <!-- MODAL: HDHUB4U TV 1-CLICK IMPORT & SMART AUTO-DETECT -->
   <div id="hdhub-customize-modal" class="modal-backdrop">
-    <div class="modal-card glass modal-md">
+    <div class="modal-card glass modal-lg">
       <div class="modal-header">
         <div>
-          <h3><i class="fa-solid fa-fire-flame-curved" style="color: #fb923c;"></i> Customize HDHub4u TV Import</h3>
-          <p style="color: #94a3b8; font-size: 12.5px;">Adjust title, category, industry, or audio before saving to FOBS TV</p>
+          <h3><i class="fa-solid fa-wand-magic-sparkles" style="color: #fb923c;"></i> HDHub4u TV 1-Click Import &amp; Auto-Detect</h3>
+          <p style="color: #94a3b8; font-size: 12.5px;">Auto-detects all seasons, episodes, multi-audio tracks, qualities &amp; category</p>
         </div>
         <button class="modal-close-btn" onclick="closeModal('hdhub-customize-modal')"><i class="fa-solid fa-xmark"></i></button>
       </div>
-      <div class="modal-body" style="padding: 18px 20px; display:flex; flex-direction:column; gap:12px;">
-        <div class="form-group">
-          <label>Title in FOBS TV</label>
-          <input type="text" id="hdhub-cust-title" class="custom-select" placeholder="Title">
+      <div class="modal-body" style="padding: 18px 20px; display:flex; flex-direction:column; gap:14px; max-height:76vh; overflow-y:auto;">
+        <!-- SMART AUTO-DETECT BANNER -->
+        <div id="hdhub-cust-status-box" style="background: rgba(249, 115, 22, 0.1); border: 1px solid rgba(249, 115, 22, 0.35); border-radius: 12px; padding: 12px 16px; display: flex; align-items: center; gap: 12px;">
+          <div style="width: 36px; height: 36px; border-radius: 50%; background: rgba(249, 115, 22, 0.22); display: flex; align-items: center; justify-content: center; color: #fb923c; font-size: 16px; flex-shrink: 0;">
+            <i class="fa-solid fa-robot"></i>
+          </div>
+          <div style="flex: 1;">
+            <div style="font-weight: 700; font-size: 13.5px; color: #fff;">HDHub4u Smart Auto-Detect Engine</div>
+            <p id="hdhub-cust-autodetect-status" style="margin: 2px 0 0; color: #cbd5e1; font-size: 12px;">
+              <i class="fa-solid fa-spinner fa-spin" style="color:#fb923c;"></i> Auto-detecting all seasons, episodes, audio tracks &amp; stream qualities...
+            </p>
+          </div>
         </div>
+
+        <!-- HEADER PREVIEW ROW (POSTER + META PILLS) -->
+        <div style="display:flex; gap:14px; align-items:flex-start; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:12px;">
+          <img id="hdhub-cust-poster-img" src="assets/fobs_logo.png" onerror="this.src='assets/fobs_logo.png'" style="width:68px; height:98px; object-fit:cover; border-radius:8px; flex-shrink:0; border:1px solid rgba(255,255,255,0.12);">
+          <div style="flex:1; min-width:0; display:flex; flex-direction:column; gap:8px;">
+            <div class="form-group" style="margin:0;">
+              <label>Title in FOBS TV</label>
+              <input type="text" id="hdhub-cust-title" class="custom-select" placeholder="Title">
+            </div>
+            <div id="hdhub-cust-meta-pills" style="display:flex; flex-wrap:wrap; gap:6px; font-size:11px;"></div>
+          </div>
+        </div>
+
         <div class="form-row">
           <div class="form-group flex-1">
             <label>Industry</label>
@@ -3342,11 +3363,23 @@
             </select>
           </div>
           <div class="form-group flex-1">
-            <label>Category</label>
+            <label>Auto-Detected Category</label>
             <input type="text" id="hdhub-cust-category" class="custom-select" list="imp-category-list">
           </div>
         </div>
-        <div class="form-row" style="gap:16px; flex-wrap:wrap;">
+
+        <!-- AUTO-DETECTED SEASONS & EPISODES PREVIEW -->
+        <div id="hdhub-cust-season-wrap" style="display:none; background:rgba(15,23,42,0.75); border:1px solid rgba(56,189,248,0.25); border-radius:12px; padding:12px 14px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px; flex-wrap:wrap;">
+            <div style="font-size:12.5px; font-weight:700; color:#38bdf8;">
+              <i class="fa-solid fa-layer-group"></i> Auto-Detected Seasons &amp; Episodes
+            </div>
+            <select id="hdhub-cust-season-select" class="custom-select" style="width:auto; min-width:210px; padding:5px 10px; font-size:12px;" onchange="renderHdhubCustEpisodesPreview()"></select>
+          </div>
+          <div id="hdhub-cust-episodes-preview" style="max-height:175px; overflow-y:auto; display:grid; grid-template-columns:repeat(auto-fill, minmax(195px, 1fr)); gap:6px;"></div>
+        </div>
+
+        <div class="form-row" style="gap:16px; flex-wrap:wrap; background:rgba(255,255,255,0.03); border-radius:10px; padding:10px 14px; border:1px solid rgba(255,255,255,0.08);">
           <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px;">
             <input type="checkbox" id="hdhub-cust-ishindi" onchange="syncHdhubCustomizeCategory()"> Hindi Dubbed / Hindi Audio
           </label>
@@ -3364,7 +3397,7 @@
       <div class="modal-footer" style="display:flex; justify-content:flex-end; gap:10px; padding:14px 20px; border-top:1px solid rgba(255,255,255,0.08);">
         <button type="button" class="btn-secondary" onclick="closeModal('hdhub-customize-modal')">Cancel</button>
         <button type="button" class="btn-primary glow" id="btn-hdhub-cust-submit" onclick="submitHdhubCustomizeImport()">
-          <i class="fa-solid fa-bolt-lightning"></i> Import Now
+          <i class="fa-solid fa-bolt-lightning"></i> Confirm &amp; Import
         </button>
       </div>
     </div>
@@ -3374,7 +3407,7 @@
   <div id="toast-container" class="toast-container"></div>
 
   <!-- SCRIPTS -->
-  <script src="/admin/admin.js?v=5.1.0"></script>
+  <script src="/admin/admin.js?v=5.1.1"></script>
 </body>
 
 </html>
