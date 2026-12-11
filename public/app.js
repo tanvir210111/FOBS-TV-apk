@@ -6679,6 +6679,8 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
             }
           }
           hls.startLevel = chosenIdx === -1 ? 0 : chosenIdx;
+          hls.nextLevel = chosenIdx;
+          hls.loadLevel = chosenIdx;
           hls.currentLevel = chosenIdx;
           appState.currentQuality = chosenLabel;
           if (typeof renderDynamicQualityButtons === 'function') {
@@ -12968,11 +12970,7 @@ async function fetchExactEpisodesSizes(media, seasonNum) {
         media._hdhubDlInfoCache[cacheKey] = data.episodes;
         media._episodesInfo = data.episodes;
         renderDownloadQualityTabs(media);
-        if (typeof window.filterDownloadEpisodesModal === 'function') {
-          window.filterDownloadEpisodesModal();
-        } else {
-          renderBatchEpisodesList(seasonNum);
-        }
+        renderBatchEpisodesList(seasonNum);
       }
     } catch (err) {
       console.warn('HDHub4u fetchExactEpisodesSizes error:', err.message);
@@ -13040,6 +13038,9 @@ function renderBatchEpisodesList(seasonNum) {
 
   const curQ = currentDownloadQuality || '480P';
   const qNum = parseInt(curQ, 10) || 480;
+  if (!isSeries && isHdhub4uMedia(media) && (!media._episodesInfo || media._episodesInfo.length === 0) && Array.isArray(media._hdhubInfoCache?.qualities) && media._hdhubInfoCache.qualities.length > 0) {
+    media._episodesInfo = [{ isMovie: true, episode: 1, qualities: media._hdhubInfoCache.qualities }];
+  }
   const episodesInfo = (media && media._episodesInfo) || [];
 
   // All episodes and movies are ALWAYS available to download in 480P, 720P, 1080P!
@@ -15646,6 +15647,8 @@ function selectVideoQuality(quality, isAuto = false) {
   // Instant HLS Quality Switch if activeHlsPlayer has levels
   if (window.activeHlsPlayer && Array.isArray(window.activeHlsPlayer.levels) && window.activeHlsPlayer.levels.length > 0) {
     if (isTargetAuto) {
+      window.activeHlsPlayer.nextLevel = -1;
+      window.activeHlsPlayer.loadLevel = -1;
       window.activeHlsPlayer.currentLevel = -1;
       return;
     }
@@ -15656,6 +15659,9 @@ function selectVideoQuality(quality, isAuto = false) {
       const diff = Math.abs(normRes - targetResNum);
       if (diff < bestDiff) { bestDiff = diff; bestIdx = i; }
     });
+    window.activeHlsPlayer.startLevel = bestIdx;
+    window.activeHlsPlayer.nextLevel = bestIdx;
+    window.activeHlsPlayer.loadLevel = bestIdx;
     window.activeHlsPlayer.currentLevel = bestIdx;
     return;
   }

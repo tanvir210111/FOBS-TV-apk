@@ -2354,17 +2354,18 @@ app.get('/api/hdhub4u/download', async (req, res) => {
     }
 
     const ffmpegBin = fs.existsSync('/usr/bin/ffmpeg') ? '/usr/bin/ffmpeg' : (ffmpegPath || 'ffmpeg');
-    const hdrStr = `Referer: ${hdhub4uService.HDHUB_BASE}/\r\nOrigin: ${hdhub4uService.HDHUB_BASE}\r\n`;
+    const localProxyBase = `http://127.0.0.1:${PORT}/api/hdhub4u/proxy/playlist.m3u8?b64u=`;
     const uaStr = hdhub4uService.DEFAULT_HEADERS['User-Agent'];
+    const hdrStr = 'Referer: https://fobstv.mediascopeit.tech/\r\n';
 
     const args = ['-y', '-loglevel', 'error'];
-    const addHlsInput = (url) => {
+    const addHlsInput = (upstreamUrl) => {
+      const proxiedPl = `${localProxyBase}${encodeHdhubTarget(upstreamUrl)}`;
       args.push(
-        '-allowed_extensions', 'ALL',
-        '-protocol_whitelist', 'file,http,https,tcp,tls,crypto',
+        '-f', 'hls',
         '-user_agent', uaStr,
         '-headers', hdrStr,
-        '-i', url
+        '-i', proxiedPl
       );
     };
 
