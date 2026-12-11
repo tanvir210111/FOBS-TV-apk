@@ -1,12 +1,12 @@
-// FOBS TV Live OTA Patch v3.6.7 - PC Desktop Full UX Engine + Dead Tunnel Recovery + Poll + Direct Message + Video Report Reply
+// FOBS TV Live OTA Patch v3.6.8 - Smart TV Permanent Widescreen & Landscape Lock + PC Desktop UX + Poll + Direct Message + Video Report Reply
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.6.7';
+  window.FOBS_LIVE_PATCH_VERSION = '3.6.8';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
     }
-    if (window._fobsIsolatedPollVer === '3.6.7') return;
-    window._fobsIsolatedPollVer = '3.6.7';
+    if (window._fobsIsolatedPollVer === '3.6.8') return;
+    window._fobsIsolatedPollVer = '3.6.8';
 
     const getApiBaseP = () => {
       let b = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
@@ -455,6 +455,100 @@
   } catch (_) {}
 })();
 
+// Isolated Smart TV Permanent Widescreen & Landscape Lock (OTA v3.6.8)
+// Prevents existing mobile email login (watch history sync / closePlayer->exitFullscreen->portrait) from EVER converting Smart TV into Mobile UI
+(function () {
+  try {
+    const isTv = () => {
+      try {
+        if (window.AndroidApp && typeof window.AndroidApp.isTvDevice === 'function' && window.AndroidApp.isTvDevice()) return true;
+        if (window.AndroidBridge && typeof window.AndroidBridge.isTvDevice === 'function' && window.AndroidBridge.isTvDevice()) return true;
+      } catch (_) {}
+      return /Android TV|GoogleTV|Leanback|SmartTV|2KTV|GOOGLE TV|Tizen|Web0S|BRAVIA|AFT|AppleTV|MiBOX|TX10/i.test(navigator.userAgent || '') ||
+             document.documentElement.classList.contains('fobs-tv-mode');
+    };
+    if (!isTv() || window._fobsTvWidescreenLockVer === '3.6.8') return;
+    window._fobsTvWidescreenLockVer = '3.6.8';
+
+    // 1. Inject strict Smart TV widescreen CSS independent of @media (min-width: 768px)
+    if (!document.getElementById('fobsTvPermanentWidescreenStyle')) {
+      const st = document.createElement('style');
+      st.id = 'fobsTvPermanentWidescreenStyle';
+      st.textContent = `
+        html.fobs-tv-mode, html.fobs-tv-mode body { overflow-x: hidden !important; max-width: 100% !important; }
+        html.fobs-tv-mode .app-container { max-width: 100% !important; width: 100% !important; box-sizing: border-box !important; overflow-x: hidden !important; }
+        html.fobs-tv-mode .bottom-tab-bar { display: none !important; visibility: hidden !important; pointer-events: none !important; }
+        html.fobs-tv-mode .header-top-row { display: grid !important; grid-template-columns: 1fr auto 1fr !important; align-items: center !important; width: 100% !important; max-width: 1800px !important; margin: 0 auto !important; gap: 14px !important; }
+        html.fobs-tv-mode .brand-logo { justify-self: start !important; display: flex !important; align-items: center !important; }
+        html.fobs-tv-mode .desktop-nav-menu { justify-self: center !important; display: flex !important; align-items: center !important; gap: 6px !important; margin: 0 !important; background: rgba(18, 20, 30, 0.78) !important; border: 1px solid rgba(255, 255, 255, 0.14) !important; border-radius: 40px !important; padding: 5px 8px !important; }
+        html.fobs-tv-mode .header-right-actions { justify-self: end !important; display: flex !important; align-items: center !important; gap: 12px !important; }
+        html.fobs-tv-mode .nav-me-btn { display: inline-flex !important; align-items: center !important; gap: 8px !important; background: rgba(255, 255, 255, 0.07) !important; border: 1px solid rgba(255, 255, 255, 0.15) !important; border-radius: 20px !important; padding: 6px 14px 6px 8px !important; color: #e2e8f0 !important; font-size: 13.5px !important; font-weight: 700 !important; }
+        html.fobs-tv-mode .nav-me-btn .nav-me-avatar { width: 26px !important; height: 26px !important; border-radius: 50% !important; background: linear-gradient(135deg, #00f2fe 0%, #4facfe 100%) !important; color: #000 !important; display: flex !important; align-items: center !important; justify-content: center !important; font-size: 12px !important; }
+        html.fobs-tv-mode .hero-spotlight-details { display: flex !important; flex-direction: column !important; align-items: flex-start !important; position: absolute !important; top: 50% !important; transform: translateY(-50%) !important; left: 34px !important; max-width: 580px !important; z-index: 10 !important; }
+        html.fobs-tv-mode .hero-bottom-slider { display: none !important; }
+        html.fobs-tv-mode .feed-container, html.fobs-tv-mode .main-content, html.fobs-tv-mode .main-content-wrap, html.fobs-tv-mode .tab-view { max-width: 100% !important; width: 100% !important; min-width: 0 !important; box-sizing: border-box !important; }
+        html.fobs-tv-mode #meView.me-tab-view, html.fobs-tv-mode #meView.mb-me-screen { width: 100% !important; max-width: 1280px !important; min-width: 0 !important; margin: 0 auto !important; padding: 20px 24px 60px 24px !important; box-sizing: border-box !important; overflow-x: hidden !important; }
+        html.fobs-tv-mode .mb-history-section { width: 100% !important; max-width: 100% !important; min-width: 0 !important; box-sizing: border-box !important; overflow: hidden !important; }
+        html.fobs-tv-mode #mbHistorySlider, html.fobs-tv-mode .mb-history-slider { width: 100% !important; max-width: 100% !important; min-width: 0 !important; overflow-x: auto !important; box-sizing: border-box !important; }
+        html.fobs-tv-mode .mb-h-card { width: 150px !important; flex: 0 0 150px !important; }
+        html.fobs-tv-mode .mb-h-thumb-wrap { height: 86px !important; }
+        html.fobs-tv-mode .mb-h-thumb, html.fobs-tv-mode .mb-h-thumb-img { width: 100% !important; height: 100% !important; object-fit: cover !important; display: block !important; }
+      `;
+      (document.head || document.documentElement).appendChild(st);
+    }
+
+    const enforceTvLandscapeAndMode = () => {
+      try {
+        document.documentElement.classList.add('fobs-tv-mode');
+        if (document.body) document.body.classList.add('fobs-tv-mode');
+        const bridge = window.AndroidApp || window.AndroidBridge;
+        if (bridge && typeof bridge.setLandscape === 'function') {
+          bridge.setLandscape();
+        }
+        if (typeof window.applyUniversalTvViewportFit === 'function') {
+          window.applyUniversalTvViewportFit();
+        }
+      } catch (_) {}
+    };
+
+    // 2. Patch setVideoOrientationPortrait so already-installed TV APKs NEVER call bridge.exitFullscreen() (which rotated TV to portrait!)
+    const lockTvFns = () => {
+      window.setVideoOrientationPortrait = function () {
+        enforceTvLandscapeAndMode();
+        if (typeof window.restoreSystemBrightness === 'function') {
+          try { window.restoreSystemBrightness(); } catch (_) {}
+        }
+      };
+      if (typeof window.loginUserSuccess === 'function' && !window.loginUserSuccess._fobsTvLock368) {
+        const origLogin = window.loginUserSuccess;
+        window.loginUserSuccess = function () {
+          const r = origLogin.apply(this, arguments);
+          enforceTvLandscapeAndMode();
+          setTimeout(enforceTvLandscapeAndMode, 150);
+          setTimeout(enforceTvLandscapeAndMode, 600);
+          return r;
+        };
+        window.loginUserSuccess._fobsTvLock368 = true;
+      }
+      if (typeof window.syncMeDynamicUI === 'function' && !window.syncMeDynamicUI._fobsTvLock368) {
+        const origSyncMe = window.syncMeDynamicUI;
+        window.syncMeDynamicUI = function () {
+          const r = origSyncMe.apply(this, arguments);
+          enforceTvLandscapeAndMode();
+          return r;
+        };
+        window.syncMeDynamicUI._fobsTvLock368 = true;
+      }
+    };
+
+    enforceTvLandscapeAndMode();
+    lockTvFns();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { enforceTvLandscapeAndMode(); lockTvFns(); });
+    setTimeout(() => { enforceTvLandscapeAndMode(); lockTvFns(); }, 400);
+    setTimeout(() => { enforceTvLandscapeAndMode(); lockTvFns(); }, 1500);
+  } catch (_) {}
+})();
+
 // Isolated PC Desktop & Widescreen UX Engine (OTA v3.6.7)
 (function () {
   try {
@@ -673,7 +767,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.6.7';
+  window.FOBS_LIVE_PATCH_VERSION = '3.6.8';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');

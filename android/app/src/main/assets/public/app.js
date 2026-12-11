@@ -266,6 +266,10 @@ function closeSimpleLoginModal(e) {
     overlay.style.setProperty('display', 'none', 'important');
   }
 
+  if (typeof isSmartTvClient === 'function' && isSmartTvClient() && typeof window.applyUniversalTvViewportFit === 'function') {
+    setTimeout(window.applyUniversalTvViewportFit, 50);
+  }
+
   // If user is NOT logged in and closed/cancelled the modal, ensure playback is unconditionally stopped
   if (typeof isUserLoggedIn === 'function' && !isUserLoggedIn()) {
     const vp = document.getElementById('mainVideoPlayer');
@@ -6781,8 +6785,28 @@ function setVideoOrientationLandscape() {
   }
 }
 
+function isSmartTvClient() {
+  try {
+    if (window.AndroidApp && typeof window.AndroidApp.isTvDevice === 'function' && window.AndroidApp.isTvDevice()) return true;
+    if (window.AndroidBridge && typeof window.AndroidBridge.isTvDevice === 'function' && window.AndroidBridge.isTvDevice()) return true;
+  } catch (_) {}
+  return /Android TV|GoogleTV|Leanback|SmartTV|2KTV|GOOGLE TV|Tizen|Web0S|BRAVIA|AFT|AppleTV|MiBOX|TX10/i.test(navigator.userAgent || '') ||
+         document.documentElement.classList.contains('fobs-tv-mode');
+}
+window.isSmartTvClient = isSmartTvClient;
+
 function setVideoOrientationPortrait() {
   const bridge = window.AndroidApp || window.AndroidBridge;
+  if (isSmartTvClient()) {
+    if (bridge && typeof bridge.setLandscape === 'function') {
+      bridge.setLandscape();
+    }
+    if (typeof window.applyUniversalTvViewportFit === 'function') {
+      setTimeout(window.applyUniversalTvViewportFit, 60);
+    }
+    restoreSystemBrightness();
+    return;
+  }
   if (bridge && typeof bridge.exitFullscreen === 'function') {
     bridge.exitFullscreen();
   } else if (bridge && typeof bridge.setPortrait === 'function') {

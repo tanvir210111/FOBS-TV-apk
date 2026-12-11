@@ -353,6 +353,9 @@ public class MainActivity extends BridgeActivity {
             runOnUiThread(() -> {
                 if (customChromeClient != null && customView != null) {
                     customChromeClient.onHideCustomView();
+                } else if (isTvEnvironment()) {
+                    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                    hideSystemUI();
                 } else {
                     setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
                     showSystemUI();
@@ -1083,11 +1086,10 @@ public class MainActivity extends BridgeActivity {
             settings.setAllowContentAccess(true);
             if (isTvEnvironment()) {
                 settings.setTextZoom(100);
-                settings.setUseWideViewPort(true);
-                settings.setLoadWithOverviewMode(true);
+                settings.setUseWideViewPort(false);
+                settings.setLoadWithOverviewMode(false);
                 settings.setSupportZoom(false);
                 settings.setBuiltInZoomControls(false);
-                webView.setInitialScale(100);
             }
 
             try {

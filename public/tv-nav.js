@@ -92,6 +92,9 @@
     '.modal-close-btn',
     '.mb-profile-header',
     '.mb-header-login-btn',
+    '.mb-h-card',
+    '.mb-history-header',
+    '.mb-menu-row',
     '.mb-menu-item',
     '.mb-stat-box',
     '.mb-logout-btn',
@@ -138,11 +141,15 @@
     if (window.AndroidApp && typeof window.AndroidApp.isTvDevice === 'function') {
       try { if (window.AndroidApp.isTvDevice()) return true; } catch (_) {}
     }
-    return /Android TV|GoogleTV|Leanback|SmartTV|Tizen|Web0S|BRAVIA|AFT|AppleTV/i.test(navigator.userAgent || '');
+    if (window.AndroidBridge && typeof window.AndroidBridge.isTvDevice === 'function') {
+      try { if (window.AndroidBridge.isTvDevice()) return true; } catch (_) {}
+    }
+    return /Android TV|GoogleTV|Leanback|SmartTV|2KTV|GOOGLE TV|Tizen|Web0S|BRAVIA|AFT|AppleTV|MiBOX|TX10/i.test(navigator.userAgent || '');
   }
 
   // Universal Smart TV Auto-Fit & Overscan Normalization
   // Normalizes any TV DPI / resolution (720p, 1080p, 4K, 24" to 75"+) to a clean ~1360x765 canvas
+  // AND guarantees Smart TV NEVER falls back to portrait or mobile UI regardless of login/history state.
   function applyUniversalTvViewportFit() {
     if (!isSmartTvEnv()) return;
     const docEl = document.documentElement;
@@ -150,11 +157,21 @@
     docEl.classList.add('fobs-tv-mode');
     if (document.body) document.body.classList.add('fobs-tv-mode');
 
+    // Enforce landscape on Smart TV if native bridge ever drifted
+    try {
+      const bridge = window.AndroidApp || window.AndroidBridge;
+      if (bridge && typeof bridge.setLandscape === 'function' && window.innerHeight > window.innerWidth) {
+        bridge.setLandscape();
+      }
+    } catch (_) {}
+
     const prevZoom = docEl.style.zoom;
     docEl.style.zoom = '1';
-    const rawW = window.innerWidth || docEl.clientWidth || 1280;
-    const rawH = window.innerHeight || docEl.clientHeight || 720;
-    const rawScale = Math.min(rawW / 1360, rawH / 765);
+    const rawW = Math.max(window.innerWidth || 0, docEl.clientWidth || 0) || 1280;
+    const rawH = Math.max(window.innerHeight || 0, docEl.clientHeight || 0) || 720;
+    const landscapeW = Math.max(rawW, rawH);
+    const landscapeH = Math.min(rawW, rawH);
+    const rawScale = Math.min(landscapeW / 1360, landscapeH / 765);
     const scale = Math.max(0.45, Math.min(1.15, rawScale));
     const zoomStr = scale.toFixed(3);
     if (prevZoom !== zoomStr) {
