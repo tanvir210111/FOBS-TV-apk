@@ -112,7 +112,8 @@ function showApp() {
     'overview', 'movies', 'series', 'livetv', 'reports', 'announcements',
     'running-notices', 'comments', 'users', 'requests', 'importer',
     'appcontrol', 'latest-mb', 'sub-sync-logs', 'organize', 'curator',
-    'ongoing', 'bangla-subtitle', 'fobs-special'
+    'ongoing', 'bangla-subtitle', 'fobs-special',
+    'hdhub4u-feed', 'hdhub4u-extractor'
   ];
   if (initialHash && validTabs.includes(initialHash)) {
     switchAdminTab(initialHash);
