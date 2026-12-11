@@ -5731,6 +5731,18 @@ function openPlayer(media, episodeIndex = null, resumeSeekTime = null) {
     subtitleState.currentTrackId = 'off';
     subtitleState.enabled = false;
     hideSubtitleOverlay();
+    try {
+      if (window.activeHlsPlayer) {
+        window.activeHlsPlayer.subtitleDisplay = false;
+        window.activeHlsPlayer.subtitleTrack = -1;
+      }
+      const vp = document.getElementById('mainVideoPlayer');
+      if (vp && vp.textTracks) {
+        for (let ti = 0; ti < vp.textTracks.length; ti++) {
+          vp.textTracks[ti].mode = 'disabled';
+        }
+      }
+    } catch (_) {}
     const subTrack = document.getElementById('mainSubtitleTrack');
     if (subTrack) subTrack.src = '';
     const subOverlay = document.getElementById('customSubtitleOverlay');
@@ -6658,6 +6670,9 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
         lowLatencyMode: false,
         startFragPrefetch: true,
         startLevel: appState.userExplicitQuality ? -1 : 0,
+        renderTextTrackNatively: false,
+        enableWebVTT: false,
+        enableCEA708Captions: false,
         maxBufferLength: 30,
         maxMaxBufferLength: 60,
         maxBufferSize: 30 * 1000 * 1000,
@@ -6666,9 +6681,28 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
         levelLoadingTimeOut: 20000,
         fragLoadingTimeOut: 25000
       });
+      try {
+        hls.subtitleDisplay = false;
+        hls.subtitleTrack = -1;
+      } catch (_) {}
+      const disableNativeTextTracks = () => {
+        try {
+          if (hls) {
+            hls.subtitleDisplay = false;
+            hls.subtitleTrack = -1;
+          }
+          if (videoPlayer && videoPlayer.textTracks) {
+            for (let ti = 0; ti < videoPlayer.textTracks.length; ti++) {
+              videoPlayer.textTracks[ti].mode = 'disabled';
+            }
+          }
+        } catch (_) {}
+      };
+      disableNativeTextTracks();
       hls.loadSource(playableUrl);
       hls.attachMedia(videoPlayer);
       hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
+        disableNativeTextTracks();
         if (Array.isArray(hls.levels) && hls.levels.length > 0) {
           const builtQuals = buildHlsQualitiesList(hls, playableUrl, appState.currentMedia?._hdhubInfoCache);
           appState.availableQualities = builtQuals;
@@ -8612,6 +8646,35 @@ async function setupSubtitlesForMedia(media) {
     });
   }
 
+  // 1b. HDHub4u Embedded E-Sub (extracted from HLS stream as custom VTT so our Sub player handles On/Off/Sync/AI)
+  if (typeof isHdhub4uMedia === 'function' && isHdhub4uMedia(media)) {
+    try {
+      const hdhubInfo = await syncHdhubMediaInfo(media, currentEp);
+      if (subtitleState._loadToken !== loadToken) return;
+      const hdhubSubs = Array.isArray(hdhubInfo?.subtitles) ? hdhubInfo.subtitles : [];
+      hdhubSubs.forEach((sub, idx) => {
+        const subUrl = sub.url || '';
+        if (!subUrl) return;
+        const codeRaw = String(sub.code || 'en').toLowerCase();
+        const isBn = codeRaw === 'bn' || /bangla|bengali/i.test(sub.name || '');
+        const isHi = codeRaw === 'hi' || /hindi/i.test(sub.name || '');
+        const langCode = isBn ? 'bn' : (isHi ? 'hi' : 'en');
+        const label = sub.name ? `${sub.name} (HDHub4u ESub)` : 'English (HDHub4u ESub)';
+        const trackId = `hdhub_esub_${codeRaw}_${idx}`;
+        if (!tracks.some(t => t.id === trackId || t.url === subUrl)) {
+          tracks.push({
+            id: trackId,
+            language: label,
+            langCode,
+            source: 'HDHub4u ESub',
+            url: subUrl,
+            format: 'vtt'
+          });
+        }
+      });
+    } catch (_) {}
+  }
+
   // 2. Fetch from SubSource API via Backend
   try {
     const subjectId = media.subjectId || media.mbSubjectId || (media.id || '').replace(/^mb-[s|m]-/, '');
@@ -8741,7 +8804,10 @@ async function setupSubtitlesForMedia(media) {
   subtitleState.availableTracks = tracks;
   renderSubtitleLists();
 
-  if (targetDefaultTrack) {
+  if (localStorage.getItem('fobs_subtitle_enabled') === 'false') {
+    console.log('[FOBS Subtitle] User previously turned subtitles Off; keeping subtitles Off.');
+    selectSubtitleTrack('off');
+  } else if (targetDefaultTrack) {
     console.log('[FOBS Subtitle] Auto-activating default Bangla track:', targetDefaultTrack.language, targetDefaultTrack.id);
     selectSubtitleTrack(targetDefaultTrack.id);
   }
@@ -8868,6 +8934,18 @@ async function selectSubtitleTrack(trackId) {
     subtitleState.cues = [];
     localStorage.setItem('fobs_subtitle_enabled', 'false');
     hideSubtitleOverlay();
+    try {
+      if (window.activeHlsPlayer) {
+        window.activeHlsPlayer.subtitleDisplay = false;
+        window.activeHlsPlayer.subtitleTrack = -1;
+      }
+      const vp = document.getElementById('mainVideoPlayer');
+      if (vp && vp.textTracks) {
+        for (let ti = 0; ti < vp.textTracks.length; ti++) {
+          vp.textTracks[ti].mode = 'disabled';
+        }
+      }
+    } catch (_) {}
 
     const subToggle = document.getElementById('lsSubtitleToggle');
     if (subToggle) subToggle.checked = false;
@@ -8923,8 +9001,8 @@ async function selectSubtitleTrack(trackId) {
   const subSep = targetUrl.includes('?') ? '&' : '?';
   const freshSubUrl = `${targetUrl}${subSep}_t=${Date.now()}`;
 
-  // If local / relative or AI translation VTT endpoint, fetch directly
-  if (targetUrl.includes('/api/subtitles/ai-translate') || targetUrl.includes('/subtitles/')) {
+  // If local / relative, HDHub4u VTT, or AI translation VTT endpoint, fetch directly
+  if (targetUrl.includes('/api/subtitles/ai-translate') || targetUrl.includes('/subtitles/') || targetUrl.includes('/api/hdhub4u/subtitle.vtt')) {
     try {
       const directRes = await fetch(freshSubUrl, { cache: 'no-store' });
       const directText = await directRes.text();
@@ -9064,6 +9142,18 @@ async function selectSubtitleTrack(trackId) {
 function renderActiveSubtitleCue(currentTime) {
   if (!subtitleState.enabled || subtitleState.cues.length === 0) {
     hideSubtitleOverlay();
+    try {
+      if (window.activeHlsPlayer) {
+        window.activeHlsPlayer.subtitleDisplay = false;
+        window.activeHlsPlayer.subtitleTrack = -1;
+      }
+      const vp = document.getElementById('mainVideoPlayer');
+      if (vp && vp.textTracks) {
+        for (let ti = 0; ti < vp.textTracks.length; ti++) {
+          vp.textTracks[ti].mode = 'disabled';
+        }
+      }
+    } catch (_) {}
     return;
   }
 

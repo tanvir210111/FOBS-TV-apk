@@ -29,6 +29,7 @@ const DEFAULT_HEADERS = {
 const feedCache = new Map();
 const streamResolveCache = new Map();
 const streamInfoCache = new Map();
+const subtitleVttCache = new Map();
 
 function decodeHtmlEntities(str = '') {
   return String(str || '')
@@ -589,12 +590,27 @@ function parseHlsMasterMetadata(m3u8Text = '', upstreamMasterUrl = '') {
 
   const rawVariants = [];
   const rawAudio = [];
+  const rawSubs = [];
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim();
     if (!line) continue;
 
-    if (/^#EXT-X-MEDIA:/i.test(line) && /TYPE=AUDIO/i.test(line)) {
+    if (/^#EXT-X-MEDIA:/i.test(line) && /TYPE=SUBTITLES/i.test(line)) {
+      const name = (line.match(/NAME="([^"]+)"/i) || [])[1] || 'English';
+      const lang = ((line.match(/LANGUAGE="([^"]+)"/i) || [])[1] || 'en').toLowerCase();
+      const uri = ((line.match(/URI="([^"]+)"/i) || [])[1] || '').trim();
+      const isDefault = /DEFAULT=YES/i.test(line);
+      if (uri) {
+        rawSubs.push({
+          code: lang || 'en',
+          name: name.trim(),
+          label: name.trim(),
+          isDefault,
+          uri: resolveHdhubAbsUrl(uri, baseOrigin, basePath)
+        });
+      }
+    } else if (/^#EXT-X-MEDIA:/i.test(line) && /TYPE=AUDIO/i.test(line)) {
       const name = (line.match(/NAME="([^"]+)"/i) || [])[1] || 'Audio';
       const lang = ((line.match(/LANGUAGE="([^"]+)"/i) || [])[1] || '').toLowerCase();
       const channels = ((line.match(/CHANNELS="([^"]+)"/i) || [])[1] || '2').trim();
@@ -661,7 +677,14 @@ function parseHlsMasterMetadata(m3u8Text = '', upstreamMasterUrl = '') {
   }
   const audioTracks = Array.from(audioMap.values());
 
-  return { variants, audioTracks };
+  const subMap = new Map();
+  for (const sb of rawSubs) {
+    const k = `${sb.code}_${sb.name.toLowerCase()}`;
+    if (!subMap.has(k)) subMap.set(k, sb);
+  }
+  const subtitles = Array.from(subMap.values());
+
+  return { variants, audioTracks, subtitles };
 }
 
 /**
@@ -704,7 +727,7 @@ async function getStreamInfo(imdbId, season = 0, episode = 0, options = {}) {
     masterResp = await fetchText(refreshed.masterM3u8Url);
   }
 
-  const { variants, audioTracks } = parseHlsMasterMetadata(masterResp.text, masterResp.finalUrl);
+  const { variants, audioTracks, subtitles } = parseHlsMasterMetadata(masterResp.text, masterResp.finalUrl);
 
   // Measure real media duration by fetching the lowest variant playlist (#EXTINF sum)
   let durationSeconds = 0;
@@ -750,11 +773,93 @@ async function getStreamInfo(imdbId, season = 0, episode = 0, options = {}) {
     durationSeconds: Math.round(durationSeconds),
     qualities,
     audioTracks,
+    subtitles,
     masterM3u8Url: masterResp.finalUrl
   };
 
   streamInfoCache.set(cacheKey, { ts: Date.now(), data: info });
   return info;
+}
+
+/**
+ * Download & merge embedded HLS WebVTT subtitle playlist into a clean standalone WEBVTT string
+ * so FOBS TV's custom Subtitle Player controls On/Off, Sync, Styling & AI Bangla Translation.
+ */
+async function fetchSubtitleVtt(imdbId, season = 0, episode = 0, targetLang = 'en') {
+  const cleanImdb = String(imdbId || '').trim().toLowerCase();
+  if (!/^tt\d+$/.test(cleanImdb)) return null;
+  const seNum = parseInt(season || '0', 10) || 0;
+  const epNum = parseInt(episode || '0', 10) || 0;
+  const langKey = String(targetLang || 'en').trim().toLowerCase();
+  const cacheKey = `${cleanImdb}_s${seNum}_e${epNum}_${langKey}`;
+
+  if (subtitleVttCache.has(cacheKey)) {
+    const hit = subtitleVttCache.get(cacheKey);
+    if (Date.now() - hit.ts < 20 * 60 * 1000 && hit.vtt) return hit.vtt;
+  }
+
+  const info = await getStreamInfo(cleanImdb, seNum, epNum);
+  const subs = Array.isArray(info?.subtitles) ? info.subtitles : [];
+  if (!subs.length) return null;
+
+  const chosen = subs.find(s => s.code === langKey || s.name.toLowerCase().includes(langKey))
+    || subs.find(s => s.code === 'en' || /english/i.test(s.name))
+    || subs[0];
+  if (!chosen?.uri) return null;
+
+  const fetchTxt = async (u) => {
+    const resp = await axios.get(u, {
+      httpsAgent: hdhubAgent,
+      headers: DEFAULT_HEADERS,
+      timeout: 15000,
+      maxRedirects: 5,
+      responseType: 'text',
+      validateStatus: s => s >= 200 && s < 400
+    });
+    return { text: String(resp.data || ''), finalUrl: resp.request?.res?.responseUrl || u };
+  };
+
+  const plResp = await fetchTxt(chosen.uri);
+  const plText = plResp.text;
+
+  // Check if chosen.uri is directly a WEBVTT file instead of a playlist
+  if (/^\s*WEBVTT/i.test(plText)) {
+    subtitleVttCache.set(cacheKey, { ts: Date.now(), vtt: plText });
+    return plText;
+  }
+
+  const parsedPl = new URL(plResp.finalUrl);
+  const baseOrigin = parsedPl.origin;
+  const basePath = parsedPl.pathname.substring(0, parsedPl.pathname.lastIndexOf('/') + 1);
+  const chunkUrls = plText
+    .split(/\r?\n/)
+    .map(l => l.trim())
+    .filter(l => l && !l.startsWith('#'))
+    .map(l => resolveHdhubAbsUrl(l, baseOrigin, basePath));
+
+  if (!chunkUrls.length) return null;
+
+  const chunkTexts = await Promise.all(
+    chunkUrls.slice(0, 100).map(u => fetchTxt(u).then(r => r.text).catch(() => ''))
+  );
+
+  const mergedParts = [];
+  for (let i = 0; i < chunkTexts.length; i++) {
+    let txt = String(chunkTexts[i] || '').replace(/^\uFEFF/, '').trim();
+    if (!txt) continue;
+    if (i > 0) {
+      txt = txt.replace(/^WEBVTT[^\n]*(?:\r?\n)+(?:X-TIMESTAMP-MAP=[^\n]+(?:\r?\n)+)?/i, '');
+    } else if (!/^WEBVTT/i.test(txt)) {
+      txt = 'WEBVTT\n\n' + txt;
+    }
+    mergedParts.push(txt);
+  }
+
+  const finalVtt = mergedParts.join('\n\n').trim();
+  if (!finalVtt || !finalVtt.includes('-->')) return null;
+
+  subtitleVttCache.set(cacheKey, { ts: Date.now(), vtt: finalVtt });
+  return finalVtt;
 }
 
 /**
@@ -1131,5 +1236,6 @@ module.exports = {
   resolveHlsStream,
   getStreamInfo,
   getEpisodesInfo,
+  fetchSubtitleVtt,
   extractLinkOrId
 };

@@ -623,7 +623,7 @@ app.use((req, res, next) => {
 
   // 3. Block third-party sites that strip Referer (<meta name="referrer" content="no-referrer">) on JSON/API endpoints
   // (Allow media stream endpoints if Referer was omitted by Android WebView/ExoPlayer native <video> stack)
-  const isMediaStreamRoute = (p.startsWith('/api/moviebox/stream') && req.query.json !== '1') || p.startsWith('/api/hdhub4u/stream') || p.startsWith('/api/hdhub4u/proxy') || p.startsWith('/api/hdhub4u/download') || p.startsWith('/api/stream') || p.startsWith('/api/live-proxy') || p.startsWith('/api/speedo');
+  const isMediaStreamRoute = (p.startsWith('/api/moviebox/stream') && req.query.json !== '1') || p.startsWith('/api/hdhub4u/stream') || p.startsWith('/api/hdhub4u/proxy') || p.startsWith('/api/hdhub4u/download') || p.startsWith('/api/hdhub4u/subtitle.vtt') || p.startsWith('/api/stream') || p.startsWith('/api/live-proxy') || p.startsWith('/api/speedo');
   if (secFetchSite === 'cross-site' && !origin && !referer && !isMediaStreamRoute) {
     return res.status(403).json({ success: false, error: 'Forbidden: cross-site hotlinking blocked' });
   }
@@ -649,7 +649,7 @@ app.use((req, res, next) => {
     if (!checkApiRateLimit(rawIp, 'hdhubhls', 500, 60 * 1000)) {
       return res.status(429).json({ success: false, error: 'Too many requests' });
     }
-  } else if (p.startsWith('/api/hdhub4u/info') || p.startsWith('/api/hdhub4u/episodes-info')) {
+  } else if (p.startsWith('/api/hdhub4u/info') || p.startsWith('/api/hdhub4u/episodes-info') || p.startsWith('/api/hdhub4u/subtitle.vtt')) {
     if (!checkApiRateLimit(rawIp, 'hdhubinfo', 120, 60 * 1000)) {
       return res.status(429).json({ success: false, error: 'Too many requests' });
     }
@@ -2006,6 +2006,10 @@ function rewriteHdhubMasterPlaylist(m3u8Text, upstreamMasterUrl, req, prefLang =
     }
   }
 
+  // Strip embedded HLS SUBTITLES tracks from master.m3u8 so native <video>/HLS.js never renders
+  // hardcoded captions directly on video; FOBS TV exposes them cleanly inside the custom Sub Player.
+  lines = lines.filter(line => !(/^#EXT-X-MEDIA:/i.test(line) && /TYPE=SUBTITLES/i.test(line)));
+
   // Deduplicate redundant 5.1 surround audio lines when a mobile/WebView-safe Stereo (CHANNELS="2") track exists
   const stereoLangSet = new Set();
   lines.forEach(line => {
@@ -2075,6 +2079,9 @@ function rewriteHdhubMasterPlaylist(m3u8Text, upstreamMasterUrl, req, prefLang =
     if (!trimmed) return line;
     if (trimmed.startsWith('#')) {
       let updated = line;
+      if (/^#EXT-X-STREAM-INF:/i.test(updated)) {
+        updated = updated.replace(/,?\s*SUBTITLES="[^"]*"/gi, '');
+      }
       if (preferredAudioIdx !== -1 && /^#EXT-X-MEDIA:/i.test(updated) && /TYPE=AUDIO/i.test(updated)) {
         const isPref = idx === preferredAudioIdx;
         if (/DEFAULT=(YES|NO)/i.test(updated)) {
@@ -2287,10 +2294,37 @@ app.get('/api/hdhub4u/info', async (req, res) => {
         label: a.label,
         channels: a.channels,
         isDefault: a.isDefault
+      })),
+      subtitles: (info.subtitles || []).map(s => ({
+        code: s.code,
+        name: s.name,
+        label: s.label,
+        url: `/api/hdhub4u/subtitle.vtt?imdb=${encodeURIComponent(info.imdbId)}&se=${info.season || 0}&ep=${info.episode || 0}&lang=${encodeURIComponent(s.code || 'en')}`
       }))
     });
   } catch (err) {
     return res.status(502).json({ ok: false, error: err.message });
+  }
+});
+
+// API: HDHub4u Extracted WebVTT Subtitles for FOBS TV Custom Subtitle Player (On/Off, Sync & AI Translate)
+app.get('/api/hdhub4u/subtitle.vtt', async (req, res) => {
+  applySafeCorsHeaders(req, res);
+  const imdb = String(req.query.imdb || req.query.id || '').trim().toLowerCase();
+  const se = parseInt(req.query.se || req.query.season || '0', 10) || 0;
+  const ep = parseInt(req.query.ep || req.query.episode || '0', 10) || 0;
+  const lang = String(req.query.lang || 'en').trim().toLowerCase();
+  if (!/^tt\d+$/.test(imdb)) {
+    return res.status(400).send('Valid IMDb ID is required');
+  }
+  try {
+    const vtt = await hdhub4uService.fetchSubtitleVtt(imdb, se, ep, lang);
+    if (!vtt) return res.status(404).send('Subtitle track not found');
+    res.setHeader('Content-Type', 'text/vtt; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=1200');
+    return res.send(vtt);
+  } catch (err) {
+    return res.status(502).send('HDHub4u subtitle error: ' + err.message);
   }
 });
 
@@ -6123,7 +6157,14 @@ app.get('/api/subtitles/ai-translate', async (req, res) => {
       return res.send('WEBVTT\n\n1\n00:00:00.000 --> 00:00:05.000\nMissing subtitle URL');
     }
 
-    const vtt = await subtitleService.getOrTranslateToBangla(url, `ai_${title || 'sub'}_s${season || 0}_e${episode || 0}`, { subjectId, detailPath, season, episode, title });
+    let resolvedSubUrl = String(url || '').trim();
+    if (resolvedSubUrl.startsWith('/api/hdhub4u/subtitle.vtt')) {
+      resolvedSubUrl = `http://127.0.0.1:${PORT}${resolvedSubUrl}`;
+    } else if (/^https?:\/\/[^/]+\/api\/hdhub4u\/subtitle\.vtt/i.test(resolvedSubUrl)) {
+      resolvedSubUrl = resolvedSubUrl.replace(/^https?:\/\/[^/]+/i, `http://127.0.0.1:${PORT}`);
+    }
+
+    const vtt = await subtitleService.getOrTranslateToBangla(resolvedSubUrl, `ai_${title || 'sub'}_s${season || 0}_e${episode || 0}`, { subjectId, detailPath, season, episode, title });
     res.setHeader('Content-Type', 'text/vtt; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
     res.setHeader('Pragma', 'no-cache');

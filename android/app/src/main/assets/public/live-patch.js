@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.7.1 - HDHub4u TV APK/PC Full Playback, Lowest Default, Multi-Audio & Dynamic Download + Smart TV Lock
+// FOBS TV Live OTA Patch v3.7.2 - HDHub4u TV APK/PC Playback, Custom ESub Control, Lowest Default, Multi-Audio & Dynamic Download + Smart TV Lock
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.7.1';
+  window.FOBS_LIVE_PATCH_VERSION = '3.7.2';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -767,7 +767,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.7.1';
+  window.FOBS_LIVE_PATCH_VERSION = '3.7.2';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -4102,6 +4102,23 @@
         if (u.includes('/api/hdhub4u/') && window.activeHlsPlayer && window.Hls) {
           const hls = window.activeHlsPlayer;
           const st = window.appState || {};
+          try {
+            hls.subtitleDisplay = false;
+            hls.subtitleTrack = -1;
+          } catch (_) {}
+          const disableNativeSubs = () => {
+            try {
+              hls.subtitleDisplay = false;
+              hls.subtitleTrack = -1;
+              const vp = document.getElementById('mainVideoPlayer');
+              if (vp && vp.textTracks) {
+                for (let ti = 0; ti < vp.textTracks.length; ti++) {
+                  vp.textTracks[ti].mode = 'disabled';
+                }
+              }
+            } catch (_) {}
+          };
+          disableNativeSubs();
           if (!st.userExplicitQuality) {
             hls.startLevel = 0;
             hls.loadLevel = 0;
@@ -4109,6 +4126,7 @@
             hls.currentLevel = 0;
           }
           const syncHls = () => {
+            disableNativeSubs();
             if (Array.isArray(hls.levels) && hls.levels.length > 0) {
               const seen = new Set();
               const qList = hls.levels.map((lv, idx) => ({
@@ -4223,6 +4241,71 @@
         return origSwitchAudio.apply(this, arguments);
       };
       window.switchAudioTrack._hdhubV371 = true;
+    }
+
+    const origSetupSubsOta = window.setupSubtitlesForMedia;
+    if (typeof origSetupSubsOta === 'function' && !origSetupSubsOta._hdhubV372) {
+      window.setupSubtitlesForMedia = async function (media) {
+        const res = await origSetupSubsOta.apply(this, arguments);
+        try {
+          if (!media || !isHdhubItem(media) || !window.subtitleState) return res;
+          const mImdb = (String(media.imdbId || media.subjectId || media.id || '').match(/(tt\d+)/i) || [])[1];
+          if (!mImdb) return res;
+          const st = window.appState || {};
+          const ep = st.currentEpisode;
+          const isSer = media.type === 'series' || (media.seasons && media.seasons.length > 0);
+          const seNum = isSer ? (st.currentSeason || ep?.season || 1) : 0;
+          const epNum = isSer ? (ep?.episode ?? ep?.episodeNumber ?? 1) : 0;
+          let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+          if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
+          const r = await fetch(`${apiBase}/api/hdhub4u/info?imdb=${encodeURIComponent(mImdb.toLowerCase())}&se=${seNum}&ep=${epNum}`);
+          const d = r.ok ? await r.json() : null;
+          const subs = Array.isArray(d?.subtitles) ? d.subtitles : [];
+          subs.forEach((s, idx) => {
+            const subUrl = s.url ? (s.url.startsWith('http') ? s.url : `${apiBase}${s.url}`) : '';
+            if (!subUrl) return;
+            const tid = `hdhub_esub_${s.code || 'en'}_${idx}`;
+            if (!window.subtitleState.availableTracks.some(t => t.id === tid || t.url === subUrl)) {
+              window.subtitleState.availableTracks.unshift({
+                id: tid,
+                language: s.name ? `${s.name} (HDHub4u ESub)` : 'English (HDHub4u ESub)',
+                langCode: s.code === 'bn' ? 'bn' : (s.code === 'hi' ? 'hi' : 'en'),
+                source: 'HDHub4u ESub',
+                url: subUrl,
+                format: 'vtt'
+              });
+            }
+          });
+          if (typeof window.renderSubtitleLists === 'function') window.renderSubtitleLists();
+          if (localStorage.getItem('fobs_subtitle_enabled') === 'false' && typeof window.selectSubtitleTrack === 'function') {
+            window.selectSubtitleTrack('off');
+          }
+        } catch (_) {}
+        return res;
+      };
+      window.setupSubtitlesForMedia._hdhubV372 = true;
+    }
+
+    const origSelectSubOta = window.selectSubtitleTrack;
+    if (typeof origSelectSubOta === 'function' && !origSelectSubOta._hdhubV372) {
+      window.selectSubtitleTrack = async function (trackId) {
+        if (trackId === 'off') {
+          try {
+            if (window.activeHlsPlayer) {
+              window.activeHlsPlayer.subtitleDisplay = false;
+              window.activeHlsPlayer.subtitleTrack = -1;
+            }
+            const vp = document.getElementById('mainVideoPlayer');
+            if (vp && vp.textTracks) {
+              for (let ti = 0; ti < vp.textTracks.length; ti++) {
+                vp.textTracks[ti].mode = 'disabled';
+              }
+            }
+          } catch (_) {}
+        }
+        return origSelectSubOta.apply(this, arguments);
+      };
+      window.selectSubtitleTrack._hdhubV372 = true;
     }
 
     return true;
