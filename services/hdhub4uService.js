@@ -629,6 +629,7 @@ function parseHlsMasterMetadata(m3u8Text = '', upstreamMasterUrl = '') {
     } else if (/^#EXT-X-STREAM-INF:/i.test(line)) {
       const bw = parseInt((line.match(/\bBANDWIDTH=(\d+)/i) || [])[1] || '0', 10) || 0;
       const avgBw = parseInt((line.match(/AVERAGE-BANDWIDTH=(\d+)/i) || [])[1] || '0', 10) || bw;
+      const codecs = (line.match(/CODECS="([^"]+)"/i) || [])[1] || '';
       const resM = line.match(/RESOLUTION=(\d+)x(\d+)/i);
       const width = resM ? parseInt(resM[1], 10) : 0;
       const height = resM ? parseInt(resM[2], 10) : 0;
@@ -641,6 +642,7 @@ function parseHlsMasterMetadata(m3u8Text = '', upstreamMasterUrl = '') {
           label: `${resolution}p`,
           width,
           height,
+          codecs,
           bandwidth: bw,
           avgBandwidth: avgBw,
           stableId,
@@ -650,10 +652,11 @@ function parseHlsMasterMetadata(m3u8Text = '', upstreamMasterUrl = '') {
     }
   }
 
-  // Deduplicate variants by normalized resolution, keeping ascending order (lowest -> highest)
+  // Deduplicate variants by normalized resolution (preferring avc1 H.264 if duplicates exist), sorted ascending
   const varByRes = new Map();
   for (const v of rawVariants) {
-    if (!varByRes.has(v.resolution)) {
+    const prev = varByRes.get(v.resolution);
+    if (!prev || (/^avc1/i.test(v.codecs) && !/^avc1/i.test(prev.codecs))) {
       varByRes.set(v.resolution, v);
     }
   }
@@ -745,11 +748,11 @@ async function getStreamInfo(imdbId, season = 0, episode = 0, options = {}) {
     durationSeconds = runtimeMin > 0 ? runtimeMin * 60 : ((seNum > 0 || epNum > 0) ? 2400 : 7200);
   }
 
-  // Approximate AAC stereo audio bitrate (~128 kbps) when separated from muxed video playlist
-  const audioBps = audioTracks.length > 0 ? 128000 : 0;
+  // HLS BANDWIDTH / AVERAGE-BANDWIDTH already includes the AUDIO rendition bitrate; multiply by ~0.96 for TS->MP4 container framing reduction
+  const fallbackAudioBps = audioTracks.length > 0 ? 128000 : 0;
   const qualities = variants.map((v, idx) => {
-    const totalBps = (v.avgBandwidth || v.bandwidth || (v.resolution >= 1080 ? 2500000 : v.resolution >= 720 ? 1300000 : 700000)) + audioBps;
-    const estBytes = Math.max(5 * 1024 * 1024, Math.round((totalBps / 8) * durationSeconds));
+    const streamBps = v.avgBandwidth || v.bandwidth || ((v.resolution >= 2160 ? 6000000 : v.resolution >= 1080 ? 2500000 : v.resolution >= 720 ? 1300000 : 700000) + fallbackAudioBps);
+    const estBytes = Math.max(5 * 1024 * 1024, Math.round((streamBps / 8) * durationSeconds * 0.96));
     return {
       resolution: v.resolution,
       label: `${v.resolution}p`,

@@ -12891,7 +12891,8 @@ const fobsDownloadQueue = {
     this.isProcessing = true;
     this._lastProcessStart = Date.now();
     try {
-      await downloadMedia(nextQueued.url, nextQueued.title, nextQueued.options || {}, nextQueued.id);
+      const nextOpts = { ...(nextQueued.options || {}), estimatedBytes: Number(nextQueued.totalBytes || nextQueued.options?.estimatedBytes || 0) };
+      await downloadMedia(nextQueued.url, nextQueued.title, nextOpts, nextQueued.id);
     } catch (e) {
       console.warn('Queue item failed or paused:', e);
     } finally {
@@ -12978,6 +12979,7 @@ function getEpisodeEstimatedBytes(quality) {
 // Switch Quality in Batch Modal (480P / 720P / 1080P)
 function switchBatchQuality(quality) {
   currentDownloadQuality = quality || '480P';
+  window.currentDownloadQuality = currentDownloadQuality;
   const qNum = parseInt(currentDownloadQuality, 10) || 480;
 
   // 1. Update quality tabs styling
@@ -13172,14 +13174,15 @@ function renderBatchEpisodesList(seasonNum) {
     return;
   }
 
-  const curQ = currentDownloadQuality || '480P';
+  const curQ = currentDownloadQuality || window.currentDownloadQuality || '480P';
+  window.currentDownloadQuality = curQ;
   const qNum = parseInt(curQ, 10) || 480;
-  if (!isSeries && isHdhub4uMedia(media) && (!media._episodesInfo || media._episodesInfo.length === 0) && Array.isArray(media._hdhubInfoCache?.qualities) && media._hdhubInfoCache.qualities.length > 0) {
+  const isHdhub = isHdhub4uMedia(media);
+  if (!isSeries && isHdhub && (!media._episodesInfo || media._episodesInfo.length === 0) && Array.isArray(media._hdhubInfoCache?.qualities) && media._hdhubInfoCache.qualities.length > 0) {
     media._episodesInfo = [{ isMovie: true, episode: 1, qualities: media._hdhubInfoCache.qualities }];
   }
   const episodesInfo = (media && media._episodesInfo) || [];
 
-  // All episodes and movies are ALWAYS available to download in 480P, 720P, 1080P!
   const preparedEpisodes = allEpisodes.map((ep, origIdx) => {
     const epNum = ep ? (ep.episode ?? ep.episodeNumber ?? ep.number ?? (origIdx + 1)) : (origIdx + 1);
     const isMovieItem = ep.isMovie || !isSeries;
@@ -13187,22 +13190,24 @@ function renderBatchEpisodesList(seasonNum) {
 
     let match = null;
     if (info && Array.isArray(info.qualities) && info.qualities.length > 0) {
-      match = info.qualities.find(q => q.resolution === qNum)
-           || (qNum === 480 ? info.qualities.find(q => q.resolution === 360) : null);
-      if (!match) {
-        const sorted = [...info.qualities].sort((a, b) => Math.abs((a.resolution || 720) - qNum) - Math.abs((b.resolution || 720) - qNum));
-        match = sorted[0];
+      match = info.qualities.find(q => Number(q.resolution) === qNum);
+      if (!match && !isHdhub) {
+        match = (qNum === 480 ? info.qualities.find(q => Number(q.resolution) === 360) : null)
+          || [...info.qualities].sort((a, b) => Math.abs((a.resolution || 720) - qNum) - Math.abs((b.resolution || 720) - qNum))[0];
+      } else if (!match && isHdhub) {
+        match = [...info.qualities].sort((a, b) => Math.abs((a.resolution || 720) - qNum) - Math.abs((b.resolution || 720) - qNum))[0];
       }
     }
 
     const epCopy = { ...ep, _origIdx: origIdx };
     const durationMins = ep?.duration ? parseInt(ep.duration, 10) : 0;
-    const dynamicSize = computeDynamicEpisodeSize(qNum, epNum, isMovieItem, durationMins);
+    const dynamicSize = isHdhub ? { text: 'Calculating size...', bytes: 0 } : computeDynamicEpisodeSize(qNum, epNum, isMovieItem, durationMins);
 
     if (match && match.sizeText) {
-      epCopy.realSizeText = match.sizeText;
+      const mRes = Number(match.resolution) || qNum;
+      epCopy.realQuality = `${mRes}P`;
+      epCopy.realSizeText = (mRes !== qNum && isHdhub) ? `${match.sizeText} (${mRes}P)` : match.sizeText;
       epCopy.realSizeBytes = match.sizeBytes || dynamicSize.bytes;
-      epCopy.realQuality = `${match.resolution || qNum}P`;
     } else {
       epCopy.realSizeText = dynamicSize.text;
       epCopy.realSizeBytes = dynamicSize.bytes;
@@ -13418,6 +13423,7 @@ function triggerDownload() {
   } else {
     currentDownloadQuality = '480P';
   }
+  window.currentDownloadQuality = currentDownloadQuality;
   renderDownloadQualityTabs(media);
 
   const modal = document.getElementById('downloadOptionsModal');
@@ -13572,15 +13578,16 @@ function confirmBatchDownload() {
       const epNum = ep ? (ep.episode ?? ep.episodeNumber ?? ep.number ?? (idx + 1)) : (idx + 1);
       const epTitle = ep?.title ? `${media.title} - ${ep.title}` : `${media.title} - S${seNum} Ep ${epNum}`;
       const epPoster = ep?.stillPath || ep?.thumbnail || media.poster || 'assets/fobs_logo.png';
-      const taskId = `dl_${subjectId || media.id}_s${seNum}_e${epNum}_${currentDownloadQuality}`;
-      const epRealSize = ep?.realSizeText || getEpisodeEstimatedSize(currentDownloadQuality, ep, idx);
+      const epRealQuality = ep?.realQuality || effectiveQ || currentDownloadQuality;
+      const epQNum = parseInt(epRealQuality, 10) || targetResNum;
+      const taskId = `dl_${subjectId || media.id}_s${seNum}_e${epNum}_${epRealQuality}`;
+      const epRealSize = ep?.realSizeText || getEpisodeEstimatedSize(epRealQuality, ep, idx);
       const epRealBytes = ep?.realSizeBytes || 0;
-      const epRealQuality = ep?.realQuality || currentDownloadQuality;
 
       const safeTitleParam = encodeURIComponent((epTitle || 'video').replace(/[^a-zA-Z0-9_\-\u0980-\u09FF ]/g, '_'));
       const downloadEndpointUrl = isHdhub && hdhubMeta?.imdb
-        ? `/api/hdhub4u/download?imdb=${encodeURIComponent(hdhubMeta.imdb)}&se=${seNum}&ep=${epNum}&q=${targetResNum}&lang=${encodeURIComponent(hdhubMeta.lang || 'hi')}&title=${safeTitleParam}`
-        : `/api/moviebox/stream?id=${encodeURIComponent(subjectId)}&path=${encodeURIComponent(detailPath)}&se=${seNum}&ep=${epNum}&q=${targetResNum}`;
+        ? `/api/hdhub4u/download?imdb=${encodeURIComponent(hdhubMeta.imdb)}&se=${seNum}&ep=${epNum}&q=${epQNum}&lang=${encodeURIComponent(hdhubMeta.lang || 'hi')}&title=${safeTitleParam}`
+        : `/api/moviebox/stream?id=${encodeURIComponent(subjectId)}&path=${encodeURIComponent(detailPath)}&se=${seNum}&ep=${epNum}&q=${epQNum}`;
 
       fobsDownloadQueue.enqueue({
         id: taskId,
@@ -13588,7 +13595,7 @@ function confirmBatchDownload() {
         title: epTitle,
         poster: epPoster,
         quality: epRealQuality,
-        resolution: parseInt(epRealQuality, 10) || targetResNum,
+        resolution: epQNum,
         season: seNum,
         episode: epNum,
         isSeries: true,
@@ -13601,8 +13608,9 @@ function confirmBatchDownload() {
         status: 'queued',
         statusText: 'Waiting in Queue (লাইনে অপেক্ষমাণ)',
         options: {
-          quality: currentDownloadQuality,
-          resolution: targetResNum,
+          quality: epRealQuality,
+          resolution: epQNum,
+          estimatedBytes: epRealBytes,
           poster: epPoster,
           backdrop: media.backdrop || media.banner || media.cover || '',
           seriesTitle: media.title,
@@ -13628,14 +13636,15 @@ function confirmBatchDownload() {
   const moviePoster = media.poster || 'assets/fobs_logo.png';
   const realSize = ep?.realSizeText || `~${targetResNum >= 1080 ? 950 : (targetResNum >= 720 ? 450 : 250)} MB`;
   const realBytes = ep?.realSizeBytes || 0;
-  const realQuality = ep?.realQuality || currentDownloadQuality;
+  const realQuality = ep?.realQuality || effectiveQ || currentDownloadQuality;
+  const movieQNum = parseInt(realQuality, 10) || targetResNum;
   const taskId = `dl_${subjectId || media.id}_movie_${realQuality}`;
   const isHdhubMovie = isHdhub4uMedia(media);
   const hdhubMovieMeta = isHdhubMovie ? extractHdhubParams(media, null) : null;
   const safeMovieTitleParam = encodeURIComponent((movieTitle || 'video').replace(/[^a-zA-Z0-9_\-\u0980-\u09FF ]/g, '_'));
   const downloadEndpointUrl = isHdhubMovie && hdhubMovieMeta?.imdb
-    ? `/api/hdhub4u/download?imdb=${encodeURIComponent(hdhubMovieMeta.imdb)}&se=0&ep=0&q=${targetResNum}&lang=${encodeURIComponent(hdhubMovieMeta.lang || 'hi')}&title=${safeMovieTitleParam}`
-    : `/api/moviebox/stream?id=${encodeURIComponent(subjectId)}&path=${encodeURIComponent(detailPath)}&se=0&ep=0&q=${targetResNum}`;
+    ? `/api/hdhub4u/download?imdb=${encodeURIComponent(hdhubMovieMeta.imdb)}&se=0&ep=0&q=${movieQNum}&lang=${encodeURIComponent(hdhubMovieMeta.lang || 'hi')}&title=${safeMovieTitleParam}`
+    : `/api/moviebox/stream?id=${encodeURIComponent(subjectId)}&path=${encodeURIComponent(detailPath)}&se=0&ep=0&q=${movieQNum}`;
 
   fobsDownloadQueue.enqueue({
     id: taskId,
@@ -13643,7 +13652,7 @@ function confirmBatchDownload() {
     title: movieTitle,
     poster: moviePoster,
     quality: realQuality,
-    resolution: parseInt(realQuality, 10) || targetResNum,
+    resolution: movieQNum,
     season: 0,
     episode: 0,
     isSeries: false,
@@ -13657,7 +13666,8 @@ function confirmBatchDownload() {
     statusText: 'Waiting in Queue (লাইনে অপেক্ষমাণ)',
     options: {
       quality: realQuality,
-      resolution: targetResNum,
+      resolution: movieQNum,
+      estimatedBytes: realBytes,
       poster: moviePoster,
       mediaId: media.id,
       season: 0,
@@ -13775,6 +13785,7 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
     const rawStorage = localStorage.getItem('fobs_downloads') || '[]';
     let downloads = [];
     try { downloads = JSON.parse(rawStorage); } catch (e) { downloads = []; }
+    const knownTotal = Number(options.estimatedBytes || 0);
     let currentItem = downloads.find(d => d.id === downloadId);
     if (!currentItem) {
       currentItem = {
@@ -13790,8 +13801,8 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
         url: proxiedDownloadUrl,
         progress: 1,
         receivedBytes: 0,
-        totalBytes: 0,
-        sizeText: 'Connecting...',
+        totalBytes: knownTotal,
+        sizeText: knownTotal > 0 ? `0 MB / ${(knownTotal / 1048576).toFixed(1)} MB` : 'Connecting...',
         date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
         status: 'downloading',
         statusText: 'Connecting...',
@@ -13801,7 +13812,8 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
     } else {
       currentItem.url = proxiedDownloadUrl;
       currentItem.status = 'downloading';
-      currentItem.statusText = 'Connecting...';
+      currentItem.statusText = currentItem.receivedBytes > 0 ? `Resuming (${currentItem.progress || 1}%)...` : 'Connecting...';
+      if (knownTotal > 0 && !(currentItem.totalBytes > 0)) currentItem.totalBytes = knownTotal;
       currentItem.paused = false;
       currentItem.failed = false;
     }
@@ -15083,14 +15095,16 @@ window.startHdhubNativeSizeTracker = function(downloadId, estBytes) {
           partBytes = Number(window.AndroidApp.getLocalFileSize(downloadId)) || 0;
         }
         if (partBytes > maxSeenBytes) maxSeenBytes = partBytes;
-        const est = Number(estBytes || it.totalBytes || it.options?.estimatedBytes || 0);
-        const pct = est > 0 && partBytes > 0 ? Math.min(99, Math.max(1, Math.round((partBytes / est) * 100))) : (partBytes > 0 ? 5 : 1);
-        const downMb = (partBytes / 1048576).toFixed(1);
+        const trackedBytes = Math.max(partBytes, maxSeenBytes);
+        const est = Number(it.totalBytes || estBytes || it.options?.estimatedBytes || 0);
+        let pct = est > 0 && trackedBytes > 0 ? Math.min(99, Math.max(1, Math.round((trackedBytes / est) * 100))) : (trackedBytes > 0 ? Math.max(5, Number(it.progress || 5)) : 1);
+        if (it.progress > pct && trackedBytes >= (it.receivedBytes || 0)) pct = it.progress;
+        const downMb = (trackedBytes / 1048576).toFixed(1);
         const totMb = est > 0 ? (est / 1048576).toFixed(1) : '?';
         const secs = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
         it._lastActivity = Date.now();
-        if (partBytes > 0) {
-          it.receivedBytes = partBytes;
+        if (trackedBytes > 0) {
+          it.receivedBytes = trackedBytes;
           it.progress = pct;
           it.sizeText = `${downMb} MB / ${totMb} MB`;
           it.statusText = est > 0 ? `Downloading... ${pct}%` : `Downloading... ${downMb} MB`;
@@ -15099,7 +15113,7 @@ window.startHdhubNativeSizeTracker = function(downloadId, estBytes) {
         }
         localStorage.setItem('fobs_downloads', JSON.stringify(list));
         if (typeof window.updateDownloadProgress === 'function') {
-          window.updateDownloadProgress(downloadId, pct, partBytes > 0 ? `${downMb} MB / ${totMb} MB` : `Connecting ${secs}s`);
+          window.updateDownloadProgress(downloadId, pct, trackedBytes > 0 ? `${downMb} MB / ${totMb} MB` : `Connecting ${secs}s`);
         }
       } catch (_) {}
     }, 1000);
@@ -15107,26 +15121,39 @@ window.startHdhubNativeSizeTracker = function(downloadId, estBytes) {
 };
 
 window.onNativeDownloadProgress = function(id, percent, downloadedBytes, totalBytes) {
-  const downMb = (downloadedBytes / (1024 * 1024)).toFixed(1);
-  const totMb = totalBytes > 0 ? (totalBytes / (1024 * 1024)).toFixed(1) : '?';
-  const sizeText = `${downMb} MB / ${totMb} MB`;
-  if (typeof window.updateDownloadProgress === 'function') {
-    window.updateDownloadProgress(id, percent, sizeText);
-  }
   try {
     const downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
     const item = downloads.find(d => d && (d.id === id || String(id).includes(d.id)));
     if (item && item.status !== 'paused' && !item.paused) {
-      item.progress = percent;
-      item.receivedBytes = downloadedBytes;
-      item.totalBytes = totalBytes;
+      const serverTot = Number(totalBytes) || 0;
+      const knownTot = serverTot > 0 ? serverTot : Number(item.totalBytes || item.options?.estimatedBytes || 0);
+      const safeBytes = Math.max(Number(downloadedBytes) || 0, Number(item.receivedBytes || 0));
+      let safePct = serverTot > 0
+        ? Math.min(99, Math.max(1, Number(percent) || 1))
+        : (knownTot > 0 && safeBytes > 0 ? Math.min(99, Math.max(1, Math.round((safeBytes / knownTot) * 100))) : Math.max(Number(item.progress || 1), Number(percent) || 1));
+      const downMb = (safeBytes / 1048576).toFixed(1);
+      const totMb = knownTot > 0 ? (knownTot / 1048576).toFixed(1) : '?';
+      const sizeText = `${downMb} MB / ${totMb} MB`;
+
+      item.progress = safePct;
+      item.receivedBytes = safeBytes;
+      if (knownTot > 0) item.totalBytes = knownTot;
       item.status = 'downloading';
-      item.statusText = `Downloading... ${percent}%`;
+      item.statusText = `Downloading... ${safePct}%`;
       item.sizeText = sizeText;
       item._lastActivity = Date.now();
       localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
+      if (typeof window.updateDownloadProgress === 'function') {
+        window.updateDownloadProgress(id, safePct, sizeText);
+      }
+      return;
     }
   } catch (_) {}
+  const downMb = (downloadedBytes / (1024 * 1024)).toFixed(1);
+  const totMb = totalBytes > 0 ? (totalBytes / (1024 * 1024)).toFixed(1) : '?';
+  if (typeof window.updateDownloadProgress === 'function') {
+    window.updateDownloadProgress(id, percent, `${downMb} MB / ${totMb} MB`);
+  }
 };
 
 window.onNativeDownloadComplete = function(id) {

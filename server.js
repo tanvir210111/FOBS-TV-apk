@@ -2413,7 +2413,7 @@ app.get('/api/hdhub4u/download', async (req, res) => {
       if (!chosenAudio) chosenAudio = tracks[0];
     }
 
-    return streamHdhub4uRemux(req, res, { imdb, chosenVariant, chosenAudio, rawTitle });
+    return streamHdhub4uRemux(req, res, { imdb, se, ep, chosenVariant, chosenAudio, rawTitle });
   } catch (err) {
     console.warn(`[HDHub4u Download] Error (${imdb}):`, err.message);
     if (!res.headersSent) res.status(502).send('HDHub4u download error: ' + err.message);
@@ -2811,7 +2811,40 @@ const movieboxEpisodesInfoCache = new Map();
 app.get('/api/moviebox/episodes-info', async (req, res) => {
   const { id, path: detailPath, se, type } = req.query;
   if (!id) return res.status(400).json({ ok: false, error: 'Missing id parameter' });
-  let cleanId = String(id).replace(/^mb-[s|m]-/, '');
+  const rawId = String(id).trim();
+  const hdhubImdb = rawId.replace(/^hdhub-[s|m]-/i, '').toLowerCase();
+  if (/^hdhub-[sm]-/i.test(rawId) || /^tt\d+$/i.test(hdhubImdb)) {
+    try {
+      const seNumH = parseInt(se || '0', 10) || 0;
+      const isMovieH = type === 'movie' || /^hdhub-m-/i.test(rawId) || seNumH === 0;
+      if (isMovieH) {
+        const info = await hdhub4uService.getStreamInfo(hdhubImdb, 0, 0);
+        if (info && info.qualities) {
+          return res.json({
+            ok: true,
+            subjectId: hdhubImdb,
+            isMovie: true,
+            season: 0,
+            episodes: [{ isMovie: true, episode: 1, durationSeconds: info.durationSeconds, qualities: info.qualities, audioTracks: info.audioTracks }]
+          });
+        }
+      } else {
+        const content = getContentData();
+        const sObj = (content.series || []).find(s => String(s.id).includes(hdhubImdb) || String(s.imdbId || '').toLowerCase() === hdhubImdb);
+        const targetSe = Math.max(1, seNumH);
+        const sMatch = sObj?.seasons?.find(s => Number(s.seasonNumber || s.season) === targetSe) || sObj?.seasons?.[0];
+        const epNums = Array.isArray(sMatch?.episodes) ? sMatch.episodes.map((e, idx) => e?.episode ?? e?.episodeNumber ?? e?.number ?? (idx + 1)).filter(Boolean) : [];
+        const episodes = await hdhub4uService.getEpisodesInfo(hdhubImdb, targetSe, epNums, { isMovie: false });
+        if (Array.isArray(episodes) && episodes.length > 0) {
+          return res.json({ ok: true, subjectId: hdhubImdb, isMovie: false, season: targetSe, episodes });
+        }
+      }
+      return res.status(404).json({ ok: false, error: 'HDHub4u episode info unavailable' });
+    } catch (hErr) {
+      return res.status(502).json({ ok: false, error: hErr.message });
+    }
+  }
+  let cleanId = rawId.replace(/^mb-[s|m]-/, '');
   const seNum = parseInt(se || '1', 10);
   let resolvedPath = detailPath || getMovieBoxDetailPath(cleanId) || '';
 
@@ -4425,215 +4458,511 @@ app.post('/api/subtitles/semantic-auto-sync', async (req, res) => {
   }
 });
 
-// Shared HDHub4u HLS-to-MP4 remux streamer (10-way parallel prefetch proxy + fast HEAD + resilient retry)
-function streamHdhub4uRemux(req, res, { imdb, chosenVariant, chosenAudio, rawTitle }) {
-  const safeFile = `${rawTitle || `HDHub4u_${imdb}`}_${chosenVariant.resolution}p.mp4`;
+// Disk cache + HTTP 206 Range resume + live-tail HLS-to-MP4 remux streamer
+const HDHUB_DL_CACHE_DIR = path.join(require('os').tmpdir(), 'hdhub_dl_cache');
+let _lastHdhubCacheSweep = 0;
+
+function cleanupHdhubDlCache() {
+  const now = Date.now();
+  if (now - _lastHdhubCacheSweep < 180000) return;
+  _lastHdhubCacheSweep = now;
+  try {
+    if (!fs.existsSync(HDHUB_DL_CACHE_DIR)) return;
+    const entries = fs.readdirSync(HDHUB_DL_CACHE_DIR).map(name => {
+      const fp = path.join(HDHUB_DL_CACHE_DIR, name);
+      try {
+        const st = fs.statSync(fp);
+        return { name, fp, size: st.size, mtimeMs: st.mtimeMs };
+      } catch (_) { return null; }
+    }).filter(Boolean);
+
+    const completed = [];
+    for (const ent of entries) {
+      if (ent.name.endsWith('.mp4')) {
+        if (now - ent.mtimeMs > 45 * 60 * 1000) {
+          try { fs.unlinkSync(ent.fp); } catch (_) {}
+        } else {
+          completed.push(ent);
+        }
+      } else if (now - ent.mtimeMs > 15 * 60 * 1000) {
+        try { fs.unlinkSync(ent.fp); } catch (_) {}
+      }
+    }
+    let totalBytes = completed.reduce((s, e) => s + e.size, 0);
+    const MAX_CACHE_BYTES = 10 * 1024 * 1024 * 1024; // 10 GB cap
+    if (totalBytes > MAX_CACHE_BYTES) {
+      completed.sort((a, b) => a.mtimeMs - b.mtimeMs);
+      for (const ent of completed) {
+        if (totalBytes <= 6 * 1024 * 1024 * 1024) break;
+        try { fs.unlinkSync(ent.fp); totalBytes -= ent.size; } catch (_) {}
+      }
+    }
+  } catch (_) {}
+}
+
+function isPidAlive(pid) {
+  const p = parseInt(pid, 10);
+  if (!p || p <= 0) return false;
+  try { process.kill(p, 0); return true; } catch (_) { return false; }
+}
+
+function readHdhubWriterState(lockFile) {
+  try {
+    if (!fs.existsSync(lockFile)) return { alive: false, error: null, data: null };
+    const st = fs.statSync(lockFile);
+    const raw = fs.readFileSync(lockFile, 'utf8');
+    const data = JSON.parse(raw || '{}');
+    if (data.error) return { alive: false, error: String(data.error), data };
+    const fresh = (Date.now() - Math.max(st.mtimeMs, data.updatedAt || 0)) < 20000;
+    return { alive: Boolean(fresh && isPidAlive(data.pid)), error: null, data };
+  } catch (_) {
+    return { alive: false, error: null, data: null };
+  }
+}
+
+function streamHdhub4uRemux(req, res, { imdb, se = 0, ep = 0, chosenVariant, chosenAudio, rawTitle }) {
+  try { fs.mkdirSync(HDHUB_DL_CACHE_DIR, { recursive: true }); } catch (_) {}
+  cleanupHdhubDlCache();
+
+  const seNum = parseInt(se || '0', 10) || 0;
+  const epNum = parseInt(ep || '0', 10) || 0;
+  const resNum = parseInt(chosenVariant?.resolution || '0', 10) || 720;
+  const audioTag = String(chosenAudio?.code || 'def').replace(/[^a-z0-9]/gi, '') || 'def';
+  const cacheKey = `${imdb}_s${seNum}_e${epNum}_q${resNum}_${audioTag}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+
+  const finalFile = path.join(HDHUB_DL_CACHE_DIR, `${cacheKey}.mp4`);
+  const partFile = path.join(HDHUB_DL_CACHE_DIR, `${cacheKey}.mp4.part`);
+  const lockFile = path.join(HDHUB_DL_CACHE_DIR, `${cacheKey}.lock.json`);
+  const touchFile = path.join(HDHUB_DL_CACHE_DIR, `${cacheKey}.reader`);
+  const safeFile = `${rawTitle || `HDHub4u_${imdb}`}_${resNum}p.mp4`;
+
   res.setHeader('Content-Type', 'video/mp4');
   res.setHeader('Content-Disposition', `attachment; filename="${safeFile}"`);
+  res.setHeader('Accept-Ranges', 'bytes');
   res.setHeader('X-Accel-Buffering', 'no');
   res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Stream-Resolution', String(resNum));
   if (chosenVariant.sizeBytes > 0) {
     res.setHeader('X-Estimated-Size', String(chosenVariant.sizeBytes));
   }
+
   if (req.method === 'HEAD') {
+    try {
+      if (fs.existsSync(finalFile)) {
+        res.setHeader('Content-Length', String(fs.statSync(finalFile).size));
+      }
+    } catch (_) {}
     return res.status(200).end();
   }
 
-  const httpMod = require('http');
-  const ffmpegBin = fs.existsSync('/usr/bin/ffmpeg') ? '/usr/bin/ffmpeg' : (ffmpegPath || 'ffmpeg');
-  const trackUrls = { v: chosenVariant.url };
-  if (chosenAudio?.uri) trackUrls.a = chosenAudio.uri;
-  const segUrls = { v: [], a: [] };
-  const segCache = { v: new Map(), a: new Map() };
-  const abortCtrl = new AbortController();
-  let closed = false;
-  let ff = null;
+  const rangeHdr = String(req.headers.range || '').trim();
+  const rangeM = rangeHdr.match(/^bytes=(\d+)-(\d*)$/i);
+  let hasRange = Boolean(rangeM);
+  let reqStart = rangeM ? parseInt(rangeM[1], 10) : 0;
+  const reqEnd = (rangeM && rangeM[2]) ? parseInt(rangeM[2], 10) : null;
+  if (isNaN(reqStart) || reqStart < 0) reqStart = 0;
 
-  const cleanup = () => {
-    if (closed) return;
-    closed = true;
-    try { abortCtrl.abort(); } catch (_) {}
-    segCache.v.clear();
-    segCache.a.clear();
-    try { if (ff) ff.kill('SIGKILL'); } catch (_) {}
-    try { localSrv.close(); } catch (_) {}
-  };
+  const serveCompletedFile = () => {
+    let total = 0;
+    try { total = fs.statSync(finalFile).size; } catch (_) { return false; }
+    if (total <= 0) return false;
+    try { fs.utimesSync(finalFile, new Date(), new Date()); } catch (_) {}
 
-  const fetchWithRetry = async (targetUrl, responseType = 'arraybuffer', tries = 3) => {
-    let lastErr = null;
-    for (let attempt = 1; attempt <= tries; attempt++) {
-      if (closed) throw new Error('closed');
-      try {
-        const resp = await axios.get(targetUrl, {
-          httpsAgent: hdhub4uService.hdhubAgent,
-          headers: hdhub4uService.DEFAULT_HEADERS,
-          timeout: 15000,
-          maxRedirects: 5,
-          responseType,
-          signal: abortCtrl.signal,
-          validateStatus: s => s >= 200 && s < 400
-        });
-        return resp;
-      } catch (err) {
-        lastErr = err;
-        if (closed || attempt === tries) throw err;
-        await new Promise(r => setTimeout(r, 250 * attempt));
+    if (hasRange) {
+      if (reqStart >= total) {
+        res.setHeader('Content-Range', `bytes */${total}`);
+        res.status(416).end();
+        return true;
       }
-    }
-    throw lastErr;
-  };
-
-  const getSegPromise = (trackKey, idx) => {
-    const cacheMap = segCache[trackKey];
-    if (cacheMap.has(idx)) return cacheMap.get(idx);
-    const upUrl = segUrls[trackKey][idx];
-    if (!upUrl) return Promise.reject(new Error('Missing segment'));
-    const p = fetchWithRetry(upUrl, 'arraybuffer', 3).then(r => Buffer.from(r.data));
-    p.catch(() => { cacheMap.delete(idx); });
-    cacheMap.set(idx, p);
-    return p;
-  };
-
-  const prefetchAhead = (trackKey, curIdx) => {
-    const list = segUrls[trackKey];
-    const maxLookahead = Math.min(list.length - 1, curIdx + 20);
-    for (let j = curIdx + 1; j <= maxLookahead; j++) {
-      if (closed) break;
-      if (!segCache[trackKey].has(j)) {
-        getSegPromise(trackKey, j).catch(() => {});
-      }
-    }
-  };
-
-  const buildLocalPlaylist = async (trackKey, port) => {
-    let plUrl = trackUrls[trackKey];
-    let resp = await fetchWithRetry(plUrl, 'text', 3);
-    let finalUrl = resp.request?.res?.responseUrl || plUrl;
-    let text = String(resp.data || '');
-
-    // Handle nested media playlist if upstream points to a sub-master
-    if (/#EXT-X-STREAM-INF:/i.test(text)) {
-      const lines = text.split(/\r?\n/);
-      const subLine = lines.find(l => l.trim() && !l.trim().startsWith('#'));
-      if (subLine) {
-        plUrl = new URL(subLine.trim(), finalUrl).toString();
-        resp = await fetchWithRetry(plUrl, 'text', 3);
-        finalUrl = resp.request?.res?.responseUrl || plUrl;
-        text = String(resp.data || '');
-      }
+      const end = (reqEnd !== null && !isNaN(reqEnd) && reqEnd < total) ? Math.max(reqStart, reqEnd) : (total - 1);
+      res.status(206);
+      res.setHeader('Content-Range', `bytes ${reqStart}-${end}/${total}`);
+      res.setHeader('Content-Length', String(end - reqStart + 1));
+      const rs = fs.createReadStream(finalFile, { start: reqStart, end });
+      req.on('close', () => { try { rs.destroy(); } catch (_) {} });
+      rs.on('error', () => { try { res.destroy(); } catch (_) {} });
+      rs.pipe(res);
+      return true;
     }
 
-    const parsed = new URL(finalUrl);
-    const baseOrigin = parsed.origin;
-    const basePath = parsed.pathname.substring(0, parsed.pathname.lastIndexOf('/') + 1);
-    const list = [];
-    const rewritten = text.split(/\r?\n/).map(line => {
-      const t = line.trim();
-      if (!t) return line;
-      if (t.startsWith('#')) {
-        return line.replace(/URI="([^"]+)"/gi, (_, uriVal) => {
-          const abs = buildHdhubAbsoluteUri(uriVal, baseOrigin, basePath);
-          const idx = list.length;
-          list.push(abs);
-          return `URI="http://127.0.0.1:${port}/seg/${trackKey}/${idx}.ts"`;
-        });
-      }
-      const abs = buildHdhubAbsoluteUri(t, baseOrigin, basePath);
-      const idx = list.length;
-      list.push(abs);
-      return `http://127.0.0.1:${port}/seg/${trackKey}/${idx}.ts`;
-    }).join('\n');
-
-    segUrls[trackKey] = list;
-    // Kick off first 10 segments immediately
-    prefetchAhead(trackKey, -1);
-    return rewritten;
+    res.status(200);
+    res.setHeader('Content-Length', String(total));
+    const rs = fs.createReadStream(finalFile);
+    req.on('close', () => { try { rs.destroy(); } catch (_) {} });
+    rs.on('error', () => { try { res.destroy(); } catch (_) {} });
+    rs.pipe(res);
+    return true;
   };
 
-  const localSrv = httpMod.createServer(async (lReq, lRes) => {
-    if (closed) { lRes.statusCode = 499; return lRes.end(); }
+  if (fs.existsSync(finalFile) && serveCompletedFile()) {
+    return;
+  }
+
+  const touchReader = () => {
+    try { fs.writeFileSync(touchFile, String(Date.now())); } catch (_) {}
+  };
+
+  const spawnDiskWriter = () => {
+    if (fs.existsSync(finalFile)) return;
+    const state = readHdhubWriterState(lockFile);
+    if (state.alive) return;
+
+    // Atomically acquire exclusive lock so two PM2 workers never mux the same item at once
+    try { fs.unlinkSync(lockFile); } catch (_) {}
     try {
+      fs.writeFileSync(lockFile, JSON.stringify({ pid: process.pid, startedAt: Date.now(), updatedAt: Date.now(), error: null }), { flag: 'wx' });
+    } catch (_) {
+      return; // Another worker just grabbed the lock
+    }
+    try { if (fs.existsSync(partFile)) fs.unlinkSync(partFile); } catch (_) {}
+    touchReader();
+
+    const httpMod = require('http');
+    const ffmpegBin = fs.existsSync('/usr/bin/ffmpeg') ? '/usr/bin/ffmpeg' : (ffmpegPath || 'ffmpeg');
+    const trackUrls = { v: chosenVariant.url };
+    if (chosenAudio?.uri) trackUrls.a = chosenAudio.uri;
+    const segUrls = { v: [], a: [] };
+    const segCache = { v: new Map(), a: new Map() };
+    const abortCtrl = new AbortController();
+    let closed = false;
+    let ff = null;
+    let heartbeat = null;
+
+    const finishCleanup = (errMsg = null) => {
+      if (closed) return;
+      closed = true;
+      if (heartbeat) clearInterval(heartbeat);
+      try { abortCtrl.abort(); } catch (_) {}
+      segCache.v.clear();
+      segCache.a.clear();
+      try { if (ff && ff.exitCode === null) ff.kill('SIGKILL'); } catch (_) {}
+      try { localSrv.close(); } catch (_) {}
+      if (errMsg) {
+        try { fs.writeFileSync(lockFile, JSON.stringify({ pid: process.pid, updatedAt: Date.now(), error: errMsg })); } catch (_) {}
+        try { if (fs.existsSync(partFile)) fs.unlinkSync(partFile); } catch (_) {}
+        setTimeout(() => { try { fs.unlinkSync(lockFile); } catch (_) {} }, 5000);
+      } else {
+        try { fs.unlinkSync(lockFile); } catch (_) {}
+        try { fs.unlinkSync(touchFile); } catch (_) {}
+      }
+    };
+
+    const fetchWithRetry = async (targetUrl, responseType = 'arraybuffer', tries = 3) => {
+      let lastErr = null;
+      for (let attempt = 1; attempt <= tries; attempt++) {
+        if (closed) throw new Error('closed');
+        try {
+          return await axios.get(targetUrl, {
+            httpsAgent: hdhub4uService.hdhubAgent,
+            headers: hdhub4uService.DEFAULT_HEADERS,
+            timeout: 15000,
+            maxRedirects: 5,
+            responseType,
+            signal: abortCtrl.signal,
+            validateStatus: s => s >= 200 && s < 400
+          });
+        } catch (err) {
+          lastErr = err;
+          if (closed || attempt === tries) throw err;
+          await new Promise(r => setTimeout(r, 250 * attempt));
+        }
+      }
+      throw lastErr;
+    };
+
+    const getSegPromise = (trackKey, idx) => {
+      const cacheMap = segCache[trackKey];
+      if (cacheMap.has(idx)) return cacheMap.get(idx);
+      const upUrl = segUrls[trackKey][idx];
+      if (!upUrl) return Promise.reject(new Error('Missing segment'));
+      const p = fetchWithRetry(upUrl, 'arraybuffer', 3).then(r => Buffer.from(r.data));
+      p.catch(() => { cacheMap.delete(idx); });
+      cacheMap.set(idx, p);
+      return p;
+    };
+
+    const prefetchAhead = (trackKey, curIdx) => {
+      const list = segUrls[trackKey];
+      const maxLookahead = Math.min(list.length - 1, curIdx + 20);
+      for (let j = curIdx + 1; j <= maxLookahead; j++) {
+        if (closed) break;
+        if (!segCache[trackKey].has(j)) getSegPromise(trackKey, j).catch(() => {});
+      }
+    };
+
+    const buildLocalPlaylist = async (trackKey, port) => {
+      let plUrl = trackUrls[trackKey];
+      let resp = await fetchWithRetry(plUrl, 'text', 3);
+      let finalUrl = resp.request?.res?.responseUrl || plUrl;
+      let text = String(resp.data || '');
+
+      if (/#EXT-X-STREAM-INF:/i.test(text)) {
+        const lines = text.split(/\r?\n/);
+        const subLine = lines.find(l => l.trim() && !l.trim().startsWith('#'));
+        if (subLine) {
+          plUrl = new URL(subLine.trim(), finalUrl).toString();
+          resp = await fetchWithRetry(plUrl, 'text', 3);
+          finalUrl = resp.request?.res?.responseUrl || plUrl;
+          text = String(resp.data || '');
+        }
+      }
+
+      const parsed = new URL(finalUrl);
+      const baseOrigin = parsed.origin;
+      const basePath = parsed.pathname.substring(0, parsed.pathname.lastIndexOf('/') + 1);
+      const list = [];
+      const rewritten = text.split(/\r?\n/).map(line => {
+        const t = line.trim();
+        if (!t) return line;
+        if (t.startsWith('#')) {
+          return line.replace(/URI="([^"]+)"/gi, (_, uriVal) => {
+            const abs = buildHdhubAbsoluteUri(uriVal, baseOrigin, basePath);
+            const idx = list.length;
+            list.push(abs);
+            return `URI="http://127.0.0.1:${port}/seg/${trackKey}/${idx}.ts"`;
+          });
+        }
+        const abs = buildHdhubAbsoluteUri(t, baseOrigin, basePath);
+        const idx = list.length;
+        list.push(abs);
+        return `http://127.0.0.1:${port}/seg/${trackKey}/${idx}.ts`;
+      }).join('\n');
+
+      segUrls[trackKey] = list;
+      prefetchAhead(trackKey, -1);
+      return rewritten;
+    };
+
+    const localSrv = httpMod.createServer(async (lReq, lRes) => {
+      if (closed) { lRes.statusCode = 499; return lRes.end(); }
+      try {
+        const addr = localSrv.address();
+        const port = addr && typeof addr === 'object' ? addr.port : 0;
+        const u = (lReq.url || '').split('?')[0];
+
+        if (u === '/v.m3u8' || u === '/a.m3u8') {
+          const key = u.startsWith('/v') ? 'v' : 'a';
+          const body = await buildLocalPlaylist(key, port);
+          lRes.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl; charset=utf-8' });
+          return lRes.end(body);
+        }
+
+        const segM = u.match(/^\/seg\/(v|a)\/(\d+)\.ts$/);
+        if (segM) {
+          const key = segM[1];
+          const idx = parseInt(segM[2], 10);
+          prefetchAhead(key, idx);
+          const buf = await getSegPromise(key, idx);
+          segCache[key].delete(idx);
+          if (closed) { lRes.statusCode = 499; return lRes.end(); }
+          lRes.writeHead(200, { 'Content-Type': 'video/mp2t', 'Content-Length': String(buf.length) });
+          return lRes.end(buf);
+        }
+
+        lRes.statusCode = 404;
+        lRes.end('Not found');
+      } catch (e) {
+        if (!lRes.headersSent) lRes.writeHead(502);
+        lRes.end();
+      }
+    });
+
+    heartbeat = setInterval(() => {
+      if (closed) return;
+      try {
+        const partBytes = fs.existsSync(partFile) ? fs.statSync(partFile).size : 0;
+        fs.writeFileSync(lockFile, JSON.stringify({ pid: process.pid, updatedAt: Date.now(), size: partBytes, error: null }));
+        if (fs.existsSync(touchFile)) {
+          const lastReader = fs.statSync(touchFile).mtimeMs;
+          // Keep ffmpeg running up to 90s even if reader drops/switches WiFi-4G so resume hits 206 seamlessly
+          if (Date.now() - lastReader > 90000) {
+            finishCleanup('No active readers for 90s');
+          }
+        }
+      } catch (_) {}
+    }, 1500);
+
+    localSrv.listen(0, '127.0.0.1', () => {
+      if (closed) return;
       const addr = localSrv.address();
       const port = addr && typeof addr === 'object' ? addr.port : 0;
-      const u = (lReq.url || '').split('?')[0];
-
-      if (u === '/v.m3u8' || u === '/a.m3u8') {
-        const key = u.startsWith('/v') ? 'v' : 'a';
-        const body = await buildLocalPlaylist(key, port);
-        lRes.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl; charset=utf-8' });
-        return lRes.end(body);
+      const args = [
+        '-y', '-loglevel', 'error',
+        '-f', 'hls', '-http_persistent', '1', '-allowed_extensions', 'ALL', '-i', `http://127.0.0.1:${port}/v.m3u8`
+      ];
+      if (trackUrls.a) {
+        args.push('-f', 'hls', '-http_persistent', '1', '-allowed_extensions', 'ALL', '-i', `http://127.0.0.1:${port}/a.m3u8`);
+        args.push('-map', '0:v:0', '-map', '1:a:0');
+      } else {
+        args.push('-map', '0:v:0', '-map', '0:a:0?');
       }
+      args.push(
+        '-c', 'copy',
+        '-bsf:a', 'aac_adtstoasc',
+        '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
+        '-f', 'mp4',
+        partFile
+      );
 
-      const segM = u.match(/^\/seg\/(v|a)\/(\d+)\.ts$/);
-      if (segM) {
-        const key = segM[1];
-        const idx = parseInt(segM[2], 10);
-        prefetchAhead(key, idx);
-        const buf = await getSegPromise(key, idx);
-        segCache[key].delete(idx);
-        if (closed) { lRes.statusCode = 499; return lRes.end(); }
-        lRes.writeHead(200, { 'Content-Type': 'video/mp2t', 'Content-Length': String(buf.length) });
-        return lRes.end(buf);
-      }
-
-      lRes.statusCode = 404;
-      lRes.end('Not found');
-    } catch (e) {
-      if (!lRes.headersSent) lRes.writeHead(502);
-      lRes.end();
-    }
-  });
-
-  localSrv.listen(0, '127.0.0.1', () => {
-    if (closed) return cleanup();
-    const addr = localSrv.address();
-    const port = addr && typeof addr === 'object' ? addr.port : 0;
-    const args = [
-      '-y', '-loglevel', 'error',
-      '-f', 'hls', '-http_persistent', '1', '-allowed_extensions', 'ALL', '-i', `http://127.0.0.1:${port}/v.m3u8`
-    ];
-    if (trackUrls.a) {
-      args.push('-f', 'hls', '-http_persistent', '1', '-allowed_extensions', 'ALL', '-i', `http://127.0.0.1:${port}/a.m3u8`);
-      args.push('-map', '0:v:0', '-map', '1:a:0');
-    } else {
-      args.push('-map', '0:v:0', '-map', '0:a:0?');
-    }
-    args.push(
-      '-c', 'copy',
-      '-bsf:a', 'aac_adtstoasc',
-      '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
-      '-f', 'mp4',
-      'pipe:1'
-    );
-
-    ff = spawn(ffmpegBin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
-    let errTail = '';
-    ff.stderr.on('data', chunk => {
-      errTail = (errTail + chunk.toString()).slice(-800);
-    });
-    ff.on('error', err => {
-      console.warn('[HDHub4u Download] ffmpeg spawn error:', err.message);
-      if (!res.headersSent) res.status(502).send('Download transcoder error');
-      else if (!res.writableEnded) res.end();
-      cleanup();
-    });
-    ff.on('close', code => {
-      if (code !== 0 && errTail && !closed) {
+      ff = spawn(ffmpegBin, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+      let errTail = '';
+      ff.stderr.on('data', chunk => { errTail = (errTail + chunk.toString()).slice(-800); });
+      ff.on('error', err => {
+        console.warn('[HDHub4u Download] ffmpeg spawn error:', err.message);
+        finishCleanup(err.message);
+      });
+      ff.on('close', code => {
+        if (closed) return;
+        try {
+          if (code === 0 && fs.existsSync(partFile) && fs.statSync(partFile).size >= 102400) {
+            fs.renameSync(partFile, finalFile);
+            finishCleanup(null);
+            return;
+          }
+        } catch (rErr) {
+          errTail = rErr.message;
+        }
         console.warn(`[HDHub4u Download] ffmpeg exited ${code}:`, errTail);
-      }
-      if (!res.writableEnded) res.end();
-      cleanup();
+        finishCleanup(errTail || `ffmpeg exited ${code}`);
+      });
     });
-    ff.stdout.pipe(res);
-  });
 
-  localSrv.on('error', err => {
-    console.warn('[HDHub4u Download] local prefetch server error:', err.message);
-    if (!res.headersSent) res.status(502).send('Download proxy error');
-    cleanup();
-  });
+    localSrv.on('error', err => {
+      console.warn('[HDHub4u Download] local prefetch server error:', err.message);
+      finishCleanup(err.message);
+    });
+  };
 
-  req.on('close', cleanup);
+  // If client sent Range > 0 and neither finalFile nor an active writer exists on VPS,
+  // start cleanly from byte 0 (200 OK) so NativeDownloadManager doesn't splice mismatched bytes.
+  const initialWriter = readHdhubWriterState(lockFile);
+  if (hasRange && reqStart > 0 && !fs.existsSync(finalFile) && !initialWriter.alive) {
+    hasRange = false;
+    reqStart = 0;
+  }
+
+  if (!fs.existsSync(finalFile) && !initialWriter.alive) {
+    spawnDiskWriter();
+  }
+
+  let reqClosed = false;
+  req.on('close', () => { reqClosed = true; });
+
+  (async () => {
+    const startWaitAt = Date.now();
+    let lastTouch = 0;
+    const maybeTouch = () => {
+      const now = Date.now();
+      if (now - lastTouch > 2000) {
+        lastTouch = now;
+        touchReader();
+      }
+    };
+
+    // Phase 1: wait up to 25s for finalFile or partFile reaching reqStart + 1 byte
+    while (!reqClosed) {
+      maybeTouch();
+      if (fs.existsSync(finalFile)) {
+        serveCompletedFile();
+        return;
+      }
+      let partSize = 0;
+      try { if (fs.existsSync(partFile)) partSize = fs.statSync(partFile).size; } catch (_) {}
+      if (partSize > reqStart) break;
+
+      const wState = readHdhubWriterState(lockFile);
+      if (wState.error) {
+        if (!res.headersSent) res.status(502).send('HDHub4u remux failed: ' + wState.error);
+        return;
+      }
+      if (!wState.alive && (Date.now() - startWaitAt > 2500)) {
+        // Re-check finalFile once in case writer finished right between stats
+        if (fs.existsSync(finalFile)) { serveCompletedFile(); return; }
+        if (!res.headersSent) res.status(502).send('HDHub4u writer stopped unexpectedly');
+        return;
+      }
+      if (Date.now() - startWaitAt > 25000) {
+        if (!res.headersSent) res.status(504).send('HDHub4u stream startup timeout');
+        return;
+      }
+      await new Promise(r => setTimeout(r, 150));
+    }
+    if (reqClosed) return;
+
+    // Phase 2: send headers (206 if resuming live/partial, 200 if fresh) & tail file smoothly
+    if (hasRange && reqStart > 0) {
+      res.status(206);
+      res.setHeader('Content-Range', `bytes ${reqStart}-*/*`);
+    } else {
+      res.status(200);
+    }
+
+    let fh = null;
+    try {
+      const openTarget = fs.existsSync(finalFile) ? finalFile : partFile;
+      fh = await fs.promises.open(openTarget, 'r');
+      let cursor = reqStart;
+      const chunkBuf = Buffer.allocUnsafe(256 * 1024);
+
+      while (!reqClosed) {
+        maybeTouch();
+        const isDone = fs.existsSync(finalFile);
+        const activePath = isDone ? finalFile : partFile;
+        let availSize = 0;
+        try { if (fs.existsSync(activePath)) availSize = fs.statSync(activePath).size; } catch (_) {}
+
+        if (cursor < availSize) {
+          const toRead = Math.min(chunkBuf.length, availSize - cursor);
+          const { bytesRead } = await fh.read(chunkBuf, 0, toRead, cursor);
+          if (bytesRead > 0) {
+            cursor += bytesRead;
+            const ok = res.write(chunkBuf.subarray(0, bytesRead));
+            if (!ok && !reqClosed) {
+              await new Promise(resolve => {
+                const onDone = () => {
+                  res.removeListener('drain', onDone);
+                  res.removeListener('close', onDone);
+                  resolve();
+                };
+                res.once('drain', onDone);
+                res.once('close', onDone);
+              });
+            }
+            continue;
+          }
+        }
+
+        if (isDone) {
+          let finalSize = 0;
+          try { finalSize = fs.statSync(finalFile).size; } catch (_) {}
+          if (cursor >= finalSize) {
+            if (!res.writableEnded) res.end();
+            return;
+          }
+          // Re-open finalFile in case earlier handle missed rename boundary
+          try { await fh.close(); } catch (_) {}
+          fh = await fs.promises.open(finalFile, 'r');
+          continue;
+        }
+
+        const wState = readHdhubWriterState(lockFile);
+        if (!wState.alive || wState.error) {
+          // One final check for rename completion before declaring aborted
+          if (fs.existsSync(finalFile)) continue;
+          try { res.destroy(new Error(wState.error || 'Writer aborted mid-stream')); } catch (_) {}
+          return;
+        }
+
+        await new Promise(r => setTimeout(r, 120));
+      }
+    } catch (tailErr) {
+      if (!reqClosed) {
+        try { res.destroy(tailErr); } catch (_) {}
+      }
+    } finally {
+      if (fh) { try { await fh.close(); } catch (_) {} }
+    }
+  })();
 }
 
 async function serveHdhub4uByParams(req, res, { imdb, se = 0, ep = 0, q = 0, lang = '', title = '' }) {
@@ -4656,7 +4985,7 @@ async function serveHdhub4uByParams(req, res, { imdb, se = 0, ep = 0, q = 0, lan
     if (!chosenAudio) chosenAudio = tracks[0];
   }
   const rawTitle = String(title || `HDHub4u_${cleanImdb}`).replace(/[^a-zA-Z0-9_\-\u0980-\u09FF]/g, '_');
-  return streamHdhub4uRemux(req, res, { imdb: cleanImdb, chosenVariant, chosenAudio, rawTitle });
+  return streamHdhub4uRemux(req, res, { imdb: cleanImdb, se, ep, chosenVariant, chosenAudio, rawTitle });
 }
 
 // Download endpoint

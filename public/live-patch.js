@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.7.7 - Exact HDHub4u Qualities/Sizes + switchBatchQuality + Hot-Swap .part Live Tracker + Mobile Folders
+// FOBS TV Live OTA Patch v3.7.8 - Exact HDHub4u Qualities/Sizes + Non-Reset Progress + switchBatchSeason/renderBatchEpisodesList OTA + Folder Sync
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.7.7';
+  window.FOBS_LIVE_PATCH_VERSION = '3.7.8';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -4376,21 +4376,202 @@
         const dq = activeTab.getAttribute('data-quality');
         if (dq) return dq;
       }
-      return window._otaHdhubDlQuality || '720P';
+      return window._otaHdhubDlQuality || window.currentDownloadQuality || '720P';
+    }
+
+    // Override updateBatchSelectedSummary so Download CTA button & summary always match real selected HDHub4u quality & bytes
+    if (typeof window.updateBatchSelectedSummary === 'function' && !window._fobsBaseFns.updateBatchSelectedSummary) {
+      window._fobsBaseFns.updateBatchSelectedSummary = window.updateBatchSelectedSummary;
+    }
+    const baseUpdateSummary = window._fobsBaseFns.updateBatchSelectedSummary || window.updateBatchSelectedSummary;
+    if (typeof baseUpdateSummary === 'function' && (!window.updateBatchSelectedSummary || window.updateBatchSelectedSummary._hdhubVer !== '3.7.8')) {
+      window.updateBatchSelectedSummary = function () {
+        const batchState = window.appState?._batchDownload;
+        const media = batchState?.media || window.appState?.currentMedia;
+        if (!media || !isHdhubItem(media)) {
+          return baseUpdateSummary.apply(this, arguments);
+        }
+        const summaryEl = document.getElementById('dlSelectedSummary');
+        const btnText = document.getElementById('btnStartDownloadText');
+        const curQ = otaGetActiveQuality();
+        if (!batchState) {
+          if (btnText) btnText.innerText = `ডাউনলোড শুরু করুন (${curQ})`;
+          return;
+        }
+        const count = batchState.selected ? batchState.selected.size : 0;
+        let totalBytes = 0;
+        if (batchState.selected && batchState.episodes) {
+          batchState.selected.forEach(idx => {
+            const ep = batchState.episodes[idx];
+            if (ep && ep.realSizeBytes > 0) totalBytes += ep.realSizeBytes;
+          });
+        }
+        const totalMb = Math.round(totalBytes / 1048576);
+        const sizeFormatted = totalBytes > 0
+          ? (totalMb >= 1024 ? `${(totalMb / 1024).toFixed(2)} GB` : `${Math.max(1, totalMb)} MB`)
+          : 'Calculating...';
+        if (summaryEl) {
+          summaryEl.innerText = count === 0
+            ? 'কোনো ফাইল নির্বাচিত নয়'
+            : `${count} টি ${batchState.isSeries ? 'পর্ব' : 'মুভি'} নির্বাচিত (${sizeFormatted})`;
+        }
+        if (btnText) {
+          btnText.innerText = count === 0
+            ? 'ডাউনলোড শুরু করুন (০)'
+            : `ডাউনলোড শুরু করুন (${curQ})${totalBytes > 0 ? ` - ${sizeFormatted}` : ''}`;
+        }
+      };
+      window.updateBatchSelectedSummary._hdhubVer = '3.7.8';
+    }
+
+    // Override renderBatchEpisodesList for HDHub4u so old baked APKs NEVER call /api/moviebox/episodes-info or mismatch 480P/1080P sizes
+    if (typeof window.renderBatchEpisodesList === 'function' && !window._fobsBaseFns.renderBatchEpisodesList) {
+      window._fobsBaseFns.renderBatchEpisodesList = window.renderBatchEpisodesList;
+    }
+    const baseRenderBatchList = window._fobsBaseFns.renderBatchEpisodesList || window.renderBatchEpisodesList;
+    if (typeof baseRenderBatchList === 'function' && (!window.renderBatchEpisodesList || window.renderBatchEpisodesList._hdhubVer !== '3.7.8')) {
+      window.renderBatchEpisodesList = function (seasonNum) {
+        const media = window.appState?.currentMedia;
+        if (!media || !isHdhubItem(media)) {
+          return baseRenderBatchList.apply(this, arguments);
+        }
+        const scrollList = document.getElementById('dlEpisodesScrollList');
+        if (!scrollList) return;
+
+        const isSeries = media.type === 'series' || (media.episodes && media.episodes.length > 0) || (media.seasons && media.seasons.length > 0);
+        const activeSe = isSeries ? (Number(seasonNum) || window.appState?.currentSeason || 1) : 0;
+
+        let allEpisodes = [];
+        if (isSeries) {
+          if (typeof window.getActiveSeasonEpisodes === 'function' && (!seasonNum || Number(seasonNum) === Number(window.appState?.currentSeason || 1))) {
+            allEpisodes = window.getActiveSeasonEpisodes(media) || [];
+          }
+          if ((!allEpisodes || !allEpisodes.length) && Array.isArray(media.seasons) && media.seasons.length > 0) {
+            const targetSeason = media.seasons.find(s => Number(s.seasonNumber || s.season) === activeSe) || media.seasons[0];
+            allEpisodes = targetSeason?.episodes || [];
+          }
+          if ((!allEpisodes || !allEpisodes.length) && Array.isArray(media.episodes)) {
+            allEpisodes = media.episodes;
+          }
+        } else {
+          allEpisodes = [{ episode: 1, isMovie: true, title: media.title, number: 1 }];
+        }
+
+        if (!allEpisodes || !allEpisodes.length) {
+          scrollList.innerHTML = `<div style="text-align: center; color: #94a3b8; padding: 20px;">${isSeries ? 'এই সিজনে কোনো পর্ব পাওয়া যায়নি' : 'মুভি ফাইল পাওয়া যায়নি'}</div>`;
+          return;
+        }
+
+        const curQ = otaGetActiveQuality();
+        const qNum = parseInt(curQ, 10) || 720;
+        const cachedEpArr = media._hdhubEpCache?.[activeSe] || (Array.isArray(media._episodesInfo) ? media._episodesInfo : null)
+          || (!isSeries && Array.isArray(media._hdhubInfoCache?.qualities) ? [{ isMovie: true, episode: 1, qualities: media._hdhubInfoCache.qualities }] : null);
+
+        const preparedEpisodes = allEpisodes.map((ep, origIdx) => {
+          const epNum = ep ? (ep.episode ?? ep.episodeNumber ?? ep.number ?? (origIdx + 1)) : (origIdx + 1);
+          const isMovieItem = ep.isMovie || !isSeries;
+          const info = Array.isArray(cachedEpArr)
+            ? (cachedEpArr.find(it => isMovieItem ? (it.isMovie || Number(it.episode) === 1 || Number(it.episode) === 0) : Number(it.episode) === Number(epNum)) || cachedEpArr[origIdx])
+            : null;
+          let match = null;
+          if (info && Array.isArray(info.qualities) && info.qualities.length > 0) {
+            match = info.qualities.find(q => Number(q.resolution) === qNum)
+              || [...info.qualities].sort((a, b) => Math.abs((a.resolution || 720) - qNum) - Math.abs((b.resolution || 720) - qNum))[0];
+          }
+          const epCopy = { ...ep, _origIdx: origIdx };
+          if (match) {
+            const mRes = Number(match.resolution) || qNum;
+            const rawTxt = (match.sizeText ? String(match.sizeText).replace(/^~/, '') : '') || otaFormatBytes(match.sizeBytes, mRes);
+            epCopy.realQuality = `${mRes}P`;
+            epCopy.realSizeBytes = match.sizeBytes || 0;
+            epCopy.realSizeText = (mRes !== qNum) ? `${rawTxt} (${mRes}P)` : rawTxt;
+          } else {
+            epCopy.realQuality = curQ;
+            epCopy.realSizeBytes = 0;
+            epCopy.realSizeText = 'Calculating size...';
+          }
+          return epCopy;
+        });
+
+        const prevBatch = window.appState?._batchDownload;
+        const preserveSel = Boolean(prevBatch && prevBatch._userTouched && prevBatch.media?.id === media.id && Number(prevBatch.season) === Number(activeSe) && prevBatch.selected);
+        const selectedSet = preserveSel
+          ? new Set([...prevBatch.selected].filter(i => i >= 0 && i < preparedEpisodes.length))
+          : new Set(preparedEpisodes.map((_, i) => i));
+
+        window.appState._batchDownload = {
+          media,
+          isSeries,
+          season: activeSe,
+          episodes: preparedEpisodes,
+          selected: selectedSet,
+          _userTouched: preserveSel
+        };
+
+        scrollList.innerHTML = preparedEpisodes.map((ep, idx) => {
+          const isMovieItem = ep.isMovie || !isSeries;
+          const epNum = ep.episode ?? ep.episodeNumber ?? ep.number ?? (idx + 1);
+          const badgeText = isMovieItem ? 'MOVIE' : `EP ${epNum}`;
+          const epTitle = isMovieItem ? media.title : (ep.title ? ep.title : `Episode ${epNum}`);
+          const isSel = selectedSet.has(idx);
+          return `
+            <div class="dl-ep-item ${isSel ? 'selected' : ''}" id="dl_ep_item_${idx}" onclick="toggleBatchEpisode(${idx}, event)">
+              <div class="dl-ep-left">
+                <span class="dl-ep-badge">${badgeText}</span>
+                <div class="dl-ep-title-wrap">
+                  <div class="dl-ep-title">${epTitle}</div>
+                  <div class="dl-ep-size" id="dl_ep_size_${idx}">${ep.realSizeText}</div>
+                </div>
+              </div>
+              <label class="dl-ep-checkbox" onclick="event.stopPropagation()">
+                <input type="checkbox" id="dl_ep_chk_${idx}" ${isSel ? 'checked' : ''} onclick="event.stopPropagation()" onchange="toggleBatchEpisode(${idx}, event)">
+                <span class="dl-checkbox-custom"><i class="fa-solid fa-check"></i></span>
+              </label>
+            </div>
+          `;
+        }).join('');
+
+        const totalCountEl = document.getElementById('dlTotalEpsCount');
+        if (totalCountEl) totalCountEl.innerText = preparedEpisodes.length;
+        const selectAllChk = document.getElementById('dlSelectAllCheckbox');
+        if (selectAllChk) selectAllChk.checked = (selectedSet.size === preparedEpisodes.length && preparedEpisodes.length > 0);
+        if (typeof window.updateBatchSelectedSummary === 'function') window.updateBatchSelectedSummary();
+        if (typeof window.fetchExactEpisodesSizes === 'function') window.fetchExactEpisodesSizes(media, activeSe);
+      };
+      window.renderBatchEpisodesList._hdhubVer = '3.7.8';
+    }
+
+    if (typeof window.switchBatchSeason === 'function' && !window._fobsBaseFns.switchBatchSeason) {
+      window._fobsBaseFns.switchBatchSeason = window.switchBatchSeason;
+    }
+    const baseSwitchSeason = window._fobsBaseFns.switchBatchSeason || window.switchBatchSeason;
+    if (typeof baseSwitchSeason === 'function' && (!window.switchBatchSeason || window.switchBatchSeason._hdhubVer !== '3.7.8')) {
+      window.switchBatchSeason = function (seasonNum) {
+        const media = window.appState?._batchDownload?.media || window.appState?.currentMedia;
+        if (!media || !isHdhubItem(media)) {
+          return baseSwitchSeason.apply(this, arguments);
+        }
+        document.querySelectorAll('#dlSeasonSelector .dl-season-btn').forEach(btn => {
+          btn.classList.toggle('active', parseInt(btn.getAttribute('data-season'), 10) === Number(seasonNum));
+        });
+        window.renderBatchEpisodesList(seasonNum);
+      };
+      window.switchBatchSeason._hdhubVer = '3.7.8';
     }
 
     if (typeof window.switchBatchQuality === 'function' && !window._fobsBaseFns.switchBatchQuality) {
       window._fobsBaseFns.switchBatchQuality = window.switchBatchQuality;
     }
     const baseSwitchBatchQ = window._fobsBaseFns.switchBatchQuality || window.switchBatchQuality;
-    if (typeof baseSwitchBatchQ === 'function' && (!window.switchBatchQuality || window.switchBatchQuality._hdhubVer !== '3.7.7')) {
+    if (typeof baseSwitchBatchQ === 'function' && (!window.switchBatchQuality || window.switchBatchQuality._hdhubVer !== '3.7.8')) {
       window.switchBatchQuality = function (quality) {
         const media = window.appState?._batchDownload?.media || window.appState?.currentMedia;
         if (!media || !isHdhubItem(media)) {
           return baseSwitchBatchQ.apply(this, arguments);
         }
-        const chosenQ = quality || otaGetActiveQuality() || '720P';
+        const chosenQ = (typeof quality === 'string' ? quality : quality?.getAttribute?.('data-quality')) || otaGetActiveQuality() || '720P';
         window._otaHdhubDlQuality = chosenQ;
+        window.currentDownloadQuality = chosenQ;
         const qNum = parseInt(chosenQ, 10) || 720;
 
         document.querySelectorAll('#dlQualityTabs .dl-q-tab').forEach(tab => {
@@ -4405,16 +4586,11 @@
           previewMeta.innerText = `${dubLabel} • ${chosenQ} ${tagLabel}`;
         }
 
-        const res = baseSwitchBatchQ.call(this, chosenQ);
-        try {
-          const bState = window.appState?._batchDownload;
-          if (bState && typeof window.fetchExactEpisodesSizes === 'function') {
-            window.fetchExactEpisodesSizes(media, bState.isSeries ? (bState.season || bState.activeSeason || window.appState?.currentSeason || 1) : 0);
-          }
-        } catch (_) {}
-        return res;
+        const bState = window.appState?._batchDownload;
+        const activeSe = bState?.isSeries ? (bState.season || bState.activeSeason || window.appState?.currentSeason || 1) : 0;
+        window.renderBatchEpisodesList(activeSe);
       };
-      window.switchBatchQuality._hdhubVer = '3.7.7';
+      window.switchBatchQuality._hdhubVer = '3.7.8';
       window.selectDownloadQuality = window.switchBatchQuality;
     }
 
@@ -4422,7 +4598,7 @@
       window._fobsBaseFns.renderDownloadQualityTabs = window.renderDownloadQualityTabs;
     }
     const baseRenderDlTabs = window._fobsBaseFns.renderDownloadQualityTabs || window.renderDownloadQualityTabs;
-    if (typeof baseRenderDlTabs === 'function' && (!window.renderDownloadQualityTabs || window.renderDownloadQualityTabs._hdhubVer !== '3.7.7')) {
+    if (typeof baseRenderDlTabs === 'function' && (!window.renderDownloadQualityTabs || window.renderDownloadQualityTabs._hdhubVer !== '3.7.8')) {
       window.renderDownloadQualityTabs = async function (media) {
         if (!media || !isHdhubItem(media)) {
           return baseRenderDlTabs.apply(this, arguments);
@@ -4475,6 +4651,7 @@
           window._otaHdhubDlQuality = tabs[0].qKey;
         }
         const curQ = window._otaHdhubDlQuality;
+        window.currentDownloadQuality = curQ;
         tabsContainer.innerHTML = tabs.map(t => `
           <button type="button" class="dl-q-tab ${t.qKey === curQ ? 'active' : ''}" data-quality="${t.qKey}" onclick="switchBatchQuality('${t.qKey}')">
             <span class="dl-q-badge">${t.badge}</span> ${t.qKey} (${t.sizeLabel})
@@ -4482,14 +4659,14 @@
         `).join('');
         try { if (typeof window.switchBatchQuality === 'function') window.switchBatchQuality(curQ); } catch (_) {}
       };
-      window.renderDownloadQualityTabs._hdhubVer = '3.7.7';
+      window.renderDownloadQualityTabs._hdhubVer = '3.7.8';
     }
 
     if (typeof window.fetchExactEpisodesSizes === 'function' && !window._fobsBaseFns.fetchExactEpisodesSizes) {
       window._fobsBaseFns.fetchExactEpisodesSizes = window.fetchExactEpisodesSizes;
     }
     const baseFetchExactSizes = window._fobsBaseFns.fetchExactEpisodesSizes || window.fetchExactEpisodesSizes;
-    if (typeof baseFetchExactSizes === 'function' && (!window.fetchExactEpisodesSizes || window.fetchExactEpisodesSizes._hdhubVer !== '3.7.7')) {
+    if (typeof baseFetchExactSizes === 'function' && (!window.fetchExactEpisodesSizes || window.fetchExactEpisodesSizes._hdhubVer !== '3.7.8')) {
       window.fetchExactEpisodesSizes = async function (media, seasonNum) {
         if (!media || !isHdhubItem(media)) {
           return baseFetchExactSizes.apply(this, arguments);
@@ -4500,7 +4677,6 @@
         if (!imdb) return;
 
         const seq = (window._hdhubSizeFetchSeq = (window._hdhubSizeFetchSeq || 0) + 1);
-        const targetResNum = parseInt(otaGetActiveQuality(), 10) || 720;
         const activeSe = batchState.isSeries ? (seasonNum || batchState.season || batchState.activeSeason || se || 1) : 0;
 
         media._hdhubEpCache = media._hdhubEpCache || {};
@@ -4549,7 +4725,7 @@
         if (seq !== window._hdhubSizeFetchSeq) return;
         if (!Array.isArray(episodesArr) || !episodesArr.length) return;
 
-        const curResNow = parseInt(otaGetActiveQuality(), 10) || targetResNum;
+        const curResNow = parseInt(otaGetActiveQuality(), 10) || 720;
         batchState.episodes.forEach((epObj, idx) => {
           const epN = batchState.isSeries ? (epObj.episode ?? epObj.episodeNumber ?? epObj.number ?? (idx + 1)) : (epDefault || 0);
           const info = episodesArr.find(it =>
@@ -4562,9 +4738,11 @@
             const match = info.qualities.find(q => Number(q.resolution) === Number(curResNow)) ||
               info.qualities.reduce((best, q) => Math.abs((q.resolution || 0) - curResNow) < Math.abs((best.resolution || 0) - curResNow) ? q : best, info.qualities[0]);
             if (match) {
+              const mRes = Number(match.resolution) || curResNow;
+              const rawTxt = (match.sizeText ? String(match.sizeText).replace(/^~/, '') : '') || otaFormatBytes(match.sizeBytes, mRes);
               epObj.realSizeBytes = match.sizeBytes || 0;
-              epObj.realSizeText = (match.sizeText ? String(match.sizeText).replace(/^~/, '') : '') || otaFormatBytes(match.sizeBytes, match.resolution);
-              epObj.realQuality = `${match.resolution}P`;
+              epObj.realQuality = `${mRes}P`;
+              epObj.realSizeText = (mRes !== curResNow) ? `${rawTxt} (${mRes}P)` : rawTxt;
               const el = document.getElementById(`dl_ep_size_${idx}`);
               if (el) el.innerText = epObj.realSizeText;
             }
@@ -4572,19 +4750,20 @@
         });
         if (typeof window.updateBatchSelectedSummary === 'function') window.updateBatchSelectedSummary();
       };
-      window.fetchExactEpisodesSizes._hdhubVer = '3.7.7';
+      window.fetchExactEpisodesSizes._hdhubVer = '3.7.8';
     }
 
     if (typeof window.triggerDownload === 'function' && !window._fobsBaseFns.triggerDownload) {
       window._fobsBaseFns.triggerDownload = window.triggerDownload;
     }
     const baseTriggerDl = window._fobsBaseFns.triggerDownload || window.triggerDownload;
-    if (typeof baseTriggerDl === 'function' && (!window.triggerDownload || window.triggerDownload._hdhubVer !== '3.7.7')) {
+    if (typeof baseTriggerDl === 'function' && (!window.triggerDownload || window.triggerDownload._hdhubVer !== '3.7.8')) {
       window.triggerDownload = function () {
         const media = window.appState?.currentMedia;
         if (media && isHdhubItem(media)) {
           if (window._hdhubQualitiesMediaId !== media.id) {
             if (window.appState) window.appState.availableQualities = [];
+            media._episodesInfo = null;
             window._otaHdhubDlQuality = null;
           } else {
             const avail = Array.isArray(window.appState?.availableQualities) ? [...window.appState.availableQualities].sort((a, b) => (a.resolution || 0) - (b.resolution || 0)) : [];
@@ -4595,28 +4774,22 @@
         if (media && isHdhubItem(media)) {
           const bs = window.appState?._batchDownload;
           if (bs) bs.media = media;
+          const isSer = media.type === 'series' || (media.episodes && media.episodes.length > 0) || (media.seasons && media.seasons.length > 0);
           try {
-            if (bs && Array.isArray(bs.episodes)) {
-              bs.episodes.forEach((epObj, idx) => {
-                if (epObj && !epObj.realSizeBytes) {
-                  const el = document.getElementById(`dl_ep_size_${idx}`);
-                  if (el && String(el.innerText || '').includes('~')) el.innerText = 'Calculating size...';
-                }
-              });
-            }
+            window.renderBatchEpisodesList(isSer ? (bs?.season || window.appState?.currentSeason || 1) : 0);
             window.renderDownloadQualityTabs(media);
           } catch (_) {}
         }
         return r;
       };
-      window.triggerDownload._hdhubVer = '3.7.7';
+      window.triggerDownload._hdhubVer = '3.7.8';
     }
 
     if (typeof window.confirmBatchDownload === 'function' && !window._fobsBaseFns.confirmBatchDownload) {
       window._fobsBaseFns.confirmBatchDownload = window.confirmBatchDownload;
     }
     const baseConfirmBatch = window._fobsBaseFns.confirmBatchDownload || window.confirmBatchDownload;
-    if (typeof baseConfirmBatch === 'function' && (!window.confirmBatchDownload || window.confirmBatchDownload._hdhubVer !== '3.7.7')) {
+    if (typeof baseConfirmBatch === 'function' && (!window.confirmBatchDownload || window.confirmBatchDownload._hdhubVer !== '3.7.8')) {
       window.confirmBatchDownload = function () {
         const batchState = window.appState?._batchDownload;
         const media = batchState?.media || window.appState?.currentMedia;
@@ -4644,7 +4817,7 @@
             const epNum = ep.episode ?? ep.episodeNumber ?? ep.number ?? (idx + 1);
             const epTitle = `${media.title} - S${seNum} Ep ${epNum}`;
             const epPoster = ep.poster || ep.still || media.poster || 'assets/fobs_logo.png';
-            const realBytes = ep.realSizeBytes || 0;
+            const realBytes = Number(ep.realSizeBytes || 0);
             const realSize = (ep.realSizeText ? String(ep.realSizeText).replace(/^~/, '') : '') || otaFormatBytes(realBytes, targetResNum);
             const realQ = ep.realQuality || curQ;
             const dlQNum = parseInt(realQ, 10) || targetResNum;
@@ -4674,6 +4847,7 @@
                 isHdhub: true,
                 hdhubImdb: hdhubMeta.imdb,
                 hdhubLang: hdhubMeta.lang || 'hi',
+                estimatedBytes: realBytes,
                 seriesTitle: media.title,
                 backdrop: media.backdrop || media.banner || media.cover || '',
                 quality: realQ,
@@ -4696,7 +4870,7 @@
         const ep = batchState?.episodes?.[0];
         const movieTitle = media.title;
         const moviePoster = media.poster || 'assets/fobs_logo.png';
-        const realBytes = ep?.realSizeBytes || 0;
+        const realBytes = Number(ep?.realSizeBytes || 0);
         const realSize = (ep?.realSizeText ? String(ep.realSizeText).replace(/^~/, '') : '') || otaFormatBytes(realBytes, targetResNum);
         const realQ = ep?.realQuality || curQ;
         const dlQNum = parseInt(realQ, 10) || targetResNum;
@@ -4726,6 +4900,7 @@
             isHdhub: true,
             hdhubImdb: hdhubMeta.imdb,
             hdhubLang: hdhubMeta.lang || 'hi',
+            estimatedBytes: realBytes,
             quality: realQ,
             resolution: dlQNum,
             poster: moviePoster,
@@ -4739,8 +4914,46 @@
         if (typeof window.showToast === 'function') window.showToast(`📥 "${movieTitle}" (${realQ}) ডাউনলোডের সারিতে যুক্ত হয়েছে`);
         if (typeof window.openDownloadsView === 'function') window.openDownloadsView();
       };
-      window.confirmBatchDownload._hdhubVer = '3.7.7';
+      window.confirmBatchDownload._hdhubVer = '3.7.8';
       window.confirmStartDownload = window.confirmBatchDownload;
+    }
+
+    // Never let Java progress callback reset totalBytes=0 or drop progress back to 1% during chunked HDHub4u downloads
+    if (typeof window.onNativeDownloadProgress === 'function' && !window._fobsBaseFns.onNativeDownloadProgress) {
+      window._fobsBaseFns.onNativeDownloadProgress = window.onNativeDownloadProgress;
+    }
+    if (!window.onNativeDownloadProgress || window.onNativeDownloadProgress._hdhubVer !== '3.7.8') {
+      window.onNativeDownloadProgress = function (id, percent, downloadedBytes, totalBytes) {
+        try {
+          const downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+          const item = downloads.find(d => d && (d.id === id || String(id).includes(d.id)));
+          if (item && item.status !== 'paused' && !item.paused) {
+            const serverTot = Number(totalBytes) || 0;
+            const knownTot = serverTot > 0 ? serverTot : Number(item.totalBytes || item.options?.estimatedBytes || 0);
+            const safeBytes = Math.max(Number(downloadedBytes) || 0, Number(item.receivedBytes || 0));
+            const safePct = serverTot > 0
+              ? Math.min(99, Math.max(1, Number(percent) || 1))
+              : (knownTot > 0 && safeBytes > 0 ? Math.min(99, Math.max(1, Math.round((safeBytes / knownTot) * 100))) : Math.max(Number(item.progress || 1), Number(percent) || 1));
+            const downMb = (safeBytes / 1048576).toFixed(1);
+            const totMb = knownTot > 0 ? (knownTot / 1048576).toFixed(1) : '?';
+            const sizeText = `${downMb} MB / ${totMb} MB`;
+            item.progress = safePct;
+            item.receivedBytes = safeBytes;
+            if (knownTot > 0) item.totalBytes = knownTot;
+            item.status = 'downloading';
+            item.statusText = `Downloading... ${safePct}%`;
+            item.sizeText = sizeText;
+            item._lastActivity = Date.now();
+            localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
+            if (typeof window.updateDownloadProgress === 'function') window.updateDownloadProgress(id, safePct, sizeText);
+            return;
+          }
+        } catch (_) {}
+        if (window._fobsBaseFns.onNativeDownloadProgress) {
+          return window._fobsBaseFns.onNativeDownloadProgress.apply(this, arguments);
+        }
+      };
+      window.onNativeDownloadProgress._hdhubVer = '3.7.8';
     }
 
     // Intercept downloadMedia for HDHub4u URLs so old baked APKs NEVER wrap /api/hdhub4u/download inside /api/download?url=...
@@ -4748,7 +4961,7 @@
       window._fobsBaseFns.downloadMedia = window.downloadMedia;
     }
     const baseDlMediaHdhub = window._fobsBaseFns.downloadMedia || window.downloadMedia;
-    if (typeof baseDlMediaHdhub === 'function' && (!window.downloadMedia || window.downloadMedia._hdhubVer !== '3.7.7')) {
+    if (typeof baseDlMediaHdhub === 'function' && (!window.downloadMedia || window.downloadMedia._hdhubVer !== '3.7.8')) {
       window.downloadMedia = function (url, title, options = {}, resumeExistingId = null) {
         const uStr = String(url || '');
         if (!uStr.includes('/api/hdhub4u/download') && !options?.isHdhub) {
@@ -4758,8 +4971,8 @@
         const absUrl = uStr.startsWith('http') ? uStr : `${apiBase}${uStr.startsWith('/') ? '' : '/'}${uStr}`;
 
         if (window.AndroidApp && typeof window.AndroidApp.startNativeDownload === 'function') {
-          const quality = options.quality || '360P';
-          const qNum = options.resolution || parseInt(quality, 10) || 360;
+          const quality = options.quality || '720P';
+          const qNum = options.resolution || parseInt(quality, 10) || 720;
           const poster = options.poster || 'assets/fobs_logo.png';
           const mediaId = options.mediaId || '';
           const season = options.season || 0;
@@ -4775,11 +4988,13 @@
           let downloads = [];
           try { downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]'); } catch (_) {}
           let currentItem = downloads.find(d => d && d.id === downloadId);
+          const knownTotal = Number(options.estimatedBytes || currentItem?.totalBytes || 0);
           if (!currentItem) {
             currentItem = {
               id: downloadId, mediaId, title, poster, quality, resolution: qNum,
               season, episode, isSeries, url: absUrl,
-              progress: 1, receivedBytes: 0, totalBytes: 0, sizeText: 'Connecting...',
+              progress: 1, receivedBytes: 0, totalBytes: knownTotal,
+              sizeText: knownTotal > 0 ? `0 MB / ${(knownTotal / 1048576).toFixed(1)} MB` : 'Connecting...',
               date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
               status: 'downloading', statusText: 'Connecting...', options
             };
@@ -4787,7 +5002,8 @@
           } else {
             currentItem.url = absUrl;
             currentItem.status = 'downloading';
-            currentItem.statusText = 'Connecting...';
+            if (knownTotal > 0 && !(currentItem.totalBytes > 0)) currentItem.totalBytes = knownTotal;
+            currentItem.statusText = currentItem.receivedBytes > 0 ? `Resuming (${currentItem.progress || 1}%)...` : 'Connecting...';
             currentItem.paused = false;
             currentItem.failed = false;
           }
@@ -4805,6 +5021,7 @@
             window._hdhubDlTickers = window._hdhubDlTickers || {};
             if (window._hdhubDlTickers[downloadId]) clearInterval(window._hdhubDlTickers[downloadId]);
             const dlStartedAt = Date.now();
+            let maxSeenBytes = Number(currentItem.receivedBytes || 0);
             window._hdhubDlTickers[downloadId] = setInterval(() => {
               try {
                 const list = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
@@ -4824,14 +5041,17 @@
                 if (window.AndroidApp && typeof window.AndroidApp.getLocalFileSize === 'function') {
                   partBytes = Number(window.AndroidApp.getLocalFileSize(downloadId)) || 0;
                 }
-                const estBytes = Number(it.totalBytes || options.estimatedBytes || currentItem?.totalBytes || 0);
-                const pct = estBytes > 0 && partBytes > 0 ? Math.min(99, Math.max(1, Math.round((partBytes / estBytes) * 100))) : (partBytes > 0 ? 5 : 1);
-                const downMb = (partBytes / 1048576).toFixed(1);
+                if (partBytes > maxSeenBytes) maxSeenBytes = partBytes;
+                const trackedBytes = Math.max(partBytes, maxSeenBytes);
+                const estBytes = Number(it.totalBytes || options.estimatedBytes || knownTotal || 0);
+                let pct = estBytes > 0 && trackedBytes > 0 ? Math.min(99, Math.max(1, Math.round((trackedBytes / estBytes) * 100))) : (trackedBytes > 0 ? Math.max(5, Number(it.progress || 5)) : 1);
+                if (it.progress > pct && trackedBytes >= (it.receivedBytes || 0)) pct = it.progress;
+                const downMb = (trackedBytes / 1048576).toFixed(1);
                 const totMb = estBytes > 0 ? (estBytes / 1048576).toFixed(1) : '?';
                 const secs = Math.max(1, Math.round((Date.now() - dlStartedAt) / 1000));
                 it._lastActivity = Date.now();
-                if (partBytes > 0) {
-                  it.receivedBytes = partBytes;
+                if (trackedBytes > 0) {
+                  it.receivedBytes = trackedBytes;
                   it.progress = pct;
                   it.sizeText = `${downMb} MB / ${totMb} MB`;
                   it.statusText = estBytes > 0 ? `Downloading... ${pct}%` : `Downloading... ${downMb} MB`;
@@ -4841,11 +5061,11 @@
                 localStorage.setItem('fobs_downloads', JSON.stringify(list));
 
                 const barEl = document.getElementById(`dl_progress_${downloadId}`);
-                if (barEl && partBytes > 0) barEl.style.width = `${pct}%`;
+                if (barEl && trackedBytes > 0) barEl.style.width = `${pct}%`;
                 const stEl = document.getElementById(`dl_status_${downloadId}`);
                 if (stEl) {
                   stEl.style.color = '#00f2fe';
-                  stEl.innerHTML = partBytes > 0
+                  stEl.innerHTML = trackedBytes > 0
                     ? `<i class="fa-solid fa-spinner fa-spin" style="color:#00f2fe;margin-right:4px;"></i> <span>Downloading... ${pct}% (${downMb} MB / ${totMb} MB)</span>`
                     : `<i class="fa-solid fa-spinner fa-spin" style="color:#00f2fe;margin-right:4px;"></i> <span>Connecting... (${secs}s)</span>`;
                 }
@@ -4856,10 +5076,10 @@
                     const sk = fc.getAttribute('data-folder-safekey');
                     const fBar = sk ? document.getElementById(`dl_folder_progress_${sk}`) : null;
                     const fTxt = sk ? document.getElementById(`dl_folder_status_${sk}`) : null;
-                    if (fBar && partBytes > 0) { fBar.style.width = `${Math.max(4, pct)}%`; fBar.style.background = '#00f2fe'; }
+                    if (fBar && trackedBytes > 0) { fBar.style.width = `${Math.max(4, pct)}%`; fBar.style.background = '#00f2fe'; }
                     if (fTxt) {
                       fTxt.style.color = '#00f2fe';
-                      fTxt.innerHTML = partBytes > 0
+                      fTxt.innerHTML = trackedBytes > 0
                         ? `<i class="fa-solid fa-spinner fa-spin"></i> <span>Downloading ${pct}% (${downMb} MB / ${totMb} MB)</span>`
                         : `<i class="fa-solid fa-spinner fa-spin"></i> <span>Connecting (${secs}s)...</span>`;
                     }
@@ -4883,7 +5103,7 @@
         } catch (_) {}
         return baseDlMediaHdhub.call(this, absUrl, title, options, resumeExistingId);
       };
-      window.downloadMedia._hdhubVer = '3.7.7';
+      window.downloadMedia._hdhubVer = '3.7.8';
     }
 
     // Keep native HDHub4u downloads locked sequentially (Content-Length omitted -> NativeDownloadManager stays at 1% until done)
