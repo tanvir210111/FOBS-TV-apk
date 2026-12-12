@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.8.0 - Zero-Lag Row-Aware TV D-Pad Engine + Exact HDHub4u Qualities/Sizes + Non-Reset Progress + Folder Sync
+// FOBS TV Live OTA Patch v3.8.1 - Cumulative Folder Progress + Multi-Episode Queue Fix + AI BSub Download/Playback + TV D-Pad Engine
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.8.0';
+  window.FOBS_LIVE_PATCH_VERSION = '3.8.1';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -4980,10 +4980,14 @@
           const isSeries = !!options.isSeries;
           const downloadId = resumeExistingId || `dl_${options.hdhubImdb || mediaId || 'hdhub'}_${season}_${episode}_${quality}`;
           const cleanT = String(title || '').replace(/\s*-\s*S\d+\s*Ep\s*\d+.*/i, '').replace(/\[.*?\]|\(.*?\)/g, '').trim();
-          const bnSubUrl = `${apiBase}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${season}&episode=${episode}&type=${isSeries ? 'series' : 'movie'}&lang=bn`;
-          const enSubUrl = options.hdhubImdb
-            ? `${apiBase}/api/hdhub4u/subtitle.vtt?imdb=${encodeURIComponent(options.hdhubImdb)}&se=${season}&ep=${episode}&lang=en`
+          const imdbParam = options.hdhubImdb || ((String(mediaId || '').match(/(tt\d{5,12})/i) || [])[1] || '');
+          const hdhubEnRel = imdbParam ? `/api/hdhub4u/subtitle.vtt?imdb=${encodeURIComponent(imdbParam)}&se=${season}&ep=${episode}&lang=en` : '';
+          const bnSubUrl = `${apiBase}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${season}&episode=${episode}&subjectId=${encodeURIComponent(imdbParam || mediaId || '')}${imdbParam ? `&imdb=${encodeURIComponent(imdbParam)}` : ''}${hdhubEnRel ? `&url=${encodeURIComponent(hdhubEnRel)}` : ''}&type=${isSeries ? 'series' : 'movie'}&lang=bn`;
+          const enSubUrl = imdbParam
+            ? `${apiBase}${hdhubEnRel}`
             : `${apiBase}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${season}&episode=${episode}&type=${isSeries ? 'series' : 'movie'}&lang=en`;
+          // Pre-warm AI Bangla subtitle cache while MP4 downloads so Java saves AI BSub instantly upon completion
+          try { fetch(`${bnSubUrl}&json=1`).catch(() => {}); } catch (_) {}
 
           let downloads = [];
           try { downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]'); } catch (_) {}
@@ -5032,9 +5036,15 @@
                   return;
                 }
                 if (window.AndroidApp && typeof window.AndroidApp.isLocalFileReady === 'function' && window.AndroidApp.isLocalFileReady(downloadId)) {
-                  clearInterval(window._hdhubDlTickers[downloadId]);
-                  delete window._hdhubDlTickers[downloadId];
-                  if (typeof window.onNativeDownloadComplete === 'function') window.onNativeDownloadComplete(downloadId);
+                  if (!it._readyDetectedAt) it._readyDetectedAt = Date.now();
+                  // Give Java worker 10s to finish saving .bn.vtt & .en.vtt and fire official notifyComplete() before fallback
+                  if (Date.now() - it._readyDetectedAt > 10000) {
+                    clearInterval(window._hdhubDlTickers[downloadId]);
+                    delete window._hdhubDlTickers[downloadId];
+                    if (typeof window.onNativeDownloadComplete === 'function') window.onNativeDownloadComplete(downloadId);
+                    return;
+                  }
+                  localStorage.setItem('fobs_downloads', JSON.stringify(list));
                   return;
                 }
                 let partBytes = 0;
@@ -5069,22 +5079,8 @@
                     ? `<i class="fa-solid fa-spinner fa-spin" style="color:#00f2fe;margin-right:4px;"></i> <span>Downloading... ${pct}% (${downMb} MB / ${totMb} MB)</span>`
                     : `<i class="fa-solid fa-spinner fa-spin" style="color:#00f2fe;margin-right:4px;"></i> <span>Connecting... (${secs}s)</span>`;
                 }
-                const fCards = document.querySelectorAll('.fobs-dl-folder-card[data-folder-eps]');
-                for (let fi = 0; fi < fCards.length; fi++) {
-                  const fc = fCards[fi];
-                  if ((fc.getAttribute('data-folder-eps') || '').split('|').includes(String(downloadId))) {
-                    const sk = fc.getAttribute('data-folder-safekey');
-                    const fBar = sk ? document.getElementById(`dl_folder_progress_${sk}`) : null;
-                    const fTxt = sk ? document.getElementById(`dl_folder_status_${sk}`) : null;
-                    if (fBar && trackedBytes > 0) { fBar.style.width = `${Math.max(4, pct)}%`; fBar.style.background = '#00f2fe'; }
-                    if (fTxt) {
-                      fTxt.style.color = '#00f2fe';
-                      fTxt.innerHTML = trackedBytes > 0
-                        ? `<i class="fa-solid fa-spinner fa-spin"></i> <span>Downloading ${pct}% (${downMb} MB / ${totMb} MB)</span>`
-                        : `<i class="fa-solid fa-spinner fa-spin"></i> <span>Connecting (${secs}s)...</span>`;
-                    }
-                    break;
-                  }
+                if (typeof window._updateFolderProgressOta === 'function') {
+                  window._updateFolderProgressOta(downloadId, trackedBytes, estBytes);
                 }
               } catch (_) {}
             }, 1000);
@@ -5103,21 +5099,200 @@
         } catch (_) {}
         return baseDlMediaHdhub.call(this, absUrl, title, options, resumeExistingId);
       };
-      window.downloadMedia._hdhubVer = '3.7.8';
+      window.downloadMedia._hdhubVer = '3.8.1';
     }
 
-    // Keep native HDHub4u downloads locked sequentially (Content-Length omitted -> NativeDownloadManager stays at 1% until done)
-    if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.processNext === 'function' && !window.fobsDownloadQueue._hdhubLockPatched) {
-      const origProcessNext = window.fobsDownloadQueue.processNext.bind(window.fobsDownloadQueue);
-      window.fobsDownloadQueue.processNext = function () {
+    // Override onNativeDownloadComplete so completed episodes report true file size, deduplicate, and cleanly trigger next episode
+    if (typeof window.onNativeDownloadComplete === 'function' && !window._fobsBaseFns.onNativeDownloadComplete) {
+      window._fobsBaseFns.onNativeDownloadComplete = window.onNativeDownloadComplete;
+    }
+    if (!window.onNativeDownloadComplete || window.onNativeDownloadComplete._hdhubVer !== '3.8.1') {
+      window.onNativeDownloadComplete = function (id) {
+        let alreadyDone = false;
+        try {
+          if (window._hdhubDlTickers && window._hdhubDlTickers[id]) {
+            clearInterval(window._hdhubDlTickers[id]);
+            delete window._hdhubDlTickers[id];
+          }
+          if (window._hdhubNativeTrackers && window._hdhubNativeTrackers[id]) {
+            clearInterval(window._hdhubNativeTrackers[id]);
+            delete window._hdhubNativeTrackers[id];
+          }
+          const downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+          const item = downloads.find(d => d && (d.id === id || String(id).includes(d.id)));
+          if (item) {
+            if (item.status === 'Ready (Offline)' && item.downloaded === true) {
+              alreadyDone = true;
+            } else {
+              if (window.AndroidApp && typeof window.AndroidApp.getLocalFileSize === 'function') {
+                const finalSz = Number(window.AndroidApp.getLocalFileSize(id)) || 0;
+                if (finalSz > 102400) {
+                  item.receivedBytes = finalSz;
+                  item.totalBytes = finalSz;
+                  item.sizeText = finalSz >= 1073741824 ? `${(finalSz / 1073741824).toFixed(2)} GB` : `${(finalSz / 1048576).toFixed(1)} MB`;
+                }
+              }
+              item.progress = 100;
+              item.status = 'Ready (Offline)';
+              item.downloaded = true;
+              item.isReady = true;
+              item.statusText = 'Downloaded • Ready to Watch (অফলাইন)';
+              localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
+            }
+          }
+        } catch (_) {}
+        if (alreadyDone) return;
+        if (typeof window.renderDownloadsList === 'function') window.renderDownloadsList();
+        if (typeof window.showToast === 'function') window.showToast('🎬 ডাউনলোড সম্পন্ন হয়েছে! অফলাইনে প্লে করতে ক্লিক করুন');
+        if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.processNext === 'function') {
+          setTimeout(() => window.fobsDownloadQueue.processNext(), 450);
+        }
+      };
+      window.onNativeDownloadComplete._hdhubVer = '3.8.1';
+    }
+
+    // Completely override fobsDownloadQueue.processNext so Episode 2, 3, 4 ALWAYS run through window.downloadMedia (never baked app.js lexical downloadMedia!)
+    if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.processNext === 'function' && window.fobsDownloadQueue._hdhubLockVer !== '3.8.1') {
+      window.fobsDownloadQueue.processNext = async function () {
         try {
           const list = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
-          const activeHdhub = list.find(d => d && d.status === 'downloading' && !d.paused && (String(d.url || '').includes('/api/hdhub4u/') || String(d.mediaId || '').startsWith('hdhub-')) && (Date.now() - (d._lastActivity || 0) < 900000));
-          if (activeHdhub) return;
-        } catch (_) {}
-        return origProcessNext();
+          const activeTasks = window.activeDownloadTasks || {};
+          const isJsActive = Object.values(activeTasks).some(t => t && t.isDownloading && !t.isPaused);
+          const activeItem = list.find(d => {
+            if (!d || d.status !== 'downloading' || d.paused) return false;
+            const isHdhub = String(d.url || '').includes('/api/hdhub4u/') || String(d.mediaId || '').startsWith('hdhub-') || d.options?.isHdhub;
+            return (Date.now() - (d._lastActivity || 0) < (isHdhub ? 900000 : 60000));
+          });
+          if (isJsActive || activeItem) return;
+
+          if (this.isProcessing && (Date.now() - (this._lastProcessStart || 0) < 15000)) return;
+          const nextQueued = list.find(d => d && d.status === 'queued');
+          if (!nextQueued) {
+            this.isProcessing = false;
+            return;
+          }
+          this.isProcessing = true;
+          this._lastProcessStart = Date.now();
+          const nextOpts = {
+            ...(nextQueued.options || {}),
+            estimatedBytes: Number(nextQueued.totalBytes || nextQueued.options?.estimatedBytes || 0)
+          };
+          await window.downloadMedia(nextQueued.url, nextQueued.title, nextOpts, nextQueued.id);
+        } catch (e) {
+          console.warn('Queue processNext error:', e);
+        } finally {
+          this.isProcessing = false;
+        }
       };
+      window.fobsDownloadQueue._hdhubLockVer = '3.8.1';
       window.fobsDownloadQueue._hdhubLockPatched = true;
+    }
+
+    // Ensure offline playback fetches AI Bangla BSub even when ESub (.en.vtt) is already saved locally
+    if (typeof window.playDownloadedMedia === 'function' && !window._fobsBaseFns.playDownloadedMedia) {
+      window._fobsBaseFns.playDownloadedMedia = window.playDownloadedMedia;
+    }
+    const basePlayOffline = window._fobsBaseFns.playDownloadedMedia || window.playDownloadedMedia;
+    if (typeof basePlayOffline === 'function' && (!window.playDownloadedMedia || window.playDownloadedMedia._hdhubVer !== '3.8.1')) {
+      window.playDownloadedMedia = async function (id) {
+        const res = await basePlayOffline.apply(this, arguments);
+        try {
+          setTimeout(async () => {
+            const subState = window.subtitleState;
+            if (!subState || !Array.isArray(subState.availableTracks)) return;
+            // Filter out 1-line dummy placeholders if old baked code loaded them
+            subState.availableTracks = subState.availableTracks.filter(t => {
+              if (t.langCode !== 'bn' || !Array.isArray(t.rawCues)) return true;
+              if (t.rawCues.length <= 2 && /বাংলা সাবটাইটেল|তৈরি হচ্ছে|পাওয়া যায়নি/i.test(t.rawCues.map(c => c.text).join(' '))) {
+                return false;
+              }
+              return true;
+            });
+            const hasRealBn = subState.availableTracks.some(t => t.langCode === 'bn' && Array.isArray(t.rawCues) && t.rawCues.length > 2);
+            if (hasRealBn) return;
+
+            const list = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+            const item = list.find(d => d && String(d.id) === String(id));
+            if (!item) return;
+            const apiBase = otaApiBase();
+            const cleanT = String(item.title || '').replace(/\s*-\s*S\d+\s*Ep\s*\d+.*/i, '').replace(/\[.*?\]|\(.*?\)/g, '').trim();
+            const sNum = item.season || item.options?.season || 0;
+            const eNum = item.episode || item.options?.episode || 0;
+            const imdbParam = item.options?.hdhubImdb || ((String(item.mediaId || id || '').match(/(tt\d{5,12})/i) || [])[1] || '');
+            const subId = item.mediaId || item.options?.subjectId || imdbParam || '';
+            const isSer = !!(item.isSeries || sNum || eNum);
+            const hdhubEnRel = imdbParam ? `/api/hdhub4u/subtitle.vtt?imdb=${encodeURIComponent(imdbParam)}&se=${sNum}&ep=${eNum}&lang=en` : '';
+            const u = `${apiBase}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${sNum}&episode=${eNum}&subjectId=${encodeURIComponent(subId)}${imdbParam ? `&imdb=${encodeURIComponent(imdbParam)}` : ''}${hdhubEnRel ? `&url=${encodeURIComponent(hdhubEnRel)}` : ''}&type=${isSer ? 'series' : 'movie'}&lang=bn&json=1`;
+
+            const r = await fetch(u);
+            if (!r.ok) return;
+            const j = await r.json().catch(() => null);
+            const bnVtt = j?.vtt || '';
+            if (!bnVtt || !bnVtt.includes('-->')) return;
+            if (typeof window.parseSubtitleTextToCues !== 'function') return;
+            const bnCues = window.parseSubtitleTextToCues(bnVtt);
+            if (!bnCues.length || (bnCues.length <= 2 && /বাংলা সাবটাইটেল|তৈরি হচ্ছে/i.test(bnCues.map(c => c.text).join(' ')))) return;
+
+            if (window.AndroidApp && typeof window.AndroidApp.saveLocalSubtitle === 'function') {
+              try { window.AndroidApp.saveLocalSubtitle(id, 'bn', bnVtt); } catch (_) {}
+            }
+            subState.availableTracks = [
+              { id: 'offline_bn', language: 'Bangla (বাংলা AI)', langCode: 'bn', source: 'Offline Storage', rawCues: bnCues },
+              ...subState.availableTracks.filter(t => t.id !== 'offline_bn')
+            ];
+            if (typeof window.renderSubtitleLists === 'function') window.renderSubtitleLists();
+            if (typeof window.selectSubtitleTrack === 'function') {
+              window.selectSubtitleTrack('offline_bn');
+              if (typeof window.showToast === 'function') window.showToast('💬 AI বাংলা সাবটাইটেল যুক্ত হয়েছে!');
+            }
+          }, 350);
+        } catch (_) {}
+        return res;
+      };
+      window.playDownloadedMedia._hdhubVer = '3.8.1';
+    }
+
+    // Route resume/retry through window.downloadMedia so HDHub4u URLs & estimatedBytes stay intact on old APKs
+    if (typeof window.resumeDownload === 'function' && !window._fobsBaseFns.resumeDownload) {
+      window._fobsBaseFns.resumeDownload = window.resumeDownload;
+    }
+    const baseResumeDl = window._fobsBaseFns.resumeDownload || window.resumeDownload;
+    if (typeof baseResumeDl === 'function' && (!window.resumeDownload || window.resumeDownload._hdhubVer !== '3.8.1')) {
+      window.resumeDownload = function (id, e) {
+        if (e) { try { e.stopPropagation(); e.preventDefault(); } catch (_) {} }
+        try {
+          const list = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+          const item = list.find(d => d && (String(d.id) === String(id)));
+          if (item && (String(item.url || '').includes('/api/hdhub4u/') || item.options?.isHdhub || String(item.mediaId || '').startsWith('hdhub-'))) {
+            item.status = 'downloading'; item.paused = false; item.failed = false; item._lastActivity = Date.now();
+            localStorage.setItem('fobs_downloads', JSON.stringify(list));
+            return window.downloadMedia(item.url, item.title, { ...(item.options || {}), estimatedBytes: Number(item.totalBytes || item.options?.estimatedBytes || 0) }, id);
+          }
+        } catch (_) {}
+        return baseResumeDl.apply(this, arguments);
+      };
+      window.resumeDownload._hdhubVer = '3.8.1';
+    }
+
+    if (typeof window.retryDownload === 'function' && !window._fobsBaseFns.retryDownload) {
+      window._fobsBaseFns.retryDownload = window.retryDownload;
+    }
+    const baseRetryDl = window._fobsBaseFns.retryDownload || window.retryDownload;
+    if (typeof baseRetryDl === 'function' && (!window.retryDownload || window.retryDownload._hdhubVer !== '3.8.1')) {
+      window.retryDownload = function (id, e) {
+        if (e) { try { e.stopPropagation(); e.preventDefault(); } catch (_) {} }
+        try {
+          const list = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+          const item = list.find(d => d && (String(d.id) === String(id)));
+          if (item && (String(item.url || '').includes('/api/hdhub4u/') || item.options?.isHdhub || String(item.mediaId || '').startsWith('hdhub-'))) {
+            item.status = 'downloading'; item.paused = false; item.failed = false; item._lastActivity = Date.now();
+            localStorage.setItem('fobs_downloads', JSON.stringify(list));
+            return window.downloadMedia(item.url, item.title, { ...(item.options || {}), estimatedBytes: Number(item.totalBytes || item.options?.estimatedBytes || 0) }, id);
+          }
+        } catch (_) {}
+        return baseRetryDl.apply(this, arguments);
+      };
+      window.retryDownload._hdhubVer = '3.8.1';
     }
 
     return true;
@@ -5307,28 +5482,90 @@
     return { entries, groupsMap };
   }
 
-  function renderFolderCardOta(group) {
-    const items = group.sortedItems || group.items.map(x => x.item);
-    let readyCount = 0, queuedCount = 0, pausedCount = 0, failedCount = 0, downloadingItem = null, sumBytes = 0, sumPct = 0;
-    const epAttrs = [];
-    items.forEach(it => {
+  function computeFolderStatsOta(items) {
+    let readyCount = 0, queuedCount = 0, pausedCount = 0, failedCount = 0, downloadingItem = null;
+    let sumTotal = 0, sumReceived = 0, sumPct = 0;
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (!it) continue;
       const isP = it.status === 'paused' || !!it.paused;
       const isF = it.status === 'failed' || !!it.failed;
       const isQ = it.status === 'queued';
       const isR = !isP && !isF && !isQ && (it.status === 'Ready (Offline)' || (it.progress === 100 && it.downloaded === true));
+
+      const itemTotal = Number(it.totalBytes || it.options?.estimatedBytes || (isR ? it.receivedBytes : 0) || 0);
+      const itemRec = isR ? Math.max(itemTotal, Number(it.receivedBytes || 0)) : Math.max(0, Number(it.receivedBytes || 0));
+      if (itemTotal > 0) sumTotal += itemTotal;
+      if (itemRec > 0) sumReceived += Math.min(itemTotal > 0 ? itemTotal : itemRec, itemRec);
+
       if (isR) { readyCount++; sumPct += 100; }
       else if (isQ) queuedCount++;
       else if (isP) { pausedCount++; sumPct += (Number(it.progress) || 0); }
       else if (isF) failedCount++;
-      else { if (!downloadingItem) downloadingItem = it; sumPct += (Number(it.progress) || 5); }
-      const b = Number(it.totalBytes || it.receivedBytes || 0);
-      if (b > 0) sumBytes += b;
+      else { if (!downloadingItem) downloadingItem = it; sumPct += Math.max(1, Number(it.progress) || 1); }
+    }
+    const allDone = items.length > 0 && readyCount === items.length;
+    let aggPct = 0;
+    if (allDone) aggPct = 100;
+    else if (sumTotal > 0 && sumReceived > 0) aggPct = Math.min(99, Math.max(1, Math.round((sumReceived / sumTotal) * 100)));
+    else if (items.length > 0) aggPct = Math.min(99, Math.round(sumPct / items.length));
+
+    return { readyCount, queuedCount, pausedCount, failedCount, downloadingItem, sumTotal, sumReceived, aggPct, totalCount: items.length };
+  }
+
+  window._updateFolderProgressOta = function (id, overrideBytes = 0, overrideTotal = 0) {
+    try {
+      const cards = document.querySelectorAll('.fobs-dl-folder-card[data-folder-eps]');
+      if (!cards.length) return;
+      const list = JSON.parse(localStorage.getItem('fobs_downloads') || '[]') || [];
+      for (let i = 0; i < cards.length; i++) {
+        const card = cards[i];
+        const epIds = (card.getAttribute('data-folder-eps') || '').split('|').filter(Boolean);
+        if (!epIds.includes(String(id))) continue;
+
+        const folderItems = epIds.map(eid => {
+          const found = list.find(d => d && String(d.id) === String(eid));
+          if (!found) return null;
+          if (String(found.id) === String(id)) {
+            return {
+              ...found,
+              receivedBytes: overrideBytes > 0 ? Math.max(overrideBytes, Number(found.receivedBytes || 0)) : found.receivedBytes,
+              totalBytes: overrideTotal > 0 ? overrideTotal : (found.totalBytes || found.options?.estimatedBytes || 0)
+            };
+          }
+          return found;
+        }).filter(Boolean);
+
+        const st = computeFolderStatsOta(folderItems);
+        const sk = card.getAttribute('data-folder-safekey');
+        const fBar = sk ? document.getElementById(`dl_folder_progress_${sk}`) : null;
+        const fTxt = sk ? document.getElementById(`dl_folder_status_${sk}`) : null;
+        if (fBar) {
+          fBar.style.width = `${Math.max(3, st.aggPct)}%`;
+          fBar.style.background = st.downloadingItem ? '#00f2fe' : (st.failedCount ? '#ef4444' : '#f59e0b');
+        }
+        if (fTxt) {
+          const fmt = (b) => b >= 1073741824 ? `${(b / 1073741824).toFixed(2)} GB` : `${(b / 1048576).toFixed(1)} MB`;
+          const szStr = st.sumTotal > 0 ? `${fmt(st.sumReceived)} / ${fmt(st.sumTotal)}` : (st.sumReceived > 0 ? fmt(st.sumReceived) : '');
+          fTxt.style.color = '#00f2fe';
+          fTxt.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>Downloading (${st.readyCount}/${st.totalCount}) • ${st.aggPct}%${szStr ? ` (${szStr})` : ''}</span>`;
+        }
+        break;
+      }
+    } catch (_) {}
+  };
+
+  function renderFolderCardOta(group) {
+    const items = group.sortedItems || group.items.map(x => x.item);
+    const st = computeFolderStatsOta(items);
+    const { readyCount, queuedCount, pausedCount, failedCount, downloadingItem, sumTotal, sumReceived, aggPct } = st;
+    const epAttrs = items.map(it => {
       const seN = it.season || it.options?.season || 1;
       const epN = it.episode || it.options?.episode || '';
-      epAttrs.push(`data-ep-label-${safeIdOta(it.id)}="${escOta(epN ? `S${seN} Ep ${epN}` : 'Ep')}"`);
+      return `data-ep-label-${safeIdOta(it.id)}="${escOta(epN ? `S${seN} Ep ${epN}` : 'Ep')}"`;
     });
-    const avgPct = items.length ? Math.round(sumPct / items.length) : 0;
-    const sizeLabel = fmtBytesOta(sumBytes);
+    const avgPct = aggPct;
+    const sizeLabel = fmtBytesOta(sumTotal || sumReceived);
     const parts = [];
     if (readyCount > 0) parts.push(`${readyCount} Ready`);
     if (downloadingItem) parts.push('1 Downloading');
@@ -5339,15 +5576,14 @@
     let statusColor = '#22c55e', statusIcon = 'fa-solid fa-circle-check', statusText = `${readyCount} Episodes Ready (Offline)`;
     if (downloadingItem) {
       statusColor = '#00f2fe'; statusIcon = 'fa-solid fa-spinner fa-spin';
-      const dSe = downloadingItem.season || downloadingItem.options?.season || 1;
-      const dEp = downloadingItem.episode || downloadingItem.options?.episode || '';
-      statusText = `Downloading ${dEp ? `S${dSe} Ep ${dEp}` : ''} • ${downloadingItem.progress || 1}%`;
+      const progressSizeStr = sumTotal > 0 ? ` (${fmtBytesOta(sumReceived)} / ${fmtBytesOta(sumTotal)})` : '';
+      statusText = `Downloading (${readyCount}/${items.length}) • ${aggPct}%${progressSizeStr}`;
     } else if (queuedCount > 0) {
       statusColor = '#f59e0b'; statusIcon = 'fa-solid fa-clock';
-      statusText = `${readyCount}/${items.length} Ready • ${queuedCount} Waiting in Queue`;
+      statusText = `${readyCount}/${items.length} Ready • ${aggPct}% Total`;
     } else if (pausedCount > 0) {
       statusColor = '#f59e0b'; statusIcon = 'fa-solid fa-circle-pause';
-      statusText = `${readyCount}/${items.length} Ready • ${pausedCount} Paused`;
+      statusText = `${readyCount}/${items.length} Ready • ${aggPct}% Paused`;
     } else if (failedCount > 0) {
       statusColor = '#ef4444'; statusIcon = 'fa-solid fa-triangle-exclamation';
       statusText = `${readyCount}/${items.length} Ready • ${failedCount} Failed`;
@@ -5527,24 +5763,9 @@
     if (typeof origUpdateProg === 'function') {
       window.updateDownloadProgress = function (id, percent, sizeText = '') {
         origUpdateProg.apply(this, arguments);
-        try {
-          const cards = document.querySelectorAll('.fobs-dl-folder-card[data-folder-eps]');
-          for (let i = 0; i < cards.length; i++) {
-            const card = cards[i];
-            if ((card.getAttribute('data-folder-eps') || '').split('|').includes(String(id))) {
-              const sk = card.getAttribute('data-folder-safekey');
-              const fBar = sk ? document.getElementById(`dl_folder_progress_${sk}`) : null;
-              const fTxt = sk ? document.getElementById(`dl_folder_status_${sk}`) : null;
-              if (fBar) { fBar.style.width = `${Math.max(5, percent)}%`; fBar.style.background = '#00f2fe'; }
-              if (fTxt) {
-                const epLabel = card.getAttribute(`data-ep-label-${safeIdOta(id)}`) || 'Episode';
-                fTxt.style.color = '#00f2fe';
-                fTxt.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>Downloading ${epLabel} • ${percent}% ${sizeText ? `(${sizeText})` : ''}</span>`;
-              }
-              break;
-            }
-          }
-        } catch (_) {}
+        if (typeof window._updateFolderProgressOta === 'function') {
+          window._updateFolderProgressOta(id);
+        }
       };
     }
 

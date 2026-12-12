@@ -13685,6 +13685,101 @@ function confirmBatchDownload() {
 window.confirmBatchDownload = confirmBatchDownload;
 window.confirmStartDownload = confirmBatchDownload; // backward compatibility
 
+function computeDlFolderAggregateStats(items = []) {
+  let readyCount = 0;
+  let queuedCount = 0;
+  let pausedCount = 0;
+  let failedCount = 0;
+  let downloadingItem = null;
+  let sumTotal = 0;
+  let sumReceived = 0;
+  let weightedPct = 0;
+
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    if (!it) continue;
+    const isP = it.status === 'paused' || !!it.paused;
+    const isF = it.status === 'failed' || !!it.failed;
+    const isQ = it.status === 'queued';
+    const isR = !isP && !isF && !isQ && (it.status === 'Ready (Offline)' || (it.progress === 100 && it.downloaded === true));
+
+    const itemTotal = Number(it.totalBytes || it.options?.estimatedBytes || (isR ? it.receivedBytes : 0) || 0);
+    const itemRec = isR ? Math.max(itemTotal, Number(it.receivedBytes || 0)) : Math.max(0, Number(it.receivedBytes || 0));
+    if (itemTotal > 0) sumTotal += itemTotal;
+    if (itemRec > 0) sumReceived += Math.min(itemTotal > 0 ? itemTotal : itemRec, itemRec);
+
+    if (isR) {
+      readyCount++;
+      weightedPct += 100;
+    } else if (isQ) {
+      queuedCount++;
+    } else if (isP) {
+      pausedCount++;
+      weightedPct += (Number(it.progress) || 0);
+    } else if (isF) {
+      failedCount++;
+    } else {
+      if (!downloadingItem) downloadingItem = it;
+      weightedPct += Math.max(1, Number(it.progress) || 1);
+    }
+  }
+
+  const allDone = items.length > 0 && readyCount === items.length;
+  let aggPct = 0;
+  if (allDone) {
+    aggPct = 100;
+  } else if (sumTotal > 0 && sumReceived > 0) {
+    aggPct = Math.min(99, Math.max(1, Math.round((sumReceived / sumTotal) * 100)));
+  } else if (items.length > 0) {
+    aggPct = Math.min(99, Math.round(weightedPct / items.length));
+  }
+  return { readyCount, queuedCount, pausedCount, failedCount, downloadingItem, sumTotal, sumReceived, aggPct, totalCount: items.length };
+}
+
+function updateFolderCardDomProgress(id, overrideBytes = 0, overrideTotal = 0) {
+  try {
+    const folderCards = document.querySelectorAll('.fobs-dl-folder-card[data-folder-eps]');
+    if (!folderCards.length) return;
+    const list = (typeof getStoredDownloadsList === 'function') ? getStoredDownloadsList() : [];
+    for (let i = 0; i < folderCards.length; i++) {
+      const card = folderCards[i];
+      const epIds = (card.getAttribute('data-folder-eps') || '').split('|').filter(Boolean);
+      if (!epIds.includes(String(id))) continue;
+
+      const folderItems = epIds.map(eid => {
+        const found = list.find(d => d && String(d.id) === String(eid));
+        if (!found) return null;
+        if (String(found.id) === String(id)) {
+          return {
+            ...found,
+            receivedBytes: overrideBytes > 0 ? Math.max(overrideBytes, Number(found.receivedBytes || 0)) : found.receivedBytes,
+            totalBytes: overrideTotal > 0 ? overrideTotal : (found.totalBytes || found.options?.estimatedBytes || 0)
+          };
+        }
+        return found;
+      }).filter(Boolean);
+
+      const stats = computeDlFolderAggregateStats(folderItems);
+      const safeKey = card.getAttribute('data-folder-safekey');
+      const fBar = safeKey ? document.getElementById(`dl_folder_progress_${safeKey}`) : null;
+      const fTxt = safeKey ? document.getElementById(`dl_folder_status_${safeKey}`) : null;
+      if (fBar) {
+        fBar.style.width = `${Math.max(3, stats.aggPct)}%`;
+        fBar.style.background = stats.downloadingItem ? '#00f2fe' : (stats.failedCount ? '#ef4444' : '#f59e0b');
+      }
+      if (fTxt) {
+        const fmt = (b) => b >= 1073741824 ? `${(b / 1073741824).toFixed(2)} GB` : `${(b / 1048576).toFixed(1)} MB`;
+        const sizeSummary = stats.sumTotal > 0
+          ? `${fmt(stats.sumReceived)} / ${fmt(stats.sumTotal)}`
+          : (stats.sumReceived > 0 ? fmt(stats.sumReceived) : '');
+        fTxt.style.color = '#00f2fe';
+        fTxt.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>Downloading (${stats.readyCount}/${stats.totalCount}) • ${stats.aggPct}%${sizeSummary ? ` (${sizeSummary})` : ''}</span>`;
+      }
+      break;
+    }
+  } catch (_) {}
+}
+
 function updateDownloadProgress(id, percent, sizeText = '') {
   const bar = document.getElementById(`dl_progress_${id}`);
   const text = document.getElementById(`dl_status_${id}`);
@@ -13693,28 +13788,7 @@ function updateDownloadProgress(id, percent, sizeText = '') {
     text.innerHTML = `<i class="fa-solid fa-spinner fa-spin" style="color: #00f2fe; margin-right: 4px;"></i> <span>Downloading... ${percent}% ${sizeText ? `(${sizeText})` : ''}</span>`;
     text.style.color = '#00f2fe';
   }
-  try {
-    const folderCards = document.querySelectorAll('.fobs-dl-folder-card[data-folder-eps]');
-    for (let i = 0; i < folderCards.length; i++) {
-      const card = folderCards[i];
-      const epIds = (card.getAttribute('data-folder-eps') || '').split('|');
-      if (epIds.includes(String(id))) {
-        const safeKey = card.getAttribute('data-folder-safekey');
-        const fBar = safeKey ? document.getElementById(`dl_folder_progress_${safeKey}`) : null;
-        const fTxt = safeKey ? document.getElementById(`dl_folder_status_${safeKey}`) : null;
-        if (fBar) {
-          fBar.style.width = `${Math.max(5, percent)}%`;
-          fBar.style.background = '#00f2fe';
-        }
-        if (fTxt) {
-          const epLabel = card.getAttribute(`data-ep-label-${String(id).replace(/[^a-zA-Z0-9_-]/g, '_')}`) || 'Episode';
-          fTxt.style.color = '#00f2fe';
-          fTxt.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>Downloading ${epLabel} • ${percent}% ${sizeText ? `(${sizeText})` : ''}</span>`;
-        }
-        break;
-      }
-    }
-  } catch (_) {}
+  updateFolderCardDomProgress(id);
 }
 
 async function downloadMedia(url, title, options = {}, resumeExistingId = null) {
@@ -13779,8 +13853,17 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
       .trim();
     if (cleanT.includes(' - ')) cleanT = cleanT.split(' - ')[0].trim();
 
-    const bnSubUrl = `${apiBase}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${dlSeason}&episode=${dlEpisode}&subjectId=${encodeURIComponent(dlSubjectId)}&detailPath=${encodeURIComponent(dlDetailPath)}&type=${dlIsSeries ? 'series' : 'movie'}&lang=bn`;
-    const enSubUrl = `${apiBase}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${dlSeason}&episode=${dlEpisode}&subjectId=${encodeURIComponent(dlSubjectId)}&detailPath=${encodeURIComponent(dlDetailPath)}&type=${dlIsSeries ? 'series' : 'movie'}&lang=en`;
+    const hdhubImdbParam = options.hdhubImdb || ((String(mediaId || '').match(/(tt\d{5,12})/i) || [])[1] || '');
+    const hdhubEnPath = hdhubImdbParam
+      ? `/api/hdhub4u/subtitle.vtt?imdb=${encodeURIComponent(hdhubImdbParam)}&se=${options.season || 0}&ep=${options.episode || 0}&lang=en`
+      : '';
+    const bnSubUrl = `${apiBase}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${dlSeason}&episode=${dlEpisode}&subjectId=${encodeURIComponent(dlSubjectId || hdhubImdbParam)}&detailPath=${encodeURIComponent(dlDetailPath)}${hdhubImdbParam ? `&imdb=${encodeURIComponent(hdhubImdbParam)}` : ''}${hdhubEnPath ? `&url=${encodeURIComponent(hdhubEnPath)}` : ''}&type=${dlIsSeries ? 'series' : 'movie'}&lang=bn`;
+    const enSubUrl = hdhubEnPath
+      ? `${apiBase}${hdhubEnPath}`
+      : `${apiBase}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${dlSeason}&episode=${dlEpisode}&subjectId=${encodeURIComponent(dlSubjectId)}&detailPath=${encodeURIComponent(dlDetailPath)}&type=${dlIsSeries ? 'series' : 'movie'}&lang=en`;
+
+    // Pre-warm AI Bangla subtitle cache in background while the video downloads so Java saves it instantaneously on completion
+    try { fetch(`${bnSubUrl}&json=1`).catch(() => {}); } catch (_) {}
 
     const rawStorage = localStorage.getItem('fobs_downloads') || '[]';
     let downloads = [];
@@ -14501,7 +14584,7 @@ async function resumeDownload(id, e) {
   renderDownloadsList();
 
   showToast(`▶️ "${item.title}" ডাউনলোড শুরু হচ্ছে...`);
-  downloadMedia(item.url, item.title, item.options || {}, id);
+  (window.downloadMedia || downloadMedia)(item.url, item.title, { ...(item.options || {}), estimatedBytes: Number(item.totalBytes || item.options?.estimatedBytes || 0) }, id);
 }
 window.resumeDownload = resumeDownload;
 
@@ -14543,7 +14626,7 @@ async function retryDownload(id, e) {
   }
 
   showToast(`🔄 ${currentQuality} এ যেখান থেকে থেমেছিল সেখান থেকেই ডাউনলোড চালু হচ্ছে (${progressPercent}%)...`);
-  downloadMedia(retryUrl, item.title, opts, id);
+  (window.downloadMedia || downloadMedia)(retryUrl, item.title, { ...opts, estimatedBytes: Number(item.totalBytes || opts?.estimatedBytes || 0) }, id);
 }
 window.retryDownload = retryDownload;
 
@@ -14886,10 +14969,11 @@ async function playDownloadedMedia(id) {
 
       if (bnText && typeof parseSubtitleTextToCues === 'function') {
         const bnCues = parseSubtitleTextToCues(bnText);
-        if (bnCues && bnCues.length > 0) {
+        const isDummyBn = bnCues.length <= 2 && /বাংলা সাবটাইটেল|তৈরি হচ্ছে|পাওয়া যায়নি|Subtitle unavailable/i.test(bnCues.map(c => c.text).join(' '));
+        if (bnCues && bnCues.length > 0 && !isDummyBn) {
           offlineTracks.push({
             id: 'offline_bn',
-            language: 'Bangla (বাংলা)',
+            language: 'Bangla (বাংলা AI)',
             langCode: 'bn',
             source: isNativeReady ? 'Device Storage (FOBS TV)' : 'Offline Storage',
             rawCues: bnCues
@@ -14939,12 +15023,14 @@ async function playDownloadedMedia(id) {
         selectSubtitleTrack('off');
       }
 
-      // Instant Auto-Sync for offline media if subtitles are missing from local storage
-      if (offlineTracks.length === 0) {
+      // Auto-sync missing offline subtitles (also fetches AI BSub even when ESub is already saved!)
+      const hasOfflineBn = offlineTracks.some(t => t.langCode === 'bn');
+      const hasOfflineEn = offlineTracks.some(t => t.langCode === 'en');
+      if (!hasOfflineBn || !hasOfflineEn) {
         (async () => {
           try {
             let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
-    if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
+            if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
             const cleanT = (offlineItem?.title || storedItem?.title || '')
               .replace(/\s*-\s*S\d+\s*Ep\s*\d+.*/i, '')
               .replace(/\s*-\s*Episode\s*\d+.*/i, '')
@@ -14952,14 +15038,15 @@ async function playDownloadedMedia(id) {
               .replace(/\s*-\s*Season\s*\d+.*/i, '')
               .replace(/\[.*?\]|\(.*?\)/g, '')
               .trim();
-            const sNum = offlineItem?.season || storedItem?.season || 0;
-            const eNum = offlineItem?.episode || storedItem?.episode || 0;
-            const subId = offlineItem?.mediaId || storedItem?.mediaId || '';
+            const sNum = offlineItem?.season || storedItem?.season || storedItem?.options?.season || 0;
+            const eNum = offlineItem?.episode || storedItem?.episode || storedItem?.options?.episode || 0;
+            const subId = offlineItem?.mediaId || storedItem?.mediaId || storedItem?.options?.subjectId || '';
+            const imdbParam = storedItem?.options?.hdhubImdb || ((String(subId || id || '').match(/(tt\d{5,12})/i) || [])[1] || '');
             const isSer = !!(offlineItem?.isSeries || storedItem?.isSeries || sNum || eNum);
 
             const fetchSubJson = async (lang) => {
               try {
-                const u = `${apiBase}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${sNum}&episode=${eNum}&subjectId=${encodeURIComponent(subId)}&type=${isSer ? 'series' : 'movie'}&lang=${lang}&json=1`;
+                const u = `${apiBase}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${sNum}&episode=${eNum}&subjectId=${encodeURIComponent(subId || imdbParam)}${imdbParam ? `&imdb=${encodeURIComponent(imdbParam)}` : ''}&type=${isSer ? 'series' : 'movie'}&lang=${lang}&json=1`;
                 const r = await fetch(u);
                 if (r.ok) {
                   const t = await r.text();
@@ -14975,7 +15062,10 @@ async function playDownloadedMedia(id) {
               return '';
             };
 
-            const [nBn, nEn] = await Promise.all([fetchSubJson('bn'), fetchSubJson('en')]);
+            const [nBn, nEn] = await Promise.all([
+              !hasOfflineBn ? fetchSubJson('bn') : Promise.resolve(''),
+              !hasOfflineEn ? fetchSubJson('en') : Promise.resolve('')
+            ]);
             if (nBn || nEn) {
               if (offlineItem) {
                 if (nBn) offlineItem.bnVttText = nBn;
@@ -15001,14 +15091,18 @@ async function playDownloadedMedia(id) {
                 if (nEn) window.AndroidApp.saveLocalSubtitle(id, 'en', nEn);
               }
 
-              const newTracks = [];
+              const existingTracks = (subtitleState.availableTracks || []).filter(t =>
+                (t.langCode === 'bn' && !nBn) || (t.langCode === 'en' && !nEn)
+              );
+              const newTracks = [...existingTracks];
               if (nBn && typeof parseSubtitleTextToCues === 'function') {
                 const bnCues = parseSubtitleTextToCues(nBn);
-                if (bnCues.length > 0) newTracks.push({ id: 'offline_bn', language: 'Bangla (বাংলা)', langCode: 'bn', source: 'Offline Storage', rawCues: bnCues });
+                const isDummy = bnCues.length <= 2 && /বাংলা সাবটাইটেল|তৈরি হচ্ছে|পাওয়া যায়নি|Subtitle unavailable/i.test(bnCues.map(c => c.text).join(' '));
+                if (bnCues.length > 0 && !isDummy) newTracks.unshift({ id: 'offline_bn', language: 'Bangla (বাংলা AI)', langCode: 'bn', source: 'Offline Storage', rawCues: bnCues });
               }
               if (nEn && typeof parseSubtitleTextToCues === 'function') {
                 const enCues = parseSubtitleTextToCues(nEn);
-                if (enCues.length > 0) newTracks.push({ id: 'offline_en', language: 'English', langCode: 'en', source: 'Offline Storage', rawCues: enCues });
+                if (enCues.length > 0 && !newTracks.some(t => t.langCode === 'en')) newTracks.push({ id: 'offline_en', language: 'English', langCode: 'en', source: 'Offline Storage', rawCues: enCues });
               }
               if (newTracks.length > 0) {
                 subtitleState.availableTracks = newTracks;
@@ -15016,7 +15110,7 @@ async function playDownloadedMedia(id) {
                 const pref = newTracks.find(t => t.langCode === 'bn') || newTracks[0];
                 if (pref && typeof selectSubtitleTrack === 'function') {
                   selectSubtitleTrack(pref.id);
-                  showToast(`💬 অফলাইন সাবটাইটেল প্রস্তুত: ${pref.language}`);
+                  if (nBn) showToast(`💬 অফলাইন সাবটাইটেল প্রস্তুত: ${pref.language}`);
                 }
               }
             }
@@ -15085,9 +15179,14 @@ window.startHdhubNativeSizeTracker = function(downloadId, estBytes) {
           return;
         }
         if (window.AndroidApp && typeof window.AndroidApp.isLocalFileReady === 'function' && window.AndroidApp.isLocalFileReady(downloadId)) {
-          clearInterval(window._hdhubNativeTrackers[downloadId]);
-          delete window._hdhubNativeTrackers[downloadId];
-          if (typeof window.onNativeDownloadComplete === 'function') window.onNativeDownloadComplete(downloadId);
+          if (!it._readyDetectedAt) it._readyDetectedAt = Date.now();
+          if (Date.now() - it._readyDetectedAt > 10000) {
+            clearInterval(window._hdhubNativeTrackers[downloadId]);
+            delete window._hdhubNativeTrackers[downloadId];
+            if (typeof window.onNativeDownloadComplete === 'function') window.onNativeDownloadComplete(downloadId);
+            return;
+          }
+          localStorage.setItem('fobs_downloads', JSON.stringify(list));
           return;
         }
         let partBytes = 0;
@@ -15157,18 +15256,40 @@ window.onNativeDownloadProgress = function(id, percent, downloadedBytes, totalBy
 };
 
 window.onNativeDownloadComplete = function(id) {
+  let alreadyDone = false;
   try {
+    if (window._hdhubNativeTrackers && window._hdhubNativeTrackers[id]) {
+      clearInterval(window._hdhubNativeTrackers[id]);
+      delete window._hdhubNativeTrackers[id];
+    }
+    if (window._hdhubDlTickers && window._hdhubDlTickers[id]) {
+      clearInterval(window._hdhubDlTickers[id]);
+      delete window._hdhubDlTickers[id];
+    }
     const downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
     const item = downloads.find(d => d && (d.id === id || String(id).includes(d.id)));
     if (item) {
-      item.progress = 100;
-      item.status = 'Ready (Offline)';
-      item.downloaded = true;
-      item.isReady = true;
-      item.statusText = 'Downloaded • Ready to Watch (অফলাইন)';
-      localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
+      if (item.status === 'Ready (Offline)' && item.downloaded === true) {
+        alreadyDone = true;
+      } else {
+        if (window.AndroidApp && typeof window.AndroidApp.getLocalFileSize === 'function') {
+          const finalSz = Number(window.AndroidApp.getLocalFileSize(id)) || 0;
+          if (finalSz > 102400) {
+            item.receivedBytes = finalSz;
+            item.totalBytes = finalSz;
+            item.sizeText = finalSz >= 1073741824 ? `${(finalSz / 1073741824).toFixed(2)} GB` : `${(finalSz / 1048576).toFixed(1)} MB`;
+          }
+        }
+        item.progress = 100;
+        item.status = 'Ready (Offline)';
+        item.downloaded = true;
+        item.isReady = true;
+        item.statusText = 'Downloaded • Ready to Watch (অফলাইন)';
+        localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
+      }
     }
   } catch (_) {}
+  if (alreadyDone) return;
   if (typeof window.renderDownloadsList === 'function') window.renderDownloadsList();
   if (typeof showToast === 'function') showToast('🎬 ডাউনলোড সম্পন্ন হয়েছে! অফলাইনে প্লে করতে ক্লিক করুন');
   if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.processNext === 'function') {
@@ -15491,37 +15612,16 @@ function renderDownloadCardHtml(item, isLarge) {
 
 function renderDownloadFolderCardHtml(group) {
   const items = group.sortedItems || group.items.map(x => x.item);
-  let readyCount = 0;
-  let queuedCount = 0;
-  let pausedCount = 0;
-  let failedCount = 0;
-  let downloadingItem = null;
-  let sumBytes = 0;
-  let totalProgressPct = 0;
+  const stats = computeDlFolderAggregateStats(items);
+  const { readyCount, queuedCount, pausedCount, failedCount, downloadingItem, sumTotal, sumReceived, aggPct } = stats;
 
-  const epAttrs = [];
-  items.forEach(it => {
-    const isP = it.status === 'paused' || !!it.paused;
-    const isF = it.status === 'failed' || !!it.failed;
-    const isQ = it.status === 'queued';
-    const isR = !isP && !isF && !isQ && (it.status === 'Ready (Offline)' || (it.progress === 100 && it.downloaded === true));
-    if (isR) { readyCount++; totalProgressPct += 100; }
-    else if (isQ) queuedCount++;
-    else if (isP) { pausedCount++; totalProgressPct += (Number(it.progress) || 0); }
-    else if (isF) failedCount++;
-    else {
-      if (!downloadingItem) downloadingItem = it;
-      totalProgressPct += (Number(it.progress) || 5);
-    }
-    const itBytes = Number(it.totalBytes || it.receivedBytes || 0);
-    if (itBytes > 0) sumBytes += itBytes;
+  const epAttrs = items.map(it => {
     const seN = it.season || it.options?.season || 1;
     const epN = it.episode || it.options?.episode || '';
-    epAttrs.push(`data-ep-label-${makeDlSafeKey(it.id)}="${escapeDlHtml(epN ? `S${seN} Ep ${epN}` : 'Ep')}"`);
+    return `data-ep-label-${makeDlSafeKey(it.id)}="${escapeDlHtml(epN ? `S${seN} Ep ${epN}` : 'Ep')}"`;
   });
 
-  const avgPct = items.length ? Math.round(totalProgressPct / items.length) : 0;
-  const sizeLabel = formatDlFolderBytes(sumBytes);
+  const sizeLabel = formatDlFolderBytes(sumTotal || sumReceived);
   const parts = [];
   if (readyCount > 0) parts.push(`${readyCount} Ready`);
   if (downloadingItem) parts.push('1 Downloading');
@@ -15535,17 +15635,18 @@ function renderDownloadFolderCardHtml(group) {
   if (downloadingItem) {
     statusColor = '#00f2fe';
     statusIcon = 'fa-solid fa-spinner fa-spin';
-    const dSe = downloadingItem.season || downloadingItem.options?.season || 1;
-    const dEp = downloadingItem.episode || downloadingItem.options?.episode || '';
-    statusText = `Downloading ${dEp ? `S${dSe} Ep ${dEp}` : ''} • ${downloadingItem.progress || 1}%`;
+    const progressSizeStr = sumTotal > 0
+      ? ` (${formatDlFolderBytes(sumReceived)} / ${formatDlFolderBytes(sumTotal)})`
+      : '';
+    statusText = `Downloading (${readyCount}/${items.length}) • ${aggPct}%${progressSizeStr}`;
   } else if (queuedCount > 0) {
     statusColor = '#f59e0b';
     statusIcon = 'fa-solid fa-clock';
-    statusText = `${readyCount}/${items.length} Ready • ${queuedCount} Waiting in Queue`;
+    statusText = `${readyCount}/${items.length} Ready • ${aggPct}% Total`;
   } else if (pausedCount > 0) {
     statusColor = '#f59e0b';
     statusIcon = 'fa-solid fa-circle-pause';
-    statusText = `${readyCount}/${items.length} Ready • ${pausedCount} Paused`;
+    statusText = `${readyCount}/${items.length} Ready • ${aggPct}% Paused`;
   } else if (failedCount > 0) {
     statusColor = '#ef4444';
     statusIcon = 'fa-solid fa-triangle-exclamation';
@@ -15556,6 +15657,7 @@ function renderDownloadFolderCardHtml(group) {
   const encodedKey = encodeURIComponent(group.seriesKey);
   const thumbUrl = group.backdrop || group.poster || 'assets/fobs_logo.png';
   const showProgressBar = !!(downloadingItem || queuedCount > 0 || pausedCount > 0 || failedCount > 0);
+  const avgPct = aggPct;
 
   return `
   <div class="fobs-dl-folder-card" tabindex="0" data-tv-focusable="true"

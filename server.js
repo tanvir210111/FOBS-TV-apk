@@ -6515,8 +6515,19 @@ app.get('/api/subtitles/online', async (req, res) => {
 // 3. Download, decompress and parse subtitle into WebVTT text or structured cues
 app.get('/api/subtitles/download', async (req, res) => {
   try {
-    let { url, subsourceLink, title, season, episode, lang = 'bn', subjectId, detailPath, type } = req.query;
+    let { url, subsourceLink, title, season, episode, lang = 'bn', subjectId, detailPath, type, imdb } = req.query;
 
+    const cleanImdb = (() => {
+      const candidates = [imdb, subjectId].map(v => String(v || '').trim().toLowerCase());
+      for (const c of candidates) {
+        const m = c.match(/(tt\d{5,12})/i);
+        if (m) return m[1].toLowerCase();
+      }
+      return '';
+    })();
+    const isBn = (lang === 'bn' || lang === 'ben' || lang === 'bangla');
+    const seInt = parseInt(season || '0', 10) || 0;
+    const epInt = parseInt(episode || '0', 10) || 0;
     let subVtt = '';
 
     // Handle subsourceLink directly or extracted from url
@@ -6528,7 +6539,7 @@ app.get('/api/subtitles/download', async (req, res) => {
 
     if (subsourceLink) {
       try {
-        const sResult = await subtitleService.downloadSubsourceByLink(subsourceLink, parseInt(episode, 10) || 0);
+        const sResult = await subtitleService.downloadSubsourceByLink(subsourceLink, epInt);
         if (sResult && sResult.vtt && sResult.vtt.trim().length > 20) {
           subVtt = sResult.vtt;
         }
@@ -6542,7 +6553,10 @@ app.get('/api/subtitles/download', async (req, res) => {
       if (targetUrl.startsWith('/api/subtitles/ai-translate') || targetUrl.includes('ai-translate')) {
         const enSource = targetUrl.match(/[?&]url=([^&]+)/);
         const actualEnUrl = enSource ? decodeURIComponent(enSource[1]) : '';
-        subVtt = await subtitleService.getOrTranslateToBangla(actualEnUrl, `ai_${title || 'sub'}_s${season || 0}_e${episode || 0}`, { subjectId, detailPath, season, episode, title });
+        subVtt = await subtitleService.getOrTranslateToBangla(actualEnUrl, `ai_${cleanImdb || title || 'sub'}_s${seInt}_e${epInt}`, { subjectId, detailPath, season: seInt, episode: epInt, title });
+      } else if (isBn && targetUrl.includes('/api/hdhub4u/subtitle.vtt')) {
+        const absHdhubSub = targetUrl.startsWith('http') ? targetUrl : `http://127.0.0.1:${PORT}${targetUrl.startsWith('/') ? '' : '/'}${targetUrl}`;
+        subVtt = await subtitleService.getOrTranslateToBangla(absHdhubSub, `ai_${cleanImdb || title || 'sub'}_s${seInt}_e${epInt}`, { subjectId, detailPath, season: seInt, episode: epInt, title });
       } else {
         const result = await subtitleService.downloadSubtitle(targetUrl);
         if (result && result.vtt && result.vtt.trim().length > 20) {
@@ -6553,25 +6567,33 @@ app.get('/api/subtitles/download', async (req, res) => {
 
     // If no direct url provided or it yielded no cues, resolve the best subtitle for the requested language
     if (!subVtt || subVtt.trim().length < 20) {
-      const isBn = (lang === 'bn' || lang === 'ben' || lang === 'bangla');
       const subList = await subtitleService.getSubtitles({
         title,
-        season,
-        episode,
-        subjectId,
+        season: seInt,
+        episode: epInt,
+        subjectId: /^tt\d+$/i.test(String(subjectId || '')) ? '' : subjectId,
         detailPath,
-        type
+        type,
+        imdbId: cleanImdb
       });
 
       if (Array.isArray(subList) && subList.length > 0) {
         if (isBn) {
-          // Prefer local verified -> SubSource -> AI
+          // Prefer verified human Bangla -> AI translated Bangla
           const bnSub = subList.find(s => s.langCode === 'bn' && !s.isAi)
             || subList.find(s => s.langCode === 'bn');
           if (bnSub) {
-            const r = await subtitleService.downloadSubtitle(bnSub.downloadUrl || bnSub.url);
-            if (r && r.vtt && r.vtt.trim().length > 20) {
-              subVtt = r.vtt;
+            const rawBnUrl = bnSub.downloadUrl || bnSub.url;
+            if (rawBnUrl && rawBnUrl.includes('/api/subtitles/ai-translate')) {
+              const enM = rawBnUrl.match(/[?&]url=([^&]+)/);
+              const enSrc = enM ? decodeURIComponent(enM[1]) : '';
+              const absEn = enSrc.startsWith('/api/') ? `http://127.0.0.1:${PORT}${enSrc}` : enSrc;
+              subVtt = await subtitleService.getOrTranslateToBangla(absEn, `ai_${cleanImdb || title || 'sub'}_s${seInt}_e${epInt}`, { subjectId, detailPath, season: seInt, episode: epInt, title });
+            } else {
+              const r = await subtitleService.downloadSubtitle(rawBnUrl);
+              if (r && r.vtt && r.vtt.trim().length > 20) {
+                subVtt = r.vtt;
+              }
             }
           }
 
@@ -6581,7 +6603,8 @@ app.get('/api/subtitles/download', async (req, res) => {
               || subList.find(s => s.langCode === 'en');
             if (enSub) {
               const enUrl = enSub.downloadUrl || enSub.url;
-              subVtt = await subtitleService.getOrTranslateToBangla(enUrl, `ai_${title || 'sub'}_s${season || 0}_e${episode || 0}`, { subjectId, detailPath, season, episode, title });
+              const absEn = enUrl && enUrl.startsWith('/api/') ? `http://127.0.0.1:${PORT}${enUrl}` : enUrl;
+              subVtt = await subtitleService.getOrTranslateToBangla(absEn, `ai_${cleanImdb || title || 'sub'}_s${seInt}_e${epInt}`, { subjectId, detailPath, season: seInt, episode: epInt, title });
             }
           }
         } else {
@@ -6598,9 +6621,24 @@ app.get('/api/subtitles/download', async (req, res) => {
       }
     }
 
+    // HDHub4u ESub direct & AI Bangla fallback when MovieBox/SubSource had no match
+    if ((!subVtt || subVtt.trim().length < 20 || (isBn && /সাবটাইটেল তৈরি হচ্ছে|Subtitle unavailable/i.test(subVtt))) && cleanImdb) {
+      try {
+        const localHdhubEnUrl = `http://127.0.0.1:${PORT}/api/hdhub4u/subtitle.vtt?imdb=${encodeURIComponent(cleanImdb)}&se=${seInt}&ep=${epInt}&lang=en`;
+        if (isBn) {
+          const translated = await subtitleService.getOrTranslateToBangla(localHdhubEnUrl, `ai_${cleanImdb}_s${seInt}_e${epInt}`, { season: seInt, episode: epInt, title });
+          if (translated && translated.trim().length > 30 && !/তৈরি হচ্ছে/.test(translated)) {
+            subVtt = translated;
+          }
+        } else {
+          const vttEn = await hdhub4uService.fetchSubtitleVtt(cleanImdb, seInt, epInt, 'en');
+          if (vttEn && vttEn.trim().length > 20) subVtt = vttEn;
+        }
+      } catch (_) {}
+    }
+
     // Fallback if still empty
     if (!subVtt || subVtt.trim().length < 20) {
-      const isBn = (lang === 'bn' || lang === 'ben' || lang === 'bangla');
       subVtt = `WEBVTT\n\n1\n00:00:01.000 --> 00:00:05.000\n[${title || 'Media'} - ${isBn ? 'বাংলা সাবটাইটেল' : 'English Subtitle'}]`;
     }
 
