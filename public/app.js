@@ -13014,13 +13014,15 @@ function renderDownloadQualityTabs(media) {
   const isHdhub = isHdhub4uMedia(media);
   let tabs = [];
   if (isHdhub) {
-    const rawQuals = (Array.isArray(appState.availableQualities) && appState.availableQualities.length > 0)
+    const rawQuals = (window._hdhubQualitiesMediaId === media?.id && Array.isArray(appState.availableQualities) && appState.availableQualities.length > 0)
       ? appState.availableQualities
       : ((Array.isArray(media?._episodesInfo) && media._episodesInfo[0]?.qualities?.length > 0)
         ? media._episodesInfo[0].qualities
-        : (Array.isArray(media?.qualityDetails) && media.qualityDetails.length > 0
-          ? media.qualityDetails
-          : (Array.isArray(media?.qualities) && media.qualities.length > 0 ? media.qualities : [360, 720, 1080])));
+        : (Array.isArray(media?._hdhubInfoCache?.qualities) && media._hdhubInfoCache.qualities.length > 0
+          ? media._hdhubInfoCache.qualities
+          : (Array.isArray(media?.qualityDetails) && media.qualityDetails.length > 0
+            ? media.qualityDetails
+            : (Array.isArray(media?.qualities) && media.qualities.length > 0 ? media.qualities : []))));
 
     const seen = new Set();
     for (const q of rawQuals) {
@@ -13038,6 +13040,11 @@ function renderDownloadQualityTabs(media) {
       tabs.push({ resNum, qKey, label: `${qKey} ${tag}`, sub: sizeStr, iconHtml });
     }
     tabs.sort((a, b) => a.resNum - b.resNum);
+  }
+
+  if (isHdhub && tabs.length === 0) {
+    container.innerHTML = `<span class="dl-q-tab active" style="opacity:0.8;pointer-events:none;"><i class="fa-solid fa-spinner fa-spin"></i> Detecting qualities...</span>`;
+    return;
   }
 
   if (tabs.length === 0) {
@@ -13070,11 +13077,18 @@ async function fetchExactEpisodesSizes(media, seasonNum) {
   if (isHdhub4uMedia(media)) {
     const { imdb } = extractHdhubParams(media, appState.currentEpisode);
     if (!imdb) return;
+    const seq = (window._hdhubAppSizeSeq = (window._hdhubAppSizeSeq || 0) + 1);
     const cacheKey = `${imdb}_s${seParam}`;
     media._hdhubDlInfoCache = media._hdhubDlInfoCache || {};
     if (media._hdhubDlInfoCache[cacheKey]) {
+      if (seq !== window._hdhubAppSizeSeq) return;
       media._episodesInfo = media._hdhubDlInfoCache[cacheKey];
+      if (media._episodesInfo[0]?.qualities?.length) {
+        appState.availableQualities = media._episodesInfo[0].qualities;
+        window._hdhubQualitiesMediaId = media.id;
+      }
       renderDownloadQualityTabs(media);
+      renderBatchEpisodesList(seasonNum);
       return;
     }
     const seasonEps = isSeries && typeof getActiveSeasonEpisodes === 'function' ? (getActiveSeasonEpisodes(media) || []) : [];
@@ -13083,9 +13097,14 @@ async function fetchExactEpisodesSizes(media, seasonNum) {
       const res = await fetch(`${apiBase}/api/hdhub4u/episodes-info?imdb=${encodeURIComponent(imdb)}&se=${seParam}${epNums ? `&eps=${encodeURIComponent(epNums)}` : ''}${typeParam}&_t=${Date.now()}`);
       if (!res.ok) return;
       const data = await res.json();
+      if (seq !== window._hdhubAppSizeSeq) return;
       if (data && data.ok && Array.isArray(data.episodes) && data.episodes.length > 0) {
         media._hdhubDlInfoCache[cacheKey] = data.episodes;
         media._episodesInfo = data.episodes;
+        if (data.episodes[0]?.qualities?.length) {
+          appState.availableQualities = data.episodes[0].qualities;
+          window._hdhubQualitiesMediaId = media.id;
+        }
         renderDownloadQualityTabs(media);
         renderBatchEpisodesList(seasonNum);
       }
@@ -13380,12 +13399,22 @@ function triggerDownload() {
 
   // Default to lowest available quality (e.g. 360P for HDHub4u, 480P for MovieBox)
   if (isHdhub4uMedia(media)) {
+    if (window._hdhubQualitiesMediaId !== media.id) {
+      appState.availableQualities = [];
+      media._episodesInfo = null;
+    }
     const availQ = Array.isArray(appState.availableQualities) && appState.availableQualities.length > 0
       ? [...appState.availableQualities].sort((a, b) => a.resolution - b.resolution)
-      : (Array.isArray(media.qualityDetails) && media.qualityDetails.length > 0
-        ? [...media.qualityDetails].sort((a, b) => a.resolution - b.resolution)
-        : [{ resolution: 360 }]);
-    currentDownloadQuality = `${availQ[0].resolution}P`;
+      : (Array.isArray(media._hdhubInfoCache?.qualities) && media._hdhubInfoCache.qualities.length > 0
+        ? [...media._hdhubInfoCache.qualities].sort((a, b) => a.resolution - b.resolution)
+        : (Array.isArray(media.qualityDetails) && media.qualityDetails.length > 0
+          ? [...media.qualityDetails].sort((a, b) => a.resolution - b.resolution)
+          : []));
+    if (availQ.length > 0) {
+      currentDownloadQuality = `${availQ[0].resolution}P`;
+    } else {
+      currentDownloadQuality = '480P';
+    }
   } else {
     currentDownloadQuality = '480P';
   }
@@ -13517,7 +13546,9 @@ function confirmBatchDownload() {
     return;
   }
 
-  const targetResNum = parseInt(currentDownloadQuality, 10) || 480;
+  const activeTabQ = document.querySelector('#dlQualityTabs .dl-q-tab.active')?.getAttribute('data-quality');
+  const effectiveQ = activeTabQ || currentDownloadQuality;
+  const targetResNum = parseInt(effectiveQ, 10) || 480;
   const batchState = appState._batchDownload;
   const subjectId = media.subjectId || media.mbSubjectId || (media.id && media.id.startsWith('mb-m-') ? media.id.replace('mb-m-', '').replace(/-hindi$/, '') : null) || (media.id && media.id.startsWith('mb-s-') ? media.id.replace('mb-s-', '').replace(/-hindi$/, '') : null) || '';
   const detailPath = media.detailPath || media.mbDetailPath || '';

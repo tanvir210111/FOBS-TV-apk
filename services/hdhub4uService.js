@@ -569,8 +569,8 @@ function formatHdhubSizeText(bytes = 0) {
   const b = Number(bytes) || 0;
   if (b <= 0) return '';
   const mb = b / (1024 * 1024);
-  if (mb >= 1024) return `~${(mb / 1024).toFixed(2)} GB`;
-  return `~${Math.max(1, Math.round(mb))} MB`;
+  if (mb >= 1024) return `${(mb / 1024).toFixed(2)} GB`;
+  return `${Math.max(1, Math.round(mb))} MB`;
 }
 
 function resolveHdhubAbsUrl(rel, baseOrigin, basePath) {
