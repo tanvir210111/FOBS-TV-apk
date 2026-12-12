@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.7.8 - Exact HDHub4u Qualities/Sizes + Non-Reset Progress + switchBatchSeason/renderBatchEpisodesList OTA + Folder Sync
+// FOBS TV Live OTA Patch v3.8.0 - Zero-Lag Row-Aware TV D-Pad Engine + Exact HDHub4u Qualities/Sizes + Non-Reset Progress + Folder Sync
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.7.8';
+  window.FOBS_LIVE_PATCH_VERSION = '3.8.0';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -5581,4 +5581,584 @@
       if (installDlFolderOta() || _fTries >= 40) clearInterval(_fTm);
     }, 250);
   }
+})();
+
+// =============================================================================
+// Smart TV Remote (D-Pad) Navigation Engine v3.8.0 Live OTA Override
+// Takes capture-phase priority over legacy baked tv-nav.js on installed TV APKs:
+// - Instant <3ms focus & scroll (disables content-visibility:auto & smooth-scroll queue)
+// - Row/Band-locked Right/Left (Right NEVER jumps up into Header/Hero)
+// - Clears stale native activeElement focus & legacy .tv-focused classes
+// =============================================================================
+(function () {
+  'use strict';
+  if (typeof window === 'undefined' || window._fobsTvNavEngineVer === '3.8.0') return;
+  window._fobsTvNavEngineVer = '3.8.0';
+
+  let currentFocused = null;
+  let isNavActive = false;
+  let lastRepeatNavTs = 0;
+
+  const MODAL_SELECTORS = [
+    '#simpleLoginModalOverlay', '#fobsUserReplyPopupOverlay', '#announcementPopupOverlay',
+    '#runningNoticeDetailModal', '#appUpdateModal', '#subtitleModal', '#reportModalOverlay',
+    '#languageSheetOverlay', '#seasonSheetOverlay', '#qualitySheetOverlay', '#downloadOptionsModal',
+    '#comingSoonBookingModal', '#trailerPlayerModal', '#preBookingsModal', '#moreDetailsOverlay',
+    '#mediaRequestModal', '#settingsModalOverlay', '#feedbackModalOverlay', '#messagesModalOverlay',
+    '#activityModalOverlay', '#watchlistModalOverlay', '#historyModalOverlay', '#creditsOverlay',
+    '#downloadsOverlay', '#downloadFolderModal', '#communityOverlay', '#fobsAuthModal',
+    '.ls-side-drawer.open', '.bottom-sheet-overlay.open', '.details-modal.open',
+    '.media-detail-overlay.open', '.mb-fullscreen-page-overlay'
+  ];
+
+  const SINGLE_ROW_SELECTOR = [
+    '.desktop-nav-menu', '.hero-spotlight-actions', '.hero-actions', '.horizontal-scroll',
+    '.category-pills', '.episodes-scroll-row', '.action-strip', '.player-action-strip',
+    '.ls-center-controls', '.ls-bottom-actions', '.ls-quick-pills', '.dl-quality-tabs',
+    '.dl-season-selector', '.fobs-dl-seasons-bar', '.fobs-ann-actions', '.mb-history-slider'
+  ].join(', ');
+
+  const ROW_CONTAINER_SELECTOR = SINGLE_ROW_SELECTOR + ', .ls-top-bar, .ls-top-actions, .fobs-ann-poll-opts, .fobs-dl-folder-grid, .fobs-dl-eps-list, .grid-3-col, .channels-grid';
+
+  const FOCUSABLE_SELECTOR = [
+    '.brand-logo', '.nav-tab-pill', '#searchInput', '.search-btn', '.nav-me-btn', '#headerUpdateBtn',
+    '#runningNoticeBar', '.btn-hero-watch', '.btn-hero-list', '.btn-hero-info', '.category-pill',
+    '.media-card', '.hero-peek-card', '.live-channel-card', '.channel-card', '.genre-card',
+    '.action-btn', '.nav-icon-btn', '.tv-nav-item', '.bottom-tab-item', '.player-nav-btn',
+    '.player-header-action-btn', '.pt-mini-play-btn', '.pt-action-btn', '.ls-icon-btn',
+    '.ls-header-action-btn', '.ls-lock-pill-btn', '.ls-center-btn', '.ls-mini-play-btn',
+    '.ls-action-pill', '.ls-speed-option', '.ls-lang-item', '.ls-drawer-close', '.player-control-btn',
+    '.action-strip-btn', '.dub-dropdown-btn', '.season-dropdown-btn', '.cyan-community-pill',
+    '.sub-tab-btn', '.sheet-option-btn', '.sheet-close-btn', '.ep-pill', '.episode-item',
+    '.server-btn', '.subtitle-option', '.details-close-btn', '.modal-close-btn', '.mb-profile-header',
+    '.mb-header-login-btn', '.mb-h-card', '.mb-history-header', '.mb-menu-row', '.mb-menu-item',
+    '.mb-stat-box', '.mb-logout-btn', '.mb-page-back-btn', '.mb-page-action-btn',
+    '.fobs-dl-folder-card', '.mb-dl-card', '.fobs-dl-season-pill', '.fobs-dl-play-btn',
+    '.fobs-dl-action-btn', '.dl-q-tab', '.dl-season-btn', '.dl-ep-item'
+  ].join(', ');
+
+  const MODAL_INTERACTIVE_SELECTOR = [
+    'button:not([disabled])', 'a[href]', 'input:not([type="hidden"]):not([disabled])',
+    'textarea:not([disabled])', 'select:not([disabled])', '.fobs-ann-poll-opt',
+    '.announcement-react-btn', '.announcement-dismiss-btn', '.announcement-close-btn',
+    '.announcement-comment-send', '.dl-q-tab', '.dl-season-btn', '.dl-ep-item',
+    '.fobs-dl-folder-card', '.fobs-dl-season-pill', '.fobs-dl-play-btn', '.fobs-dl-action-btn',
+    '.mb-dl-card', '.sheet-option-btn', '.sheet-close-btn', '.modal-close-btn', '.ls-speed-option',
+    '.ls-lang-item', '.ls-drawer-close', '.sub-tab-btn', '.sub-track-item', '.sub-color-circle',
+    '.sub-done-btn', '.subtitle-option-btn', '.mb-page-back-btn', '.mb-page-action-btn',
+    '[onclick]', '[tabindex="0"]'
+  ].join(', ');
+
+  const isPcDesktopEnv = Boolean(
+    window.FobsDesktop ||
+    (window.process && window.process.type) ||
+    /FOBS-TV-PC|Electron/i.test(navigator.userAgent || '') ||
+    (/Windows NT|Macintosh/i.test(navigator.userAgent || '') && !/Android/i.test(navigator.userAgent || ''))
+  );
+
+  function isSmartTvEnv() {
+    try {
+      if (window.AndroidApp && typeof window.AndroidApp.isTvDevice === 'function' && window.AndroidApp.isTvDevice()) return true;
+      if (window.AndroidBridge && typeof window.AndroidBridge.isTvDevice === 'function' && window.AndroidBridge.isTvDevice()) return true;
+    } catch (_) {}
+    return /Android TV|GoogleTV|Leanback|SmartTV|2KTV|GOOGLE TV|Tizen|Web0S|BRAVIA|AFT|AppleTV|MiBOX|TX10/i.test(navigator.userAgent || '') ||
+           document.documentElement.classList.contains('fobs-tv-mode');
+  }
+
+  function injectTvPerfStyles() {
+    if (document.getElementById('fobsTvRemotePerfStyles')) return;
+    const st = document.createElement('style');
+    st.id = 'fobsTvRemotePerfStyles';
+    st.textContent = `
+      html.fobs-tv-mode, html.fobs-tv-mode body,
+      html.fobs-tv-mode .horizontal-scroll,
+      html.fobs-tv-mode .grid-3-col,
+      html.fobs-tv-mode .mb-fullscreen-page {
+        scroll-behavior: auto !important;
+      }
+      html.fobs-tv-mode .horizontal-scroll .media-card,
+      html.fobs-tv-mode .grid-3-col .media-card {
+        content-visibility: visible !important;
+        contain: layout style !important;
+        will-change: auto !important;
+      }
+      .tv-focused,
+      .brand-logo.tv-focused,
+      .search-btn.tv-focused,
+      .fobs-dl-folder-card.tv-focused,
+      .dl-q-tab.tv-focused,
+      .dl-season-btn.tv-focused,
+      .dl-ep-item.tv-focused,
+      .fobs-dl-season-pill.tv-focused,
+      .fobs-dl-play-btn.tv-focused,
+      .fobs-dl-action-btn.tv-focused {
+        outline: 3px solid #00f2fe !important;
+        outline-offset: 2px !important;
+        box-shadow: 0 0 0 4px rgba(0, 242, 254, 0.28), 0 0 22px rgba(0, 242, 254, 0.78) !important;
+      }
+    `;
+    (document.head || document.documentElement).appendChild(st);
+  }
+  injectTvPerfStyles();
+
+  function isFastVisible(el) {
+    if (!el || !el.isConnected) return false;
+    if (el.disabled || el.getAttribute('aria-hidden') === 'true') return false;
+    if (el.classList.contains('hidden')) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  }
+
+  function isStyleVisible(el) {
+    if (!isFastVisible(el)) return false;
+    const cs = window.getComputedStyle(el);
+    return cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0';
+  }
+
+  function isOverlayOpen(el) {
+    if (!el || !isFastVisible(el)) return false;
+    if (el.id === 'appUpdateModal' && el.classList.contains('hidden')) return false;
+    const cs = window.getComputedStyle(el);
+    return cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0' && cs.pointerEvents !== 'none';
+  }
+
+  function getTopOpenModal() {
+    const candidates = [];
+    for (const sel of MODAL_SELECTORS) {
+      const list = document.querySelectorAll(sel);
+      for (let i = 0; i < list.length; i++) {
+        const el = list[i];
+        if (isOverlayOpen(el)) {
+          const z = parseInt(window.getComputedStyle(el).zIndex, 10);
+          candidates.push({ el, z: Number.isFinite(z) ? z : 1000 });
+        }
+      }
+    }
+    if (!candidates.length) return null;
+    candidates.sort((a, b) => b.z - a.z);
+    return candidates[0].el;
+  }
+
+  function getActiveFocusables() {
+    const topModal = getTopOpenModal();
+    if (topModal) {
+      return Array.from(topModal.querySelectorAll(MODAL_INTERACTIVE_SELECTOR)).filter(isFastVisible);
+    }
+
+    const playerOverlay = document.getElementById('playerOverlay');
+    const isPlayerOpen = document.body.classList.contains('player-open') ||
+                         document.body.classList.contains('is-fullscreen') ||
+                         (playerOverlay && playerOverlay.classList.contains('open'));
+
+    if (isPlayerOpen && playerOverlay && isFastVisible(playerOverlay)) {
+      const isFs = document.body.classList.contains('is-fullscreen');
+      const lsUi = document.getElementById('landscapePlayerUI');
+      const lsControlsVisible = lsUi && isStyleVisible(lsUi) && !lsUi.classList.contains('controls-hidden');
+      if (isFs && lsControlsVisible) {
+        const fsItems = Array.from(lsUi.querySelectorAll('button, .ls-action-pill, .ls-center-btn, .ls-icon-btn, .ls-mini-play-btn, .ls-header-action-btn, .ls-lock-pill-btn, #lsProgressWrapper, [tabindex="0"]'))
+          .filter(isFastVisible);
+        if (fsItems.length > 0) return fsItems;
+      }
+      const pItems = Array.from(playerOverlay.querySelectorAll(FOCUSABLE_SELECTOR + ', button:not([disabled]), input:not([type="hidden"]), [tabindex="0"]'))
+        .filter(isFastVisible);
+      if (pItems.length > 0) return pItems;
+    }
+
+    return Array.from(document.querySelectorAll(FOCUSABLE_SELECTOR)).filter(isFastVisible);
+  }
+
+  function isEditableTarget(el) {
+    if (!el) return false;
+    const tag = (el.tagName || '').toUpperCase();
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+      const type = (el.type || '').toLowerCase();
+      return type !== 'button' && type !== 'submit' && type !== 'checkbox' && type !== 'radio' && type !== 'range';
+    }
+    return Boolean(el.isContentEditable);
+  }
+
+  function scrollElementIntoViewFast(el) {
+    if (!el) return;
+    try {
+      const row = el.closest('.horizontal-scroll, .episodes-scroll-row, .mb-history-slider, .dl-quality-tabs, .dl-season-selector, .category-pills, .fobs-dl-seasons-bar');
+      if (row) {
+        const rowRect = row.getBoundingClientRect();
+        const elRect = el.getBoundingClientRect();
+        const pad = 42;
+        if (elRect.left < rowRect.left + pad) {
+          row.scrollLeft += (elRect.left - rowRect.left - pad);
+        } else if (elRect.right > rowRect.right - pad) {
+          row.scrollLeft += (elRect.right - rowRect.right + pad);
+        }
+      }
+    } catch (_) {}
+    try {
+      el.scrollIntoView({ behavior: 'auto', block: 'nearest', inline: 'nearest' });
+    } catch (_) {
+      try { el.scrollIntoView(false); } catch (__) {}
+    }
+  }
+
+  function setFocus(el) {
+    if (!el) return;
+    document.querySelectorAll('.tv-focused').forEach(x => {
+      if (x !== el) x.classList.remove('tv-focused');
+    });
+    currentFocused = el;
+    currentFocused.classList.add('tv-focused');
+
+    const tag = (el.tagName || '').toUpperCase();
+    if (isEditableTarget(el)) {
+      if (document.activeElement && document.activeElement !== el) {
+        try { document.activeElement.blur(); } catch (_) {}
+      }
+    } else if (tag === 'BUTTON' || tag === 'A') {
+      try { el.focus({ preventScroll: true }); } catch (_) {}
+    } else {
+      if (document.activeElement && document.activeElement !== document.body) {
+        try { document.activeElement.blur(); } catch (_) {}
+      }
+    }
+
+    scrollElementIntoViewFast(el);
+    isNavActive = true;
+  }
+
+  function pickPreferredInitial(focusables) {
+    return focusables.find(f =>
+      f.classList.contains('fobs-ann-poll-opt') ||
+      f.id === 'lsCenterPlayPauseBtn' ||
+      f.classList.contains('btn-hero-watch') ||
+      (f.classList.contains('nav-tab-pill') && f.classList.contains('active'))
+    ) || focusables[0];
+  }
+
+  function findNextInDirection(direction) {
+    const focusables = getActiveFocusables();
+    if (!focusables.length) return null;
+
+    if (!currentFocused || !currentFocused.isConnected || !isFastVisible(currentFocused) || !focusables.includes(currentFocused)) {
+      return pickPreferredInitial(focusables);
+    }
+
+    if (direction === 'right' || direction === 'left') {
+      const singleRow = currentFocused.closest(SINGLE_ROW_SELECTOR);
+      if (singleRow) {
+        const siblings = focusables.filter(el => singleRow.contains(el));
+        const idx = siblings.indexOf(currentFocused);
+        if (idx !== -1) {
+          if (direction === 'right' && idx + 1 < siblings.length) return siblings[idx + 1];
+          if (direction === 'left' && idx - 1 >= 0) return siblings[idx - 1];
+        }
+      }
+    }
+
+    const curRect = currentFocused.getBoundingClientRect();
+    const curX = curRect.left + curRect.width / 2;
+    const curY = curRect.top + curRect.height / 2;
+    const curRowBox = currentFocused.closest(ROW_CONTAINER_SELECTOR);
+
+    const rects = new Map();
+    for (let i = 0; i < focusables.length; i++) {
+      const el = focusables[i];
+      if (el !== currentFocused) rects.set(el, el.getBoundingClientRect());
+    }
+
+    if (direction === 'right' || direction === 'left') {
+      let best = null;
+      let bestScore = Infinity;
+      for (const el of focusables) {
+        if (el === currentFocused) continue;
+        const r = rects.get(el);
+        if (!r) continue;
+        const tx = r.left + r.width / 2;
+        const ty = r.top + r.height / 2;
+        const dx = tx - curX;
+        const dy = Math.abs(ty - curY);
+
+        if (direction === 'right' && !(tx > curX + 6)) continue;
+        if (direction === 'left' && !(tx < curX - 6)) continue;
+
+        const vOverlap = Math.min(curRect.bottom, r.bottom) - Math.max(curRect.top, r.top);
+        const yBand = Math.max(curRect.height, r.height) * 0.65 + 16;
+        if (vOverlap <= 0 && dy > yBand) continue;
+
+        const primary = direction === 'right' ? dx : -dx;
+        const score = primary + dy * 2.5;
+        if (score < bestScore) {
+          bestScore = score;
+          best = el;
+        }
+      }
+      return best;
+    }
+
+    const candidates = [];
+    for (const el of focusables) {
+      if (el === currentFocused) continue;
+      if (curRowBox && curRowBox.matches(SINGLE_ROW_SELECTOR) && curRowBox.contains(el)) continue;
+      const r = rects.get(el);
+      if (!r) continue;
+      const tx = r.left + r.width / 2;
+      const ty = r.top + r.height / 2;
+
+      if (direction === 'down') {
+        if (!(ty > curY + 8 && r.bottom > curRect.bottom - 2)) continue;
+        const primary = Math.max(1, r.top - curRect.bottom + 20, ty - curY);
+        candidates.push({ el, r, tx, ty, primary, dx: Math.abs(tx - curX) });
+      } else {
+        if (!(ty < curY - 8 && r.top < curRect.top + 2)) continue;
+        const primary = Math.max(1, curRect.top - r.bottom + 20, curY - ty);
+        candidates.push({ el, r, tx, ty, primary, dx: Math.abs(tx - curX) });
+      }
+    }
+
+    if (!candidates.length) return null;
+
+    let minPrimary = Infinity;
+    for (const c of candidates) {
+      if (c.primary < minPrimary) minPrimary = c.primary;
+    }
+    const bandSlack = Math.max(56, curRect.height * 0.55);
+
+    let best = null;
+    let bestScore = Infinity;
+    for (const c of candidates) {
+      if (c.primary > minPrimary + bandSlack) continue;
+      const hOverlap = Math.max(0, Math.min(curRect.right, c.r.right) - Math.max(curRect.left, c.r.left));
+      const score = (c.dx * 1.6) + (c.primary * 0.9) - (hOverlap * 0.5);
+      if (score < bestScore) {
+        bestScore = score;
+        best = c.el;
+      }
+    }
+    return best;
+  }
+
+  function triggerElementActivate(el) {
+    if (!el) return;
+    if (isEditableTarget(el)) {
+      try { el.focus(); el.click(); } catch (_) {}
+      return;
+    }
+    el.click();
+  }
+
+  function handleBackNavigation() {
+    if (typeof window.handleAndroidBack === 'function' && window.handleAndroidBack()) return true;
+    const topModal = getTopOpenModal();
+    if (topModal) {
+      if (topModal.id === 'announcementPopupOverlay' && window._fobsPollVoteLocked) {
+        if (typeof window.showToast === 'function') window.showToast('ভোট না দিয়ে এই পপআপ বন্ধ করা যাবে না!');
+        return true;
+      }
+      const closeBtn = topModal.querySelector('.announcement-close-btn, .announcement-dismiss-btn, .sheet-close-btn, .modal-close-btn, .ls-drawer-close, .details-close-btn, .mb-page-back-btn, #fobsReplyPopClose');
+      if (closeBtn && isFastVisible(closeBtn)) closeBtn.click();
+      else { topModal.classList.remove('open'); topModal.style.display = 'none'; }
+      return true;
+    }
+    const isPlayerOpen = document.body.classList.contains('player-open') ||
+                         document.body.classList.contains('is-fullscreen') ||
+                         Boolean(document.querySelector('#playerOverlay.open, .player-view-overlay.open'));
+    if (isPlayerOpen) {
+      const closeBtn = document.getElementById('lsBackBtn') || document.getElementById('playerBackBtn');
+      if (closeBtn) closeBtn.click();
+      return true;
+    }
+    const homeTab = document.querySelector('.nav-tab-pill[data-tab="home"]') || document.querySelector('.bottom-tab-item[data-tab="home"]');
+    if (homeTab && !homeTab.classList.contains('active')) {
+      homeTab.click();
+      setFocus(homeTab);
+      return true;
+    }
+    return false;
+  }
+
+  function consumeKeyEvent(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+  }
+
+  function handleKeyDown(e) {
+    if (!e || e.ctrlKey || e.altKey || e.metaKey) return;
+    const key = e.key || '';
+    const keyCode = e.keyCode || e.which;
+    const activeEl = document.activeElement;
+
+    const isDirRight = key === 'ArrowRight' || keyCode === 39 || keyCode === 22;
+    const isDirLeft = key === 'ArrowLeft' || keyCode === 37 || keyCode === 21;
+    const isDirDown = key === 'ArrowDown' || keyCode === 40 || keyCode === 20;
+    const isDirUp = key === 'ArrowUp' || keyCode === 38 || keyCode === 19;
+    const isEnterKey = key === 'Enter' || key === 'Select' || keyCode === 13 || keyCode === 23 || keyCode === 66 || (!isPcDesktopEnv && (key === ' ' || keyCode === 32));
+    const isBackKey = key === 'Escape' || keyCode === 27 || (!isPcDesktopEnv && (key === 'Backspace' || keyCode === 8)) || keyCode === 10009 || keyCode === 461 || keyCode === 4;
+
+    if (!isDirRight && !isDirLeft && !isDirDown && !isDirUp && !isEnterKey && !isBackKey) return;
+
+    if (isEditableTarget(activeEl)) {
+      if (isBackKey) {
+        try { activeEl.blur(); } catch (_) {}
+        setFocus(activeEl);
+        consumeKeyEvent(e);
+        return;
+      }
+      if (isDirDown && activeEl.tagName === 'INPUT') {
+        try { activeEl.blur(); } catch (_) {}
+        currentFocused = activeEl;
+        const next = findNextInDirection('down');
+        if (next) setFocus(next);
+        consumeKeyEvent(e);
+        return;
+      }
+      if (isDirUp && activeEl.tagName === 'INPUT') {
+        try { activeEl.blur(); } catch (_) {}
+        currentFocused = activeEl;
+        const prev = findNextInDirection('up');
+        if (prev) setFocus(prev);
+        consumeKeyEvent(e);
+        return;
+      }
+      return;
+    }
+
+    if (e.repeat && (isDirRight || isDirLeft || isDirDown || isDirUp)) {
+      const now = Date.now();
+      if (now - lastRepeatNavTs < 85) {
+        consumeKeyEvent(e);
+        return;
+      }
+      lastRepeatNavTs = now;
+    }
+
+    const isPlayerActive = document.body.classList.contains('player-open') ||
+                           document.body.classList.contains('is-fullscreen') ||
+                           Boolean(document.querySelector('#playerOverlay.open, .player-view-overlay.open'));
+    const topModal = getTopOpenModal();
+    if (isPcDesktopEnv && isPlayerActive && !topModal) return;
+
+    const isFs = document.body.classList.contains('is-fullscreen');
+    const lsUi = document.getElementById('landscapePlayerUI');
+    const controlsHidden = lsUi && lsUi.classList.contains('controls-hidden');
+    if (isPlayerActive && !topModal && isFs && controlsHidden) {
+      if (isEnterKey || isDirDown) {
+        consumeKeyEvent(e);
+        if (typeof window.resetLandscapeControlsTimer === 'function') window.resetLandscapeControlsTimer();
+        const playBtn = document.getElementById('lsCenterPlayPauseBtn');
+        if (playBtn) setFocus(playBtn);
+        return;
+      }
+      if (isDirRight) { consumeKeyEvent(e); if (typeof window.seekRelative === 'function') window.seekRelative(10); return; }
+      if (isDirLeft) { consumeKeyEvent(e); if (typeof window.seekRelative === 'function') window.seekRelative(-10); return; }
+      if (isDirUp) { consumeKeyEvent(e); if (typeof window.adjustPlayerVolumeBy === 'function') window.adjustPlayerVolumeBy(0.05); return; }
+    }
+
+    if (isPlayerActive && !topModal && typeof window.resetLandscapeControlsTimer === 'function') {
+      if (isDirRight || isDirLeft || isDirDown || isDirUp || isEnterKey) window.resetLandscapeControlsTimer();
+    }
+
+    if (currentFocused && (currentFocused.id === 'lsProgressWrapper' || currentFocused.id === 'portraitProgressWrapper')) {
+      if (isDirRight) { if (typeof window.seekRelative === 'function') window.seekRelative(10); consumeKeyEvent(e); return; }
+      if (isDirLeft) { if (typeof window.seekRelative === 'function') window.seekRelative(-10); consumeKeyEvent(e); return; }
+    }
+
+    if (isDirRight || isDirLeft || isDirDown || isDirUp) {
+      consumeKeyEvent(e);
+      const dir = isDirRight ? 'right' : (isDirLeft ? 'left' : (isDirDown ? 'down' : 'up'));
+      const next = findNextInDirection(dir);
+      if (next) setFocus(next);
+      return;
+    }
+
+    if (isEnterKey) {
+      consumeKeyEvent(e);
+      if (currentFocused && isFastVisible(currentFocused)) {
+        triggerElementActivate(currentFocused);
+      } else if (activeEl && activeEl !== document.body && activeEl !== document.documentElement && isFastVisible(activeEl)) {
+        triggerElementActivate(activeEl);
+      } else {
+        const focusables = getActiveFocusables();
+        if (focusables.length > 0) {
+          const initEl = pickPreferredInitial(focusables);
+          setFocus(initEl);
+          triggerElementActivate(initEl);
+        }
+      }
+      return;
+    }
+
+    if (isBackKey && handleBackNavigation()) {
+      consumeKeyEvent(e);
+    }
+  }
+
+  let lastTopModalEl = null;
+  let syncModalTimer = null;
+  function syncModalFocusOnTv() {
+    if (!isSmartTvEnv() && !isNavActive) return;
+    if (syncModalTimer) return;
+    syncModalTimer = setTimeout(() => {
+      syncModalTimer = null;
+      const topModal = getTopOpenModal();
+      const needsFocusInsideModal = topModal && (
+        topModal !== lastTopModalEl ||
+        !currentFocused ||
+        !topModal.contains(currentFocused) ||
+        !isFastVisible(currentFocused)
+      );
+      if (needsFocusInsideModal) {
+        lastTopModalEl = topModal;
+        const items = Array.from(topModal.querySelectorAll(MODAL_INTERACTIVE_SELECTOR)).filter(isFastVisible);
+        if (items.length > 0) {
+          const preferred = items.find(i =>
+            i.classList.contains('fobs-ann-poll-opt') ||
+            i.id === 'simpleLoginNameInput' ||
+            i.classList.contains('ls-speed-option') ||
+            i.classList.contains('ls-lang-item') ||
+            i.classList.contains('sheet-option-btn') ||
+            i.classList.contains('dl-q-tab')
+          );
+          setFocus(preferred || items[0]);
+        }
+      } else if (!topModal && lastTopModalEl) {
+        lastTopModalEl = null;
+        if (isSmartTvEnv()) {
+          const focusables = getActiveFocusables();
+          if (focusables.length > 0 && (!currentFocused || !isFastVisible(currentFocused))) {
+            setFocus(pickPreferredInitial(focusables));
+          }
+        }
+      }
+    }, 90);
+  }
+
+  try {
+    const obs = new MutationObserver((mutations) => {
+      for (let i = 0; i < mutations.length; i++) {
+        const m = mutations[i];
+        if (m.type === 'childList') { syncModalFocusOnTv(); return; }
+        if (m.type === 'attributes' && m.target && m.target !== currentFocused) {
+          const t = m.target;
+          if (t.classList && (t.classList.contains('open') || t.id?.includes('Modal') || t.id?.includes('Overlay') || t.classList.contains('ls-side-drawer') || t.classList.contains('bottom-sheet-overlay'))) {
+            syncModalFocusOnTv();
+            return;
+          }
+        }
+      }
+    });
+    const attachObs = () => obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    if (document.body) attachObs();
+    else document.addEventListener('DOMContentLoaded', attachObs);
+  } catch (_) {}
+
+  if (isSmartTvEnv()) {
+    setTimeout(() => {
+      const items = getActiveFocusables();
+      if (items.length > 0 && (!currentFocused || !isFastVisible(currentFocused))) setFocus(pickPreferredInitial(items));
+    }, 1000);
+  }
+
+  // Clear any legacy double .tv-focused from baked tv-nav.js focusin listener on non-button elements
+  window.addEventListener('keydown', handleKeyDown, true);
+  window.fobsTvNavSyncFocus = syncModalFocusOnTv;
+  console.log('📡 Live OTA: TV Remote Engine v3.8.0 Override Active');
 })();

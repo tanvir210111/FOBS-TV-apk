@@ -13136,11 +13136,26 @@ html.fobs-tv-mode {
   --tv-safe-x: 28px;
   --tv-safe-y: 18px;
   overflow-x: hidden !important;
+  scroll-behavior: auto !important;
 }
 
 html.fobs-tv-mode body.fobs-tv-mode {
   overflow-x: hidden !important;
   max-width: 100% !important;
+  scroll-behavior: auto !important;
+}
+
+html.fobs-tv-mode .horizontal-scroll,
+html.fobs-tv-mode .grid-3-col,
+html.fobs-tv-mode .mb-fullscreen-page {
+  scroll-behavior: auto !important;
+}
+
+html.fobs-tv-mode .horizontal-scroll .media-card,
+html.fobs-tv-mode .grid-3-col .media-card {
+  content-visibility: visible !important;
+  contain: layout style !important;
+  will-change: auto !important;
 }
 
 html.fobs-tv-mode .app-container {
