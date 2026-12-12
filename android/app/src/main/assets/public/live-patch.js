@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.7.5 - HDHub4u High-Speed Download + Landscape Folders + ESub + Multi-Audio + TV Lock
+// FOBS TV Live OTA Patch v3.7.6 - HDHub4u Native Live MB/Progress + Mobile Landscape Folders + ESub + Multi-Audio
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.7.5';
+  window.FOBS_LIVE_PATCH_VERSION = '3.7.6';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -3358,8 +3358,8 @@
   }
 
   // 1o. Unified Multi-Domain Failover for Failed Series/Movie In-App Downloads
-  if (window._fobsDlAutoRetryVer !== '3.7.5') {
-    window._fobsDlAutoRetryVer = '3.7.5';
+  if (window._fobsDlAutoRetryVer !== '3.7.6') {
+    window._fobsDlAutoRetryVer = '3.7.6';
     const normalizeDlUrl = (rawUrl, hostBase, item) => {
       let u = String(rawUrl || '').trim();
       if (!u) return '';
@@ -3395,7 +3395,7 @@
       u += (u.includes('?') ? '&' : '?') + '_r=' + Date.now();
       return u;
     };
-    if (!window.onNativeDownloadError || !window.onNativeDownloadError._fobsAutoRetryV375) {
+    if (!window.onNativeDownloadError || !window.onNativeDownloadError._fobsAutoRetryV376) {
       window.onNativeDownloadError = function (id, err) {
         let autoRetryItem = null;
         let retryCount = 0;
@@ -3463,7 +3463,7 @@
           setTimeout(() => window.fobsDownloadQueue.processNext(), 800);
         }
       };
-      window.onNativeDownloadError._fobsAutoRetryV375 = true;
+      window.onNativeDownloadError._fobsAutoRetryV376 = true;
     }
   }
 
@@ -4071,10 +4071,10 @@
   }
 })();
 
-// HDHub4u TV Dynamic Multi-Quality, Lowest Default, Multi-Audio & Dynamic Download OTA (v3.7.5)
+// HDHub4u TV Dynamic Multi-Quality, Lowest Default, Multi-Audio & Dynamic Download OTA (v3.7.6)
 (function () {
-  if (typeof window === 'undefined' || window._fobsHdhubOtaVer === '3.7.5') return;
-  window._fobsHdhubOtaVer = '3.7.5';
+  if (typeof window === 'undefined' || window._fobsHdhubOtaVer === '3.7.6') return;
+  window._fobsHdhubOtaVer = '3.7.6';
 
   function isHdhubItem(m, u) {
     const s = String(u || m?.streamUrl || m?.directStreamUrl || (Array.isArray(m?.servers) ? m.servers[0]?.url : '') || '');
@@ -4707,29 +4707,59 @@
               try {
                 const list = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
                 const it = list.find(d => d && d.id === downloadId);
-                if (!it || it.status !== 'downloading' || it.paused || (it.progress || 0) > 1) {
+                if (!it || it.status !== 'downloading' || it.paused) {
                   clearInterval(window._hdhubDlTickers[downloadId]);
                   delete window._hdhubDlTickers[downloadId];
                   return;
                 }
+                if (window.AndroidApp && typeof window.AndroidApp.isLocalFileReady === 'function' && window.AndroidApp.isLocalFileReady(downloadId)) {
+                  clearInterval(window._hdhubDlTickers[downloadId]);
+                  delete window._hdhubDlTickers[downloadId];
+                  if (typeof window.onNativeDownloadComplete === 'function') window.onNativeDownloadComplete(downloadId);
+                  return;
+                }
+                let partBytes = 0;
+                if (window.AndroidApp && typeof window.AndroidApp.getLocalFileSize === 'function') {
+                  partBytes = Number(window.AndroidApp.getLocalFileSize(downloadId)) || 0;
+                }
+                const estBytes = Number(it.totalBytes || options.estimatedBytes || currentItem?.totalBytes || 0);
+                const pct = estBytes > 0 && partBytes > 0 ? Math.min(99, Math.max(1, Math.round((partBytes / estBytes) * 100))) : (partBytes > 0 ? 5 : 1);
+                const downMb = (partBytes / 1048576).toFixed(1);
+                const totMb = estBytes > 0 ? (estBytes / 1048576).toFixed(1) : '?';
                 const secs = Math.max(1, Math.round((Date.now() - dlStartedAt) / 1000));
                 it._lastActivity = Date.now();
-                it.statusText = `Downloading (${secs}s)...`;
+                if (partBytes > 0) {
+                  it.receivedBytes = partBytes;
+                  it.progress = pct;
+                  it.sizeText = `${downMb} MB / ${totMb} MB`;
+                  it.statusText = estBytes > 0 ? `Downloading... ${pct}%` : `Downloading... ${downMb} MB`;
+                } else {
+                  it.statusText = `Connecting... (${secs}s)`;
+                }
                 localStorage.setItem('fobs_downloads', JSON.stringify(list));
+
+                const barEl = document.getElementById(`dl_progress_${downloadId}`);
+                if (barEl && partBytes > 0) barEl.style.width = `${pct}%`;
                 const stEl = document.getElementById(`dl_status_${downloadId}`);
                 if (stEl) {
                   stEl.style.color = '#00f2fe';
-                  stEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin" style="color:#00f2fe;margin-right:4px;"></i> <span>Downloading (${secs}s)... High-Speed Stream</span>`;
+                  stEl.innerHTML = partBytes > 0
+                    ? `<i class="fa-solid fa-spinner fa-spin" style="color:#00f2fe;margin-right:4px;"></i> <span>Downloading... ${pct}% (${downMb} MB / ${totMb} MB)</span>`
+                    : `<i class="fa-solid fa-spinner fa-spin" style="color:#00f2fe;margin-right:4px;"></i> <span>Connecting... (${secs}s)</span>`;
                 }
                 const fCards = document.querySelectorAll('.fobs-dl-folder-card[data-folder-eps]');
                 for (let fi = 0; fi < fCards.length; fi++) {
                   const fc = fCards[fi];
                   if ((fc.getAttribute('data-folder-eps') || '').split('|').includes(String(downloadId))) {
                     const sk = fc.getAttribute('data-folder-safekey');
+                    const fBar = sk ? document.getElementById(`dl_folder_progress_${sk}`) : null;
                     const fTxt = sk ? document.getElementById(`dl_folder_status_${sk}`) : null;
+                    if (fBar && partBytes > 0) { fBar.style.width = `${Math.max(4, pct)}%`; fBar.style.background = '#00f2fe'; }
                     if (fTxt) {
                       fTxt.style.color = '#00f2fe';
-                      fTxt.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>Downloading Episode (${secs}s)...</span>`;
+                      fTxt.innerHTML = partBytes > 0
+                        ? `<i class="fa-solid fa-spinner fa-spin"></i> <span>Downloading ${pct}% (${downMb} MB / ${totMb} MB)</span>`
+                        : `<i class="fa-solid fa-spinner fa-spin"></i> <span>Connecting (${secs}s)...</span>`;
                     }
                     break;
                   }
@@ -4781,27 +4811,32 @@
   }
 })();
 
-// Dynamic Landscape Series Folder Grouping for Downloads Page (OTA v3.7.5)
+// Dynamic Landscape Series Folder Grouping for Downloads Page (OTA v3.7.6)
 (function () {
-  if (typeof window === 'undefined' || window._fobsDlFolderOtaVer === '3.7.5') return;
-  window._fobsDlFolderOtaVer = '3.7.5';
+  if (typeof window === 'undefined' || window._fobsDlFolderOtaVer === '3.7.6') return;
+  window._fobsDlFolderOtaVer = '3.7.6';
 
   function injectDlFolderStyles() {
-    if (typeof document === 'undefined' || document.getElementById('fobsDlFolderStyles')) return;
-    const st = document.createElement('style');
-    st.id = 'fobsDlFolderStyles';
+    if (typeof document === 'undefined') return;
+    let st = document.getElementById('fobsDlFolderStyles');
+    if (!st) {
+      st = document.createElement('style');
+      st.id = 'fobsDlFolderStyles';
+      (document.head || document.documentElement).appendChild(st);
+    }
     st.textContent = `
       .fobs-dl-folder-card {
         grid-column: 1 / -1 !important;
         width: 100% !important;
         box-sizing: border-box !important;
-        display: flex !important;
+        display: grid !important;
+        grid-template-columns: 118px minmax(0, 1fr) !important;
         align-items: center !important;
-        gap: 14px !important;
-        background: linear-gradient(135deg, rgba(0, 242, 254, 0.09), rgba(19, 24, 38, 0.92)) !important;
-        border: 1px solid rgba(0, 242, 254, 0.28) !important;
+        gap: 10px 12px !important;
+        background: linear-gradient(135deg, rgba(0, 242, 254, 0.1), rgba(17, 24, 39, 0.94)) !important;
+        border: 1px solid rgba(0, 242, 254, 0.3) !important;
         border-radius: 14px !important;
-        padding: 12px 14px !important;
+        padding: 12px !important;
         margin-bottom: 12px !important;
         cursor: pointer !important;
         position: relative !important;
@@ -4810,49 +4845,50 @@
       .fobs-dl-folder-card:hover,
       .fobs-dl-folder-card:focus-visible,
       .fobs-dl-folder-card.tv-focused {
-        border-color: rgba(0, 242, 254, 0.65) !important;
-        background: linear-gradient(135deg, rgba(0, 242, 254, 0.15), rgba(22, 30, 48, 0.96)) !important;
+        border-color: rgba(0, 242, 254, 0.7) !important;
+        background: linear-gradient(135deg, rgba(0, 242, 254, 0.16), rgba(22, 30, 48, 0.96)) !important;
         transform: translateY(-1px) !important;
         outline: none !important;
       }
       .fobs-dl-folder-thumb {
         position: relative !important;
-        width: 124px !important;
-        height: 72px !important;
+        width: 118px !important;
+        height: 68px !important;
         border-radius: 10px !important;
         overflow: hidden !important;
         flex-shrink: 0 !important;
         background: #171b26 !important;
-        border: 1px solid rgba(255, 255, 255, 0.12) !important;
+        border: 1px solid rgba(255, 255, 255, 0.14) !important;
       }
       .fobs-dl-folder-thumb img { width: 100% !important; height: 100% !important; object-fit: cover !important; display: block !important; }
       .fobs-dl-folder-ep-pill {
-        position: absolute !important; right: 5px !important; bottom: 5px !important;
-        background: rgba(8, 12, 22, 0.86) !important; color: #00f2fe !important;
-        border: 1px solid rgba(0, 242, 254, 0.45) !important; border-radius: 6px !important;
-        padding: 2px 6px !important; font-size: 10px !important; font-weight: 800 !important;
+        position: absolute !important; right: 4px !important; bottom: 4px !important;
+        background: rgba(8, 12, 22, 0.88) !important; color: #00f2fe !important;
+        border: 1px solid rgba(0, 242, 254, 0.45) !important; border-radius: 5px !important;
+        padding: 2px 6px !important; font-size: 9.5px !important; font-weight: 800 !important;
         display: inline-flex !important; align-items: center !important; gap: 4px !important;
       }
-      .fobs-dl-folder-info { flex: 1 !important; min-width: 0 !important; display: flex !important; flex-direction: column !important; gap: 5px !important; }
-      .fobs-dl-folder-title-row { display: flex !important; align-items: center !important; gap: 8px !important; flex-wrap: wrap !important; }
-      .fobs-dl-folder-title { font-size: 15px !important; font-weight: 800 !important; color: #fff !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; max-width: 100% !important; }
-      .fobs-dl-folder-tag { font-size: 10px !important; font-weight: 800 !important; background: rgba(0, 242, 254, 0.14) !important; color: #00f2fe !important; border: 1px solid rgba(0, 242, 254, 0.35) !important; padding: 2px 7px !important; border-radius: 5px !important; flex-shrink: 0 !important; }
-      .fobs-dl-folder-meta { font-size: 11.5px !important; color: #94a3b8 !important; display: flex !important; align-items: center !important; gap: 8px !important; flex-wrap: wrap !important; }
-      .fobs-dl-folder-actions { display: flex !important; align-items: center !important; gap: 8px !important; flex-shrink: 0 !important; }
-      .fobs-dl-folder-open-btn { background: rgba(0, 242, 254, 0.16) !important; border: 1px solid rgba(0, 242, 254, 0.42) !important; color: #00f2fe !important; font-size: 12px !important; font-weight: 700 !important; padding: 8px 12px !important; border-radius: 9px !important; cursor: pointer !important; display: inline-flex !important; align-items: center !important; gap: 6px !important; }
-      .fobs-dl-folder-del-btn { background: rgba(255, 255, 255, 0.06) !important; border: 1px solid rgba(255, 255, 255, 0.12) !important; color: #ef4444 !important; font-size: 12px !important; padding: 8px 10px !important; border-radius: 9px !important; cursor: pointer !important; }
-      .fobs-dl-folder-topbar { grid-column: 1 / -1 !important; width: 100% !important; box-sizing: border-box !important; display: flex !important; align-items: center !important; gap: 12px !important; flex-wrap: wrap !important; background: rgba(0, 242, 254, 0.08) !important; border: 1px solid rgba(0, 242, 254, 0.25) !important; border-radius: 12px !important; padding: 10px 14px !important; margin-bottom: 14px !important; }
+      .fobs-dl-folder-info { min-width: 0 !important; display: flex !important; flex-direction: column !important; gap: 4px !important; }
+      .fobs-dl-folder-title-row { display: flex !important; align-items: center !important; gap: 6px !important; min-width: 0 !important; }
+      .fobs-dl-folder-title { font-size: 14.5px !important; font-weight: 800 !important; color: #fff !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; flex: 1 !important; min-width: 0 !important; }
+      .fobs-dl-folder-tag { font-size: 9.5px !important; font-weight: 800 !important; background: rgba(0, 242, 254, 0.14) !important; color: #00f2fe !important; border: 1px solid rgba(0, 242, 254, 0.35) !important; padding: 2px 6px !important; border-radius: 5px !important; flex-shrink: 0 !important; }
+      .fobs-dl-folder-meta { font-size: 11px !important; color: #94a3b8 !important; display: flex !important; align-items: center !important; gap: 6px !important; flex-wrap: wrap !important; line-height: 1.3 !important; }
+      .fobs-dl-folder-actions { grid-column: 1 / -1 !important; display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 8px !important; padding-top: 9px !important; border-top: 1px solid rgba(255, 255, 255, 0.08) !important; }
+      .fobs-dl-folder-open-btn { flex: 1 !important; justify-content: center !important; background: rgba(0, 242, 254, 0.16) !important; border: 1px solid rgba(0, 242, 254, 0.42) !important; color: #00f2fe !important; font-size: 12.5px !important; font-weight: 700 !important; padding: 8px 12px !important; border-radius: 9px !important; cursor: pointer !important; display: inline-flex !important; align-items: center !important; gap: 6px !important; }
+      .fobs-dl-folder-del-btn { background: rgba(255, 255, 255, 0.06) !important; border: 1px solid rgba(255, 255, 255, 0.12) !important; color: #ef4444 !important; font-size: 12.5px !important; padding: 8px 12px !important; border-radius: 9px !important; cursor: pointer !important; flex-shrink: 0 !important; }
+      .fobs-dl-folder-topbar { grid-column: 1 / -1 !important; width: 100% !important; box-sizing: border-box !important; display: flex !important; align-items: center !important; gap: 10px !important; flex-wrap: nowrap !important; background: rgba(0, 242, 254, 0.08) !important; border: 1px solid rgba(0, 242, 254, 0.25) !important; border-radius: 12px !important; padding: 10px 12px !important; margin-bottom: 12px !important; }
       .fobs-dl-season-pills { grid-column: 1 / -1 !important; display: flex !important; align-items: center !important; gap: 8px !important; flex-wrap: wrap !important; margin-bottom: 12px !important; }
       @media (min-width: 768px) {
-        .fobs-dl-folder-card { padding: 16px 22px !important; gap: 20px !important; border-radius: 18px !important; }
+        .fobs-dl-folder-card { display: flex !important; padding: 16px 22px !important; gap: 20px !important; border-radius: 18px !important; }
         .fobs-dl-folder-thumb { width: 176px !important; height: 99px !important; border-radius: 12px !important; }
-        .fobs-dl-folder-title { font-size: 19px !important; }
+        .fobs-dl-folder-info { flex: 1 !important; }
+        .fobs-dl-folder-title { font-size: 19px !important; flex: 0 1 auto !important; }
         .fobs-dl-folder-meta { font-size: 13.5px !important; }
-        .fobs-dl-folder-open-btn { font-size: 13.5px !important; padding: 10px 16px !important; }
+        .fobs-dl-folder-actions { grid-column: auto !important; border-top: none !important; padding-top: 0 !important; flex-shrink: 0 !important; }
+        .fobs-dl-folder-open-btn { flex: initial !important; font-size: 13.5px !important; padding: 10px 16px !important; }
         .fobs-dl-folder-del-btn { font-size: 13.5px !important; padding: 10px 13px !important; }
       }
     `;
-    (document.head || document.documentElement).appendChild(st);
   }
 
   function escOta(s) {
@@ -5024,7 +5060,7 @@
           ${showBar ? `<div style="width:100%;height:5px;background:rgba(255,255,255,0.1);border-radius:3px;margin-top:3px;overflow:hidden;"><div id="dl_folder_progress_${group.safeKey}" style="width:${Math.max(4, avgPct)}%;height:100%;background:${failedCount && !downloadingItem ? '#ef4444' : (downloadingItem ? '#00f2fe' : '#f59e0b')};transition:width 0.3s ease;"></div></div>` : ''}
         </div>
         <div class="fobs-dl-folder-actions" onclick="event.stopPropagation()">
-          <button type="button" class="fobs-dl-folder-open-btn" onclick="openDownloadFolder(decodeURIComponent('${encKey}'))"><span>Open</span><i class="fa-solid fa-chevron-right"></i></button>
+          <button type="button" class="fobs-dl-folder-open-btn" onclick="openDownloadFolder(decodeURIComponent('${encKey}'))"><span>Open Folder (${items.length})</span><i class="fa-solid fa-chevron-right"></i></button>
           <button type="button" class="fobs-dl-folder-del-btn" onclick="deleteDownloadFolder(decodeURIComponent('${encKey}'), event)" title="Delete Series Folder"><i class="fa-solid fa-trash-can"></i></button>
         </div>
       </div>`;

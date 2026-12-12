@@ -13797,6 +13797,9 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
       enSubUrl,
       JSON.stringify(currentItem)
     );
+    if (proxiedDownloadUrl.includes('/api/hdhub4u/') && typeof window.startHdhubNativeSizeTracker === 'function') {
+      window.startHdhubNativeSizeTracker(downloadId, Number(currentItem.totalBytes || options.estimatedBytes || 0));
+    }
     return;
   }
 
@@ -15023,6 +15026,55 @@ async function deleteDownload(id, e) {
 window.deleteDownload = deleteDownload;
 
 // Native Android Downloader Event Bridges
+window.startHdhubNativeSizeTracker = function(downloadId, estBytes) {
+  try {
+    window._hdhubNativeTrackers = window._hdhubNativeTrackers || {};
+    if (window._hdhubNativeTrackers[downloadId]) clearInterval(window._hdhubNativeTrackers[downloadId]);
+    const startedAt = Date.now();
+    let maxSeenBytes = 0;
+    window._hdhubNativeTrackers[downloadId] = setInterval(() => {
+      try {
+        const list = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+        const it = list.find(d => d && d.id === downloadId);
+        if (!it || it.status !== 'downloading' || it.paused) {
+          clearInterval(window._hdhubNativeTrackers[downloadId]);
+          delete window._hdhubNativeTrackers[downloadId];
+          return;
+        }
+        if (window.AndroidApp && typeof window.AndroidApp.isLocalFileReady === 'function' && window.AndroidApp.isLocalFileReady(downloadId)) {
+          clearInterval(window._hdhubNativeTrackers[downloadId]);
+          delete window._hdhubNativeTrackers[downloadId];
+          if (typeof window.onNativeDownloadComplete === 'function') window.onNativeDownloadComplete(downloadId);
+          return;
+        }
+        let partBytes = 0;
+        if (window.AndroidApp && typeof window.AndroidApp.getLocalFileSize === 'function') {
+          partBytes = Number(window.AndroidApp.getLocalFileSize(downloadId)) || 0;
+        }
+        if (partBytes > maxSeenBytes) maxSeenBytes = partBytes;
+        const est = Number(estBytes || it.totalBytes || it.options?.estimatedBytes || 0);
+        const pct = est > 0 && partBytes > 0 ? Math.min(99, Math.max(1, Math.round((partBytes / est) * 100))) : (partBytes > 0 ? 5 : 1);
+        const downMb = (partBytes / 1048576).toFixed(1);
+        const totMb = est > 0 ? (est / 1048576).toFixed(1) : '?';
+        const secs = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+        it._lastActivity = Date.now();
+        if (partBytes > 0) {
+          it.receivedBytes = partBytes;
+          it.progress = pct;
+          it.sizeText = `${downMb} MB / ${totMb} MB`;
+          it.statusText = est > 0 ? `Downloading... ${pct}%` : `Downloading... ${downMb} MB`;
+        } else {
+          it.statusText = `Connecting... (${secs}s)`;
+        }
+        localStorage.setItem('fobs_downloads', JSON.stringify(list));
+        if (typeof window.updateDownloadProgress === 'function') {
+          window.updateDownloadProgress(downloadId, pct, partBytes > 0 ? `${downMb} MB / ${totMb} MB` : `Connecting ${secs}s`);
+        }
+      } catch (_) {}
+    }, 1000);
+  } catch (_) {}
+};
+
 window.onNativeDownloadProgress = function(id, percent, downloadedBytes, totalBytes) {
   const downMb = (downloadedBytes / (1024 * 1024)).toFixed(1);
   const totMb = totalBytes > 0 ? (totalBytes / (1024 * 1024)).toFixed(1) : '?';
@@ -15480,7 +15532,7 @@ function renderDownloadFolderCardHtml(group) {
     </div>
     <div class="fobs-dl-folder-actions" onclick="event.stopPropagation()">
       <button type="button" class="fobs-dl-folder-open-btn" onclick="openDownloadFolder(decodeURIComponent('${encodedKey}'))">
-        <span>Open</span>
+        <span>Open Folder (${items.length})</span>
         <i class="fa-solid fa-chevron-right"></i>
       </button>
       <button type="button" class="fobs-dl-folder-del-btn" onclick="deleteDownloadFolder(decodeURIComponent('${encodedKey}'), event)" title="Delete Series Folder">

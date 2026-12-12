@@ -4496,7 +4496,7 @@ function streamHdhub4uRemux(req, res, { imdb, chosenVariant, chosenAudio, rawTit
 
   const prefetchAhead = (trackKey, curIdx) => {
     const list = segUrls[trackKey];
-    const maxLookahead = Math.min(list.length - 1, curIdx + 10);
+    const maxLookahead = Math.min(list.length - 1, curIdx + 20);
     for (let j = curIdx + 1; j <= maxLookahead; j++) {
       if (closed) break;
       if (!segCache[trackKey].has(j)) {
@@ -4590,10 +4590,10 @@ function streamHdhub4uRemux(req, res, { imdb, chosenVariant, chosenAudio, rawTit
     const port = addr && typeof addr === 'object' ? addr.port : 0;
     const args = [
       '-y', '-loglevel', 'error',
-      '-f', 'hls', '-allowed_extensions', 'ALL', '-i', `http://127.0.0.1:${port}/v.m3u8`
+      '-f', 'hls', '-http_persistent', '1', '-allowed_extensions', 'ALL', '-i', `http://127.0.0.1:${port}/v.m3u8`
     ];
     if (trackUrls.a) {
-      args.push('-f', 'hls', '-allowed_extensions', 'ALL', '-i', `http://127.0.0.1:${port}/a.m3u8`);
+      args.push('-f', 'hls', '-http_persistent', '1', '-allowed_extensions', 'ALL', '-i', `http://127.0.0.1:${port}/a.m3u8`);
       args.push('-map', '0:v:0', '-map', '1:a:0');
     } else {
       args.push('-map', '0:v:0', '-map', '0:a:0?');
