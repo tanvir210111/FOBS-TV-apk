@@ -13738,7 +13738,7 @@ function computeDlFolderAggregateStats(items = []) {
 
 function updateFolderCardDomProgress(id, overrideBytes = 0, overrideTotal = 0) {
   try {
-    const folderCards = document.querySelectorAll('.fobs-dl-folder-card[data-folder-eps]');
+    const folderCards = document.querySelectorAll('.fobs-dl-folder-card[data-folder-eps], .fobs-dl-folder-topbar[data-folder-eps]');
     if (!folderCards.length) return;
     const list = (typeof getStoredDownloadsList === 'function') ? getStoredDownloadsList() : [];
     for (let i = 0; i < folderCards.length; i++) {
@@ -13767,15 +13767,25 @@ function updateFolderCardDomProgress(id, overrideBytes = 0, overrideTotal = 0) {
         fBar.style.width = `${Math.max(3, stats.aggPct)}%`;
         fBar.style.background = stats.downloadingItem ? '#00f2fe' : (stats.failedCount ? '#ef4444' : '#f59e0b');
       }
+      const fmt = (b) => b >= 1073741824 ? `${(b / 1073741824).toFixed(2)} GB` : `${(b / 1048576).toFixed(1)} MB`;
       if (fTxt) {
-        const fmt = (b) => b >= 1073741824 ? `${(b / 1073741824).toFixed(2)} GB` : `${(b / 1048576).toFixed(1)} MB`;
         const sizeSummary = stats.sumTotal > 0
           ? `${fmt(stats.sumReceived)} / ${fmt(stats.sumTotal)}`
           : (stats.sumReceived > 0 ? fmt(stats.sumReceived) : '');
-        fTxt.style.color = '#00f2fe';
-        fTxt.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>Downloading (${stats.readyCount}/${stats.totalCount}) • ${stats.aggPct}%${sizeSummary ? ` (${sizeSummary})` : ''}</span>`;
+        if (stats.downloadingItem) {
+          fTxt.style.color = '#00f2fe';
+          fTxt.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>Downloading (${stats.readyCount}/${stats.totalCount}) • ${stats.aggPct}%${sizeSummary ? ` (${sizeSummary})` : ''}</span>`;
+        } else if (stats.readyCount === stats.totalCount && stats.totalCount > 0) {
+          fTxt.style.color = '#22c55e';
+          fTxt.innerHTML = `<i class="fa-solid fa-circle-check"></i> <span>${stats.readyCount} Episodes Ready (Offline)</span>`;
+        } else if (stats.failedCount > 0) {
+          fTxt.style.color = '#ef4444';
+          fTxt.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> <span>${stats.readyCount}/${stats.totalCount} Ready • ${stats.failedCount} Failed</span>`;
+        } else {
+          fTxt.style.color = '#f59e0b';
+          fTxt.innerHTML = `<i class="fa-solid fa-clock"></i> <span>${stats.readyCount}/${stats.totalCount} Ready • ${stats.aggPct}%${sizeSummary ? ` (${sizeSummary})` : ''}</span>`;
+        }
       }
-      break;
     }
   } catch (_) {}
 }
@@ -13923,6 +13933,23 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
       enSubUrl,
       JSON.stringify(currentItem)
     );
+    if (proxiedDownloadUrl.includes('/api/hdhub4u/') && !(currentItem.totalBytes > 0) && hdhubImdbParam) {
+      fetch(`${apiBase}/api/hdhub4u/info?imdb=${encodeURIComponent(hdhubImdbParam)}&se=${options.season || 0}&ep=${options.episode || 0}&_t=${Date.now()}`)
+        .then(r => r.ok ? r.json() : null)
+        .then(j => {
+          if (!j || !j.ok || !Array.isArray(j.qualities)) return;
+          const m = j.qualities.find(q => Number(q.resolution) === Number(qNum))
+            || j.qualities.reduce((b, q) => Math.abs((q.resolution || 0) - qNum) < Math.abs((b.resolution || 0) - qNum) ? q : b, j.qualities[0]);
+          if (m && m.sizeBytes > 0) {
+            const list = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+            const hit = list.find(d => d && d.id === downloadId);
+            if (hit && !(hit.totalBytes > 0)) {
+              hit.totalBytes = Number(m.sizeBytes);
+              localStorage.setItem('fobs_downloads', JSON.stringify(list));
+            }
+          }
+        }).catch(() => {});
+    }
     if (proxiedDownloadUrl.includes('/api/hdhub4u/') && typeof window.startHdhubNativeSizeTracker === 'function') {
       window.startHdhubNativeSizeTracker(downloadId, Number(currentItem.totalBytes || options.estimatedBytes || 0));
     }
@@ -14482,21 +14509,26 @@ function getStoredDownloadsList() {
     let modified = false;
     list.forEach(item => {
       if (!item) return;
-      const rec = item.receivedBytes || 0;
-      const tot = item.totalBytes || 0;
-      // Auto-repair clamped fake 140MB or rec > tot
-      if (rec > 0 && (tot < rec || tot === 146800640 || !tot)) {
-        item.totalBytes = Math.max(tot, rec);
+      const rec = Number(item.receivedBytes || 0);
+      const tot = Number(item.totalBytes || 0);
+      const isDone = item.status === 'Ready (Offline)' || item.downloaded === true;
+      // Never clamp downloading item's totalBytes down to rec (causes 100% progress mid-download!)
+      if (tot === 146800640 && rec > 146800640) {
+        item.totalBytes = isDone ? rec : 0;
+        const dMb = (rec / 1048576).toFixed(1);
+        item.sizeText = isDone ? `${dMb} MB` : `${dMb} MB / ?`;
+        modified = true;
+      } else if (rec > 0 && tot > 0 && rec > tot) {
+        item.totalBytes = isDone ? rec : Math.round(rec * 1.05);
         const dMb = (rec / 1048576).toFixed(1);
         const tMb = (item.totalBytes / 1048576).toFixed(1);
-        item.sizeText = item.status === 'Ready (Offline)' ? `${tMb} MB` : `${dMb} MB / ${tMb} MB`;
+        item.sizeText = isDone ? `${tMb} MB` : `${dMb} MB / ${tMb} MB`;
         modified = true;
       } else if (item.sizeText && (item.sizeText.includes('/ 140.0 MB') || item.sizeText.includes('/ 140 MB') || item.sizeText === '140.0 MB')) {
         if (rec > 0) {
-          item.totalBytes = Math.max(tot, rec);
+          item.totalBytes = isDone ? rec : 0;
           const dMb = (rec / 1048576).toFixed(1);
-          const tMb = (item.totalBytes / 1048576).toFixed(1);
-          item.sizeText = `${dMb} MB / ${tMb} MB`;
+          item.sizeText = isDone ? `${dMb} MB` : `${dMb} MB / ?`;
         } else {
           item.sizeText = item.realSizeText || 'Checking size...';
         }
@@ -15811,12 +15843,16 @@ function renderDownloadsList() {
         ? sortedWrapped.map(x => x.item)
         : sortedWrapped.filter(x => String(x.season) === String(activeSe)).map(x => x.item);
 
-      let sumBytes = 0;
-      sortedWrapped.forEach(x => { sumBytes += Number(x.item.totalBytes || x.item.receivedBytes || 0); });
-      const sizeStr = formatDlFolderBytes(sumBytes);
+      const stats = computeDlFolderAggregateStats(sortedWrapped.map(x => x.item));
+      const sizeStr = formatDlFolderBytes(stats.sumTotal || stats.sumReceived);
+      const epIdList = sortedWrapped.map(x => String(x.item.id)).join('|');
+      const topStatusColor = stats.downloadingItem ? '#00f2fe' : (stats.failedCount ? '#ef4444' : (stats.readyCount === stats.totalCount ? '#22c55e' : '#f59e0b'));
+      const topStatusText = stats.downloadingItem
+        ? `Downloading (${stats.readyCount}/${stats.totalCount}) • ${stats.aggPct}%${stats.sumTotal > 0 ? ` (${formatDlFolderBytes(stats.sumReceived)} / ${formatDlFolderBytes(stats.sumTotal)})` : ''}`
+        : (stats.readyCount === stats.totalCount ? `${stats.readyCount} Episodes Ready (Offline)` : `${stats.readyCount}/${stats.totalCount} Ready • ${stats.aggPct}% Total`);
 
       const headerBar = `
-        <div class="fobs-dl-folder-topbar">
+        <div class="fobs-dl-folder-topbar" data-folder-safekey="${activeGrp.safeKey}" data-folder-eps="${escapeDlHtml(epIdList)}">
           <button type="button" onclick="closeDownloadFolder()" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 7px 12px; border-radius: 9px; font-size: 12.5px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
             <i class="fa-solid fa-arrow-left"></i>
             <span>Back</span>
@@ -15826,7 +15862,8 @@ function renderDownloadsList() {
           </div>
           <div style="flex: 1; min-width: 0;">
             <div style="font-size: ${isLarge ? '17px' : '14.5px'}; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeDlHtml(activeGrp.seriesTitle)}</div>
-            <div style="font-size: 11.5px; color: #94a3b8;">${sortedWrapped.length} Episodes${sizeStr ? ` • ${sizeStr}` : ''}</div>
+            <div id="dl_folder_status_${activeGrp.safeKey}" style="font-size: 11.5px; color: ${topStatusColor}; font-weight: 700;"><span>${topStatusText}</span></div>
+            ${stats.readyCount < stats.totalCount ? `<div style="width:100%;height:4px;background:rgba(255,255,255,0.1);border-radius:3px;margin-top:4px;overflow:hidden;"><div id="dl_folder_progress_${activeGrp.safeKey}" style="width:${Math.max(3, stats.aggPct)}%;height:100%;background:${topStatusColor};transition:width 0.3s ease;"></div></div>` : ''}
           </div>
           <button type="button" class="fobs-dl-folder-del-btn" onclick="deleteDownloadFolder(decodeURIComponent('${encodeURIComponent(activeGrp.seriesKey)}'), event)" title="Delete Entire Folder">
             <i class="fa-solid fa-trash-can"></i>

@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.8.1 - Cumulative Folder Progress + Multi-Episode Queue Fix + AI BSub Download/Playback + TV D-Pad Engine
+// FOBS TV Live OTA Patch v3.8.2 - Hot-Swap Safe Cumulative Folder & Episode Progress + Multi-Episode Queue + AI BSub + TV D-Pad
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.8.1';
+  window.FOBS_LIVE_PATCH_VERSION = '3.8.2';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -4918,11 +4918,50 @@
       window.confirmStartDownload = window.confirmBatchDownload;
     }
 
-    // Never let Java progress callback reset totalBytes=0 or drop progress back to 1% during chunked HDHub4u downloads
+    // Override getStoredDownloadsList so legacy APKs never clamp item.totalBytes = item.receivedBytes mid-download
+    if (typeof window.getStoredDownloadsList === 'function' && !window._fobsBaseFns.getStoredDownloadsList) {
+      window._fobsBaseFns.getStoredDownloadsList = window.getStoredDownloadsList;
+    }
+    if (!window.getStoredDownloadsList || window.getStoredDownloadsList._hdhubVer !== '3.8.2') {
+      window.getStoredDownloadsList = function () {
+        try {
+          const raw = localStorage.getItem('fobs_downloads') || '[]';
+          const list = JSON.parse(raw);
+          if (!Array.isArray(list)) return [];
+          let modified = false;
+          for (let i = 0; i < list.length; i++) {
+            const item = list[i];
+            if (!item) continue;
+            const rec = Number(item.receivedBytes || 0);
+            const tot = Number(item.totalBytes || 0);
+            const isDone = item.status === 'Ready (Offline)' || item.downloaded === true;
+            if (tot === 146800640 && rec > 146800640) {
+              item.totalBytes = isDone ? rec : 0;
+              const dMb = (rec / 1048576).toFixed(1);
+              item.sizeText = isDone ? `${dMb} MB` : `${dMb} MB / ?`;
+              modified = true;
+            } else if (rec > 0 && tot > 0 && rec > tot) {
+              item.totalBytes = isDone ? rec : Math.round(rec * 1.05);
+              const dMb = (rec / 1048576).toFixed(1);
+              const tMb = (item.totalBytes / 1048576).toFixed(1);
+              item.sizeText = isDone ? `${tMb} MB` : `${dMb} MB / ${tMb} MB`;
+              modified = true;
+            }
+          }
+          if (modified) {
+            try { localStorage.setItem('fobs_downloads', JSON.stringify(list)); } catch (_) {}
+          }
+          return list;
+        } catch (_) { return []; }
+      };
+      window.getStoredDownloadsList._hdhubVer = '3.8.2';
+    }
+
+    // Never let Java progress callback reset totalBytes=0 or drop progress back to 1% during chunked downloads
     if (typeof window.onNativeDownloadProgress === 'function' && !window._fobsBaseFns.onNativeDownloadProgress) {
       window._fobsBaseFns.onNativeDownloadProgress = window.onNativeDownloadProgress;
     }
-    if (!window.onNativeDownloadProgress || window.onNativeDownloadProgress._hdhubVer !== '3.7.8') {
+    if (!window.onNativeDownloadProgress || window.onNativeDownloadProgress._hdhubVer !== '3.8.2') {
       window.onNativeDownloadProgress = function (id, percent, downloadedBytes, totalBytes) {
         try {
           const downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
@@ -4946,6 +4985,7 @@
             item._lastActivity = Date.now();
             localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
             if (typeof window.updateDownloadProgress === 'function') window.updateDownloadProgress(id, safePct, sizeText);
+            if (typeof window._updateFolderProgressOta === 'function') window._updateFolderProgressOta(id, safeBytes, knownTot);
             return;
           }
         } catch (_) {}
@@ -4953,7 +4993,7 @@
           return window._fobsBaseFns.onNativeDownloadProgress.apply(this, arguments);
         }
       };
-      window.onNativeDownloadProgress._hdhubVer = '3.7.8';
+      window.onNativeDownloadProgress._hdhubVer = '3.8.2';
     }
 
     // Intercept downloadMedia for HDHub4u URLs so old baked APKs NEVER wrap /api/hdhub4u/download inside /api/download?url=...
@@ -4961,7 +5001,7 @@
       window._fobsBaseFns.downloadMedia = window.downloadMedia;
     }
     const baseDlMediaHdhub = window._fobsBaseFns.downloadMedia || window.downloadMedia;
-    if (typeof baseDlMediaHdhub === 'function' && (!window.downloadMedia || window.downloadMedia._hdhubVer !== '3.7.8')) {
+    if (typeof baseDlMediaHdhub === 'function' && (!window.downloadMedia || window.downloadMedia._hdhubVer !== '3.8.2')) {
       window.downloadMedia = function (url, title, options = {}, resumeExistingId = null) {
         const uStr = String(url || '');
         if (!uStr.includes('/api/hdhub4u/download') && !options?.isHdhub) {
@@ -5021,6 +5061,23 @@
             downloadId, absUrl, title || 'Video', poster, quality,
             season, episode, isSeries, bnSubUrl, enSubUrl, JSON.stringify(currentItem)
           );
+          if (!(currentItem.totalBytes > 0) && imdbParam) {
+            fetch(`${apiBase}/api/hdhub4u/info?imdb=${encodeURIComponent(imdbParam)}&se=${season}&ep=${episode}&_t=${Date.now()}`)
+              .then(r => r.ok ? r.json() : null)
+              .then(j => {
+                if (!j || !j.ok || !Array.isArray(j.qualities)) return;
+                const m = j.qualities.find(q => Number(q.resolution) === Number(qNum))
+                  || j.qualities.reduce((b, q) => Math.abs((q.resolution || 0) - qNum) < Math.abs((b.resolution || 0) - qNum) ? q : b, j.qualities[0]);
+                if (m && m.sizeBytes > 0) {
+                  const dlList = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+                  const hit = dlList.find(d => d && d.id === downloadId);
+                  if (hit && !(hit.totalBytes > 0)) {
+                    hit.totalBytes = Number(m.sizeBytes);
+                    localStorage.setItem('fobs_downloads', JSON.stringify(dlList));
+                  }
+                }
+              }).catch(() => {});
+          }
           try {
             window._hdhubDlTickers = window._hdhubDlTickers || {};
             if (window._hdhubDlTickers[downloadId]) clearInterval(window._hdhubDlTickers[downloadId]);
@@ -5099,14 +5156,14 @@
         } catch (_) {}
         return baseDlMediaHdhub.call(this, absUrl, title, options, resumeExistingId);
       };
-      window.downloadMedia._hdhubVer = '3.8.1';
+      window.downloadMedia._hdhubVer = '3.8.2';
     }
 
     // Override onNativeDownloadComplete so completed episodes report true file size, deduplicate, and cleanly trigger next episode
     if (typeof window.onNativeDownloadComplete === 'function' && !window._fobsBaseFns.onNativeDownloadComplete) {
       window._fobsBaseFns.onNativeDownloadComplete = window.onNativeDownloadComplete;
     }
-    if (!window.onNativeDownloadComplete || window.onNativeDownloadComplete._hdhubVer !== '3.8.1') {
+    if (!window.onNativeDownloadComplete || window.onNativeDownloadComplete._hdhubVer !== '3.8.2') {
       window.onNativeDownloadComplete = function (id) {
         let alreadyDone = false;
         try {
@@ -5148,11 +5205,11 @@
           setTimeout(() => window.fobsDownloadQueue.processNext(), 450);
         }
       };
-      window.onNativeDownloadComplete._hdhubVer = '3.8.1';
+      window.onNativeDownloadComplete._hdhubVer = '3.8.2';
     }
 
     // Completely override fobsDownloadQueue.processNext so Episode 2, 3, 4 ALWAYS run through window.downloadMedia (never baked app.js lexical downloadMedia!)
-    if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.processNext === 'function' && window.fobsDownloadQueue._hdhubLockVer !== '3.8.1') {
+    if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.processNext === 'function' && window.fobsDownloadQueue._hdhubLockVer !== '3.8.2') {
       window.fobsDownloadQueue.processNext = async function () {
         try {
           const list = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
@@ -5184,7 +5241,7 @@
           this.isProcessing = false;
         }
       };
-      window.fobsDownloadQueue._hdhubLockVer = '3.8.1';
+      window.fobsDownloadQueue._hdhubLockVer = '3.8.2';
       window.fobsDownloadQueue._hdhubLockPatched = true;
     }
 
@@ -5193,7 +5250,7 @@
       window._fobsBaseFns.playDownloadedMedia = window.playDownloadedMedia;
     }
     const basePlayOffline = window._fobsBaseFns.playDownloadedMedia || window.playDownloadedMedia;
-    if (typeof basePlayOffline === 'function' && (!window.playDownloadedMedia || window.playDownloadedMedia._hdhubVer !== '3.8.1')) {
+    if (typeof basePlayOffline === 'function' && (!window.playDownloadedMedia || window.playDownloadedMedia._hdhubVer !== '3.8.2')) {
       window.playDownloadedMedia = async function (id) {
         const res = await basePlayOffline.apply(this, arguments);
         try {
@@ -5308,10 +5365,10 @@
   }
 })();
 
-// Dynamic Landscape Series Folder Grouping for Downloads Page (OTA v3.7.7)
+// Dynamic Landscape Series Folder Grouping & Unified Progress Engine for Downloads Page (OTA v3.8.2)
 (function () {
-  if (typeof window === 'undefined' || window._fobsDlFolderOtaVer === '3.7.7') return;
-  window._fobsDlFolderOtaVer = '3.7.7';
+  if (typeof window === 'undefined' || window._fobsDlFolderOtaVer === '3.8.2') return;
+  window._fobsDlFolderOtaVer = '3.8.2';
 
   function injectDlFolderStyles() {
     if (typeof document === 'undefined') return;
@@ -5515,7 +5572,7 @@
 
   window._updateFolderProgressOta = function (id, overrideBytes = 0, overrideTotal = 0) {
     try {
-      const cards = document.querySelectorAll('.fobs-dl-folder-card[data-folder-eps]');
+      const cards = document.querySelectorAll('.fobs-dl-folder-card[data-folder-eps], .fobs-dl-folder-topbar[data-folder-eps]');
       if (!cards.length) return;
       const list = JSON.parse(localStorage.getItem('fobs_downloads') || '[]') || [];
       for (let i = 0; i < cards.length; i++) {
@@ -5547,13 +5604,124 @@
         if (fTxt) {
           const fmt = (b) => b >= 1073741824 ? `${(b / 1073741824).toFixed(2)} GB` : `${(b / 1048576).toFixed(1)} MB`;
           const szStr = st.sumTotal > 0 ? `${fmt(st.sumReceived)} / ${fmt(st.sumTotal)}` : (st.sumReceived > 0 ? fmt(st.sumReceived) : '');
-          fTxt.style.color = '#00f2fe';
-          fTxt.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>Downloading (${st.readyCount}/${st.totalCount}) • ${st.aggPct}%${szStr ? ` (${szStr})` : ''}</span>`;
+          if (st.downloadingItem) {
+            fTxt.style.color = '#00f2fe';
+            fTxt.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>Downloading (${st.readyCount}/${st.totalCount}) • ${st.aggPct}%${szStr ? ` (${szStr})` : ''}</span>`;
+          } else if (st.readyCount === st.totalCount && st.totalCount > 0) {
+            fTxt.style.color = '#22c55e';
+            fTxt.innerHTML = `<i class="fa-solid fa-circle-check"></i> <span>${st.readyCount} Episodes Ready (Offline)</span>`;
+          } else if (st.failedCount > 0) {
+            fTxt.style.color = '#ef4444';
+            fTxt.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> <span>${st.readyCount}/${st.totalCount} Ready • ${st.failedCount} Failed</span>`;
+          } else {
+            fTxt.style.color = '#f59e0b';
+            fTxt.innerHTML = `<i class="fa-solid fa-clock"></i> <span>${st.readyCount}/${st.totalCount} Ready • ${st.aggPct}%${szStr ? ` (${szStr})` : ''}</span>`;
+          }
         }
-        break;
       }
     } catch (_) {}
   };
+
+  function renderEpisodeCardOta(item, isLarge) {
+    const isPaused = item.status === 'paused' || !!item.paused;
+    const isFailed = item.status === 'failed' || !!item.failed;
+    const isQueued = item.status === 'queued';
+    const isReady = !isPaused && !isFailed && !isQueued && (item.status === 'Ready (Offline)' || (item.progress === 100 && item.downloaded === true));
+    const isDownloading = !isReady && !isPaused && !isFailed && !isQueued;
+
+    let liveRec = Number(item.receivedBytes || 0);
+    if (isDownloading && window.AndroidApp && typeof window.AndroidApp.getLocalFileSize === 'function') {
+      try { liveRec = Math.max(liveRec, Number(window.AndroidApp.getLocalFileSize(item.id)) || 0); } catch (_) {}
+    }
+    const liveTot = Number(item.totalBytes || item.options?.estimatedBytes || 0);
+    const livePct = isReady ? 100 : (isQueued ? 0 : (liveTot > 0 && liveRec > 0 ? Math.min(99, Math.max(1, Math.round((liveRec * 100) / liveTot))) : Math.min(99, Math.max(1, Number(item.progress || 1)))));
+    const fmtMb = (b) => b >= 1073741824 ? `${(b / 1073741824).toFixed(2)} GB` : `${(b / 1048576).toFixed(1)} MB`;
+
+    let statusColor = '#00f2fe', statusIcon = 'fa-solid fa-spinner fa-spin', statusText = item.statusText || 'Downloading...';
+    if (isReady) {
+      statusColor = '#22c55e'; statusIcon = 'fa-solid fa-circle-check'; statusText = 'Ready (Offline)';
+    } else if (isQueued) {
+      statusColor = '#f59e0b'; statusIcon = 'fa-solid fa-clock'; statusText = item.statusText || 'Waiting in Queue (লাইনে অপেক্ষমাণ)';
+    } else if (isPaused) {
+      statusColor = '#f59e0b'; statusIcon = 'fa-solid fa-circle-pause'; statusText = `Paused (${livePct}%)${liveRec > 0 && liveTot > 0 ? ` • ${fmtMb(liveRec)} / ${fmtMb(liveTot)}` : ''}`;
+    } else if (isFailed) {
+      statusColor = '#ef4444'; statusIcon = 'fa-solid fa-triangle-exclamation'; statusText = item.statusText || 'Download Failed • Tap Retry';
+    } else if (liveRec > 0) {
+      statusText = `Downloading... ${livePct}% (${fmtMb(liveRec)} / ${liveTot > 0 ? fmtMb(liveTot) : '?'})`;
+    }
+
+    const sizeInfo = isReady
+      ? (liveTot > 0 || liveRec > 0 ? ` • ${fmtMb(liveTot || liveRec)}` : (item.sizeText ? ` • ${item.sizeText}` : ''))
+      : (liveTot > 0 ? ` • ${fmtMb(liveTot)}` : (item.sizeText ? ` • ${item.sizeText}` : ''));
+    const qStyle = (typeof window.getQualityBadgeStyle === 'function')
+      ? window.getQualityBadgeStyle(item.quality || '720P')
+      : { pixel: item.quality || '720P', bg: 'rgba(0,242,254,0.15)', color: '#00f2fe', border: '1px solid rgba(0,242,254,0.4)' };
+    let epNum = item.episode || item.options?.episode;
+    const seNum = item.season || item.options?.season;
+    if (!epNum && item.title) {
+      const m = item.title.match(/(?:ep(?:isode)?\.?\s*|e)(\d+)/i);
+      if (m) epNum = parseInt(m[1], 10);
+    }
+    const epBadge = (item.isSeries || epNum)
+      ? `<span style="font-size:${isLarge ? '12px' : '10.5px'};font-weight:700;background:rgba(168,85,247,0.18);color:#c084fc;border:1px solid rgba(168,85,247,0.5);padding:2px 8px;border-radius:5px;">${(seNum && epNum) ? `S${seNum} Ep ${epNum}` : `Ep ${epNum || 1}`}</span>`
+      : '';
+
+    const btnPad = isLarge ? '9px 16px' : '7px 12px', btnFont = isLarge ? '13.5px' : '12px';
+    const iconBtnPad = isLarge ? '9px 12px' : '6px 8px', iconBtnFont = isLarge ? '13px' : '11px';
+    const safeEncId = escOta(item.id);
+    let actionButtonsHtml = '';
+    if (isReady) {
+      actionButtonsHtml = `
+        <button onclick="playDownloadedMedia('${safeEncId}')" style="background:rgba(0,210,106,0.2);border:1px solid rgba(0,210,106,0.4);color:#00d26a;font-size:${btnFont};font-weight:700;padding:${btnPad};border-radius:8px;cursor:pointer;display:flex;align-items:center;gap:6px;"><i class="fa-solid fa-play"></i><span>Play</span></button>
+        <button onclick="deleteDownload('${safeEncId}', event)" style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#ef4444;font-size:${iconBtnFont};padding:${iconBtnPad};border-radius:8px;cursor:pointer;"><i class="fa-solid fa-trash-can"></i></button>`;
+    } else if (isQueued) {
+      actionButtonsHtml = `
+        <button onclick="resumeDownload('${safeEncId}', event)" style="background:rgba(0,242,254,0.2);border:1px solid rgba(0,242,254,0.4);color:#00f2fe;font-size:${btnFont};font-weight:700;padding:${btnPad};border-radius:8px;cursor:pointer;display:flex;align-items:center;gap:6px;"><i class="fa-solid fa-bolt"></i><span>Start</span></button>
+        <button onclick="deleteDownload('${safeEncId}', event)" style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#ef4444;font-size:${iconBtnFont};padding:${iconBtnPad};border-radius:8px;cursor:pointer;"><i class="fa-solid fa-xmark"></i></button>`;
+    } else if (isDownloading) {
+      actionButtonsHtml = `
+        <button onclick="pauseDownload('${safeEncId}', event)" style="background:rgba(245,158,11,0.2);border:1px solid rgba(245,158,11,0.4);color:#f59e0b;font-size:${btnFont};font-weight:700;padding:${btnPad};border-radius:8px;cursor:pointer;display:flex;align-items:center;gap:6px;"><i class="fa-solid fa-pause"></i><span>Pause</span></button>
+        <button onclick="deleteDownload('${safeEncId}', event)" style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#ef4444;font-size:${iconBtnFont};padding:${iconBtnPad};border-radius:8px;cursor:pointer;"><i class="fa-solid fa-xmark"></i></button>`;
+    } else if (isPaused) {
+      actionButtonsHtml = `
+        <button onclick="resumeDownload('${safeEncId}', event)" style="background:rgba(0,242,254,0.2);border:1px solid rgba(0,242,254,0.4);color:#00f2fe;font-size:${btnFont};font-weight:700;padding:${btnPad};border-radius:8px;cursor:pointer;display:flex;align-items:center;gap:6px;"><i class="fa-solid fa-play"></i><span>Resume</span></button>
+        <button onclick="deleteDownload('${safeEncId}', event)" style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#ef4444;font-size:${iconBtnFont};padding:${iconBtnPad};border-radius:8px;cursor:pointer;"><i class="fa-solid fa-trash-can"></i></button>`;
+    } else {
+      actionButtonsHtml = `
+        <button onclick="retryDownload('${safeEncId}', event)" style="background:rgba(239,68,68,0.2);border:1px solid rgba(239,68,68,0.4);color:#ef4444;font-size:${btnFont};font-weight:700;padding:${btnPad};border-radius:8px;cursor:pointer;display:flex;align-items:center;gap:6px;"><i class="fa-solid fa-rotate-right"></i><span>Retry</span></button>
+        <button onclick="deleteDownload('${safeEncId}', event)" style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#ef4444;font-size:${iconBtnFont};padding:${iconBtnPad};border-radius:8px;cursor:pointer;"><i class="fa-solid fa-trash-can"></i></button>`;
+    }
+
+    const clickAction = isReady ? `onclick="playDownloadedMedia('${safeEncId}')"` : (isQueued || isPaused ? `onclick="resumeDownload('${safeEncId}', event)"` : (isFailed ? `onclick="retryDownload('${safeEncId}', event)"` : ''));
+    const barColor = isFailed ? '#ef4444' : (isPaused || isQueued ? '#f59e0b' : (isReady ? '#22c55e' : '#00f2fe'));
+
+    return `
+    <div class="mb-dl-card" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:14px;padding:${isLarge ? '16px 20px' : '12px'};display:flex;align-items:center;gap:14px;margin-bottom:12px;">
+      <div class="mb-dl-card-thumb" ${clickAction} style="position:relative;width:${isLarge ? '95px' : '68px'};height:${isLarge ? '125px' : '86px'};border-radius:10px;overflow:hidden;flex-shrink:0;background:#171821;cursor:pointer;">
+        <img src="${escOta(item.poster || 'assets/fobs_logo.png')}" alt="${escOta(item.title)}" style="width:100%;height:100%;object-fit:cover;" onerror="this.onerror=null;this.src='assets/fobs_logo.png';">
+        <div style="position:absolute;inset:0;background:rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;color:#fff;font-size:${isLarge ? '22px' : '16px'};">
+          <i class="${isReady ? 'fa-solid fa-play' : (isQueued ? 'fa-solid fa-clock' : (isPaused ? 'fa-solid fa-pause' : (isFailed ? 'fa-solid fa-rotate-right' : 'fa-solid fa-cloud-arrow-down')))}"></i>
+        </div>
+      </div>
+      <div class="mb-dl-card-info" style="flex:1;min-width:0;">
+        <div style="font-size:${isLarge ? '18px' : '14px'};font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:5px;">${escOta(item.title)}</div>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:7px;flex-wrap:wrap;">
+          <span style="font-size:${isLarge ? '12px' : '10.5px'};font-weight:800;background:${qStyle.bg};color:${qStyle.color};border:${qStyle.border};padding:2px 8px;border-radius:5px;">${qStyle.pixel}</span>
+          ${epBadge}
+          <span style="font-size:${isLarge ? '13px' : '11px'};color:#8b95a5;">${escOta(item.date || 'Today')}${sizeInfo}</span>
+        </div>
+        <div id="dl_status_${safeEncId}" style="font-size:${isLarge ? '13.5px' : '11.5px'};color:${statusColor};display:flex;align-items:center;gap:6px;font-weight:600;">
+          <i class="${statusIcon}"></i><span>${statusText}</span>
+        </div>
+        <div style="width:100%;height:${isLarge ? '6px' : '4px'};background:rgba(255,255,255,0.1);border-radius:3px;margin-top:8px;overflow:hidden;">
+          <div id="dl_progress_${safeEncId}" style="width:${livePct}%;height:100%;background:${barColor};transition:width 0.3s ease;"></div>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-end;">
+        ${actionButtonsHtml}
+      </div>
+    </div>`;
+  }
 
   function renderFolderCardOta(group) {
     const items = group.sortedItems || group.items.map(x => x.item);
@@ -5625,8 +5793,10 @@
   }
 
   function installDlFolderOta() {
-    if (window._fobsNativeDlFolderSupport) return true;
+    if (window._fobsDlFolderInstallVer === '3.8.2') return true;
     if (typeof window.renderDownloadsList !== 'function') return false;
+    window._fobsDlFolderInstallVer = '3.8.2';
+    window._fobsNativeDlFolderSupport = true;
     injectDlFolderStyles();
 
     const getList = () => {
@@ -5634,10 +5804,16 @@
       try { return JSON.parse(localStorage.getItem('fobs_downloads') || '[]') || []; } catch (_) { return []; }
     };
 
-    const origRender = window.renderDownloadsList;
-    const origUpdateProg = window.updateDownloadProgress;
-    const origOpenView = window.openDownloadsView;
-    const origCloseView = window.closeDownloadsView;
+    window._fobsDlOrig = window._fobsDlOrig || {
+      render: window.renderDownloadsList,
+      updateProg: window.updateDownloadProgress,
+      openView: window.openDownloadsView,
+      closeView: window.closeDownloadsView
+    };
+    const origRender = window._fobsDlOrig.render;
+    const origUpdateProg = window._fobsDlOrig.updateProg;
+    const origOpenView = window._fobsDlOrig.openView;
+    const origCloseView = window._fobsDlOrig.closeView;
 
     window.openDownloadFolder = function (seriesKey) {
       window._openDownloadFolderKey = seriesKey || null;
@@ -5688,21 +5864,6 @@
       }
     };
 
-    const renderSingleUsingOrig = (item) => {
-      const container = document.getElementById('downloadsListContainer');
-      if (!container) return '';
-      const raw = localStorage.getItem('fobs_downloads');
-      try {
-        window._fobsUserDeletingDl = true;
-        localStorage.setItem('fobs_downloads', JSON.stringify([item]));
-        origRender.call(window);
-        return container.innerHTML;
-      } finally {
-        if (raw !== null) localStorage.setItem('fobs_downloads', raw);
-        window._fobsUserDeletingDl = false;
-      }
-    };
-
     window.renderDownloadsList = function () {
       const container = document.getElementById('downloadsListContainer');
       if (!container) return origRender.apply(this, arguments);
@@ -5724,14 +5885,21 @@
           const seasons = Array.from(new Set(sortedWrapped.map(x => x.season))).sort((a, b) => a - b);
           const activeSe = window._openDownloadFolderSeason || 'all';
           const visibleItems = activeSe === 'all' ? sortedWrapped.map(x => x.item) : sortedWrapped.filter(x => String(x.season) === String(activeSe)).map(x => x.item);
-          let sumBytes = 0;
-          sortedWrapped.forEach(x => { sumBytes += Number(x.item.totalBytes || x.item.receivedBytes || 0); });
-          const sizeStr = fmtBytesOta(sumBytes);
+          const st = computeFolderStatsOta(sortedWrapped.map(x => x.item));
+          const epIdList = sortedWrapped.map(x => String(x.item.id)).join('|');
+          const topCol = st.downloadingItem ? '#00f2fe' : (st.failedCount ? '#ef4444' : (st.readyCount === st.totalCount ? '#22c55e' : '#f59e0b'));
+          const topTxt = st.downloadingItem
+            ? `Downloading (${st.readyCount}/${st.totalCount}) • ${st.aggPct}%${st.sumTotal > 0 ? ` (${fmtBytesOta(st.sumReceived)} / ${fmtBytesOta(st.sumTotal)})` : ''}`
+            : (st.readyCount === st.totalCount ? `${st.readyCount} Episodes Ready (Offline)` : `${st.readyCount}/${st.totalCount} Ready • ${st.aggPct}% Total`);
           const headerBar = `
-            <div class="fobs-dl-folder-topbar">
+            <div class="fobs-dl-folder-topbar" data-folder-safekey="${activeGrp.safeKey}" data-folder-eps="${escOta(epIdList)}">
               <button type="button" onclick="closeDownloadFolder()" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.16);color:#fff;padding:7px 12px;border-radius:9px;font-size:12.5px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;"><i class="fa-solid fa-arrow-left"></i><span>Back</span></button>
               <div style="width:56px;height:34px;border-radius:6px;overflow:hidden;flex-shrink:0;border:1px solid rgba(255,255,255,0.14);"><img src="${escOta(activeGrp.backdrop || activeGrp.poster)}" alt="" style="width:100%;height:100%;object-fit:cover;"></div>
-              <div style="flex:1;min-width:0;"><div style="font-size:${isLarge ? '17px' : '14.5px'};font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escOta(activeGrp.seriesTitle)}</div><div style="font-size:11.5px;color:#94a3b8;">${sortedWrapped.length} Episodes${sizeStr ? ` • ${sizeStr}` : ''}</div></div>
+              <div style="flex:1;min-width:0;">
+                <div style="font-size:${isLarge ? '17px' : '14.5px'};font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escOta(activeGrp.seriesTitle)}</div>
+                <div id="dl_folder_status_${activeGrp.safeKey}" style="font-size:11.5px;color:${topCol};font-weight:700;"><span>${topTxt}</span></div>
+                ${st.readyCount < st.totalCount ? `<div style="width:100%;height:4px;background:rgba(255,255,255,0.1);border-radius:3px;margin-top:4px;overflow:hidden;"><div id="dl_folder_progress_${activeGrp.safeKey}" style="width:${Math.max(3, st.aggPct)}%;height:100%;background:${topCol};transition:width 0.3s ease;"></div></div>` : ''}
+              </div>
               <button type="button" class="fobs-dl-folder-del-btn" onclick="deleteDownloadFolder(decodeURIComponent('${encodeURIComponent(activeGrp.seriesKey)}'), event)" title="Delete Entire Folder"><i class="fa-solid fa-trash-can"></i></button>
             </div>`;
           const seasonPills = seasons.length > 1 ? `
@@ -5739,7 +5907,7 @@
               <button type="button" class="mb-dl-filter-pill ${activeSe === 'all' ? 'active' : ''}" onclick="filterDownloadFolderSeason('all')">All (${sortedWrapped.length})</button>
               ${seasons.map(sn => `<button type="button" class="mb-dl-filter-pill ${String(activeSe) === String(sn) ? 'active' : ''}" onclick="filterDownloadFolderSeason('${sn}')">Season ${sn} (${sortedWrapped.filter(x => x.season === sn).length})</button>`).join('')}
             </div>` : '';
-          container.innerHTML = headerBar + seasonPills + visibleItems.map(renderSingleUsingOrig).join('');
+          container.innerHTML = headerBar + seasonPills + visibleItems.map(it => renderEpisodeCardOta(it, isLarge)).join('');
           const countBadge = document.getElementById('mbDlCountBadge');
           if (countBadge) countBadge.textContent = `${downloads.length} Files • ${folderCount} ${folderCount === 1 ? 'Folder' : 'Folders'}`;
           const meDlCount = document.getElementById('meDownloadsCount');
@@ -5749,10 +5917,15 @@
       }
 
       if (folderCount === 0) {
-        return origRender.apply(this, arguments);
+        container.innerHTML = downloads.map(it => renderEpisodeCardOta(it, isLarge)).join('');
+        const countBadge = document.getElementById('mbDlCountBadge');
+        if (countBadge) countBadge.textContent = `${downloads.length} ${downloads.length === 1 ? 'File' : 'Files'}`;
+        const meDlCount = document.getElementById('meDownloadsCount');
+        if (meDlCount) meDlCount.innerText = downloads.length;
+        return;
       }
 
-      const htmlParts = entries.map(entry => entry.isFolder ? renderFolderCardOta(entry) : renderSingleUsingOrig(entry.item));
+      const htmlParts = entries.map(entry => entry.isFolder ? renderFolderCardOta(entry) : renderEpisodeCardOta(entry.item, isLarge));
       container.innerHTML = htmlParts.join('');
       const countBadge = document.getElementById('mbDlCountBadge');
       if (countBadge) countBadge.textContent = `${downloads.length} Files • ${folderCount} ${folderCount === 1 ? 'Folder' : 'Folders'}`;
@@ -5760,14 +5933,21 @@
       if (meDlCount) meDlCount.innerText = downloads.length;
     };
 
-    if (typeof origUpdateProg === 'function') {
-      window.updateDownloadProgress = function (id, percent, sizeText = '') {
-        origUpdateProg.apply(this, arguments);
-        if (typeof window._updateFolderProgressOta === 'function') {
-          window._updateFolderProgressOta(id);
-        }
-      };
-    }
+    window.updateDownloadProgress = function (id, percent, sizeText = '') {
+      if (typeof origUpdateProg === 'function' && origUpdateProg !== window.updateDownloadProgress) {
+        try { origUpdateProg.apply(this, arguments); } catch (_) {}
+      }
+      const bar = document.getElementById(`dl_progress_${id}`);
+      const txt = document.getElementById(`dl_status_${id}`);
+      if (bar) bar.style.width = `${Math.min(99, Math.max(1, Number(percent) || 1))}%`;
+      if (txt) {
+        txt.style.color = '#00f2fe';
+        txt.innerHTML = `<i class="fa-solid fa-spinner fa-spin" style="color:#00f2fe;margin-right:4px;"></i> <span>Downloading... ${percent}% ${sizeText ? `(${sizeText})` : ''}</span>`;
+      }
+      if (typeof window._updateFolderProgressOta === 'function') {
+        window._updateFolderProgressOta(id);
+      }
+    };
 
     if (typeof origOpenView === 'function') {
       window.openDownloadsView = function () {
