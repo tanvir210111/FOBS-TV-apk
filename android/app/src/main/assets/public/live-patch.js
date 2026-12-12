@@ -4576,6 +4576,8 @@
                 isHdhub: true,
                 hdhubImdb: hdhubMeta.imdb,
                 hdhubLang: hdhubMeta.lang || 'hi',
+                seriesTitle: media.title,
+                backdrop: media.backdrop || media.banner || media.cover || '',
                 quality: realQ,
                 resolution: targetResNum,
                 poster: epPoster,
@@ -4737,6 +4739,444 @@
     const _tm = setInterval(() => {
       _tries++;
       if (applyApkOtaHooks() || _tries >= 40) clearInterval(_tm);
+    }, 250);
+  }
+})();
+
+// Dynamic Landscape Series Folder Grouping for Downloads Page (OTA v3.7.4)
+(function () {
+  if (typeof window === 'undefined' || window._fobsDlFolderOtaV374) return;
+  window._fobsDlFolderOtaV374 = true;
+
+  function injectDlFolderStyles() {
+    if (typeof document === 'undefined' || document.getElementById('fobsDlFolderStyles')) return;
+    const st = document.createElement('style');
+    st.id = 'fobsDlFolderStyles';
+    st.textContent = `
+      .fobs-dl-folder-card {
+        grid-column: 1 / -1 !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+        display: flex !important;
+        align-items: center !important;
+        gap: 14px !important;
+        background: linear-gradient(135deg, rgba(0, 242, 254, 0.09), rgba(19, 24, 38, 0.92)) !important;
+        border: 1px solid rgba(0, 242, 254, 0.28) !important;
+        border-radius: 14px !important;
+        padding: 12px 14px !important;
+        margin-bottom: 12px !important;
+        cursor: pointer !important;
+        position: relative !important;
+        transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease !important;
+      }
+      .fobs-dl-folder-card:hover,
+      .fobs-dl-folder-card:focus-visible,
+      .fobs-dl-folder-card.tv-focused {
+        border-color: rgba(0, 242, 254, 0.65) !important;
+        background: linear-gradient(135deg, rgba(0, 242, 254, 0.15), rgba(22, 30, 48, 0.96)) !important;
+        transform: translateY(-1px) !important;
+        outline: none !important;
+      }
+      .fobs-dl-folder-thumb {
+        position: relative !important;
+        width: 124px !important;
+        height: 72px !important;
+        border-radius: 10px !important;
+        overflow: hidden !important;
+        flex-shrink: 0 !important;
+        background: #171b26 !important;
+        border: 1px solid rgba(255, 255, 255, 0.12) !important;
+      }
+      .fobs-dl-folder-thumb img { width: 100% !important; height: 100% !important; object-fit: cover !important; display: block !important; }
+      .fobs-dl-folder-ep-pill {
+        position: absolute !important; right: 5px !important; bottom: 5px !important;
+        background: rgba(8, 12, 22, 0.86) !important; color: #00f2fe !important;
+        border: 1px solid rgba(0, 242, 254, 0.45) !important; border-radius: 6px !important;
+        padding: 2px 6px !important; font-size: 10px !important; font-weight: 800 !important;
+        display: inline-flex !important; align-items: center !important; gap: 4px !important;
+      }
+      .fobs-dl-folder-info { flex: 1 !important; min-width: 0 !important; display: flex !important; flex-direction: column !important; gap: 5px !important; }
+      .fobs-dl-folder-title-row { display: flex !important; align-items: center !important; gap: 8px !important; flex-wrap: wrap !important; }
+      .fobs-dl-folder-title { font-size: 15px !important; font-weight: 800 !important; color: #fff !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; max-width: 100% !important; }
+      .fobs-dl-folder-tag { font-size: 10px !important; font-weight: 800 !important; background: rgba(0, 242, 254, 0.14) !important; color: #00f2fe !important; border: 1px solid rgba(0, 242, 254, 0.35) !important; padding: 2px 7px !important; border-radius: 5px !important; flex-shrink: 0 !important; }
+      .fobs-dl-folder-meta { font-size: 11.5px !important; color: #94a3b8 !important; display: flex !important; align-items: center !important; gap: 8px !important; flex-wrap: wrap !important; }
+      .fobs-dl-folder-actions { display: flex !important; align-items: center !important; gap: 8px !important; flex-shrink: 0 !important; }
+      .fobs-dl-folder-open-btn { background: rgba(0, 242, 254, 0.16) !important; border: 1px solid rgba(0, 242, 254, 0.42) !important; color: #00f2fe !important; font-size: 12px !important; font-weight: 700 !important; padding: 8px 12px !important; border-radius: 9px !important; cursor: pointer !important; display: inline-flex !important; align-items: center !important; gap: 6px !important; }
+      .fobs-dl-folder-del-btn { background: rgba(255, 255, 255, 0.06) !important; border: 1px solid rgba(255, 255, 255, 0.12) !important; color: #ef4444 !important; font-size: 12px !important; padding: 8px 10px !important; border-radius: 9px !important; cursor: pointer !important; }
+      .fobs-dl-folder-topbar { grid-column: 1 / -1 !important; width: 100% !important; box-sizing: border-box !important; display: flex !important; align-items: center !important; gap: 12px !important; flex-wrap: wrap !important; background: rgba(0, 242, 254, 0.08) !important; border: 1px solid rgba(0, 242, 254, 0.25) !important; border-radius: 12px !important; padding: 10px 14px !important; margin-bottom: 14px !important; }
+      .fobs-dl-season-pills { grid-column: 1 / -1 !important; display: flex !important; align-items: center !important; gap: 8px !important; flex-wrap: wrap !important; margin-bottom: 12px !important; }
+      @media (min-width: 768px) {
+        .fobs-dl-folder-card { padding: 16px 22px !important; gap: 20px !important; border-radius: 18px !important; }
+        .fobs-dl-folder-thumb { width: 176px !important; height: 99px !important; border-radius: 12px !important; }
+        .fobs-dl-folder-title { font-size: 19px !important; }
+        .fobs-dl-folder-meta { font-size: 13.5px !important; }
+        .fobs-dl-folder-open-btn { font-size: 13.5px !important; padding: 10px 16px !important; }
+        .fobs-dl-folder-del-btn { font-size: 13.5px !important; padding: 10px 13px !important; }
+      }
+    `;
+    (document.head || document.documentElement).appendChild(st);
+  }
+
+  function escOta(s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function safeIdOta(s) { return String(s || '').replace(/[^a-zA-Z0-9_-]/g, '_'); }
+  function cleanTitleOta(t) {
+    return String(t || '')
+      .replace(/\s*[-–:]\s*S\d+\s*(?:Ep|Episode)?\s*\d+.*$/i, '')
+      .replace(/\s*[-–:]\s*(?:Ep|Episode)\.?\s*\d+.*$/i, '')
+      .replace(/\s+S\d+\s*[-–]\s*Episode\s*\d+.*$/i, '')
+      .trim() || String(t || 'Series');
+  }
+  function fmtBytesOta(bytes) {
+    if (!bytes || bytes <= 0) return '';
+    const mb = bytes / (1024 * 1024);
+    return mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${Math.round(mb)} MB`;
+  }
+
+  function getSeriesMetaOta(item) {
+    if (!item) return null;
+    const opt = item.options || {};
+    const mId = String(item.mediaId || opt.mediaId || '');
+    const titleStr = String(item.title || '');
+    const isSer = Boolean(
+      item.isSeries || opt.isSeries || item.season || item.episode || opt.season || opt.episode ||
+      /^(?:mb|hdhub|kmdl)-s-/i.test(mId) ||
+      /(?:^|\s|[-–:])(?:S\d+\s*Ep?\s*\d+|Ep(?:isode)?\.?\s*\d+)\b/i.test(titleStr)
+    );
+    if (!isSer) return null;
+
+    let matched = null;
+    try {
+      const list = window.appState?.content?.series || [];
+      matched = list.find(s =>
+        (mId && String(s.id) === mId) ||
+        (opt.hdhubImdb && s.imdbId && String(s.imdbId).toLowerCase() === String(opt.hdhubImdb).toLowerCase()) ||
+        (opt.subjectId && s.subjectId && String(s.subjectId) === String(opt.subjectId))
+      ) || null;
+    } catch (_) {}
+
+    const seriesTitle = opt.seriesTitle || matched?.title || cleanTitleOta(titleStr);
+    const seriesKey = mId ||
+      (opt.hdhubImdb ? `imdb:${String(opt.hdhubImdb).toLowerCase()}` : '') ||
+      (opt.subjectId ? `mb:${opt.subjectId}` : '') ||
+      `title:${seriesTitle.toLowerCase()}`;
+    const seM = titleStr.match(/\bS(\d+)\b/i);
+    const epM = titleStr.match(/(?:ep(?:isode)?\.?\s*|e)(\d+)/i);
+    return {
+      seriesKey,
+      safeKey: safeIdOta(seriesKey),
+      seriesTitle,
+      backdrop: opt.backdrop || matched?.backdrop || matched?.banner || item.poster || matched?.poster || 'assets/fobs_logo.png',
+      poster: matched?.poster || item.poster || 'assets/fobs_logo.png',
+      season: parseInt(item.season || opt.season || (seM ? seM[1] : 1), 10) || 1,
+      episode: parseInt(item.episode || opt.episode || (epM ? epM[1] : 0), 10) || 0
+    };
+  }
+
+  function groupDownloadsOta(downloads) {
+    const groupsMap = new Map();
+    downloads.forEach((item, idx) => {
+      const meta = getSeriesMetaOta(item);
+      if (!meta) return;
+      if (!groupsMap.has(meta.seriesKey)) {
+        groupsMap.set(meta.seriesKey, {
+          isFolder: true, seriesKey: meta.seriesKey, safeKey: meta.safeKey,
+          seriesTitle: meta.seriesTitle, backdrop: meta.backdrop, poster: meta.poster,
+          items: [], firstIndex: idx
+        });
+      }
+      const g = groupsMap.get(meta.seriesKey);
+      if ((!g.backdrop || g.backdrop === 'assets/fobs_logo.png') && meta.backdrop) g.backdrop = meta.backdrop;
+      g.items.push({ item, season: meta.season, episode: meta.episode });
+    });
+
+    const emitted = new Set();
+    const entries = [];
+    downloads.forEach(item => {
+      const meta = getSeriesMetaOta(item);
+      if (meta && groupsMap.has(meta.seriesKey)) {
+        const g = groupsMap.get(meta.seriesKey);
+        if (g.items.length > 1) {
+          if (!emitted.has(meta.seriesKey)) {
+            emitted.add(meta.seriesKey);
+            g.sortedItems = [...g.items].sort((a, b) => ((a.season * 10000) + a.episode) - ((b.season * 10000) + b.episode)).map(x => x.item);
+            entries.push(g);
+          }
+          return;
+        }
+      }
+      entries.push({ isFolder: false, item });
+    });
+    return { entries, groupsMap };
+  }
+
+  function renderFolderCardOta(group) {
+    const items = group.sortedItems || group.items.map(x => x.item);
+    let readyCount = 0, queuedCount = 0, pausedCount = 0, failedCount = 0, downloadingItem = null, sumBytes = 0, sumPct = 0;
+    const epAttrs = [];
+    items.forEach(it => {
+      const isP = it.status === 'paused' || !!it.paused;
+      const isF = it.status === 'failed' || !!it.failed;
+      const isQ = it.status === 'queued';
+      const isR = !isP && !isF && !isQ && (it.status === 'Ready (Offline)' || (it.progress === 100 && it.downloaded === true));
+      if (isR) { readyCount++; sumPct += 100; }
+      else if (isQ) queuedCount++;
+      else if (isP) { pausedCount++; sumPct += (Number(it.progress) || 0); }
+      else if (isF) failedCount++;
+      else { if (!downloadingItem) downloadingItem = it; sumPct += (Number(it.progress) || 5); }
+      const b = Number(it.totalBytes || it.receivedBytes || 0);
+      if (b > 0) sumBytes += b;
+      const seN = it.season || it.options?.season || 1;
+      const epN = it.episode || it.options?.episode || '';
+      epAttrs.push(`data-ep-label-${safeIdOta(it.id)}="${escOta(epN ? `S${seN} Ep ${epN}` : 'Ep')}"`);
+    });
+    const avgPct = items.length ? Math.round(sumPct / items.length) : 0;
+    const sizeLabel = fmtBytesOta(sumBytes);
+    const parts = [];
+    if (readyCount > 0) parts.push(`${readyCount} Ready`);
+    if (downloadingItem) parts.push('1 Downloading');
+    if (queuedCount > 0) parts.push(`${queuedCount} Queued`);
+    if (pausedCount > 0) parts.push(`${pausedCount} Paused`);
+    if (failedCount > 0) parts.push(`${failedCount} Failed`);
+
+    let statusColor = '#22c55e', statusIcon = 'fa-solid fa-circle-check', statusText = `${readyCount} Episodes Ready (Offline)`;
+    if (downloadingItem) {
+      statusColor = '#00f2fe'; statusIcon = 'fa-solid fa-spinner fa-spin';
+      const dSe = downloadingItem.season || downloadingItem.options?.season || 1;
+      const dEp = downloadingItem.episode || downloadingItem.options?.episode || '';
+      statusText = `Downloading ${dEp ? `S${dSe} Ep ${dEp}` : ''} • ${downloadingItem.progress || 1}%`;
+    } else if (queuedCount > 0) {
+      statusColor = '#f59e0b'; statusIcon = 'fa-solid fa-clock';
+      statusText = `${readyCount}/${items.length} Ready • ${queuedCount} Waiting in Queue`;
+    } else if (pausedCount > 0) {
+      statusColor = '#f59e0b'; statusIcon = 'fa-solid fa-circle-pause';
+      statusText = `${readyCount}/${items.length} Ready • ${pausedCount} Paused`;
+    } else if (failedCount > 0) {
+      statusColor = '#ef4444'; statusIcon = 'fa-solid fa-triangle-exclamation';
+      statusText = `${readyCount}/${items.length} Ready • ${failedCount} Failed`;
+    }
+
+    const encKey = encodeURIComponent(group.seriesKey);
+    const epIdList = items.map(it => String(it.id)).join('|');
+    const thumbUrl = group.backdrop || group.poster || 'assets/fobs_logo.png';
+    const showBar = !!(downloadingItem || queuedCount > 0 || pausedCount > 0 || failedCount > 0);
+    return `
+      <div class="fobs-dl-folder-card" tabindex="0" data-tv-focusable="true"
+           data-folder-key="${escOta(group.seriesKey)}" data-folder-safekey="${group.safeKey}" data-folder-eps="${escOta(epIdList)}"
+           ${epAttrs.join(' ')}
+           onclick="openDownloadFolder(decodeURIComponent('${encKey}'))"
+           onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDownloadFolder(decodeURIComponent('${encKey}'));}">
+        <div class="fobs-dl-folder-thumb">
+          <img src="${escOta(thumbUrl)}" alt="${escOta(group.seriesTitle)}" onerror="this.onerror=null; this.src='${escOta(group.poster || 'assets/fobs_logo.png')}';">
+          <span class="fobs-dl-folder-ep-pill"><i class="fa-solid fa-folder-open"></i> ${items.length} EP</span>
+        </div>
+        <div class="fobs-dl-folder-info">
+          <div class="fobs-dl-folder-title-row">
+            <div class="fobs-dl-folder-title">${escOta(group.seriesTitle)}</div>
+            <span class="fobs-dl-folder-tag">SERIES FOLDER</span>
+          </div>
+          <div class="fobs-dl-folder-meta">
+            <span>${parts.join(' • ') || `${items.length} Episodes`}</span>
+            ${sizeLabel ? `<span>• ${sizeLabel}</span>` : ''}
+          </div>
+          <div id="dl_folder_status_${group.safeKey}" style="font-size: 12px; color: ${statusColor}; display: flex; align-items: center; gap: 6px; font-weight: 700;">
+            <i class="${statusIcon}"></i><span>${statusText}</span>
+          </div>
+          ${showBar ? `<div style="width:100%;height:5px;background:rgba(255,255,255,0.1);border-radius:3px;margin-top:3px;overflow:hidden;"><div id="dl_folder_progress_${group.safeKey}" style="width:${Math.max(4, avgPct)}%;height:100%;background:${failedCount && !downloadingItem ? '#ef4444' : (downloadingItem ? '#00f2fe' : '#f59e0b')};transition:width 0.3s ease;"></div></div>` : ''}
+        </div>
+        <div class="fobs-dl-folder-actions" onclick="event.stopPropagation()">
+          <button type="button" class="fobs-dl-folder-open-btn" onclick="openDownloadFolder(decodeURIComponent('${encKey}'))"><span>Open</span><i class="fa-solid fa-chevron-right"></i></button>
+          <button type="button" class="fobs-dl-folder-del-btn" onclick="deleteDownloadFolder(decodeURIComponent('${encKey}'), event)" title="Delete Series Folder"><i class="fa-solid fa-trash-can"></i></button>
+        </div>
+      </div>`;
+  }
+
+  function installDlFolderOta() {
+    if (window._fobsNativeDlFolderSupport) return true;
+    if (typeof window.renderDownloadsList !== 'function') return false;
+    injectDlFolderStyles();
+
+    const getList = () => {
+      if (typeof window.getStoredDownloadsList === 'function') return window.getStoredDownloadsList();
+      try { return JSON.parse(localStorage.getItem('fobs_downloads') || '[]') || []; } catch (_) { return []; }
+    };
+
+    const origRender = window.renderDownloadsList;
+    const origUpdateProg = window.updateDownloadProgress;
+    const origOpenView = window.openDownloadsView;
+    const origCloseView = window.closeDownloadsView;
+
+    window.openDownloadFolder = function (seriesKey) {
+      window._openDownloadFolderKey = seriesKey || null;
+      window._openDownloadFolderSeason = 'all';
+      window.renderDownloadsList();
+      const body = document.querySelector('#downloadsOverlay .mb-dl-page-body');
+      if (body) body.scrollTop = 0;
+    };
+    window.closeDownloadFolder = function () {
+      window._openDownloadFolderKey = null;
+      window._openDownloadFolderSeason = 'all';
+      window.renderDownloadsList();
+    };
+    window.filterDownloadFolderSeason = function (seasonVal) {
+      window._openDownloadFolderSeason = seasonVal;
+      window.renderDownloadsList();
+    };
+    window.deleteDownloadFolder = async function (seriesKey, e) {
+      if (e) e.stopPropagation();
+      const downloads = getList();
+      const { groupsMap } = groupDownloadsOta(downloads);
+      const grp = groupsMap.get(seriesKey);
+      if (!grp || !grp.items.length) return;
+      const targetItems = grp.items.map(x => x.item);
+      if (!confirm(`"${grp.seriesTitle}" ফোল্ডারের সব ${targetItems.length} টি এপিসোড ডিলিট করতে চান?`)) return;
+      const targetIds = new Set(targetItems.map(it => it.id));
+      for (const it of targetItems) {
+        if (window.activeDownloadTasks && window.activeDownloadTasks[it.id]) {
+          window.activeDownloadTasks[it.id].isPaused = true;
+          try { if (window.activeDownloadTasks[it.id].controller) window.activeDownloadTasks[it.id].controller.abort(); } catch (_) {}
+          delete window.activeDownloadTasks[it.id];
+        }
+        if (window.AndroidApp && typeof window.AndroidApp.deleteNativeDownload === 'function') {
+          try { window.AndroidApp.deleteNativeDownload(it.id); } catch (_) {}
+        }
+        if (typeof window.removeOfflineMedia === 'function') {
+          try { await window.removeOfflineMedia(it.id); await window.removeOfflineMedia('temp_' + it.id); } catch (_) {}
+        }
+      }
+      try {
+        localStorage.setItem('fobs_downloads', JSON.stringify(downloads.filter(d => d && !targetIds.has(d.id))));
+      } catch (_) {}
+      if (window._openDownloadFolderKey === seriesKey) window._openDownloadFolderKey = null;
+      window.renderDownloadsList();
+      if (typeof window.showToast === 'function') window.showToast(`"${grp.seriesTitle}" ফোল্ডার ডিলিট করা হয়েছে`);
+      if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.processNext === 'function') {
+        setTimeout(() => window.fobsDownloadQueue.processNext(), 400);
+      }
+    };
+
+    const renderSingleUsingOrig = (item) => {
+      const container = document.getElementById('downloadsListContainer');
+      if (!container) return '';
+      const raw = localStorage.getItem('fobs_downloads');
+      try {
+        window._fobsUserDeletingDl = true;
+        localStorage.setItem('fobs_downloads', JSON.stringify([item]));
+        origRender.call(window);
+        return container.innerHTML;
+      } finally {
+        if (raw !== null) localStorage.setItem('fobs_downloads', raw);
+        window._fobsUserDeletingDl = false;
+      }
+    };
+
+    window.renderDownloadsList = function () {
+      const container = document.getElementById('downloadsListContainer');
+      if (!container) return origRender.apply(this, arguments);
+      const downloads = getList();
+      if (downloads.length === 0) {
+        window._openDownloadFolderKey = null;
+        return origRender.apply(this, arguments);
+      }
+      const { entries, groupsMap } = groupDownloadsOta(downloads);
+      const folderCount = Array.from(groupsMap.values()).filter(g => g.items.length > 1).length;
+      const isLarge = window.innerWidth >= 768;
+
+      if (window._openDownloadFolderKey) {
+        const activeGrp = groupsMap.get(window._openDownloadFolderKey);
+        if (!activeGrp || activeGrp.items.length <= 1) {
+          window._openDownloadFolderKey = null;
+        } else {
+          const sortedWrapped = [...activeGrp.items].sort((a, b) => ((a.season * 10000) + a.episode) - ((b.season * 10000) + b.episode));
+          const seasons = Array.from(new Set(sortedWrapped.map(x => x.season))).sort((a, b) => a - b);
+          const activeSe = window._openDownloadFolderSeason || 'all';
+          const visibleItems = activeSe === 'all' ? sortedWrapped.map(x => x.item) : sortedWrapped.filter(x => String(x.season) === String(activeSe)).map(x => x.item);
+          let sumBytes = 0;
+          sortedWrapped.forEach(x => { sumBytes += Number(x.item.totalBytes || x.item.receivedBytes || 0); });
+          const sizeStr = fmtBytesOta(sumBytes);
+          const headerBar = `
+            <div class="fobs-dl-folder-topbar">
+              <button type="button" onclick="closeDownloadFolder()" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.16);color:#fff;padding:7px 12px;border-radius:9px;font-size:12.5px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;"><i class="fa-solid fa-arrow-left"></i><span>Back</span></button>
+              <div style="width:56px;height:34px;border-radius:6px;overflow:hidden;flex-shrink:0;border:1px solid rgba(255,255,255,0.14);"><img src="${escOta(activeGrp.backdrop || activeGrp.poster)}" alt="" style="width:100%;height:100%;object-fit:cover;"></div>
+              <div style="flex:1;min-width:0;"><div style="font-size:${isLarge ? '17px' : '14.5px'};font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escOta(activeGrp.seriesTitle)}</div><div style="font-size:11.5px;color:#94a3b8;">${sortedWrapped.length} Episodes${sizeStr ? ` • ${sizeStr}` : ''}</div></div>
+              <button type="button" class="fobs-dl-folder-del-btn" onclick="deleteDownloadFolder(decodeURIComponent('${encodeURIComponent(activeGrp.seriesKey)}'), event)" title="Delete Entire Folder"><i class="fa-solid fa-trash-can"></i></button>
+            </div>`;
+          const seasonPills = seasons.length > 1 ? `
+            <div class="fobs-dl-season-pills">
+              <button type="button" class="mb-dl-filter-pill ${activeSe === 'all' ? 'active' : ''}" onclick="filterDownloadFolderSeason('all')">All (${sortedWrapped.length})</button>
+              ${seasons.map(sn => `<button type="button" class="mb-dl-filter-pill ${String(activeSe) === String(sn) ? 'active' : ''}" onclick="filterDownloadFolderSeason('${sn}')">Season ${sn} (${sortedWrapped.filter(x => x.season === sn).length})</button>`).join('')}
+            </div>` : '';
+          container.innerHTML = headerBar + seasonPills + visibleItems.map(renderSingleUsingOrig).join('');
+          const countBadge = document.getElementById('mbDlCountBadge');
+          if (countBadge) countBadge.textContent = `${downloads.length} Files • ${folderCount} ${folderCount === 1 ? 'Folder' : 'Folders'}`;
+          const meDlCount = document.getElementById('meDownloadsCount');
+          if (meDlCount) meDlCount.innerText = downloads.length;
+          return;
+        }
+      }
+
+      if (folderCount === 0) {
+        return origRender.apply(this, arguments);
+      }
+
+      const htmlParts = entries.map(entry => entry.isFolder ? renderFolderCardOta(entry) : renderSingleUsingOrig(entry.item));
+      container.innerHTML = htmlParts.join('');
+      const countBadge = document.getElementById('mbDlCountBadge');
+      if (countBadge) countBadge.textContent = `${downloads.length} Files • ${folderCount} ${folderCount === 1 ? 'Folder' : 'Folders'}`;
+      const meDlCount = document.getElementById('meDownloadsCount');
+      if (meDlCount) meDlCount.innerText = downloads.length;
+    };
+
+    if (typeof origUpdateProg === 'function') {
+      window.updateDownloadProgress = function (id, percent, sizeText = '') {
+        origUpdateProg.apply(this, arguments);
+        try {
+          const cards = document.querySelectorAll('.fobs-dl-folder-card[data-folder-eps]');
+          for (let i = 0; i < cards.length; i++) {
+            const card = cards[i];
+            if ((card.getAttribute('data-folder-eps') || '').split('|').includes(String(id))) {
+              const sk = card.getAttribute('data-folder-safekey');
+              const fBar = sk ? document.getElementById(`dl_folder_progress_${sk}`) : null;
+              const fTxt = sk ? document.getElementById(`dl_folder_status_${sk}`) : null;
+              if (fBar) { fBar.style.width = `${Math.max(5, percent)}%`; fBar.style.background = '#00f2fe'; }
+              if (fTxt) {
+                const epLabel = card.getAttribute(`data-ep-label-${safeIdOta(id)}`) || 'Episode';
+                fTxt.style.color = '#00f2fe';
+                fTxt.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>Downloading ${epLabel} • ${percent}% ${sizeText ? `(${sizeText})` : ''}</span>`;
+              }
+              break;
+            }
+          }
+        } catch (_) {}
+      };
+    }
+
+    if (typeof origOpenView === 'function') {
+      window.openDownloadsView = function () {
+        window._openDownloadFolderKey = null;
+        window._openDownloadFolderSeason = 'all';
+        return origOpenView.apply(this, arguments);
+      };
+    }
+    if (typeof origCloseView === 'function') {
+      window.closeDownloadsView = function (e) {
+        if (window._openDownloadFolderKey && e && e.target && e.target.closest && e.target.closest('.mb-page-back-btn')) {
+          window.closeDownloadFolder();
+          return;
+        }
+        return origCloseView.apply(this, arguments);
+      };
+    }
+    return true;
+  }
+
+  if (!installDlFolderOta()) {
+    if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', installDlFolderOta);
+    let _fTries = 0;
+    const _fTm = setInterval(() => {
+      _fTries++;
+      if (installDlFolderOta() || _fTries >= 40) clearInterval(_fTm);
     }, 250);
   }
 })();

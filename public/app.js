@@ -13573,6 +13573,8 @@ function confirmBatchDownload() {
           quality: currentDownloadQuality,
           resolution: targetResNum,
           poster: epPoster,
+          backdrop: media.backdrop || media.banner || media.cover || '',
+          seriesTitle: media.title,
           mediaId: media.id,
           season: seNum,
           episode: epNum,
@@ -13650,6 +13652,28 @@ function updateDownloadProgress(id, percent, sizeText = '') {
     text.innerHTML = `<i class="fa-solid fa-spinner fa-spin" style="color: #00f2fe; margin-right: 4px;"></i> <span>Downloading... ${percent}% ${sizeText ? `(${sizeText})` : ''}</span>`;
     text.style.color = '#00f2fe';
   }
+  try {
+    const folderCards = document.querySelectorAll('.fobs-dl-folder-card[data-folder-eps]');
+    for (let i = 0; i < folderCards.length; i++) {
+      const card = folderCards[i];
+      const epIds = (card.getAttribute('data-folder-eps') || '').split('|');
+      if (epIds.includes(String(id))) {
+        const safeKey = card.getAttribute('data-folder-safekey');
+        const fBar = safeKey ? document.getElementById(`dl_folder_progress_${safeKey}`) : null;
+        const fTxt = safeKey ? document.getElementById(`dl_folder_status_${safeKey}`) : null;
+        if (fBar) {
+          fBar.style.width = `${Math.max(5, percent)}%`;
+          fBar.style.background = '#00f2fe';
+        }
+        if (fTxt) {
+          const epLabel = card.getAttribute(`data-ep-label-${String(id).replace(/[^a-zA-Z0-9_-]/g, '_')}`) || 'Episode';
+          fTxt.style.color = '#00f2fe';
+          fTxt.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>Downloading ${epLabel} • ${percent}% ${sizeText ? `(${sizeText})` : ''}</span>`;
+        }
+        break;
+      }
+    }
+  } catch (_) {}
 }
 
 async function downloadMedia(url, title, options = {}, resumeExistingId = null) {
@@ -15108,14 +15132,440 @@ window.onNativeDownloadDeleted = function(id) {
 };
 
 // Downloads View Management
+function escapeDlHtml(str) {
+  return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function makeDlSafeKey(str) {
+  return String(str || '').replace(/[^a-zA-Z0-9_-]/g, '_');
+}
+
+function cleanDlEpisodeSuffix(rawTitle) {
+  return String(rawTitle || '')
+    .replace(/\s*[-–:]\s*S\d+\s*(?:Ep|Episode)?\s*\d+.*$/i, '')
+    .replace(/\s*[-–:]\s*(?:Ep|Episode)\.?\s*\d+.*$/i, '')
+    .replace(/\s+S\d+\s*[-–]\s*Episode\s*\d+.*$/i, '')
+    .trim() || String(rawTitle || 'Series');
+}
+
+function extractDlSeriesMeta(item) {
+  if (!item) return null;
+  const opt = item.options || {};
+  const mId = String(item.mediaId || opt.mediaId || '');
+  const titleStr = String(item.title || '');
+  const isSeriesItem = Boolean(
+    item.isSeries || opt.isSeries || item.season || item.episode || opt.season || opt.episode ||
+    /^(?:mb|hdhub|kmdl)-s-/i.test(mId) ||
+    /(?:^|\s|[-–:])(?:S\d+\s*Ep?\s*\d+|Ep(?:isode)?\.?\s*\d+)\b/i.test(titleStr)
+  );
+  if (!isSeriesItem) return null;
+
+  let matchedSeries = null;
+  try {
+    const catalogSeries = (typeof appState !== 'undefined' && appState?.content?.series) || [];
+    if (catalogSeries.length) {
+      matchedSeries = catalogSeries.find(s =>
+        (mId && String(s.id) === mId) ||
+        (opt.hdhubImdb && s.imdbId && String(s.imdbId).toLowerCase() === String(opt.hdhubImdb).toLowerCase()) ||
+        (opt.subjectId && s.subjectId && String(s.subjectId) === String(opt.subjectId))
+      ) || null;
+    }
+  } catch (_) {}
+
+  const seriesTitle = opt.seriesTitle || matchedSeries?.title || cleanDlEpisodeSuffix(titleStr);
+  const seriesKey = mId ||
+    (opt.hdhubImdb ? `imdb:${String(opt.hdhubImdb).toLowerCase()}` : '') ||
+    (opt.subjectId ? `mb:${opt.subjectId}` : '') ||
+    `title:${seriesTitle.toLowerCase()}`;
+
+  const seMatch = titleStr.match(/\bS(\d+)\b/i);
+  const epMatch = titleStr.match(/(?:ep(?:isode)?\.?\s*|e)(\d+)/i);
+  const season = parseInt(item.season || opt.season || (seMatch ? seMatch[1] : 1), 10) || 1;
+  const episode = parseInt(item.episode || opt.episode || (epMatch ? epMatch[1] : 0), 10) || 0;
+
+  return {
+    seriesKey,
+    safeKey: makeDlSafeKey(seriesKey),
+    seriesTitle,
+    backdrop: opt.backdrop || matchedSeries?.backdrop || matchedSeries?.banner || item.poster || matchedSeries?.poster || 'assets/fobs_logo.png',
+    poster: matchedSeries?.poster || item.poster || 'assets/fobs_logo.png',
+    season,
+    episode
+  };
+}
+
+function buildDownloadsGroupedView(downloads) {
+  const groupsMap = new Map();
+  for (let i = 0; i < downloads.length; i++) {
+    const item = downloads[i];
+    const meta = extractDlSeriesMeta(item);
+    if (!meta) continue;
+    if (!groupsMap.has(meta.seriesKey)) {
+      groupsMap.set(meta.seriesKey, {
+        isFolder: true,
+        seriesKey: meta.seriesKey,
+        safeKey: meta.safeKey,
+        seriesTitle: meta.seriesTitle,
+        backdrop: meta.backdrop,
+        poster: meta.poster,
+        items: [],
+        firstIndex: i
+      });
+    }
+    const g = groupsMap.get(meta.seriesKey);
+    if ((!g.backdrop || g.backdrop === 'assets/fobs_logo.png') && meta.backdrop) g.backdrop = meta.backdrop;
+    if ((!g.poster || g.poster === 'assets/fobs_logo.png') && meta.poster) g.poster = meta.poster;
+    g.items.push({ item, season: meta.season, episode: meta.episode });
+  }
+
+  const emittedFolders = new Set();
+  const entries = [];
+  for (let i = 0; i < downloads.length; i++) {
+    const item = downloads[i];
+    const meta = extractDlSeriesMeta(item);
+    if (meta && groupsMap.has(meta.seriesKey)) {
+      const grp = groupsMap.get(meta.seriesKey);
+      if (grp.items.length > 1) {
+        if (!emittedFolders.has(meta.seriesKey)) {
+          emittedFolders.add(meta.seriesKey);
+          grp.sortedItems = [...grp.items].sort((a, b) => ((a.season * 10000) + a.episode) - ((b.season * 10000) + b.episode)).map(x => x.item);
+          entries.push(grp);
+        }
+        continue;
+      }
+    }
+    entries.push({ isFolder: false, item });
+  }
+  return { entries, groupsMap };
+}
+
+function formatDlFolderBytes(bytes) {
+  if (!bytes || bytes <= 0) return '';
+  const mb = bytes / (1024 * 1024);
+  return mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${Math.round(mb)} MB`;
+}
+
+function renderDownloadCardHtml(item, isLarge) {
+  const isPaused = item.status === 'paused' || !!item.paused;
+  const isFailed = item.status === 'failed' || !!item.failed;
+  const isQueued = item.status === 'queued';
+  const isReady = !isPaused && !isFailed && !isQueued && (item.status === 'Ready (Offline)' || (item.progress === 100 && item.downloaded === true));
+  const isDownloading = !isReady && !isPaused && !isFailed && !isQueued;
+
+  let statusColor = '#00f2fe';
+  let statusIcon = 'fa-solid fa-spinner fa-spin';
+  let statusText = item.statusText || 'Downloading...';
+
+  if (isReady) {
+    statusColor = '#22c55e';
+    statusIcon = 'fa-solid fa-circle-check';
+    statusText = 'Ready (Offline)';
+  } else if (isQueued) {
+    statusColor = '#f59e0b';
+    statusIcon = 'fa-solid fa-clock';
+    statusText = item.statusText || 'Waiting in Queue (লাইনে অপেক্ষমাণ)';
+  } else if (isPaused) {
+    statusColor = '#f59e0b';
+    statusIcon = 'fa-solid fa-circle-pause';
+    statusText = item.statusText || `Paused (${item.progress || 0}%)`;
+  } else if (isFailed) {
+    statusColor = '#ef4444';
+    statusIcon = 'fa-solid fa-triangle-exclamation';
+    statusText = item.statusText || 'Download Failed • Tap Retry';
+  }
+
+  const sizeInfo = item.sizeText ? ` • ${item.sizeText}` : '';
+  const qStyle = (typeof getQualityBadgeStyle === 'function') ? getQualityBadgeStyle(item.quality || '480P') : { pixel: item.quality || '480P', bg: 'rgba(0,242,254,0.15)', color: '#00f2fe', border: '1px solid rgba(0,242,254,0.4)' };
+  let epNum = item.episode || item.options?.episode;
+  const seNum = item.season || item.options?.season;
+  if (!epNum && item.title) {
+    const match = item.title.match(/(?:ep(?:isode)?\.?\s*|e)(\d+)/i);
+    if (match) epNum = parseInt(match[1], 10);
+  }
+  const epLabelText = (seNum && epNum) ? `S${seNum} Ep ${epNum}` : `Ep ${epNum || 1}`;
+  const epBadge = (item.isSeries || epNum) ? `<span style="font-size: ${isLarge ? '12px' : '10.5px'}; font-weight: 700; background: rgba(168, 85, 247, 0.18); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.5); padding: 2px 8px; border-radius: 5px;">${epLabelText}</span>` : '';
+
+  const btnPad = isLarge ? '9px 16px' : '7px 12px';
+  const btnFont = isLarge ? '13.5px' : '12px';
+  const iconBtnPad = isLarge ? '9px 12px' : '6px 8px';
+  const iconBtnFont = isLarge ? '13px' : '11px';
+
+  let actionButtonsHtml = '';
+  if (isReady) {
+    actionButtonsHtml = `
+      <button onclick="playDownloadedMedia('${item.id}')" style="background: rgba(0, 210, 106, 0.2); border: 1px solid rgba(0, 210, 106, 0.4); color: #00d26a; font-size: ${btnFont}; font-weight: 700; padding: ${btnPad}; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 6px;" title="Play Offline">
+        <i class="fa-solid fa-play"></i>
+        <span>Play</span>
+      </button>
+      <button onclick="deleteDownload('${item.id}', event)" style="background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ef4444; font-size: ${iconBtnFont}; padding: ${iconBtnPad}; border-radius: 8px; cursor: pointer;" title="Remove">
+        <i class="fa-solid fa-trash-can"></i>
+      </button>
+    `;
+  } else if (isQueued) {
+    actionButtonsHtml = `
+      <button onclick="resumeDownload('${item.id}', event)" style="background: rgba(0, 242, 254, 0.2); border: 1px solid rgba(0, 242, 254, 0.4); color: #00f2fe; font-size: ${btnFont}; font-weight: 700; padding: ${btnPad}; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 6px;" title="Start Now">
+        <i class="fa-solid fa-bolt"></i>
+        <span>Start</span>
+      </button>
+      <button onclick="deleteDownload('${item.id}', event)" style="background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ef4444; font-size: ${iconBtnFont}; padding: ${iconBtnPad}; border-radius: 8px; cursor: pointer;" title="Cancel">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    `;
+  } else if (isDownloading) {
+    actionButtonsHtml = `
+      <button onclick="pauseDownload('${item.id}', event)" style="background: rgba(245, 158, 11, 0.2); border: 1px solid rgba(245, 158, 11, 0.4); color: #f59e0b; font-size: ${btnFont}; font-weight: 700; padding: ${btnPad}; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 6px;" title="Pause">
+        <i class="fa-solid fa-pause"></i>
+        <span>Pause</span>
+      </button>
+      <button onclick="deleteDownload('${item.id}', event)" style="background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ef4444; font-size: ${iconBtnFont}; padding: ${iconBtnPad}; border-radius: 8px; cursor: pointer;" title="Cancel">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    `;
+  } else if (isPaused) {
+    actionButtonsHtml = `
+      <button onclick="resumeDownload('${item.id}', event)" style="background: rgba(0, 242, 254, 0.2); border: 1px solid rgba(0, 242, 254, 0.4); color: #00f2fe; font-size: ${btnFont}; font-weight: 700; padding: ${btnPad}; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 6px;" title="Resume">
+        <i class="fa-solid fa-play"></i>
+        <span>Resume</span>
+      </button>
+      <button onclick="deleteDownload('${item.id}', event)" style="background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ef4444; font-size: ${iconBtnFont}; padding: ${iconBtnPad}; border-radius: 8px; cursor: pointer;" title="Remove">
+        <i class="fa-solid fa-trash-can"></i>
+      </button>
+    `;
+  } else if (isFailed) {
+    actionButtonsHtml = `
+      <button onclick="retryDownload('${item.id}', event)" style="background: rgba(239, 68, 68, 0.2); border: 1px solid rgba(239, 68, 68, 0.4); color: #ef4444; font-size: ${btnFont}; font-weight: 700; padding: ${btnPad}; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 6px;" title="Retry">
+        <i class="fa-solid fa-rotate-right"></i>
+        <span>Retry</span>
+      </button>
+      <button onclick="deleteDownload('${item.id}', event)" style="background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ef4444; font-size: ${iconBtnFont}; padding: ${iconBtnPad}; border-radius: 8px; cursor: pointer;" title="Remove">
+        <i class="fa-solid fa-trash-can"></i>
+      </button>
+    `;
+  }
+
+  const clickAction = isReady ? `onclick="playDownloadedMedia('${item.id}')"` : (isQueued ? `onclick="resumeDownload('${item.id}', event)"` : (isPaused ? `onclick="resumeDownload('${item.id}', event)"` : (isFailed ? `onclick="retryDownload('${item.id}', event)"` : '')));
+  const cardThumbW = isLarge ? '95px' : '68px';
+  const cardThumbH = isLarge ? '125px' : '86px';
+  const cardTitleFont = isLarge ? '18px' : '14px';
+  const cardPadding = isLarge ? '16px 20px' : '12px';
+
+  return `
+  <div class="mb-dl-card" style="background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 14px; padding: ${cardPadding}; display: flex; align-items: center; gap: 14px; margin-bottom: 12px;">
+    <div class="mb-dl-card-thumb" ${clickAction} style="position: relative; width: ${cardThumbW}; height: ${cardThumbH}; border-radius: 10px; overflow: hidden; flex-shrink: 0; background: #171821; cursor: pointer;">
+      <img src="${item.poster || 'assets/fobs_logo.png'}" alt="${escapeDlHtml(item.title)}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
+      <div style="position: absolute; inset: 0; background: rgba(0,0,0,0.35); display: flex; align-items: center; justify-content: center; color: #fff; font-size: ${isLarge ? '22px' : '16px'};">
+        <i class="${isReady ? 'fa-solid fa-play' : (isQueued ? 'fa-solid fa-clock' : (isPaused ? 'fa-solid fa-pause' : (isFailed ? 'fa-solid fa-rotate-right' : 'fa-solid fa-cloud-arrow-down')))}"></i>
+      </div>
+    </div>
+    <div class="mb-dl-card-info" style="flex: 1; min-width: 0;">
+      <div style="font-size: ${cardTitleFont}; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 5px;">${escapeDlHtml(item.title)}</div>
+      <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 7px; flex-wrap: wrap;">
+        <span style="font-size: ${isLarge ? '12px' : '10.5px'}; font-weight: 800; background: ${qStyle.bg}; color: ${qStyle.color}; border: ${qStyle.border}; padding: 2px 8px; border-radius: 5px;">${qStyle.pixel}</span>
+        ${epBadge}
+        <span style="font-size: ${isLarge ? '13px' : '11px'}; color: #8b95a5;">${item.date || 'Today'}${sizeInfo}</span>
+      </div>
+      <div id="dl_status_${item.id}" style="font-size: ${isLarge ? '13.5px' : '11.5px'}; color: ${statusColor}; display: flex; align-items: center; gap: 6px; font-weight: 600;">
+        <i class="${statusIcon}"></i>
+        <span>${statusText}</span>
+      </div>
+      <div style="width: 100%; height: ${isLarge ? '6px' : '4px'}; background: rgba(255,255,255,0.1); border-radius: 3px; margin-top: 8px; overflow: hidden;">
+        <div id="dl_progress_${item.id}" style="width: ${item.progress || (isReady ? 100 : (isQueued ? 0 : 5))}%; height: 100%; background: ${isFailed ? '#ef4444' : (isPaused || isQueued ? '#f59e0b' : '#00f2fe')}; transition: width 0.3s ease;"></div>
+      </div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 8px; align-items: flex-end;">
+      ${actionButtonsHtml}
+    </div>
+  </div>
+  `;
+}
+
+function renderDownloadFolderCardHtml(group) {
+  const items = group.sortedItems || group.items.map(x => x.item);
+  let readyCount = 0;
+  let queuedCount = 0;
+  let pausedCount = 0;
+  let failedCount = 0;
+  let downloadingItem = null;
+  let sumBytes = 0;
+  let totalProgressPct = 0;
+
+  const epAttrs = [];
+  items.forEach(it => {
+    const isP = it.status === 'paused' || !!it.paused;
+    const isF = it.status === 'failed' || !!it.failed;
+    const isQ = it.status === 'queued';
+    const isR = !isP && !isF && !isQ && (it.status === 'Ready (Offline)' || (it.progress === 100 && it.downloaded === true));
+    if (isR) { readyCount++; totalProgressPct += 100; }
+    else if (isQ) queuedCount++;
+    else if (isP) { pausedCount++; totalProgressPct += (Number(it.progress) || 0); }
+    else if (isF) failedCount++;
+    else {
+      if (!downloadingItem) downloadingItem = it;
+      totalProgressPct += (Number(it.progress) || 5);
+    }
+    const itBytes = Number(it.totalBytes || it.receivedBytes || 0);
+    if (itBytes > 0) sumBytes += itBytes;
+    const seN = it.season || it.options?.season || 1;
+    const epN = it.episode || it.options?.episode || '';
+    epAttrs.push(`data-ep-label-${makeDlSafeKey(it.id)}="${escapeDlHtml(epN ? `S${seN} Ep ${epN}` : 'Ep')}"`);
+  });
+
+  const avgPct = items.length ? Math.round(totalProgressPct / items.length) : 0;
+  const sizeLabel = formatDlFolderBytes(sumBytes);
+  const parts = [];
+  if (readyCount > 0) parts.push(`${readyCount} Ready`);
+  if (downloadingItem) parts.push('1 Downloading');
+  if (queuedCount > 0) parts.push(`${queuedCount} Queued`);
+  if (pausedCount > 0) parts.push(`${pausedCount} Paused`);
+  if (failedCount > 0) parts.push(`${failedCount} Failed`);
+
+  let statusColor = '#22c55e';
+  let statusIcon = 'fa-solid fa-circle-check';
+  let statusText = `${readyCount} Episodes Ready (Offline)`;
+  if (downloadingItem) {
+    statusColor = '#00f2fe';
+    statusIcon = 'fa-solid fa-spinner fa-spin';
+    const dSe = downloadingItem.season || downloadingItem.options?.season || 1;
+    const dEp = downloadingItem.episode || downloadingItem.options?.episode || '';
+    statusText = `Downloading ${dEp ? `S${dSe} Ep ${dEp}` : ''} • ${downloadingItem.progress || 1}%`;
+  } else if (queuedCount > 0) {
+    statusColor = '#f59e0b';
+    statusIcon = 'fa-solid fa-clock';
+    statusText = `${readyCount}/${items.length} Ready • ${queuedCount} Waiting in Queue`;
+  } else if (pausedCount > 0) {
+    statusColor = '#f59e0b';
+    statusIcon = 'fa-solid fa-circle-pause';
+    statusText = `${readyCount}/${items.length} Ready • ${pausedCount} Paused`;
+  } else if (failedCount > 0) {
+    statusColor = '#ef4444';
+    statusIcon = 'fa-solid fa-triangle-exclamation';
+    statusText = `${readyCount}/${items.length} Ready • ${failedCount} Failed`;
+  }
+
+  const epIdList = items.map(it => String(it.id)).join('|');
+  const encodedKey = encodeURIComponent(group.seriesKey);
+  const thumbUrl = group.backdrop || group.poster || 'assets/fobs_logo.png';
+  const showProgressBar = !!(downloadingItem || queuedCount > 0 || pausedCount > 0 || failedCount > 0);
+
+  return `
+  <div class="fobs-dl-folder-card" tabindex="0" data-tv-focusable="true"
+       data-folder-key="${escapeDlHtml(group.seriesKey)}"
+       data-folder-safekey="${group.safeKey}"
+       data-folder-eps="${escapeDlHtml(epIdList)}"
+       ${epAttrs.join(' ')}
+       onclick="openDownloadFolder(decodeURIComponent('${encodedKey}'))"
+       onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDownloadFolder(decodeURIComponent('${encodedKey}'));}">
+    <div class="fobs-dl-folder-thumb">
+      <img src="${escapeDlHtml(thumbUrl)}" alt="${escapeDlHtml(group.seriesTitle)}" onerror="this.onerror=null; this.src='${escapeDlHtml(group.poster || 'assets/fobs_logo.png')}';">
+      <span class="fobs-dl-folder-ep-pill"><i class="fa-solid fa-folder-open"></i> ${items.length} EP</span>
+    </div>
+    <div class="fobs-dl-folder-info">
+      <div class="fobs-dl-folder-title-row">
+        <div class="fobs-dl-folder-title">${escapeDlHtml(group.seriesTitle)}</div>
+        <span class="fobs-dl-folder-tag">SERIES FOLDER</span>
+      </div>
+      <div class="fobs-dl-folder-meta">
+        <span>${parts.join(' • ') || `${items.length} Episodes`}</span>
+        ${sizeLabel ? `<span>• ${sizeLabel}</span>` : ''}
+      </div>
+      <div id="dl_folder_status_${group.safeKey}" style="font-size: 12px; color: ${statusColor}; display: flex; align-items: center; gap: 6px; font-weight: 700;">
+        <i class="${statusIcon}"></i>
+        <span>${statusText}</span>
+      </div>
+      ${showProgressBar ? `
+        <div style="width: 100%; height: 5px; background: rgba(255,255,255,0.1); border-radius: 3px; margin-top: 3px; overflow: hidden;">
+          <div id="dl_folder_progress_${group.safeKey}" style="width: ${Math.max(4, avgPct)}%; height: 100%; background: ${failedCount && !downloadingItem ? '#ef4444' : (downloadingItem ? '#00f2fe' : '#f59e0b')}; transition: width 0.3s ease;"></div>
+        </div>
+      ` : ''}
+    </div>
+    <div class="fobs-dl-folder-actions" onclick="event.stopPropagation()">
+      <button type="button" class="fobs-dl-folder-open-btn" onclick="openDownloadFolder(decodeURIComponent('${encodedKey}'))">
+        <span>Open</span>
+        <i class="fa-solid fa-chevron-right"></i>
+      </button>
+      <button type="button" class="fobs-dl-folder-del-btn" onclick="deleteDownloadFolder(decodeURIComponent('${encodedKey}'), event)" title="Delete Series Folder">
+        <i class="fa-solid fa-trash-can"></i>
+      </button>
+    </div>
+  </div>
+  `;
+}
+
+window._fobsNativeDlFolderSupport = true;
+
+window.openDownloadFolder = function(seriesKey) {
+  window._openDownloadFolderKey = seriesKey || null;
+  window._openDownloadFolderSeason = 'all';
+  renderDownloadsList();
+  const body = document.querySelector('#downloadsOverlay .mb-dl-page-body');
+  if (body) body.scrollTop = 0;
+};
+
+window.closeDownloadFolder = function() {
+  window._openDownloadFolderKey = null;
+  window._openDownloadFolderSeason = 'all';
+  renderDownloadsList();
+};
+
+window.filterDownloadFolderSeason = function(seasonVal) {
+  window._openDownloadFolderSeason = seasonVal;
+  renderDownloadsList();
+};
+
+window.deleteDownloadFolder = async function(seriesKey, e) {
+  if (e) e.stopPropagation();
+  const downloads = (typeof getStoredDownloadsList === 'function') ? getStoredDownloadsList() : [];
+  const { groupsMap } = buildDownloadsGroupedView(downloads);
+  const grp = groupsMap.get(seriesKey);
+  if (!grp || !grp.items.length) return;
+  const targetItems = grp.items.map(x => x.item);
+  if (!confirm(`"${grp.seriesTitle}" ফোল্ডারের সব ${targetItems.length} টি এপিসোড ডিলিট করতে চান?`)) return;
+
+  const targetIds = new Set(targetItems.map(it => it.id));
+  for (const it of targetItems) {
+    if (activeDownloadTasks[it.id]) {
+      activeDownloadTasks[it.id].isPaused = true;
+      if (activeDownloadTasks[it.id].controller) activeDownloadTasks[it.id].controller.abort();
+      delete activeDownloadTasks[it.id];
+    }
+    if (window.AndroidApp && typeof window.AndroidApp.deleteNativeDownload === 'function') {
+      try { window.AndroidApp.deleteNativeDownload(it.id); } catch (_) {}
+    }
+    try {
+      await removeOfflineMedia(it.id);
+      await removeOfflineMedia('temp_' + it.id);
+    } catch (_) {}
+  }
+
+  try {
+    const remaining = downloads.filter(d => d && !targetIds.has(d.id));
+    localStorage.setItem('fobs_downloads', JSON.stringify(remaining));
+  } catch (_) {}
+
+  if (window._openDownloadFolderKey === seriesKey) {
+    window._openDownloadFolderKey = null;
+  }
+  renderDownloadsList();
+  showToast(`"${grp.seriesTitle}" ফোল্ডার ডিলিট করা হয়েছে`);
+  if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.processNext === 'function') {
+    setTimeout(() => window.fobsDownloadQueue.processNext(), 400);
+  }
+};
+
 function renderDownloadsList() {
   const container = document.getElementById('downloadsListContainer');
   const countBadge = document.getElementById('mbDlCountBadge');
   if (!container) return;
 
   const downloads = (typeof getStoredDownloadsList === 'function') ? getStoredDownloadsList() : [];
+  const { entries, groupsMap } = buildDownloadsGroupedView(downloads);
+  const folderCount = Array.from(groupsMap.values()).filter(g => g.items.length > 1).length;
 
-  if (countBadge) countBadge.textContent = `${downloads.length} ${downloads.length === 1 ? 'File' : 'Files'}`;
+  if (countBadge) {
+    countBadge.textContent = folderCount > 0
+      ? `${downloads.length} Files • ${folderCount} ${folderCount === 1 ? 'Folder' : 'Folders'}`
+      : `${downloads.length} ${downloads.length === 1 ? 'File' : 'Files'}`;
+  }
 
   const meDlCount = document.getElementById('meDownloadsCount');
   if (meDlCount) meDlCount.innerText = downloads.length;
@@ -15123,6 +15573,7 @@ function renderDownloadsList() {
   const isLarge = (typeof window !== 'undefined' && window.innerWidth >= 768);
 
   if (downloads.length === 0) {
+    window._openDownloadFolderKey = null;
     container.innerHTML = `
       <div class="mb-dl-empty" style="text-align: center; padding: ${isLarge ? '70px 24px' : '48px 16px'}; color: #64748b;">
         <div style="width: ${isLarge ? '84px' : '68px'}; height: ${isLarge ? '84px' : '68px'}; border-radius: 50%; background: rgba(0, 242, 254, 0.12); color: #00f2fe; display: flex; align-items: center; justify-content: center; font-size: ${isLarge ? '36px' : '30px'}; margin: 0 auto 16px auto;">
@@ -15135,138 +15586,62 @@ function renderDownloadsList() {
     return;
   }
 
-  container.innerHTML = downloads.map(item => {
-    const isPaused = item.status === 'paused' || !!item.paused;
-    const isFailed = item.status === 'failed' || !!item.failed;
-    const isQueued = item.status === 'queued';
-    const isReady = !isPaused && !isFailed && !isQueued && (item.status === 'Ready (Offline)' || (item.progress === 100 && item.downloaded === true));
-    const isDownloading = !isReady && !isPaused && !isFailed && !isQueued;
+  // If user opened a series folder, display its sorted episodes inside
+  if (window._openDownloadFolderKey) {
+    const activeGrp = groupsMap.get(window._openDownloadFolderKey);
+    if (!activeGrp || activeGrp.items.length <= 1) {
+      window._openDownloadFolderKey = null;
+    } else {
+      const sortedWrapped = [...activeGrp.items].sort((a, b) => ((a.season * 10000) + a.episode) - ((b.season * 10000) + b.episode));
+      const seasons = Array.from(new Set(sortedWrapped.map(x => x.season))).sort((a, b) => a - b);
+      const activeSe = window._openDownloadFolderSeason || 'all';
+      const visibleItems = (activeSe === 'all')
+        ? sortedWrapped.map(x => x.item)
+        : sortedWrapped.filter(x => String(x.season) === String(activeSe)).map(x => x.item);
 
-    let statusColor = '#00f2fe';
-    let statusIcon = 'fa-solid fa-spinner fa-spin';
-    let statusText = item.statusText || 'Downloading...';
+      let sumBytes = 0;
+      sortedWrapped.forEach(x => { sumBytes += Number(x.item.totalBytes || x.item.receivedBytes || 0); });
+      const sizeStr = formatDlFolderBytes(sumBytes);
 
-    if (isReady) {
-      statusColor = '#22c55e';
-      statusIcon = 'fa-solid fa-circle-check';
-      statusText = 'Ready (Offline)';
-    } else if (isQueued) {
-      statusColor = '#f59e0b';
-      statusIcon = 'fa-solid fa-clock';
-      statusText = item.statusText || 'Waiting in Queue (লাইনে অপেক্ষমাণ)';
-    } else if (isPaused) {
-      statusColor = '#f59e0b';
-      statusIcon = 'fa-solid fa-circle-pause';
-      statusText = item.statusText || `Paused (${item.progress || 0}%)`;
-    } else if (isFailed) {
-      statusColor = '#ef4444';
-      statusIcon = 'fa-solid fa-triangle-exclamation';
-      statusText = item.statusText || 'Download Failed • Tap Retry';
+      const headerBar = `
+        <div class="fobs-dl-folder-topbar">
+          <button type="button" onclick="closeDownloadFolder()" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 7px 12px; border-radius: 9px; font-size: 12.5px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+            <i class="fa-solid fa-arrow-left"></i>
+            <span>Back</span>
+          </button>
+          <div style="width: 56px; height: 34px; border-radius: 6px; overflow: hidden; flex-shrink: 0; border: 1px solid rgba(255,255,255,0.14);">
+            <img src="${escapeDlHtml(activeGrp.backdrop || activeGrp.poster)}" alt="" style="width: 100%; height: 100%; object-fit: cover;">
+          </div>
+          <div style="flex: 1; min-width: 0;">
+            <div style="font-size: ${isLarge ? '17px' : '14.5px'}; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeDlHtml(activeGrp.seriesTitle)}</div>
+            <div style="font-size: 11.5px; color: #94a3b8;">${sortedWrapped.length} Episodes${sizeStr ? ` • ${sizeStr}` : ''}</div>
+          </div>
+          <button type="button" class="fobs-dl-folder-del-btn" onclick="deleteDownloadFolder(decodeURIComponent('${encodeURIComponent(activeGrp.seriesKey)}'), event)" title="Delete Entire Folder">
+            <i class="fa-solid fa-trash-can"></i>
+          </button>
+        </div>
+      `;
+
+      const seasonPills = seasons.length > 1 ? `
+        <div class="fobs-dl-season-pills">
+          <button type="button" class="mb-dl-filter-pill ${activeSe === 'all' ? 'active' : ''}" onclick="filterDownloadFolderSeason('all')">All (${sortedWrapped.length})</button>
+          ${seasons.map(sn => {
+            const cnt = sortedWrapped.filter(x => x.season === sn).length;
+            return `<button type="button" class="mb-dl-filter-pill ${String(activeSe) === String(sn) ? 'active' : ''}" onclick="filterDownloadFolderSeason('${sn}')">Season ${sn} (${cnt})</button>`;
+          }).join('')}
+        </div>
+      ` : '';
+
+      container.innerHTML = headerBar + seasonPills + visibleItems.map(item => renderDownloadCardHtml(item, isLarge)).join('');
+      return;
     }
+  }
 
-    const sizeInfo = item.sizeText ? ` • ${item.sizeText}` : '';
-    const qStyle = (typeof getQualityBadgeStyle === 'function') ? getQualityBadgeStyle(item.quality || '480P') : { pixel: item.quality || '480P', bg: 'rgba(0,242,254,0.15)', color: '#00f2fe', border: '1px solid rgba(0,242,254,0.4)' };
-    let epNum = item.episode || item.options?.episode;
-    if (!epNum && item.title) {
-      const match = item.title.match(/(?:ep(?:isode)?\.?\s*|e)(\d+)/i);
-      if (match) epNum = parseInt(match[1], 10);
+  container.innerHTML = entries.map(entry => {
+    if (entry.isFolder) {
+      return renderDownloadFolderCardHtml(entry);
     }
-    const epBadge = (item.isSeries || epNum) ? `<span style="font-size: ${isLarge ? '12px' : '10.5px'}; font-weight: 700; background: rgba(168, 85, 247, 0.18); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.5); padding: 2px 8px; border-radius: 5px;">Ep ${epNum || 1}</span>` : '';
-
-    const btnPad = isLarge ? '9px 16px' : '7px 12px';
-    const btnFont = isLarge ? '13.5px' : '12px';
-    const iconBtnPad = isLarge ? '9px 12px' : '6px 8px';
-    const iconBtnFont = isLarge ? '13px' : '11px';
-
-    // Action button logic: Pause, Resume, Retry, Play, Start Queued
-    let actionButtonsHtml = '';
-    if (isReady) {
-      actionButtonsHtml = `
-        <button onclick="playDownloadedMedia('${item.id}')" style="background: rgba(0, 210, 106, 0.2); border: 1px solid rgba(0, 210, 106, 0.4); color: #00d26a; font-size: ${btnFont}; font-weight: 700; padding: ${btnPad}; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 6px;" title="Play Offline">
-          <i class="fa-solid fa-play"></i>
-          <span>Play</span>
-        </button>
-        <button onclick="deleteDownload('${item.id}', event)" style="background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ef4444; font-size: ${iconBtnFont}; padding: ${iconBtnPad}; border-radius: 8px; cursor: pointer;" title="Remove">
-          <i class="fa-solid fa-trash-can"></i>
-        </button>
-      `;
-    } else if (isQueued) {
-      actionButtonsHtml = `
-        <button onclick="resumeDownload('${item.id}', event)" style="background: rgba(0, 242, 254, 0.2); border: 1px solid rgba(0, 242, 254, 0.4); color: #00f2fe; font-size: ${btnFont}; font-weight: 700; padding: ${btnPad}; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 6px;" title="Start Now">
-          <i class="fa-solid fa-bolt"></i>
-          <span>Start</span>
-        </button>
-        <button onclick="deleteDownload('${item.id}', event)" style="background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ef4444; font-size: ${iconBtnFont}; padding: ${iconBtnPad}; border-radius: 8px; cursor: pointer;" title="Cancel">
-          <i class="fa-solid fa-xmark"></i>
-        </button>
-      `;
-    } else if (isDownloading) {
-      actionButtonsHtml = `
-        <button onclick="pauseDownload('${item.id}', event)" style="background: rgba(245, 158, 11, 0.2); border: 1px solid rgba(245, 158, 11, 0.4); color: #f59e0b; font-size: ${btnFont}; font-weight: 700; padding: ${btnPad}; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 6px;" title="Pause">
-          <i class="fa-solid fa-pause"></i>
-          <span>Pause</span>
-        </button>
-        <button onclick="deleteDownload('${item.id}', event)" style="background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ef4444; font-size: ${iconBtnFont}; padding: ${iconBtnPad}; border-radius: 8px; cursor: pointer;" title="Cancel">
-          <i class="fa-solid fa-xmark"></i>
-        </button>
-      `;
-    } else if (isPaused) {
-      actionButtonsHtml = `
-        <button onclick="resumeDownload('${item.id}', event)" style="background: rgba(0, 242, 254, 0.2); border: 1px solid rgba(0, 242, 254, 0.4); color: #00f2fe; font-size: ${btnFont}; font-weight: 700; padding: ${btnPad}; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 6px;" title="Resume">
-          <i class="fa-solid fa-play"></i>
-          <span>Resume</span>
-        </button>
-        <button onclick="deleteDownload('${item.id}', event)" style="background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ef4444; font-size: ${iconBtnFont}; padding: ${iconBtnPad}; border-radius: 8px; cursor: pointer;" title="Remove">
-          <i class="fa-solid fa-trash-can"></i>
-        </button>
-      `;
-    } else if (isFailed) {
-      actionButtonsHtml = `
-        <button onclick="retryDownload('${item.id}', event)" style="background: rgba(239, 68, 68, 0.2); border: 1px solid rgba(239, 68, 68, 0.4); color: #ef4444; font-size: ${btnFont}; font-weight: 700; padding: ${btnPad}; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 6px;" title="Retry">
-          <i class="fa-solid fa-rotate-right"></i>
-          <span>Retry</span>
-        </button>
-        <button onclick="deleteDownload('${item.id}', event)" style="background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ef4444; font-size: ${iconBtnFont}; padding: ${iconBtnPad}; border-radius: 8px; cursor: pointer;" title="Remove">
-          <i class="fa-solid fa-trash-can"></i>
-        </button>
-      `;
-    }
-
-    const clickAction = isReady ? `onclick="playDownloadedMedia('${item.id}')"` : (isQueued ? `onclick="resumeDownload('${item.id}', event)"` : (isPaused ? `onclick="resumeDownload('${item.id}', event)"` : (isFailed ? `onclick="retryDownload('${item.id}', event)"` : '')));
-
-    const cardThumbW = isLarge ? '95px' : '68px';
-    const cardThumbH = isLarge ? '125px' : '86px';
-    const cardTitleFont = isLarge ? '18px' : '14px';
-    const cardPadding = isLarge ? '16px 20px' : '12px';
-
-    return `
-    <div class="mb-dl-card" style="background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 14px; padding: ${cardPadding}; display: flex; align-items: center; gap: 14px; margin-bottom: 12px;">
-      <div class="mb-dl-card-thumb" ${clickAction} style="position: relative; width: ${cardThumbW}; height: ${cardThumbH}; border-radius: 10px; overflow: hidden; flex-shrink: 0; background: #171821; cursor: pointer;">
-        <img src="${item.poster || 'assets/fobs_logo.png'}" alt="${item.title}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
-        <div style="position: absolute; inset: 0; background: rgba(0,0,0,0.35); display: flex; align-items: center; justify-content: center; color: #fff; font-size: ${isLarge ? '22px' : '16px'};">
-          <i class="${isReady ? 'fa-solid fa-play' : (isQueued ? 'fa-solid fa-clock' : (isPaused ? 'fa-solid fa-pause' : (isFailed ? 'fa-solid fa-rotate-right' : 'fa-solid fa-cloud-arrow-down')))}"></i>
-        </div>
-      </div>
-      <div class="mb-dl-card-info" style="flex: 1; min-width: 0;">
-        <div style="font-size: ${cardTitleFont}; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 5px;">${item.title}</div>
-        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 7px; flex-wrap: wrap;">
-          <span style="font-size: ${isLarge ? '12px' : '10.5px'}; font-weight: 800; background: ${qStyle.bg}; color: ${qStyle.color}; border: ${qStyle.border}; padding: 2px 8px; border-radius: 5px;">${qStyle.pixel}</span>
-          ${epBadge}
-          <span style="font-size: ${isLarge ? '13px' : '11px'}; color: #8b95a5;">${item.date || 'Today'}${sizeInfo}</span>
-        </div>
-        <div id="dl_status_${item.id}" style="font-size: ${isLarge ? '13.5px' : '11.5px'}; color: ${statusColor}; display: flex; align-items: center; gap: 6px; font-weight: 600;">
-          <i class="${statusIcon}"></i>
-          <span>${statusText}</span>
-        </div>
-        <div style="width: 100%; height: ${isLarge ? '6px' : '4px'}; background: rgba(255,255,255,0.1); border-radius: 3px; margin-top: 8px; overflow: hidden;">
-          <div id="dl_progress_${item.id}" style="width: ${item.progress || (isReady ? 100 : (isQueued ? 0 : 5))}%; height: 100%; background: ${isFailed ? '#ef4444' : (isPaused || isQueued ? '#f59e0b' : '#00f2fe')}; transition: width 0.3s ease;"></div>
-        </div>
-      </div>
-      <div style="display: flex; flex-direction: column; gap: 8px; align-items: flex-end;">
-        ${actionButtonsHtml}
-      </div>
-    </div>
-    `;
+    return renderDownloadCardHtml(entry.item, isLarge);
   }).join('');
 }
 window.renderDownloadsList = renderDownloadsList;
@@ -15324,12 +15699,18 @@ function openDownloadsView() {
     overlay.classList.add('open');
     overlay.style.display = 'flex';
   }
+  window._openDownloadFolderKey = null;
+  window._openDownloadFolderSeason = 'all';
   renderDownloadsList();
 }
 window.openDownloadsView = openDownloadsView;
 
 function closeDownloadsView(e) {
   if (e && e.target !== document.getElementById('downloadsOverlay') && !e.target.closest('.sheet-close-btn') && !e.target.closest('.mb-page-back-btn') && !e.target.closest('.mb-dl-close-btn')) {
+    return;
+  }
+  if (window._openDownloadFolderKey && e && e.target && e.target.closest('.mb-page-back-btn')) {
+    window.closeDownloadFolder();
     return;
   }
   const overlay = document.getElementById('downloadsOverlay');
