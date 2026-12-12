@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.7.2 - HDHub4u TV APK/PC Playback, Custom ESub Control, Lowest Default, Multi-Audio & Dynamic Download + Smart TV Lock
+// FOBS TV Live OTA Patch v3.7.5 - HDHub4u High-Speed Download + Landscape Folders + ESub + Multi-Audio + TV Lock
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.7.2';
+  window.FOBS_LIVE_PATCH_VERSION = '3.7.5';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -3358,8 +3358,8 @@
   }
 
   // 1o. Unified Multi-Domain Failover for Failed Series/Movie In-App Downloads
-  if (window._fobsDlAutoRetryVer !== '3.5.4') {
-    window._fobsDlAutoRetryVer = '3.5.4';
+  if (window._fobsDlAutoRetryVer !== '3.7.5') {
+    window._fobsDlAutoRetryVer = '3.7.5';
     const normalizeDlUrl = (rawUrl, hostBase, item) => {
       let u = String(rawUrl || '').trim();
       if (!u) return '';
@@ -3395,7 +3395,7 @@
       u += (u.includes('?') ? '&' : '?') + '_r=' + Date.now();
       return u;
     };
-    if (!window.onNativeDownloadError || !window.onNativeDownloadError._fobsAutoRetryV3) {
+    if (!window.onNativeDownloadError || !window.onNativeDownloadError._fobsAutoRetryV375) {
       window.onNativeDownloadError = function (id, err) {
         let autoRetryItem = null;
         let retryCount = 0;
@@ -3463,7 +3463,7 @@
           setTimeout(() => window.fobsDownloadQueue.processNext(), 800);
         }
       };
-      window.onNativeDownloadError._fobsAutoRetryV3 = true;
+      window.onNativeDownloadError._fobsAutoRetryV375 = true;
     }
   }
 
@@ -4071,10 +4071,10 @@
   }
 })();
 
-// HDHub4u TV Dynamic Multi-Quality, Lowest Default, Multi-Audio & Dynamic Download OTA (v3.7.1)
+// HDHub4u TV Dynamic Multi-Quality, Lowest Default, Multi-Audio & Dynamic Download OTA (v3.7.5)
 (function () {
-  if (typeof window === 'undefined' || window._fobsHdhubOtaV371) return;
-  window._fobsHdhubOtaV371 = true;
+  if (typeof window === 'undefined' || window._fobsHdhubOtaVer === '3.7.5') return;
+  window._fobsHdhubOtaVer = '3.7.5';
 
   function isHdhubItem(m, u) {
     const s = String(u || m?.streamUrl || m?.directStreamUrl || (Array.isArray(m?.servers) ? m.servers[0]?.url : '') || '');
@@ -4699,6 +4699,44 @@
             downloadId, absUrl, title || 'Video', poster, quality,
             season, episode, isSeries, bnSubUrl, enSubUrl, JSON.stringify(currentItem)
           );
+          try {
+            window._hdhubDlTickers = window._hdhubDlTickers || {};
+            if (window._hdhubDlTickers[downloadId]) clearInterval(window._hdhubDlTickers[downloadId]);
+            const dlStartedAt = Date.now();
+            window._hdhubDlTickers[downloadId] = setInterval(() => {
+              try {
+                const list = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+                const it = list.find(d => d && d.id === downloadId);
+                if (!it || it.status !== 'downloading' || it.paused || (it.progress || 0) > 1) {
+                  clearInterval(window._hdhubDlTickers[downloadId]);
+                  delete window._hdhubDlTickers[downloadId];
+                  return;
+                }
+                const secs = Math.max(1, Math.round((Date.now() - dlStartedAt) / 1000));
+                it._lastActivity = Date.now();
+                it.statusText = `Downloading (${secs}s)...`;
+                localStorage.setItem('fobs_downloads', JSON.stringify(list));
+                const stEl = document.getElementById(`dl_status_${downloadId}`);
+                if (stEl) {
+                  stEl.style.color = '#00f2fe';
+                  stEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin" style="color:#00f2fe;margin-right:4px;"></i> <span>Downloading (${secs}s)... High-Speed Stream</span>`;
+                }
+                const fCards = document.querySelectorAll('.fobs-dl-folder-card[data-folder-eps]');
+                for (let fi = 0; fi < fCards.length; fi++) {
+                  const fc = fCards[fi];
+                  if ((fc.getAttribute('data-folder-eps') || '').split('|').includes(String(downloadId))) {
+                    const sk = fc.getAttribute('data-folder-safekey');
+                    const fTxt = sk ? document.getElementById(`dl_folder_status_${sk}`) : null;
+                    if (fTxt) {
+                      fTxt.style.color = '#00f2fe';
+                      fTxt.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>Downloading Episode (${secs}s)...</span>`;
+                    }
+                    break;
+                  }
+                }
+              } catch (_) {}
+            }, 1000);
+          } catch (_) {}
           return;
         }
 
@@ -4743,10 +4781,10 @@
   }
 })();
 
-// Dynamic Landscape Series Folder Grouping for Downloads Page (OTA v3.7.4)
+// Dynamic Landscape Series Folder Grouping for Downloads Page (OTA v3.7.5)
 (function () {
-  if (typeof window === 'undefined' || window._fobsDlFolderOtaV374) return;
-  window._fobsDlFolderOtaV374 = true;
+  if (typeof window === 'undefined' || window._fobsDlFolderOtaVer === '3.7.5') return;
+  window._fobsDlFolderOtaVer = '3.7.5';
 
   function injectDlFolderStyles() {
     if (typeof document === 'undefined' || document.getElementById('fobsDlFolderStyles')) return;
@@ -5168,6 +5206,12 @@
         return origCloseView.apply(this, arguments);
       };
     }
+    try {
+      const dlOv = document.getElementById('downloadsOverlay');
+      if (dlOv && (dlOv.classList.contains('open') || dlOv.style.display === 'flex')) {
+        window.renderDownloadsList();
+      }
+    } catch (_) {}
     return true;
   }
 

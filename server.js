@@ -4425,7 +4425,7 @@ app.post('/api/subtitles/semantic-auto-sync', async (req, res) => {
   }
 });
 
-// Shared HDHub4u HLS-to-MP4 remux streamer (handles HEAD fast + resilient HTTP reconnect)
+// Shared HDHub4u HLS-to-MP4 remux streamer (10-way parallel prefetch proxy + fast HEAD + resilient retry)
 function streamHdhub4uRemux(req, res, { imdb, chosenVariant, chosenAudio, rawTitle }) {
   const safeFile = `${rawTitle || `HDHub4u_${imdb}`}_${chosenVariant.resolution}p.mp4`;
   res.setHeader('Content-Type', 'video/mp4');
@@ -4439,65 +4439,201 @@ function streamHdhub4uRemux(req, res, { imdb, chosenVariant, chosenAudio, rawTit
     return res.status(200).end();
   }
 
+  const httpMod = require('http');
   const ffmpegBin = fs.existsSync('/usr/bin/ffmpeg') ? '/usr/bin/ffmpeg' : (ffmpegPath || 'ffmpeg');
-  const localProxyBase = `http://127.0.0.1:${PORT}/api/hdhub4u/proxy/playlist.m3u8?b64u=`;
-  const uaStr = hdhub4uService.DEFAULT_HEADERS['User-Agent'];
-  const hdrStr = 'Referer: https://fobstv.mediascopeit.tech/\r\n';
+  const trackUrls = { v: chosenVariant.url };
+  if (chosenAudio?.uri) trackUrls.a = chosenAudio.uri;
+  const segUrls = { v: [], a: [] };
+  const segCache = { v: new Map(), a: new Map() };
+  const abortCtrl = new AbortController();
+  let closed = false;
+  let ff = null;
 
-  const args = ['-y', '-loglevel', 'error'];
-  const addHlsInput = (upstreamUrl) => {
-    const proxiedPl = `${localProxyBase}${encodeHdhubTarget(upstreamUrl)}`;
-    args.push(
-      '-f', 'hls',
-      '-allowed_extensions', 'ALL',
-      '-reconnect', '1',
-      '-reconnect_streamed', '1',
-      '-reconnect_on_network_error', '1',
-      '-reconnect_on_http_error', '4xx,5xx',
-      '-reconnect_delay_max', '5',
-      '-user_agent', uaStr,
-      '-headers', hdrStr,
-      '-i', proxiedPl
-    );
+  const cleanup = () => {
+    if (closed) return;
+    closed = true;
+    try { abortCtrl.abort(); } catch (_) {}
+    segCache.v.clear();
+    segCache.a.clear();
+    try { if (ff) ff.kill('SIGKILL'); } catch (_) {}
+    try { localSrv.close(); } catch (_) {}
   };
 
-  addHlsInput(chosenVariant.url);
-  if (chosenAudio?.uri) {
-    addHlsInput(chosenAudio.uri);
-    args.push('-map', '0:v:0', '-map', '1:a:0');
-  } else {
-    args.push('-map', '0:v:0', '-map', '0:a:0?');
-  }
-  args.push(
-    '-c', 'copy',
-    '-bsf:a', 'aac_adtstoasc',
-    '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
-    '-f', 'mp4',
-    'pipe:1'
-  );
-
-  const ff = spawn(ffmpegBin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
-  let errTail = '';
-  ff.stderr.on('data', chunk => {
-    errTail = (errTail + chunk.toString()).slice(-800);
-  });
-  ff.on('error', err => {
-    console.warn('[HDHub4u Download] ffmpeg spawn error:', err.message);
-    if (!res.headersSent) res.status(502).send('Download transcoder error');
-    else res.end();
-  });
-  ff.on('close', code => {
-    if (code !== 0 && errTail) {
-      console.warn(`[HDHub4u Download] ffmpeg exited ${code}:`, errTail);
+  const fetchWithRetry = async (targetUrl, responseType = 'arraybuffer', tries = 3) => {
+    let lastErr = null;
+    for (let attempt = 1; attempt <= tries; attempt++) {
+      if (closed) throw new Error('closed');
+      try {
+        const resp = await axios.get(targetUrl, {
+          httpsAgent: hdhub4uService.hdhubAgent,
+          headers: hdhub4uService.DEFAULT_HEADERS,
+          timeout: 15000,
+          maxRedirects: 5,
+          responseType,
+          signal: abortCtrl.signal,
+          validateStatus: s => s >= 200 && s < 400
+        });
+        return resp;
+      } catch (err) {
+        lastErr = err;
+        if (closed || attempt === tries) throw err;
+        await new Promise(r => setTimeout(r, 250 * attempt));
+      }
     }
-    if (!res.writableEnded) res.end();
+    throw lastErr;
+  };
+
+  const getSegPromise = (trackKey, idx) => {
+    const cacheMap = segCache[trackKey];
+    if (cacheMap.has(idx)) return cacheMap.get(idx);
+    const upUrl = segUrls[trackKey][idx];
+    if (!upUrl) return Promise.reject(new Error('Missing segment'));
+    const p = fetchWithRetry(upUrl, 'arraybuffer', 3).then(r => Buffer.from(r.data));
+    p.catch(() => { cacheMap.delete(idx); });
+    cacheMap.set(idx, p);
+    return p;
+  };
+
+  const prefetchAhead = (trackKey, curIdx) => {
+    const list = segUrls[trackKey];
+    const maxLookahead = Math.min(list.length - 1, curIdx + 10);
+    for (let j = curIdx + 1; j <= maxLookahead; j++) {
+      if (closed) break;
+      if (!segCache[trackKey].has(j)) {
+        getSegPromise(trackKey, j).catch(() => {});
+      }
+    }
+  };
+
+  const buildLocalPlaylist = async (trackKey, port) => {
+    let plUrl = trackUrls[trackKey];
+    let resp = await fetchWithRetry(plUrl, 'text', 3);
+    let finalUrl = resp.request?.res?.responseUrl || plUrl;
+    let text = String(resp.data || '');
+
+    // Handle nested media playlist if upstream points to a sub-master
+    if (/#EXT-X-STREAM-INF:/i.test(text)) {
+      const lines = text.split(/\r?\n/);
+      const subLine = lines.find(l => l.trim() && !l.trim().startsWith('#'));
+      if (subLine) {
+        plUrl = new URL(subLine.trim(), finalUrl).toString();
+        resp = await fetchWithRetry(plUrl, 'text', 3);
+        finalUrl = resp.request?.res?.responseUrl || plUrl;
+        text = String(resp.data || '');
+      }
+    }
+
+    const parsed = new URL(finalUrl);
+    const baseOrigin = parsed.origin;
+    const basePath = parsed.pathname.substring(0, parsed.pathname.lastIndexOf('/') + 1);
+    const list = [];
+    const rewritten = text.split(/\r?\n/).map(line => {
+      const t = line.trim();
+      if (!t) return line;
+      if (t.startsWith('#')) {
+        return line.replace(/URI="([^"]+)"/gi, (_, uriVal) => {
+          const abs = buildHdhubAbsoluteUri(uriVal, baseOrigin, basePath);
+          const idx = list.length;
+          list.push(abs);
+          return `URI="http://127.0.0.1:${port}/seg/${trackKey}/${idx}.ts"`;
+        });
+      }
+      const abs = buildHdhubAbsoluteUri(t, baseOrigin, basePath);
+      const idx = list.length;
+      list.push(abs);
+      return `http://127.0.0.1:${port}/seg/${trackKey}/${idx}.ts`;
+    }).join('\n');
+
+    segUrls[trackKey] = list;
+    // Kick off first 10 segments immediately
+    prefetchAhead(trackKey, -1);
+    return rewritten;
+  };
+
+  const localSrv = httpMod.createServer(async (lReq, lRes) => {
+    if (closed) { lRes.statusCode = 499; return lRes.end(); }
+    try {
+      const addr = localSrv.address();
+      const port = addr && typeof addr === 'object' ? addr.port : 0;
+      const u = (lReq.url || '').split('?')[0];
+
+      if (u === '/v.m3u8' || u === '/a.m3u8') {
+        const key = u.startsWith('/v') ? 'v' : 'a';
+        const body = await buildLocalPlaylist(key, port);
+        lRes.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl; charset=utf-8' });
+        return lRes.end(body);
+      }
+
+      const segM = u.match(/^\/seg\/(v|a)\/(\d+)\.ts$/);
+      if (segM) {
+        const key = segM[1];
+        const idx = parseInt(segM[2], 10);
+        prefetchAhead(key, idx);
+        const buf = await getSegPromise(key, idx);
+        segCache[key].delete(idx);
+        if (closed) { lRes.statusCode = 499; return lRes.end(); }
+        lRes.writeHead(200, { 'Content-Type': 'video/mp2t', 'Content-Length': String(buf.length) });
+        return lRes.end(buf);
+      }
+
+      lRes.statusCode = 404;
+      lRes.end('Not found');
+    } catch (e) {
+      if (!lRes.headersSent) lRes.writeHead(502);
+      lRes.end();
+    }
   });
 
-  req.on('close', () => {
-    try { ff.kill('SIGKILL'); } catch (_) {}
+  localSrv.listen(0, '127.0.0.1', () => {
+    if (closed) return cleanup();
+    const addr = localSrv.address();
+    const port = addr && typeof addr === 'object' ? addr.port : 0;
+    const args = [
+      '-y', '-loglevel', 'error',
+      '-f', 'hls', '-allowed_extensions', 'ALL', '-i', `http://127.0.0.1:${port}/v.m3u8`
+    ];
+    if (trackUrls.a) {
+      args.push('-f', 'hls', '-allowed_extensions', 'ALL', '-i', `http://127.0.0.1:${port}/a.m3u8`);
+      args.push('-map', '0:v:0', '-map', '1:a:0');
+    } else {
+      args.push('-map', '0:v:0', '-map', '0:a:0?');
+    }
+    args.push(
+      '-c', 'copy',
+      '-bsf:a', 'aac_adtstoasc',
+      '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
+      '-f', 'mp4',
+      'pipe:1'
+    );
+
+    ff = spawn(ffmpegBin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    let errTail = '';
+    ff.stderr.on('data', chunk => {
+      errTail = (errTail + chunk.toString()).slice(-800);
+    });
+    ff.on('error', err => {
+      console.warn('[HDHub4u Download] ffmpeg spawn error:', err.message);
+      if (!res.headersSent) res.status(502).send('Download transcoder error');
+      else if (!res.writableEnded) res.end();
+      cleanup();
+    });
+    ff.on('close', code => {
+      if (code !== 0 && errTail && !closed) {
+        console.warn(`[HDHub4u Download] ffmpeg exited ${code}:`, errTail);
+      }
+      if (!res.writableEnded) res.end();
+      cleanup();
+    });
+    ff.stdout.pipe(res);
   });
 
-  ff.stdout.pipe(res);
+  localSrv.on('error', err => {
+    console.warn('[HDHub4u Download] local prefetch server error:', err.message);
+    if (!res.headersSent) res.status(502).send('Download proxy error');
+    cleanup();
+  });
+
+  req.on('close', cleanup);
 }
 
 async function serveHdhub4uByParams(req, res, { imdb, se = 0, ep = 0, q = 0, lang = '', title = '' }) {
