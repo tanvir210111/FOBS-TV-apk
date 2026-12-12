@@ -2413,68 +2413,7 @@ app.get('/api/hdhub4u/download', async (req, res) => {
       if (!chosenAudio) chosenAudio = tracks[0];
     }
 
-    const ffmpegBin = fs.existsSync('/usr/bin/ffmpeg') ? '/usr/bin/ffmpeg' : (ffmpegPath || 'ffmpeg');
-    const localProxyBase = `http://127.0.0.1:${PORT}/api/hdhub4u/proxy/playlist.m3u8?b64u=`;
-    const uaStr = hdhub4uService.DEFAULT_HEADERS['User-Agent'];
-    const hdrStr = 'Referer: https://fobstv.mediascopeit.tech/\r\n';
-
-    const args = ['-y', '-loglevel', 'error'];
-    const addHlsInput = (upstreamUrl) => {
-      const proxiedPl = `${localProxyBase}${encodeHdhubTarget(upstreamUrl)}`;
-      args.push(
-        '-f', 'hls',
-        '-user_agent', uaStr,
-        '-headers', hdrStr,
-        '-i', proxiedPl
-      );
-    };
-
-    addHlsInput(chosenVariant.url);
-    if (chosenAudio?.uri) {
-      addHlsInput(chosenAudio.uri);
-      args.push('-map', '0:v:0', '-map', '1:a:0');
-    } else {
-      args.push('-map', '0:v:0', '-map', '0:a:0?');
-    }
-    args.push(
-      '-c', 'copy',
-      '-bsf:a', 'aac_adtstoasc',
-      '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
-      '-f', 'mp4',
-      'pipe:1'
-    );
-
-    const safeFile = `${rawTitle}_${chosenVariant.resolution}p.mp4`;
-    res.setHeader('Content-Type', 'video/mp4');
-    res.setHeader('Content-Disposition', `attachment; filename="${safeFile}"`);
-    res.setHeader('X-Accel-Buffering', 'no');
-    res.setHeader('Cache-Control', 'no-store');
-    if (chosenVariant.sizeBytes > 0) {
-      res.setHeader('X-Estimated-Size', String(chosenVariant.sizeBytes));
-    }
-
-    const ff = spawn(ffmpegBin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
-    let errTail = '';
-    ff.stderr.on('data', chunk => {
-      errTail = (errTail + chunk.toString()).slice(-800);
-    });
-    ff.on('error', err => {
-      console.warn('[HDHub4u Download] ffmpeg spawn error:', err.message);
-      if (!res.headersSent) res.status(502).send('Download transcoder error');
-      else res.end();
-    });
-    ff.on('close', code => {
-      if (code !== 0 && errTail) {
-        console.warn(`[HDHub4u Download] ffmpeg exited ${code}:`, errTail);
-      }
-      if (!res.writableEnded) res.end();
-    });
-
-    req.on('close', () => {
-      try { ff.kill('SIGKILL'); } catch (_) {}
-    });
-
-    ff.stdout.pipe(res);
+    return streamHdhub4uRemux(req, res, { imdb, chosenVariant, chosenAudio, rawTitle });
   } catch (err) {
     console.warn(`[HDHub4u Download] Error (${imdb}):`, err.message);
     if (!res.headersSent) res.status(502).send('HDHub4u download error: ' + err.message);
@@ -4486,6 +4425,104 @@ app.post('/api/subtitles/semantic-auto-sync', async (req, res) => {
   }
 });
 
+// Shared HDHub4u HLS-to-MP4 remux streamer (handles HEAD fast + resilient HTTP reconnect)
+function streamHdhub4uRemux(req, res, { imdb, chosenVariant, chosenAudio, rawTitle }) {
+  const safeFile = `${rawTitle || `HDHub4u_${imdb}`}_${chosenVariant.resolution}p.mp4`;
+  res.setHeader('Content-Type', 'video/mp4');
+  res.setHeader('Content-Disposition', `attachment; filename="${safeFile}"`);
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.setHeader('Cache-Control', 'no-store');
+  if (chosenVariant.sizeBytes > 0) {
+    res.setHeader('X-Estimated-Size', String(chosenVariant.sizeBytes));
+  }
+  if (req.method === 'HEAD') {
+    return res.status(200).end();
+  }
+
+  const ffmpegBin = fs.existsSync('/usr/bin/ffmpeg') ? '/usr/bin/ffmpeg' : (ffmpegPath || 'ffmpeg');
+  const localProxyBase = `http://127.0.0.1:${PORT}/api/hdhub4u/proxy/playlist.m3u8?b64u=`;
+  const uaStr = hdhub4uService.DEFAULT_HEADERS['User-Agent'];
+  const hdrStr = 'Referer: https://fobstv.mediascopeit.tech/\r\n';
+
+  const args = ['-y', '-loglevel', 'error'];
+  const addHlsInput = (upstreamUrl) => {
+    const proxiedPl = `${localProxyBase}${encodeHdhubTarget(upstreamUrl)}`;
+    args.push(
+      '-f', 'hls',
+      '-allowed_extensions', 'ALL',
+      '-reconnect', '1',
+      '-reconnect_streamed', '1',
+      '-reconnect_on_network_error', '1',
+      '-reconnect_on_http_error', '4xx,5xx',
+      '-reconnect_delay_max', '5',
+      '-user_agent', uaStr,
+      '-headers', hdrStr,
+      '-i', proxiedPl
+    );
+  };
+
+  addHlsInput(chosenVariant.url);
+  if (chosenAudio?.uri) {
+    addHlsInput(chosenAudio.uri);
+    args.push('-map', '0:v:0', '-map', '1:a:0');
+  } else {
+    args.push('-map', '0:v:0', '-map', '0:a:0?');
+  }
+  args.push(
+    '-c', 'copy',
+    '-bsf:a', 'aac_adtstoasc',
+    '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
+    '-f', 'mp4',
+    'pipe:1'
+  );
+
+  const ff = spawn(ffmpegBin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+  let errTail = '';
+  ff.stderr.on('data', chunk => {
+    errTail = (errTail + chunk.toString()).slice(-800);
+  });
+  ff.on('error', err => {
+    console.warn('[HDHub4u Download] ffmpeg spawn error:', err.message);
+    if (!res.headersSent) res.status(502).send('Download transcoder error');
+    else res.end();
+  });
+  ff.on('close', code => {
+    if (code !== 0 && errTail) {
+      console.warn(`[HDHub4u Download] ffmpeg exited ${code}:`, errTail);
+    }
+    if (!res.writableEnded) res.end();
+  });
+
+  req.on('close', () => {
+    try { ff.kill('SIGKILL'); } catch (_) {}
+  });
+
+  ff.stdout.pipe(res);
+}
+
+async function serveHdhub4uByParams(req, res, { imdb, se = 0, ep = 0, q = 0, lang = '', title = '' }) {
+  const cleanImdb = String(imdb || '').replace(/^hdhub-[sm]-/i, '').trim().toLowerCase();
+  const streamData = await hdhub4uService.getStreamInfo(cleanImdb, parseInt(se, 10) || 0, parseInt(ep, 10) || 0);
+  if (!streamData || !Array.isArray(streamData.qualities) || !streamData.qualities.length) {
+    return res.status(404).send('HDHub4u stream not found');
+  }
+  const reqRes = parseInt(q, 10) || 0;
+  let chosenVariant = reqRes > 0
+    ? (streamData.qualities.find(v => v.resolution === reqRes) || streamData.qualities.reduce((best, v) => Math.abs(v.resolution - reqRes) < Math.abs(best.resolution - reqRes) ? v : best, streamData.qualities[0]))
+    : streamData.qualities[0];
+  let chosenAudio = null;
+  const tracks = streamData.audioTracks || [];
+  if (tracks.length) {
+    const prefLang = String(lang || '').toLowerCase();
+    if (prefLang) {
+      chosenAudio = tracks.find(t => t.code === prefLang || (t.name || '').toLowerCase().includes(prefLang));
+    }
+    if (!chosenAudio) chosenAudio = tracks[0];
+  }
+  const rawTitle = String(title || `HDHub4u_${cleanImdb}`).replace(/[^a-zA-Z0-9_\-\u0980-\u09FF]/g, '_');
+  return streamHdhub4uRemux(req, res, { imdb: cleanImdb, chosenVariant, chosenAudio, rawTitle });
+}
+
 // Download endpoint
 app.get('/api/download', async (req, res) => {
   req.setTimeout(3600000); // 1 hour download timeout
@@ -4500,6 +4537,7 @@ app.get('/api/download', async (req, res) => {
   let explicitDetail = req.query.path || req.query.detailPath || '';
   let explicitSe = (req.query.se !== undefined && req.query.se !== null && req.query.se !== '') ? parseInt(req.query.se, 10) : (parseInt(req.query.season, 10) || 0);
   let explicitEp = (req.query.ep !== undefined && req.query.ep !== null && req.query.ep !== '') ? parseInt(req.query.ep, 10) : (parseInt(req.query.episode, 10) || 0);
+  let explicitLang = req.query.lang || '';
 
   // 1. Recursive Unwrapping: unpack any nested /api/download?url= or /api/stream?url= to prevent proxy loops
   let unwrapCount = 0;
@@ -4511,16 +4549,46 @@ app.get('/api/download', async (req, res) => {
         targetUrl = decodeURIComponent(urlObj.searchParams.get('url'));
       } else {
         if (!explicitId && urlObj.searchParams.get('id')) explicitId = urlObj.searchParams.get('id');
+        if (!explicitId && urlObj.searchParams.get('imdb')) explicitId = urlObj.searchParams.get('imdb');
         if (!explicitDetail && urlObj.searchParams.get('path')) explicitDetail = urlObj.searchParams.get('path');
         if (urlObj.searchParams.get('se')) explicitSe = parseInt(urlObj.searchParams.get('se'), 10);
         if (urlObj.searchParams.get('ep')) explicitEp = parseInt(urlObj.searchParams.get('ep'), 10);
         if (reqQ === 0 && urlObj.searchParams.get('q')) reqQ = parseInt(urlObj.searchParams.get('q'), 10);
+        if (!explicitLang && urlObj.searchParams.get('lang')) explicitLang = urlObj.searchParams.get('lang');
         if (!req.query.title && urlObj.searchParams.get('title')) req.query.title = urlObj.searchParams.get('title');
         targetUrl = null;
         break;
       }
     } catch (e) {
       break;
+    }
+  }
+
+  // 1b. Delegate HDHub4u URLs or tt-IMDb IDs transparently (supports old unpatched APKs)
+  if ((targetUrl && String(targetUrl).includes('/api/hdhub4u/')) || (explicitId && /^(?:hdhub-[sm]-)?tt\d{5,}$/i.test(String(explicitId).trim()))) {
+    try {
+      let hImdb = explicitId || '';
+      let hSe = explicitSe;
+      let hEp = explicitEp;
+      let hQ = reqQ;
+      let hLang = explicitLang;
+      let hTitle = req.query.title || '';
+      if (targetUrl && String(targetUrl).includes('/api/hdhub4u/')) {
+        const hUrl = new URL(targetUrl, 'https://fobstv.mediascopeit.tech');
+        hImdb = hUrl.searchParams.get('imdb') || hImdb;
+        if (hUrl.searchParams.has('se')) hSe = parseInt(hUrl.searchParams.get('se'), 10) || 0;
+        if (hUrl.searchParams.has('ep')) hEp = parseInt(hUrl.searchParams.get('ep'), 10) || 0;
+        if (hUrl.searchParams.has('q')) hQ = parseInt(hUrl.searchParams.get('q'), 10) || hQ;
+        if (hUrl.searchParams.get('lang')) hLang = hUrl.searchParams.get('lang');
+        if (!hTitle && hUrl.searchParams.get('title')) hTitle = hUrl.searchParams.get('title');
+      }
+      if (/^(?:hdhub-[sm]-)?tt\d{5,}$/i.test(String(hImdb).trim())) {
+        return await serveHdhub4uByParams(req, res, { imdb: hImdb, se: hSe, ep: hEp, q: hQ, lang: hLang, title: hTitle });
+      }
+    } catch (hdErr) {
+      console.warn('[Download] HDHub4u delegation error:', hdErr.message);
+      if (!res.headersSent) return res.status(502).send('HDHub4u download error: ' + hdErr.message);
+      return;
     }
   }
 

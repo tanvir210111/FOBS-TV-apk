@@ -3375,6 +3375,15 @@
           u = `${hostBase}/api/download?url=${encodeURIComponent(u)}&q=${qNum}`;
         }
       }
+      if (/\/api\/hdhub4u\/download/i.test(u)) {
+        u = u.replace(/https?:\/\/(fobstv\.duckdns\.org|fobstv\.mediascopeit\.tech|tv\.mediascopeit\.tech)/i, hostBase);
+        if (item && item.title && !u.includes('title=')) {
+          u += (u.includes('?') ? '&' : '?') + 'title=' + encodeURIComponent(item.title);
+        }
+        u = u.replace(/([?&])_r=\d+/g, '').replace(/[?&]$/, '');
+        u += (u.includes('?') ? '&' : '?') + '_r=' + Date.now();
+        return u;
+      }
       if (u.includes('/api/moviebox/stream')) {
         u = u.replace('/api/moviebox/stream', '/api/download');
       }
@@ -3399,7 +3408,7 @@
             retryCount = (window._fobsDlRetries[item.id] || 0) + 1;
             window._fobsDlRetries[item.id] = retryCount;
             if (retryCount <= 3) {
-              nextHost = retryCount === 1 ? 'https://fobstv.mediascopeit.tech' : (retryCount === 2 ? 'https://tv.mediascopeit.tech' : 'https://fobstv.duckdns.org');
+              nextHost = retryCount === 2 ? 'https://tv.mediascopeit.tech' : 'https://fobstv.mediascopeit.tech';
               item.url = normalizeDlUrl(item.url, nextHost, item);
               item.status = 'downloading';
               item.failed = false;
@@ -3425,8 +3434,12 @@
               const ep = autoRetryItem.episode || opt.episode || 0;
               const isSer = !!(autoRetryItem.isSeries || opt.isSeries || se || ep);
               const cleanT = String(autoRetryItem.title || '').replace(/\s*-\s*S\d+\s*Ep\s*\d+.*/i, '').replace(/\[.*?\]|\(.*?\)/g, '').trim();
-              const bnSub = `${nextHost}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${se}&episode=${ep}&subjectId=${encodeURIComponent(subId)}&detailPath=${encodeURIComponent(dPath)}&type=${isSer ? 'series' : 'movie'}&lang=bn`;
-              const enSub = `${nextHost}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${se}&episode=${ep}&subjectId=${encodeURIComponent(subId)}&detailPath=${encodeURIComponent(dPath)}&type=${isSer ? 'series' : 'movie'}&lang=en`;
+              const isHdhubDl = String(autoRetryItem.url || '').includes('/api/hdhub4u/') || opt.isHdhub || String(autoRetryItem.mediaId || '').startsWith('hdhub-');
+              const hdhubImdb = opt.hdhubImdb || (String(autoRetryItem.mediaId || '').match(/(tt\d+)/i)?.[1] || '');
+              const bnSub = `${nextHost}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${se}&episode=${ep}&subjectId=${encodeURIComponent(isHdhubDl ? '' : subId)}&detailPath=${encodeURIComponent(dPath)}&type=${isSer ? 'series' : 'movie'}&lang=bn`;
+              const enSub = (isHdhubDl && hdhubImdb)
+                ? `${nextHost}/api/hdhub4u/subtitle.vtt?imdb=${encodeURIComponent(hdhubImdb)}&se=${se}&ep=${ep}&lang=en`
+                : `${nextHost}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${se}&episode=${ep}&subjectId=${encodeURIComponent(subId)}&detailPath=${encodeURIComponent(dPath)}&type=${isSer ? 'series' : 'movie'}&lang=en`;
               window.AndroidApp.startNativeDownload(
                 autoRetryItem.id,
                 autoRetryItem.url,
@@ -4306,6 +4319,413 @@
         return origSelectSubOta.apply(this, arguments);
       };
       window.selectSubtitleTrack._hdhubV372 = true;
+    }
+
+    // HDHub4u Download Pipeline OTA Hooks (v3.7.3) for Installed APKs / TV / PC Apps
+    function otaApiBase() {
+      let base = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+      if (/fobstv\.duckdns\.org/i.test(base)) base = 'https://fobstv.mediascopeit.tech';
+      return base;
+    }
+
+    function otaExtractHdhub(m, epObj, urlStr) {
+      let imdb = m?.imdbId || m?.hdhubMeta?.imdb || '';
+      if (!imdb && m?.id) {
+        const mm = String(m.id).match(/(tt\d{5,})/i);
+        if (mm) imdb = mm[1];
+      }
+      const uStr = String(urlStr || m?.streamUrl || epObj?.streamUrl || (Array.isArray(m?.servers) ? m.servers[0]?.url : '') || '');
+      let se = epObj?.seasonNumber ?? epObj?.season ?? 0;
+      let ep = epObj?.episodeNumber ?? epObj?.episode ?? 0;
+      let lang = window.appState?.hlsAudioLang || m?._hdhubLang || m?.hdhubMeta?.lang || '';
+      try {
+        if (uStr.includes('/api/hdhub4u/')) {
+          const uo = new URL(uStr, 'https://fobstv.mediascopeit.tech');
+          imdb = uo.searchParams.get('imdb') || imdb;
+          if (!se && uo.searchParams.has('se')) se = parseInt(uo.searchParams.get('se'), 10) || 0;
+          if (!ep && uo.searchParams.has('ep')) ep = parseInt(uo.searchParams.get('ep'), 10) || 0;
+          if (!lang && uo.searchParams.has('lang')) lang = uo.searchParams.get('lang') || '';
+        }
+      } catch (_) {}
+      if (!lang && m?.originalLanguage) {
+        const ol = String(m.originalLanguage).toLowerCase();
+        if (ol.includes('hindi') || ol === 'hi') lang = 'hi';
+        else if (ol.includes('bengali') || ol.includes('bangla') || ol === 'bn') lang = 'bn';
+        else if (ol.includes('english') || ol === 'en') lang = 'en';
+      }
+      return {
+        imdb: imdb ? String(imdb).trim().toLowerCase() : '',
+        se: parseInt(se, 10) || 0,
+        ep: parseInt(ep, 10) || 0,
+        lang: lang || 'hi'
+      };
+    }
+
+    function otaFormatBytes(bytes, qNum) {
+      if (bytes > 0) {
+        const mb = bytes / (1024 * 1024);
+        return mb >= 1024 ? `~${(mb / 1024).toFixed(2)} GB` : `~${Math.round(mb)} MB`;
+      }
+      return `~${qNum >= 1080 ? 950 : (qNum >= 720 ? 480 : 260)} MB`;
+    }
+
+    function otaGetActiveQuality() {
+      const activeTab = document.querySelector('#dlQualityTabs .dl-q-tab.active');
+      if (activeTab) {
+        const dq = activeTab.getAttribute('data-quality');
+        if (dq) return dq;
+      }
+      return window._otaHdhubDlQuality || '360P';
+    }
+
+    const origSelectDlQ = window.selectDownloadQuality;
+    if (typeof origSelectDlQ === 'function' && !origSelectDlQ._hdhubV373) {
+      window.selectDownloadQuality = function (quality) {
+        window._otaHdhubDlQuality = quality || '360P';
+        const res = origSelectDlQ.apply(this, arguments);
+        const batchState = window.appState?._batchDownload;
+        if (batchState && isHdhubItem(batchState.media)) {
+          try {
+            if (typeof window.fetchExactEpisodesSizes === 'function') {
+              window.fetchExactEpisodesSizes(batchState.media, batchState.isSeries ? (batchState.activeSeason || 1) : 0);
+            }
+          } catch (_) {}
+        }
+        return res;
+      };
+      window.selectDownloadQuality._hdhubV373 = true;
+    }
+
+    const origRenderDlTabs = window.renderDownloadQualityTabs;
+    if (typeof origRenderDlTabs === 'function' && !origRenderDlTabs._hdhubV373) {
+      window.renderDownloadQualityTabs = async function (media) {
+        if (!media || !isHdhubItem(media)) {
+          return origRenderDlTabs.apply(this, arguments);
+        }
+        const tabsContainer = document.getElementById('dlQualityTabs');
+        if (!tabsContainer) return;
+
+        let avail = Array.isArray(window.appState?.availableQualities) ? [...window.appState.availableQualities] : [];
+        const meta = otaExtractHdhub(media, window.appState?.currentEpisode);
+        if (!avail.length && meta.imdb) {
+          try {
+            const r = await fetch(`${otaApiBase()}/api/hdhub4u/info?imdb=${encodeURIComponent(meta.imdb)}&se=${meta.se}&ep=${meta.ep}`);
+            if (r.ok) {
+              const j = await r.json();
+              if (j.ok && Array.isArray(j.qualities)) {
+                avail = j.qualities;
+                if (window.appState) window.appState.availableQualities = avail;
+              }
+            }
+          } catch (_) {}
+        }
+
+        const tabs = avail.length > 0
+          ? [...avail].sort((a, b) => (a.resolution || 0) - (b.resolution || 0)).map(q => ({
+              qKey: `${q.resolution}P`,
+              res: q.resolution,
+              badge: q.resolution >= 1080 ? 'FHD' : (q.resolution >= 720 ? 'HD' : 'SD'),
+              sizeLabel: q.sizeText || otaFormatBytes(q.sizeBytes, q.resolution)
+            }))
+          : [
+              { qKey: '360P', res: 360, badge: 'SD', sizeLabel: '~260 MB' },
+              { qKey: '720P', res: 720, badge: 'HD', sizeLabel: '~480 MB' },
+              { qKey: '1080P', res: 1080, badge: 'FHD', sizeLabel: '~950 MB' }
+            ];
+
+        if (!window._otaHdhubDlQuality || !tabs.some(t => t.qKey === window._otaHdhubDlQuality)) {
+          window._otaHdhubDlQuality = tabs[0].qKey;
+        }
+        const curQ = window._otaHdhubDlQuality;
+        tabsContainer.innerHTML = tabs.map(t => `
+          <button type="button" class="dl-q-tab ${t.qKey === curQ ? 'active' : ''}" data-quality="${t.qKey}" onclick="selectDownloadQuality('${t.qKey}')">
+            <span class="dl-q-badge">${t.badge}</span> ${t.qKey} (${t.sizeLabel})
+          </button>
+        `).join('');
+        try { if (typeof window.selectDownloadQuality === 'function') window.selectDownloadQuality(curQ); } catch (_) {}
+      };
+      window.renderDownloadQualityTabs._hdhubV373 = true;
+    }
+
+    const origFetchExactSizes = window.fetchExactEpisodesSizes;
+    if (typeof origFetchExactSizes === 'function' && !origFetchExactSizes._hdhubV373) {
+      window.fetchExactEpisodesSizes = async function (media, seasonNum) {
+        if (!media || !isHdhubItem(media)) {
+          return origFetchExactSizes.apply(this, arguments);
+        }
+        const batchState = window.appState?._batchDownload;
+        if (!batchState || !batchState.episodes || !batchState.episodes.length) return;
+        const { imdb, se, ep: epDefault } = otaExtractHdhub(media, window.appState?.currentEpisode);
+        if (!imdb) return;
+
+        const targetResNum = parseInt(otaGetActiveQuality(), 10) || 360;
+        const activeSe = seasonNum || se || 0;
+        try {
+          let resultsMap = {};
+          if (batchState.isSeries && batchState.episodes.length > 1) {
+            const epNums = batchState.episodes.map((e, i) => e.episode ?? e.episodeNumber ?? e.number ?? (i + 1));
+            const r = await fetch(`${otaApiBase()}/api/hdhub4u/episodes-info?imdb=${encodeURIComponent(imdb)}&se=${activeSe || 1}&eps=${encodeURIComponent(epNums.join(','))}`);
+            if (r.ok) {
+              const j = await r.json();
+              if (j.ok && j.episodes) resultsMap = j.episodes;
+            }
+          } else {
+            const singleEp = batchState.isSeries ? (batchState.episodes[0].episode ?? batchState.episodes[0].episodeNumber ?? 1) : (epDefault || 0);
+            const r = await fetch(`${otaApiBase()}/api/hdhub4u/info?imdb=${encodeURIComponent(imdb)}&se=${batchState.isSeries ? (activeSe || 1) : 0}&ep=${singleEp}`);
+            if (r.ok) {
+              const j = await r.json();
+              if (j.ok && Array.isArray(j.qualities)) resultsMap[String(singleEp)] = j;
+            }
+          }
+
+          batchState.episodes.forEach((epObj, idx) => {
+            const epN = batchState.isSeries ? (epObj.episode ?? epObj.episodeNumber ?? epObj.number ?? (idx + 1)) : (epDefault || 0);
+            const info = resultsMap[String(epN)];
+            if (info && Array.isArray(info.qualities) && info.qualities.length) {
+              const match = info.qualities.find(q => q.resolution === targetResNum) ||
+                info.qualities.reduce((best, q) => Math.abs(q.resolution - targetResNum) < Math.abs(best.resolution - targetResNum) ? q : best, info.qualities[0]);
+              if (match) {
+                epObj.realSizeBytes = match.sizeBytes || 0;
+                epObj.realSizeText = match.sizeText || otaFormatBytes(match.sizeBytes, match.resolution);
+                epObj.realQuality = `${match.resolution}P`;
+                const el = document.getElementById(`dl_ep_size_${idx}`);
+                if (el) el.innerText = epObj.realSizeText;
+              }
+            }
+          });
+          if (typeof window.updateBatchSelectedSummary === 'function') window.updateBatchSelectedSummary();
+        } catch (err) {
+          console.warn('[OTA HDHub4u Sizes]', err.message);
+        }
+      };
+      window.fetchExactEpisodesSizes._hdhubV373 = true;
+    }
+
+    const origTriggerDl = window.triggerDownload;
+    if (typeof origTriggerDl === 'function' && !origTriggerDl._hdhubV373) {
+      window.triggerDownload = function () {
+        const media = window.appState?.currentMedia;
+        if (media && isHdhubItem(media)) {
+          const avail = Array.isArray(window.appState?.availableQualities) ? [...window.appState.availableQualities].sort((a, b) => (a.resolution || 0) - (b.resolution || 0)) : [];
+          window._otaHdhubDlQuality = avail.length > 0 ? `${avail[0].resolution}P` : '360P';
+        }
+        const r = origTriggerDl.apply(this, arguments);
+        if (media && isHdhubItem(media)) {
+          try { window.renderDownloadQualityTabs(media); } catch (_) {}
+        }
+        return r;
+      };
+      window.triggerDownload._hdhubV373 = true;
+    }
+
+    const origConfirmBatch = window.confirmBatchDownload;
+    if (typeof origConfirmBatch === 'function' && !origConfirmBatch._hdhubV373) {
+      window.confirmBatchDownload = function () {
+        const batchState = window.appState?._batchDownload;
+        const media = batchState?.media || window.appState?.currentMedia;
+        if (!media || !isHdhubItem(media)) {
+          return origConfirmBatch.apply(this, arguments);
+        }
+        if (!batchState || !batchState.selected || batchState.selected.size === 0) {
+          if (typeof window.showToast === 'function') window.showToast('দয়া করে অন্তত একটি ফাইল নির্বাচন করুন');
+          return;
+        }
+        const curQ = otaGetActiveQuality();
+        const targetResNum = parseInt(curQ, 10) || 360;
+        const hdhubMeta = otaExtractHdhub(media, window.appState?.currentEpisode);
+        if (!hdhubMeta.imdb) {
+          if (typeof window.showToast === 'function') window.showToast('ডাউনলোড লিংক পাওয়া যায়নি');
+          return;
+        }
+
+        if (batchState.isSeries) {
+          const selectedIndices = Array.from(batchState.selected).sort((a, b) => a - b);
+          const seNum = batchState.activeSeason || hdhubMeta.se || 1;
+          selectedIndices.forEach(idx => {
+            const ep = batchState.episodes[idx];
+            if (!ep) return;
+            const epNum = ep.episode ?? ep.episodeNumber ?? ep.number ?? (idx + 1);
+            const epTitle = `${media.title} - S${seNum} Ep ${epNum}`;
+            const epPoster = ep.poster || ep.still || media.poster || 'assets/fobs_logo.png';
+            const realBytes = ep.realSizeBytes || 0;
+            const realSize = ep.realSizeText || otaFormatBytes(realBytes, targetResNum);
+            const realQ = ep.realQuality || curQ;
+            const safeTitleParam = encodeURIComponent((epTitle || 'video').replace(/[^a-zA-Z0-9_\-\u0980-\u09FF ]/g, '_'));
+            const downloadEndpointUrl = `/api/hdhub4u/download?imdb=${encodeURIComponent(hdhubMeta.imdb)}&se=${seNum}&ep=${epNum}&q=${targetResNum}&lang=${encodeURIComponent(hdhubMeta.lang || 'hi')}&title=${safeTitleParam}`;
+            const taskId = `dl_${hdhubMeta.imdb}_s${seNum}_e${epNum}_${realQ}`;
+
+            window.fobsDownloadQueue.enqueue({
+              id: taskId,
+              mediaId: media.id,
+              title: epTitle,
+              poster: epPoster,
+              quality: realQ,
+              resolution: parseInt(realQ, 10) || targetResNum,
+              season: seNum,
+              episode: epNum,
+              isSeries: true,
+              url: downloadEndpointUrl,
+              progress: 0,
+              receivedBytes: 0,
+              totalBytes: realBytes,
+              sizeText: realSize,
+              date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+              status: 'queued',
+              statusText: 'Waiting in Queue (লাইনে অপেক্ষমাণ)',
+              options: {
+                isHdhub: true,
+                hdhubImdb: hdhubMeta.imdb,
+                hdhubLang: hdhubMeta.lang || 'hi',
+                quality: realQ,
+                resolution: targetResNum,
+                poster: epPoster,
+                mediaId: media.id,
+                season: seNum,
+                episode: epNum,
+                isSeries: true
+              }
+            });
+          });
+          if (typeof window.closeDownloadOptionsModal === 'function') window.closeDownloadOptionsModal();
+          if (typeof window.showToast === 'function') window.showToast(`📥 ${selectedIndices.length} টি পর্ব ডাউনলোডের সারিতে যুক্ত হয়েছে...`);
+          if (typeof window.openDownloadsView === 'function') window.openDownloadsView();
+          return;
+        }
+
+        // Single HDHub4u Movie
+        const ep = batchState?.episodes?.[0];
+        const movieTitle = media.title;
+        const moviePoster = media.poster || 'assets/fobs_logo.png';
+        const realBytes = ep?.realSizeBytes || 0;
+        const realSize = ep?.realSizeText || otaFormatBytes(realBytes, targetResNum);
+        const realQ = ep?.realQuality || curQ;
+        const safeMovieTitle = encodeURIComponent((movieTitle || 'video').replace(/[^a-zA-Z0-9_\-\u0980-\u09FF ]/g, '_'));
+        const downloadEndpointUrl = `/api/hdhub4u/download?imdb=${encodeURIComponent(hdhubMeta.imdb)}&se=0&ep=0&q=${targetResNum}&lang=${encodeURIComponent(hdhubMeta.lang || 'hi')}&title=${safeMovieTitle}`;
+        const taskId = `dl_${hdhubMeta.imdb}_movie_${realQ}`;
+
+        window.fobsDownloadQueue.enqueue({
+          id: taskId,
+          mediaId: media.id,
+          title: movieTitle,
+          poster: moviePoster,
+          quality: realQ,
+          resolution: parseInt(realQ, 10) || targetResNum,
+          season: 0,
+          episode: 0,
+          isSeries: false,
+          url: downloadEndpointUrl,
+          progress: 0,
+          receivedBytes: 0,
+          totalBytes: realBytes,
+          sizeText: realSize,
+          date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+          status: 'queued',
+          statusText: 'Waiting in Queue (লাইনে অপেক্ষমাণ)',
+          options: {
+            isHdhub: true,
+            hdhubImdb: hdhubMeta.imdb,
+            hdhubLang: hdhubMeta.lang || 'hi',
+            quality: realQ,
+            resolution: targetResNum,
+            poster: moviePoster,
+            mediaId: media.id,
+            season: 0,
+            episode: 0,
+            isSeries: false
+          }
+        });
+        if (typeof window.closeDownloadOptionsModal === 'function') window.closeDownloadOptionsModal();
+        if (typeof window.showToast === 'function') window.showToast(`📥 "${movieTitle}" (${realQ}) ডাউনলোডের সারিতে যুক্ত হয়েছে`);
+        if (typeof window.openDownloadsView === 'function') window.openDownloadsView();
+      };
+      window.confirmBatchDownload._hdhubV373 = true;
+      window.confirmStartDownload = window.confirmBatchDownload;
+    }
+
+    // Intercept downloadMedia for HDHub4u URLs so old baked APKs NEVER wrap /api/hdhub4u/download inside /api/download?url=...
+    const origDlMediaHdhub = window.downloadMedia;
+    if (typeof origDlMediaHdhub === 'function' && !origDlMediaHdhub._hdhubV373) {
+      window.downloadMedia = function (url, title, options = {}, resumeExistingId = null) {
+        const uStr = String(url || '');
+        if (!uStr.includes('/api/hdhub4u/download') && !options?.isHdhub) {
+          return origDlMediaHdhub.apply(this, arguments);
+        }
+        const apiBase = otaApiBase();
+        const absUrl = uStr.startsWith('http') ? uStr : `${apiBase}${uStr.startsWith('/') ? '' : '/'}${uStr}`;
+
+        if (window.AndroidApp && typeof window.AndroidApp.startNativeDownload === 'function') {
+          const quality = options.quality || '360P';
+          const qNum = options.resolution || parseInt(quality, 10) || 360;
+          const poster = options.poster || 'assets/fobs_logo.png';
+          const mediaId = options.mediaId || '';
+          const season = options.season || 0;
+          const episode = options.episode || 0;
+          const isSeries = !!options.isSeries;
+          const downloadId = resumeExistingId || `dl_${options.hdhubImdb || mediaId || 'hdhub'}_${season}_${episode}_${quality}`;
+          const cleanT = String(title || '').replace(/\s*-\s*S\d+\s*Ep\s*\d+.*/i, '').replace(/\[.*?\]|\(.*?\)/g, '').trim();
+          const bnSubUrl = `${apiBase}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${season}&episode=${episode}&type=${isSeries ? 'series' : 'movie'}&lang=bn`;
+          const enSubUrl = options.hdhubImdb
+            ? `${apiBase}/api/hdhub4u/subtitle.vtt?imdb=${encodeURIComponent(options.hdhubImdb)}&se=${season}&ep=${episode}&lang=en`
+            : `${apiBase}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${season}&episode=${episode}&type=${isSeries ? 'series' : 'movie'}&lang=en`;
+
+          let downloads = [];
+          try { downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]'); } catch (_) {}
+          let currentItem = downloads.find(d => d && d.id === downloadId);
+          if (!currentItem) {
+            currentItem = {
+              id: downloadId, mediaId, title, poster, quality, resolution: qNum,
+              season, episode, isSeries, url: absUrl,
+              progress: 1, receivedBytes: 0, totalBytes: 0, sizeText: 'Connecting...',
+              date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+              status: 'downloading', statusText: 'Connecting...', options
+            };
+            downloads.unshift(currentItem);
+          } else {
+            currentItem.url = absUrl;
+            currentItem.status = 'downloading';
+            currentItem.statusText = 'Connecting...';
+            currentItem.paused = false;
+            currentItem.failed = false;
+          }
+          currentItem._lastActivity = Date.now();
+          try { localStorage.setItem('fobs_downloads', JSON.stringify(downloads.slice(0, 300))); } catch (_) {}
+          if (typeof window.renderDownloadsList === 'function') window.renderDownloadsList();
+          if (typeof window.showToast === 'function') {
+            window.showToast(resumeExistingId ? `▶️ ডাউনলোড আবার শুরু হয়েছে: "${title}"` : `📥 অফলাইন ডাউনলোড শুরু হয়েছে: "${title}" (${quality})`);
+          }
+          window.AndroidApp.startNativeDownload(
+            downloadId, absUrl, title || 'Video', poster, quality,
+            season, episode, isSeries, bnSubUrl, enSubUrl, JSON.stringify(currentItem)
+          );
+          return;
+        }
+
+        // Old PC / Web fallback: clear estimated totalBytes so chunked MP4 completion check doesn't fail at 99%
+        try {
+          const downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+          const dItem = downloads.find(d => d && (d.id === resumeExistingId || d.url === url || d.url === absUrl));
+          if (dItem) {
+            dItem.totalBytes = 0;
+            localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
+          }
+        } catch (_) {}
+        return origDlMediaHdhub.call(this, absUrl, title, options, resumeExistingId);
+      };
+      window.downloadMedia._hdhubV373 = true;
+    }
+
+    // Keep native HDHub4u downloads locked sequentially (Content-Length omitted -> NativeDownloadManager stays at 1% until done)
+    if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.processNext === 'function' && !window.fobsDownloadQueue._hdhubLockPatched) {
+      const origProcessNext = window.fobsDownloadQueue.processNext.bind(window.fobsDownloadQueue);
+      window.fobsDownloadQueue.processNext = function () {
+        try {
+          const list = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+          const activeHdhub = list.find(d => d && d.status === 'downloading' && !d.paused && (String(d.url || '').includes('/api/hdhub4u/') || String(d.mediaId || '').startsWith('hdhub-')) && (Date.now() - (d._lastActivity || 0) < 900000));
+          if (activeHdhub) return;
+        } catch (_) {}
+        return origProcessNext();
+      };
+      window.fobsDownloadQueue._hdhubLockPatched = true;
     }
 
     return true;

@@ -12867,7 +12867,12 @@ const fobsDownloadQueue = {
     const list = getStoredDownloadsList();
     const activeTasks = window.activeDownloadTasks || {};
     const isJsActive = Object.values(activeTasks).some(t => t && t.isDownloading && !t.isPaused);
-    const isStoredActive = list.some(d => d && d.status === 'downloading' && !d.paused && (Date.now() - (d._lastActivity || 0) < 60000));
+    const isStoredActive = list.some(d => {
+      if (!d || d.status !== 'downloading' || d.paused) return false;
+      const isHdhubChunked = String(d.url || '').includes('/api/hdhub4u/') || String(d.mediaId || '').startsWith('hdhub-');
+      const graceMs = isHdhubChunked ? 900000 : 60000;
+      return (Date.now() - (d._lastActivity || 0) < graceMs);
+    });
     const isAnyActive = isJsActive || isStoredActive;
 
     if (this.isProcessing && !isAnyActive && (now - (this._lastProcessStart || 0) > 30000)) {
@@ -13959,7 +13964,8 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
     }
 
     // Real server header defines authoritative totalBytes (never clamp down to an estimated placeholder!)
-    let totalBytes = serverTotalBytes > 0 ? serverTotalBytes : ((currentItem && currentItem.totalBytes > 0) ? currentItem.totalBytes : 0);
+    const isAuthoritativeServerSize = serverTotalBytes > 0;
+    let totalBytes = isAuthoritativeServerSize ? serverTotalBytes : ((currentItem && currentItem.totalBytes > 0) ? currentItem.totalBytes : 0);
     if (currentItem) currentItem.totalBytes = totalBytes;
     activeDownloadTasks[downloadId].totalBytes = totalBytes;
 
@@ -14076,7 +14082,7 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
     if (activeDownloadTasks[downloadId]?.isPaused) {
       throw new Error('paused');
     }
-    if (totalBytes > 0 && receivedBytes < totalBytes * 0.95) {
+    if (isAuthoritativeServerSize && totalBytes > 0 && receivedBytes < totalBytes * 0.95) {
       throw new Error(`Incomplete download: received ${receivedBytes} of ${totalBytes} bytes`);
     }
     if (receivedBytes < 512 * 1024) {
