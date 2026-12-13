@@ -1,12 +1,12 @@
-// FOBS TV Live OTA Patch v3.8.2 - Hot-Swap Safe Cumulative Folder & Episode Progress + Multi-Episode Queue + AI BSub + TV D-Pad
+// FOBS TV Live OTA Patch v3.8.3 - Notice Comment Lock + Poll Vote Lock + Cumulative Folder & Episode Progress
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.8.2';
+  window.FOBS_LIVE_PATCH_VERSION = '3.8.3';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
     }
-    if (window._fobsIsolatedPollVer === '3.6.9') return;
-    window._fobsIsolatedPollVer = '3.6.9';
+    if (window._fobsIsolatedPollVer === '3.8.3') return;
+    window._fobsIsolatedPollVer = '3.8.3';
 
     const getApiBaseP = () => {
       let b = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
@@ -32,6 +32,23 @@
     };
     const escP = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+    const hasCommentedNotice = (popup) => {
+      if (!popup || !popup.id) return false;
+      if (popup.myCommented === true) return true;
+      try {
+        const uid = getPollUid();
+        if (localStorage.getItem('fobs_commented_notice_' + popup.id + '_' + uid) === '1') return true;
+        if (localStorage.getItem('fobs_commented_notice_' + popup.id) === '1') return true;
+      } catch (_) {}
+      return false;
+    };
+
+    const getLockToastMsg = () => (
+      window._fobsNoticeCommentLocked
+        ? 'কমেন্ট না করে এই পপআপ বন্ধ করা যাবে না!'
+        : 'ভোট না দিয়ে এই পপআপ বন্ধ করা যাবে না!'
+    );
+
     const applyPollUiToOverlay = (popup) => {
       const ov = document.getElementById('announcementPopupOverlay');
       if (!ov || !popup) return;
@@ -52,8 +69,9 @@
       }
 
       const updateVoteLock = (pollObj) => {
-        const locked = !!(isPoll && (!pollObj || !pollObj.myVote));
+        const locked = isPoll ? (!pollObj || !pollObj.myVote) : !hasCommentedNotice(popup);
         window._fobsPollVoteLocked = locked;
+        window._fobsNoticeCommentLocked = !isPoll && locked;
         if (closeBtn) {
           closeBtn.style.setProperty('display', locked ? 'none' : 'flex', 'important');
         }
@@ -62,13 +80,16 @@
         }
         let lockNote = document.getElementById('announcementPollLockNote');
         if (locked) {
+          const noteText = isPoll
+            ? 'ভোট না দিয়ে এই পপআপ বন্ধ করা যাবে না — একটি অপশন সিলেক্ট করুন।'
+            : 'কমেন্ট না করে এই পপআপ বন্ধ করা যাবে না — নিচে Comments-এ গিয়ে কমেন্ট সাবমিট করুন।';
           if (!lockNote && pollWrap && pollWrap.parentNode) {
             lockNote = document.createElement('div');
             lockNote.id = 'announcementPollLockNote';
             lockNote.style.cssText = 'margin:6px 0 4px; padding:7px 10px; border-radius:8px; background:rgba(239,68,68,0.14); border:1px solid rgba(239,68,68,0.35); color:#fca5a5; font-size:11.5px; font-weight:600; text-align:center;';
-            lockNote.textContent = 'ভোট না দিয়ে এই পপআপ বন্ধ করা যাবে না — একটি অপশন সিলেক্ট করুন।';
             pollWrap.parentNode.insertBefore(lockNote, pollWrap.nextSibling);
           }
+          if (lockNote) lockNote.textContent = noteText;
         } else if (lockNote) {
           lockNote.remove();
         }
@@ -139,31 +160,48 @@
 
       renderPollOpts(popup.poll);
     };
+    window._fobsApplyPopupLock = applyPollUiToOverlay;
 
     const guardCloseFns = () => {
-      if (typeof window.closeAnnouncementPopup === 'function' && !window.closeAnnouncementPopup._fobsPollLock) {
+      if (typeof window.closeAnnouncementPopup === 'function' && !window.closeAnnouncementPopup._fobsAnnLock383) {
         const origClose = window.closeAnnouncementPopup;
         const lockedClose = function () {
-          if (window._fobsPollVoteLocked) {
-            if (typeof window.showToast === 'function') window.showToast('ভোট না দিয়ে বন্ধ করা যাবে না!');
+          if (window._fobsPollVoteLocked || window._fobsNoticeCommentLocked) {
+            if (typeof window.showToast === 'function') window.showToast(getLockToastMsg());
             return;
           }
           return origClose.apply(this, arguments);
         };
         lockedClose._fobsPollLock = true;
+        lockedClose._fobsAnnLock383 = true;
         window.closeAnnouncementPopup = lockedClose;
       }
-      if (typeof window.dismissAnnouncementPopup === 'function' && !window.dismissAnnouncementPopup._fobsPollLock) {
+      if (typeof window.dismissAnnouncementPopup === 'function' && !window.dismissAnnouncementPopup._fobsAnnLock383) {
         const origDismiss = window.dismissAnnouncementPopup;
         const lockedDismiss = function () {
-          if (window._fobsPollVoteLocked) {
-            if (typeof window.showToast === 'function') window.showToast('ভোট না দিয়ে বন্ধ করা যাবে না!');
+          if (window._fobsPollVoteLocked || window._fobsNoticeCommentLocked) {
+            if (typeof window.showToast === 'function') window.showToast(getLockToastMsg());
             return;
           }
           return origDismiss.apply(this, arguments);
         };
         lockedDismiss._fobsPollLock = true;
+        lockedDismiss._fobsAnnLock383 = true;
         window.dismissAnnouncementPopup = lockedDismiss;
+      }
+      if (typeof window.handleAndroidBack === 'function' && !window.handleAndroidBack._fobsAnnLock383) {
+        const origBack = window.handleAndroidBack;
+        const lockedBack = function () {
+          const ov = document.getElementById('announcementPopupOverlay');
+          const isOpen = ov && (ov.classList.contains('open') || getComputedStyle(ov).display === 'flex');
+          if (isOpen && (window._fobsPollVoteLocked || window._fobsNoticeCommentLocked)) {
+            if (typeof window.showToast === 'function') window.showToast(getLockToastMsg());
+            return true;
+          }
+          return origBack.apply(this, arguments);
+        };
+        lockedBack._fobsAnnLock383 = true;
+        window.handleAndroidBack = lockedBack;
       }
     };
 
@@ -234,13 +272,13 @@
 
     const hookOverlayObserver = () => {
       const ov = document.getElementById('announcementPopupOverlay');
-      if (ov && !ov._fobsPollObserved) {
-        ov._fobsPollObserved = true;
+      if (ov && ov._fobsAnnLockObserved !== '3.8.3') {
+        ov._fobsAnnLockObserved = '3.8.3';
         const obs = new MutationObserver(() => {
           const isOpen = ov.classList.contains('open') || ov.style.display === 'flex';
           if (isOpen) {
             const p = window._fobsCurrentAnnouncement || window._fobsLatestServerPopup;
-            if (p && p.poll && p.poll.enabled) {
+            if (p && p.id) {
               applyPollUiToOverlay(p);
               guardCloseFns();
             } else {
@@ -249,6 +287,10 @@
           }
         });
         obs.observe(ov, { attributes: true, attributeFilter: ['class', 'style'] });
+      }
+      if (ov && (ov.classList.contains('open') || ov.style.display === 'flex')) {
+        const cur = window._fobsCurrentAnnouncement || window._fobsLatestServerPopup;
+        if (cur && cur.id) applyPollUiToOverlay(cur);
       }
       guardCloseFns();
     };
@@ -1659,31 +1701,38 @@
 
   // 1h. Live Admin Announcement Popup (/api/announcements/popup) + Cross/Dismiss + Like/Dislike/Comments
   // Versioned guard so hot-reloading a new OTA version re-runs immediately in the same session!
-  if (window._fobsAnnPopupEngineVer !== '3.5.6') {
-    window._fobsAnnPopupEngineVer = '3.5.6';
+  if (window._fobsAnnPopupEngineVer !== '3.8.3') {
+    window._fobsAnnPopupEngineVer = '3.8.3';
       let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
       if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
       const getUid = () => {
         try {
           if (window.appState?.currentUser?.id) return String(window.appState.currentUser.id);
           const u = JSON.parse(localStorage.getItem('fobs_user') || 'null');
-          if (u && u.id) return String(u.id);
+          if (u && (u.id || u.googleId || u.email)) return String(u.id || u.googleId || u.email);
           let g = localStorage.getItem('fobs_guest_uid');
           if (!g) { g = 'guest_' + Math.random().toString(36).slice(2, 10); localStorage.setItem('fobs_guest_uid', g); }
           return g;
-        } catch (_) { return 'guest_user'; }
+        } catch (_) { return 'guest_viewer'; }
       };
       const getUName = () => {
         try {
           if (window.appState?.currentUser?.name) return String(window.appState.currentUser.name);
           const u = JSON.parse(localStorage.getItem('fobs_user') || 'null');
-          return (u && u.name) ? String(u.name) : 'FOBS Viewer';
+          return (u && (u.name || u.email)) ? String(u.name || u.email) : 'FOBS Viewer';
         } catch (_) { return 'FOBS Viewer'; }
       };
 
       const escAnn = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
       window.closeAnnouncementPopup = function () {
+        if (window._fobsPollVoteLocked || window._fobsNoticeCommentLocked) {
+          const msg = window._fobsNoticeCommentLocked
+            ? 'কমেন্ট না করে এই পপআপ বন্ধ করা যাবে না!'
+            : 'ভোট না দিয়ে এই পপআপ বন্ধ করা যাবে না!';
+          if (typeof window.showToast === 'function') window.showToast(msg);
+          return;
+        }
         const ov = document.getElementById('announcementPopupOverlay');
         if (ov) {
           ov.style.setProperty('display', 'none', 'important');
@@ -1692,6 +1741,13 @@
       };
 
       window.dismissAnnouncementPopup = function () {
+        if (window._fobsPollVoteLocked || window._fobsNoticeCommentLocked) {
+          const msg = window._fobsNoticeCommentLocked
+            ? 'কমেন্ট না করে এই পপআপ বন্ধ করা যাবে না!'
+            : 'ভোট না দিয়ে এই পপআপ বন্ধ করা যাবে না!';
+          if (typeof window.showToast === 'function') window.showToast(msg);
+          return;
+        }
         if (window._fobsCurrentAnnouncement && window._fobsCurrentAnnouncement.id) {
           try { localStorage.setItem('fobs_dismissed_popup_v2_' + window._fobsCurrentAnnouncement.id, '1'); } catch (_) {}
         }
@@ -1885,15 +1941,23 @@
           closeBtn.onclick = (e) => { if (e) e.stopPropagation(); window.closeAnnouncementPopup(); };
         }
 
+        const drReset = document.getElementById('announcementCommentsDrawer');
+        if (drReset) drReset.style.display = 'none';
+        if (cmtBtn) cmtBtn.classList.remove('active-comments');
+
         ov.style.setProperty('display', 'flex', 'important');
         ov.style.setProperty('z-index', '2147483645', 'important');
         ov.classList.add('open');
+        if (typeof window._fobsApplyPopupLock === 'function') {
+          window._fobsApplyPopupLock(popup);
+        }
       };
       const _patchedShowAnn = window.showAnnouncementPopup;
       const rebindAnnPopup = () => {
-        if (!window.showAnnouncementPopup || !window.showAnnouncementPopup._fobsAnn356) {
+        if (!window.showAnnouncementPopup || !window.showAnnouncementPopup._fobsAnn383) {
           window.showAnnouncementPopup = _patchedShowAnn;
           window.showAnnouncementPopup._fobsAnn356 = true;
+          window.showAnnouncementPopup._fobsAnn383 = true;
         }
       };
       rebindAnnPopup();
@@ -1950,13 +2014,20 @@
         const inp = document.getElementById('announcementCommentInput');
         if (!ann || !ann.id || !inp) return;
         const text = inp.value.trim();
-        if (!text) return;
+        if (!text) {
+          if (typeof window.showToast === 'function') window.showToast('অনুগ্রহ করে প্রথমে একটি কমেন্ট লিখুন!');
+          try { inp.focus(); } catch (_) {}
+          return;
+        }
+        const sendBtnEl = document.querySelector('#announcementPopupOverlay .announcement-comment-send');
+        if (sendBtnEl) sendBtnEl.disabled = true;
         inp.value = '';
+        const uid = getUid();
         try {
           const r = await fetch(`${apiBase}/api/announcements/${encodeURIComponent(ann.id)}/comments`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ userId: getUid(), name: getUName(), text })
+            body: JSON.stringify({ userId: uid, name: getUName(), text })
           });
           const d = await r.json();
           if (d && (d.success || d.ok)) {
@@ -1965,11 +2036,31 @@
             } else if (d.comment) {
               ann.comments = [...(ann.comments || []), d.comment];
             }
+            ann.myCommented = true;
+            if (window._fobsLatestServerPopup && window._fobsLatestServerPopup.id === ann.id) {
+              window._fobsLatestServerPopup.myCommented = true;
+            }
+            try {
+              localStorage.setItem('fobs_commented_notice_' + ann.id + '_' + uid, '1');
+              localStorage.setItem('fobs_commented_notice_' + ann.id, '1');
+            } catch (_) {}
             renderAnnComments(ann.comments || []);
             const cmtCnt = document.getElementById('announceCommentsCount');
-            if (cmtCnt) cmtCnt.textContent = String(d.totalComments ?? (ann.comments ? ann.comments.length : 0));
+            if (cmtCnt) cmtCnt.textContent = String(d.commentsCount ?? d.totalComments ?? (ann.comments ? ann.comments.length : 0));
+            if (typeof window._fobsApplyPopupLock === 'function') {
+              window._fobsApplyPopupLock(ann);
+            }
+            if (typeof window.showToast === 'function') window.showToast('আপনার কমেন্ট পোস্ট হয়েছে! এখন পপআপটি বন্ধ করতে পারবেন।');
+          } else {
+            inp.value = text;
+            if (typeof window.showToast === 'function') window.showToast('কমেন্ট পাঠানো যায়নি, আবার চেষ্টা করুন!');
           }
-        } catch (_) {}
+        } catch (_) {
+          inp.value = text;
+          if (typeof window.showToast === 'function') window.showToast('নেটওয়ার্ক সমস্যা, কমেন্ট পাঠানো যায়নি!');
+        } finally {
+          if (sendBtnEl) sendBtnEl.disabled = false;
+        }
       };
 
       setTimeout(async () => {
@@ -6349,8 +6440,11 @@
     if (typeof window.handleAndroidBack === 'function' && window.handleAndroidBack()) return true;
     const topModal = getTopOpenModal();
     if (topModal) {
-      if (topModal.id === 'announcementPopupOverlay' && window._fobsPollVoteLocked) {
-        if (typeof window.showToast === 'function') window.showToast('ভোট না দিয়ে এই পপআপ বন্ধ করা যাবে না!');
+      if (topModal.id === 'announcementPopupOverlay' && (window._fobsPollVoteLocked || window._fobsNoticeCommentLocked)) {
+        const msg = window._fobsNoticeCommentLocked
+          ? 'কমেন্ট না করে এই পপআপ বন্ধ করা যাবে না!'
+          : 'ভোট না দিয়ে এই পপআপ বন্ধ করা যাবে না!';
+        if (typeof window.showToast === 'function') window.showToast(msg);
         return true;
       }
       const closeBtn = topModal.querySelector('.announcement-close-btn, .announcement-dismiss-btn, .sheet-close-btn, .modal-close-btn, .ls-drawer-close, .details-close-btn, .mb-page-back-btn, #fobsReplyPopClose');

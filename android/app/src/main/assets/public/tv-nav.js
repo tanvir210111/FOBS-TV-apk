@@ -566,8 +566,11 @@
 
     const topModal = getTopOpenModal();
     if (topModal) {
-      if (topModal.id === 'announcementPopupOverlay' && window._fobsPollVoteLocked) {
-        if (typeof window.showToast === 'function') window.showToast('ভোট না দিয়ে এই পপআপ বন্ধ করা যাবে না!');
+      if (topModal.id === 'announcementPopupOverlay' && (window._fobsPollVoteLocked || window._fobsNoticeCommentLocked)) {
+        const msg = window._fobsNoticeCommentLocked
+          ? 'কমেন্ট না করে এই পপআপ বন্ধ করা যাবে না!'
+          : 'ভোট না দিয়ে এই পপআপ বন্ধ করা যাবে না!';
+        if (typeof window.showToast === 'function') window.showToast(msg);
         return true;
       }
       const closeBtn = topModal.querySelector('.announcement-close-btn, .announcement-dismiss-btn, .sheet-close-btn, .modal-close-btn, .ls-drawer-close, .details-close-btn, .mb-page-back-btn, #fobsReplyPopClose');

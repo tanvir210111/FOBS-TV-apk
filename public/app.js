@@ -17587,11 +17587,14 @@ window.handleAndroidBack = function() {
     return true;
   }
 
-  // -0.96. Live In-App Announcement & Notice Popup Modal (Respect poll vote lock!)
+  // -0.96. Live In-App Announcement & Notice Popup Modal (Respect poll vote & notice comment lock!)
   const annOverlay = document.getElementById('announcementPopupOverlay');
   if (annOverlay && (annOverlay.classList.contains('open') || getComputedStyle(annOverlay).display === 'flex')) {
-    if (window._fobsPollVoteLocked) {
-      if (typeof showToast === 'function') showToast('ভোট না দিয়ে এই পপআপ বন্ধ করা যাবে না!');
+    if (window._fobsPollVoteLocked || window._fobsNoticeCommentLocked) {
+      const msg = window._fobsNoticeCommentLocked
+        ? 'কমেন্ট না করে এই পপআপ বন্ধ করা যাবে না!'
+        : 'ভোট না দিয়ে এই পপআপ বন্ধ করা যাবে না!';
+      if (typeof showToast === 'function') showToast(msg);
       return true;
     }
     closeAnnouncementPopup();

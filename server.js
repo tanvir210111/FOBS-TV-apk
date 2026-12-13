@@ -6243,7 +6243,9 @@ app.get('/api/announcements/:id/comments', (req, res) => {
 app.post('/api/announcements/:id/comments', (req, res) => {
   try {
     const { id } = req.params;
-    const result = adminService.addNotificationComment(id, req.body);
+    const body = req.body || {};
+    const effectiveUserId = body.userId || req.headers['x-user-id'] || req.ip;
+    const result = adminService.addNotificationComment(id, { ...body, userId: effectiveUserId });
     res.json(result);
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

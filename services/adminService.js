@@ -3545,6 +3545,7 @@ class AdminService {
     if (!Array.isArray(item.comments)) item.comments = [];
     const newComment = {
       id: `c_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      userId: commentData.userId ? String(commentData.userId) : '',
       name: (commentData.name || 'FOBS Member').trim(),
       avatar: commentData.avatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(commentData.name || 'User')}`,
       text: commentData.text.trim().substring(0, 500),
@@ -3778,6 +3779,7 @@ class AdminService {
     if (!Array.isArray(item.comments)) item.comments = [];
     const newComment = {
       id: `c_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      userId: commentData.userId ? String(commentData.userId) : '',
       name: (commentData.name || 'FOBS Member').trim(),
       avatar: commentData.avatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(commentData.name || 'User')}`,
       text: commentData.text.trim().substring(0, 500),
@@ -3875,6 +3877,12 @@ class AdminService {
 
     const rawReaction = (userId && item.userReactions && item.userReactions[userId]) ? item.userReactions[userId] : null;
     const myReaction = typeof rawReaction === 'string' ? rawReaction : (rawReaction?.type || null);
+    const uidStr = userId ? String(userId) : '';
+    const myCommented = Boolean(
+      uidStr &&
+      Array.isArray(item.comments) &&
+      item.comments.some(c => c && String(c.userId || '') === uidStr)
+    );
 
     return {
       success: true,
@@ -3891,6 +3899,7 @@ class AdminService {
         likes: item.likes || 0,
         dislikes: item.dislikes || 0,
         myReaction,
+        myCommented,
         commentsCount: (item.comments || []).length,
         comments: item.comments || [],
         createdAt: item.createdAt || ''
