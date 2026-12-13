@@ -10965,12 +10965,12 @@ body.intro-active {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-height: 220px;
+  max-height: 340px;
 }
 
 .announcement-comments-list {
   overflow-y: auto;
-  max-height: 140px;
+  max-height: 230px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -10981,10 +10981,13 @@ body.intro-active {
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 10px;
-  padding: 8px 10px;
+  padding: 10px 12px;
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .announcement-comment-avatar {

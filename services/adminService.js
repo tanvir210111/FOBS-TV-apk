@@ -3739,6 +3739,67 @@ class AdminService {
     };
   }
 
+  _extractReactionBreakdown(reactionsMap, fallbackTime = null) {
+    const likes = [];
+    const dislikes = [];
+    if (reactionsMap && typeof reactionsMap === 'object') {
+      for (const [uid, r] of Object.entries(reactionsMap)) {
+        const type = typeof r === 'string' ? r : r?.type;
+        const name = (typeof r === 'object' && r?.userName) ? r.userName : ('User ' + String(uid).slice(-4));
+        const time = (typeof r === 'object' && r?.time) ? r.time : (fallbackTime || new Date().toISOString());
+        const avatar = (typeof r === 'object' && r?.avatar)
+          ? r.avatar
+          : `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(name)}`;
+        const entry = { userId: uid, userName: name, time, avatar };
+        if (type === 'like') likes.push(entry);
+        else if (type === 'dislike') dislikes.push(entry);
+      }
+    }
+    return { likes, dislikes };
+  }
+
+  _formatCommentForClient(comment, userId = null) {
+    const uidStr = userId ? String(userId) : '';
+    const reactionsMap = (comment.userReactions && typeof comment.userReactions === 'object') ? comment.userReactions : null;
+    let likes = Number(comment.likes) || 0;
+    let dislikes = Number(comment.dislikes) || 0;
+    let myReaction = null;
+    if (reactionsMap) {
+      let l = 0;
+      let d = 0;
+      for (const [k, v] of Object.entries(reactionsMap)) {
+        const t = typeof v === 'string' ? v : v?.type;
+        if (t === 'like') l++;
+        else if (t === 'dislike') d++;
+        if (uidStr && String(k) === uidStr) myReaction = t || null;
+      }
+      likes = l;
+      dislikes = d;
+    }
+    const replies = Array.isArray(comment.replies)
+      ? comment.replies.map(r => ({
+          id: r.id,
+          role: r.role === 'user' ? 'user' : 'admin',
+          author: r.author || (r.role === 'user' ? (comment.name || 'Viewer') : 'FOBS TV Admin'),
+          avatar: r.avatar || '',
+          text: r.text || '',
+          createdAt: r.createdAt || ''
+        }))
+      : [];
+    return {
+      id: comment.id,
+      name: comment.name || 'FOBS Member',
+      avatar: comment.avatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(comment.name || 'User')}`,
+      text: comment.text || '',
+      createdAt: comment.createdAt || '',
+      likes,
+      dislikes,
+      myReaction,
+      isOwner: Boolean(uidStr && comment.userId && String(comment.userId) === uidStr),
+      replies
+    };
+  }
+
   addNotificationCommentReply(id, commentId, replyText, author = 'FOBS TV Admin') {
     if (!id || !commentId || !replyText) {
       return { success: false, error: 'Notice ID, comment ID, and reply text are required' };
@@ -3768,6 +3829,104 @@ class AdminService {
     };
   }
 
+  addNotificationUserCommentReply(id, commentId, userId, replyText, userName = '', avatar = '') {
+    if (!id || !commentId || !replyText || !String(replyText).trim()) {
+      return { success: false, status: 400, error: 'Reply text is required' };
+    }
+    if (!userId) {
+      return { success: false, status: 403, error: 'User identity is required' };
+    }
+    const list = readNotifications();
+    const item = list.find(n => n.id === id);
+    if (!item) return { success: false, status: 404, error: 'Announcement not found' };
+
+    const comment = (item.comments || []).find(c => c.id === commentId);
+    if (!comment) return { success: false, status: 404, error: 'Comment not found' };
+
+    if (!comment.userId || String(comment.userId) !== String(userId)) {
+      return { success: false, status: 403, error: 'শুধুমাত্র নিজের কমেন্টের অ্যাডমিন রিপ্লাইয়েই আপনি রিপ্লাই দিতে পারবেন!' };
+    }
+
+    const hasAdminReply = Array.isArray(comment.replies) && comment.replies.some(r => !r.role || r.role === 'admin');
+    if (!hasAdminReply) {
+      return { success: false, status: 400, error: 'অ্যাডমিন রিপ্লাই দেওয়ার পরই এখানে রিপ্লাই দেওয়া যাবে।' };
+    }
+
+    if (!Array.isArray(comment.replies)) comment.replies = [];
+    const displayName = (userName || comment.name || 'FOBS Viewer').trim();
+    const replyObj = {
+      id: `urep_${Date.now()}_${Math.random().toString(36).substring(2, 5)}`,
+      role: 'user',
+      userId: String(userId),
+      author: displayName,
+      avatar: avatar || comment.avatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(displayName)}`,
+      text: String(replyText).trim().substring(0, 500),
+      createdAt: new Date().toISOString()
+    };
+    comment.replies.push(replyObj);
+    writeNotifications(list);
+
+    return {
+      success: true,
+      reply: replyObj,
+      comment: this._formatCommentForClient(comment, userId),
+      comments: (item.comments || []).map(c => this._formatCommentForClient(c, userId))
+    };
+  }
+
+  reactToNotificationComment(id, commentId, userId, type, userName = 'Viewer', avatar = '') {
+    if (!id || !commentId || !userId || !['like', 'dislike'].includes(type)) {
+      return { success: false, error: 'Invalid comment reaction parameters' };
+    }
+    const list = readNotifications();
+    const item = list.find(n => n.id === id);
+    if (!item) return { success: false, error: 'Announcement not found' };
+
+    const comment = (item.comments || []).find(c => c.id === commentId);
+    if (!comment) return { success: false, error: 'Comment not found' };
+
+    if (!comment.userReactions || typeof comment.userReactions !== 'object') {
+      comment.userReactions = {};
+    }
+    const uidStr = String(userId);
+    const existing = comment.userReactions[uidStr];
+    const prevType = typeof existing === 'string' ? existing : existing?.type;
+
+    let myReaction = null;
+    if (prevType === type) {
+      delete comment.userReactions[uidStr];
+      myReaction = null;
+    } else {
+      const displayName = (userName || 'Viewer').trim();
+      comment.userReactions[uidStr] = {
+        type,
+        userName: displayName,
+        avatar: avatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(displayName)}`,
+        time: new Date().toISOString()
+      };
+      myReaction = type;
+    }
+
+    let likes = 0;
+    let dislikes = 0;
+    for (const v of Object.values(comment.userReactions)) {
+      const t = typeof v === 'string' ? v : v?.type;
+      if (t === 'like') likes++;
+      else if (t === 'dislike') dislikes++;
+    }
+    comment.likes = likes;
+    comment.dislikes = dislikes;
+    writeNotifications(list);
+
+    return {
+      success: true,
+      likes,
+      dislikes,
+      myReaction,
+      comment: this._formatCommentForClient(comment, uidStr)
+    };
+  }
+
   addNotificationComment(id, commentData) {
     if (!id || !commentData || !commentData.text) {
       return { success: false, error: 'Comment text is required' };
@@ -3777,12 +3936,17 @@ class AdminService {
     if (!item) return { success: false, error: 'Announcement not found' };
 
     if (!Array.isArray(item.comments)) item.comments = [];
+    const uidStr = commentData.userId ? String(commentData.userId) : '';
     const newComment = {
       id: `c_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-      userId: commentData.userId ? String(commentData.userId) : '',
+      userId: uidStr,
       name: (commentData.name || 'FOBS Member').trim(),
       avatar: commentData.avatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(commentData.name || 'User')}`,
       text: commentData.text.trim().substring(0, 500),
+      likes: 0,
+      dislikes: 0,
+      userReactions: {},
+      replies: [],
       createdAt: new Date().toISOString()
     };
 
@@ -3790,19 +3954,37 @@ class AdminService {
     writeNotifications(list);
     return {
       success: true,
-      comment: newComment,
+      comment: this._formatCommentForClient(newComment, uidStr),
+      comments: item.comments.map(c => this._formatCommentForClient(c, uidStr)),
       commentsCount: item.comments.length
     };
   }
 
-  getNotificationComments(id) {
+  getNotificationComments(id, userId = null) {
     const list = readNotifications();
     const item = list.find(n => n.id === id);
     if (!item) return { success: false, error: 'Announcement not found', comments: [] };
     return {
       success: true,
-      comments: item.comments || []
+      comments: (item.comments || []).map(c => this._formatCommentForClient(c, userId))
     };
+  }
+
+  getAdminNotificationComments(id) {
+    const list = readNotifications();
+    const item = list.find(n => n.id === id);
+    if (!item) return { success: false, error: 'Announcement not found', comments: [] };
+    const comments = (item.comments || []).map(c => {
+      const { likes, dislikes } = this._extractReactionBreakdown(c.userReactions, c.createdAt);
+      return {
+        ...c,
+        likes: likes.length || Number(c.likes) || 0,
+        dislikes: dislikes.length || Number(c.dislikes) || 0,
+        likesList: likes,
+        dislikesList: dislikes
+      };
+    });
+    return { success: true, comments };
   }
 
   deleteNotificationComment(id, commentId) {
@@ -3901,7 +4083,7 @@ class AdminService {
         myReaction,
         myCommented,
         commentsCount: (item.comments || []).length,
-        comments: item.comments || [],
+        comments: (item.comments || []).map(c => this._formatCommentForClient(c, userId)),
         createdAt: item.createdAt || ''
       }
     };

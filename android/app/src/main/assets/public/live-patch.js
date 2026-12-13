@@ -1,12 +1,12 @@
-// FOBS TV Live OTA Patch v3.8.3 - Notice Comment Lock + Poll Vote Lock + Cumulative Folder & Episode Progress
+// FOBS TV Live OTA Patch v3.8.4 - Redesigned Comment Box + Owner-Only Admin Reply-Back + Comment Likes + Notice Comment Lock
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.8.3';
+  window.FOBS_LIVE_PATCH_VERSION = '3.8.4';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
     }
-    if (window._fobsIsolatedPollVer === '3.8.3') return;
-    window._fobsIsolatedPollVer = '3.8.3';
+    if (window._fobsIsolatedPollVer === '3.8.4') return;
+    window._fobsIsolatedPollVer = '3.8.4';
 
     const getApiBaseP = () => {
       let b = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
@@ -1699,12 +1699,54 @@
     };
   }
 
-  // 1h. Live Admin Announcement Popup (/api/announcements/popup) + Cross/Dismiss + Like/Dislike/Comments
+  // 1h. Live Admin Announcement Popup (/api/announcements/popup) + Cross/Dismiss + Like/Dislike/Comments + Owner Reply
   // Versioned guard so hot-reloading a new OTA version re-runs immediately in the same session!
-  if (window._fobsAnnPopupEngineVer !== '3.8.3') {
-    window._fobsAnnPopupEngineVer = '3.8.3';
+  if (window._fobsAnnPopupEngineVer !== '3.8.4') {
+    window._fobsAnnPopupEngineVer = '3.8.4';
       let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
       if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
+      if (!document.getElementById('fobs-ann-comment-style-v384')) {
+        const st = document.createElement('style');
+        st.id = 'fobs-ann-comment-style-v384';
+        st.textContent = `
+          #announcementPopupOverlay .announcement-comments-drawer { max-height: 340px !important; }
+          #announcementPopupOverlay .announcement-comments-list { max-height: 230px !important; }
+          #announcementPopupOverlay .announcement-comment-item {
+            display: flex !important;
+            flex-direction: column !important;
+            align-items: stretch !important;
+            gap: 6px !important;
+            width: 100% !important;
+            box-sizing: border-box !important;
+            padding: 10px 12px !important;
+            border-radius: 12px !important;
+            background: rgba(15, 23, 42, 0.72) !important;
+            border: 1px solid rgba(148, 163, 184, 0.16) !important;
+            margin-bottom: 8px !important;
+          }
+          #announcementPopupOverlay .fobs-cmt-react-btn {
+            display: inline-flex; align-items: center; gap: 4px;
+            padding: 4px 9px; border-radius: 999px; cursor: pointer;
+            font-size: 11px; font-weight: 600;
+            background: rgba(255,255,255,0.05); color: #94a3b8;
+            border: 1px solid rgba(255,255,255,0.1); transition: all 0.15s ease;
+          }
+          #announcementPopupOverlay .fobs-cmt-react-btn.active-like {
+            background: rgba(0,242,254,0.16); color: #00f2fe; border-color: rgba(0,242,254,0.45);
+          }
+          #announcementPopupOverlay .fobs-cmt-react-btn.active-dislike {
+            background: rgba(239,68,68,0.16); color: #f87171; border-color: rgba(239,68,68,0.45);
+          }
+          #announcementPopupOverlay .fobs-cmt-reply-btn {
+            display: inline-flex; align-items: center; gap: 4px;
+            padding: 4px 10px; border-radius: 999px; cursor: pointer;
+            font-size: 11px; font-weight: 700; margin-left: auto;
+            background: rgba(56,189,248,0.14); color: #38bdf8;
+            border: 1px solid rgba(56,189,248,0.35);
+          }
+        `;
+        (document.head || document.documentElement).appendChild(st);
+      }
       const getUid = () => {
         try {
           if (window.appState?.currentUser?.id) return String(window.appState.currentUser.id);
@@ -1721,6 +1763,14 @@
           const u = JSON.parse(localStorage.getItem('fobs_user') || 'null');
           return (u && (u.name || u.email)) ? String(u.name || u.email) : 'FOBS Viewer';
         } catch (_) { return 'FOBS Viewer'; }
+      };
+      const getUAvatar = () => {
+        try {
+          if (window.appState?.currentUser?.picture) return String(window.appState.currentUser.picture);
+          const u = JSON.parse(localStorage.getItem('fobs_user') || 'null');
+          if (u && u.picture) return String(u.picture);
+        } catch (_) {}
+        return `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(getUName())}`;
       };
 
       const escAnn = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -1754,31 +1804,97 @@
         window.closeAnnouncementPopup();
       };
 
+      const formatCmtDate = (dt) => {
+        if (!dt) return 'Just now';
+        try {
+          const d = new Date(dt);
+          return d.toLocaleDateString() + ' • ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        } catch (_) { return ''; }
+      };
+
       const renderAnnComments = (list) => {
         const box = document.getElementById('announcementCommentsList');
         if (!box) return;
         if (!Array.isArray(list) || list.length === 0) {
-          box.innerHTML = '<div style="font-size:12px;color:#94a3b8;text-align:center;padding:8px;">এখনো কোনো কমেন্ট নেই। প্রথম কমেন্ট করুন!</div>';
+          box.innerHTML = '<div style="font-size:12px;color:#94a3b8;text-align:center;padding:12px;">এখনো কোনো কমেন্ট নেই। প্রথম কমেন্ট করুন!</div>';
           return;
         }
         box.innerHTML = list.map(c => {
+          const cid = escAnn(c.id || '');
+          const name = escAnn(c.userName || c.name || 'FOBS Viewer');
+          const avatar = escAnn(c.avatar || ('https://api.dicebear.com/7.x/bottts/svg?seed=' + encodeURIComponent(c.userName || c.name || 'User')));
           const replies = Array.isArray(c.replies) ? c.replies : [];
-          const repliesHtml = replies.map(r => `
-            <div style="margin-top:6px;padding:6px 9px;border-radius:8px;background:rgba(0,242,254,0.1);border-left:2px solid #00f2fe;">
-              <div style="font-size:10.5px;color:#00f2fe;font-weight:700;">🛡️ ${escAnn(r.author || 'FOBS TV Admin')} <span style="color:#64748b;font-weight:400;">• ${r.createdAt ? new Date(r.createdAt).toLocaleDateString() : ''}</span></div>
-              <div style="color:#f1f5f9;font-size:12px;margin-top:2px;line-height:1.4;">${escAnn(r.text || '')}</div>
+          const hasAdminReply = replies.some(r => !r.role || r.role === 'admin');
+          const isOwner = Boolean(c.isOwner);
+          const canReply = isOwner && hasAdminReply;
+          const likes = Number(c.likes) || 0;
+          const dislikes = Number(c.dislikes) || 0;
+          const myReact = c.myReaction || null;
+
+          const repliesHtml = replies.length > 0 ? `
+            <div style="margin-top:4px; padding-left:10px; border-left:2px solid rgba(0,242,254,0.35); display:flex; flex-direction:column; gap:6px;">
+              ${replies.map(r => {
+                const isUserRep = r.role === 'user';
+                const badgeStyle = isUserRep
+                  ? 'background:rgba(99,102,241,0.12); border:1px solid rgba(129,140,248,0.28);'
+                  : 'background:rgba(0,242,254,0.09); border:1px solid rgba(0,242,254,0.25);';
+                const authorColor = isUserRep ? '#a5b4fc' : '#00f2fe';
+                const authorLabel = isUserRep
+                  ? ('👤 ' + escAnn(r.author || c.name || 'You'))
+                  : ('🛡️ ' + escAnn(r.author || 'FOBS TV Admin'));
+                return `
+                  <div style="padding:7px 10px; border-radius:9px; ${badgeStyle}">
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:10.5px;">
+                      <strong style="color:${authorColor};">${authorLabel}</strong>
+                      <span style="color:#64748b; font-size:9.5px;">${formatCmtDate(r.createdAt)}</span>
+                    </div>
+                    <div style="color:#f1f5f9; font-size:12px; margin-top:3px; line-height:1.42; word-break:break-word;">${escAnn(r.text || '')}</div>
+                  </div>
+                `;
+              }).join('')}
             </div>
-          `).join('');
+          ` : '';
+
+          const ownerReplyBoxHtml = canReply ? `
+            <div id="fobs-cmt-reply-wrap-${cid}" style="display:none; margin-top:6px; gap:6px; align-items:center;">
+              <input type="text" id="fobs-cmt-reply-input-${cid}" placeholder="অ্যাডমিনের রিপ্লাইয়ের উত্তর লিখুন..." maxlength="300"
+                style="flex:1; min-width:0; background:rgba(2,6,23,0.75); border:1px solid rgba(56,189,248,0.35); border-radius:18px; padding:6px 11px; color:#fff; font-size:12px; outline:none;"
+                onkeydown="if(event.key==='Enter'){event.stopPropagation();window.submitAnnouncementUserReply('${cid}');}">
+              <button type="button" id="fobs-cmt-reply-send-${cid}" onclick="event.stopPropagation();window.submitAnnouncementUserReply('${cid}')"
+                style="padding:6px 12px; border-radius:16px; border:none; background:linear-gradient(135deg,#00f2fe,#4facfe); color:#020617; font-size:11.5px; font-weight:800; cursor:pointer; white-space:nowrap;">Send</button>
+            </div>
+          ` : '';
+
           return `
-          <div class="announcement-comment-item" style="padding:8px 10px;border-radius:10px;background:rgba(255,255,255,0.04);margin-bottom:6px;">
-            <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:3px;">
-              <strong style="color:#38bdf8;">${escAnn(c.userName || c.name || 'Viewer')}</strong>
-              <span style="color:#64748b;font-size:10px;">${c.createdAt ? new Date(c.createdAt).toLocaleDateString() : ''}</span>
+            <div class="announcement-comment-item" data-comment-id="${cid}">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%;">
+                <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+                  <img src="${avatar}" alt="" style="width:28px; height:28px; border-radius:50%; object-fit:cover; flex-shrink:0; border:1px solid rgba(56,189,248,0.35);">
+                  <div style="display:flex; align-items:center; gap:5px; min-width:0; flex-wrap:wrap;">
+                    <strong style="color:#38bdf8; font-size:12px; font-weight:700;">${name}</strong>
+                    ${isOwner ? '<span style="font-size:9.5px; padding:1px 6px; border-radius:99px; background:rgba(0,242,254,0.14); color:#00f2fe; font-weight:700;">You</span>' : ''}
+                  </div>
+                </div>
+                <span style="color:#64748b; font-size:10px; white-space:nowrap; flex-shrink:0;">${formatCmtDate(c.createdAt)}</span>
+              </div>
+              <div style="color:#e2e8f0; font-size:12.5px; line-height:1.45; word-break:break-word; width:100%; padding-left:2px;">${escAnn(c.text || c.comment || '')}</div>
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; width:100%;">
+                <button type="button" class="fobs-cmt-react-btn ${myReact === 'like' ? 'active-like' : ''}" onclick="event.stopPropagation();window.reactToAnnouncementComment('${cid}','like')">
+                  <i class="fa-regular fa-thumbs-up"></i> <span>${likes}</span>
+                </button>
+                <button type="button" class="fobs-cmt-react-btn ${myReact === 'dislike' ? 'active-dislike' : ''}" onclick="event.stopPropagation();window.reactToAnnouncementComment('${cid}','dislike')">
+                  <i class="fa-regular fa-thumbs-down"></i> <span>${dislikes}</span>
+                </button>
+                ${canReply ? `
+                  <button type="button" class="fobs-cmt-reply-btn" onclick="event.stopPropagation();window.toggleAnnouncementUserReplyBox('${cid}')">
+                    <i class="fa-solid fa-reply"></i> Reply to Admin
+                  </button>
+                ` : ''}
+              </div>
+              ${repliesHtml}
+              ${ownerReplyBoxHtml}
             </div>
-            <div style="color:#e2e8f0;font-size:12.5px;line-height:1.4;">${escAnn(c.text || c.comment || '')}</div>
-            ${repliesHtml}
-          </div>
-        `;
+          `;
         }).join('');
       };
 
@@ -1954,10 +2070,11 @@
       };
       const _patchedShowAnn = window.showAnnouncementPopup;
       const rebindAnnPopup = () => {
-        if (!window.showAnnouncementPopup || !window.showAnnouncementPopup._fobsAnn383) {
+        if (!window.showAnnouncementPopup || !window.showAnnouncementPopup._fobsAnn384) {
           window.showAnnouncementPopup = _patchedShowAnn;
           window.showAnnouncementPopup._fobsAnn356 = true;
           window.showAnnouncementPopup._fobsAnn383 = true;
+          window.showAnnouncementPopup._fobsAnn384 = true;
         }
       };
       rebindAnnPopup();
@@ -1997,7 +2114,7 @@
         if (cmtBtn) cmtBtn.classList.toggle('active-comments', open);
         if (open && window._fobsCurrentAnnouncement?.id) {
           try {
-            const r = await fetch(`${apiBase}/api/announcements/${encodeURIComponent(window._fobsCurrentAnnouncement.id)}/comments?_t=${Date.now()}`, { cache: 'no-store' });
+            const r = await fetch(`${apiBase}/api/announcements/${encodeURIComponent(window._fobsCurrentAnnouncement.id)}/comments?userId=${encodeURIComponent(getUid())}&_t=${Date.now()}`, { cache: 'no-store' });
             const d = await r.json();
             if (d && Array.isArray(d.comments)) {
               window._fobsCurrentAnnouncement.comments = d.comments;
@@ -2006,6 +2123,71 @@
               if (cmtCnt) cmtCnt.textContent = String(d.comments.length);
             }
           } catch (_) {}
+        }
+      };
+
+      window.reactToAnnouncementComment = async function (commentId, type) {
+        const ann = window._fobsCurrentAnnouncement;
+        if (!ann || !ann.id || !commentId) return;
+        try {
+          const r = await fetch(`${apiBase}/api/announcements/${encodeURIComponent(ann.id)}/comments/${encodeURIComponent(commentId)}/react`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ type, userId: getUid(), userName: getUName(), avatar: getUAvatar() })
+          });
+          const d = await r.json();
+          if (d && d.success && d.comment) {
+            ann.comments = (ann.comments || []).map(c => c.id === commentId ? d.comment : c);
+            renderAnnComments(ann.comments);
+          }
+        } catch (_) {}
+      };
+
+      window.toggleAnnouncementUserReplyBox = function (commentId) {
+        const wrap = document.getElementById('fobs-cmt-reply-wrap-' + commentId);
+        if (!wrap) return;
+        const show = wrap.style.display === 'none' || !wrap.style.display;
+        wrap.style.display = show ? 'flex' : 'none';
+        if (show) {
+          const inp = document.getElementById('fobs-cmt-reply-input-' + commentId);
+          if (inp) setTimeout(() => { try { inp.focus(); } catch (_) {} }, 60);
+        }
+      };
+
+      window.submitAnnouncementUserReply = async function (commentId) {
+        const ann = window._fobsCurrentAnnouncement;
+        const inp = document.getElementById('fobs-cmt-reply-input-' + commentId);
+        const btn = document.getElementById('fobs-cmt-reply-send-' + commentId);
+        if (!ann || !ann.id || !commentId || !inp) return;
+        const text = inp.value.trim();
+        if (!text) {
+          if (typeof window.showToast === 'function') window.showToast('অনুগ্রহ করে রিপ্লাই লিখুন!');
+          try { inp.focus(); } catch (_) {}
+          return;
+        }
+        if (btn) btn.disabled = true;
+        try {
+          const r = await fetch(`${apiBase}/api/announcements/${encodeURIComponent(ann.id)}/comments/${encodeURIComponent(commentId)}/user-reply`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ userId: getUid(), name: getUName(), avatar: getUAvatar(), text })
+          });
+          const d = await r.json();
+          if (d && d.success) {
+            if (Array.isArray(d.comments)) {
+              ann.comments = d.comments;
+            } else if (d.comment) {
+              ann.comments = (ann.comments || []).map(c => c.id === commentId ? d.comment : c);
+            }
+            renderAnnComments(ann.comments || []);
+            if (typeof window.showToast === 'function') window.showToast('আপনার রিপ্লাই পাঠানো হয়েছে!');
+          } else {
+            if (typeof window.showToast === 'function') window.showToast((d && d.error) || 'রিপ্লাই পাঠানো যায়নি!');
+          }
+        } catch (_) {
+          if (typeof window.showToast === 'function') window.showToast('নেটওয়ার্ক সমস্যা, রিপ্লাই পাঠানো যায়নি!');
+        } finally {
+          if (btn) btn.disabled = false;
         }
       };
 
@@ -2027,7 +2209,7 @@
           const r = await fetch(`${apiBase}/api/announcements/${encodeURIComponent(ann.id)}/comments`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ userId: uid, name: getUName(), text })
+            body: JSON.stringify({ userId: uid, name: getUName(), avatar: getUAvatar(), text })
           });
           const d = await r.json();
           if (d && (d.success || d.ok)) {

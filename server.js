@@ -6232,7 +6232,8 @@ app.post('/api/announcements/:id/poll-vote', (req, res) => {
 app.get('/api/announcements/:id/comments', (req, res) => {
   try {
     const { id } = req.params;
-    const result = adminService.getNotificationComments(id);
+    const userId = req.query.userId || req.headers['x-user-id'] || req.ip;
+    const result = adminService.getNotificationComments(id, userId);
     res.json(result);
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -6246,6 +6247,49 @@ app.post('/api/announcements/:id/comments', (req, res) => {
     const body = req.body || {};
     const effectiveUserId = body.userId || req.headers['x-user-id'] || req.ip;
     const result = adminService.addNotificationComment(id, { ...body, userId: effectiveUserId });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// User follow-up reply to Admin reply (strictly restricted to original comment owner)
+app.post('/api/announcements/:id/comments/:commentId/user-reply', (req, res) => {
+  try {
+    const { id, commentId } = req.params;
+    const body = req.body || {};
+    const effectiveUserId = body.userId || req.headers['x-user-id'] || req.ip;
+    const result = adminService.addNotificationUserCommentReply(
+      id,
+      commentId,
+      effectiveUserId,
+      body.text || body.reply,
+      body.name || body.userName,
+      body.avatar
+    );
+    if (!result.success && result.status) {
+      return res.status(result.status).json(result);
+    }
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// React (Like / Dislike) to an announcement comment
+app.post('/api/announcements/:id/comments/:commentId/react', (req, res) => {
+  try {
+    const { id, commentId } = req.params;
+    const body = req.body || {};
+    const effectiveUserId = body.userId || req.headers['x-user-id'] || req.ip;
+    const result = adminService.reactToNotificationComment(
+      id,
+      commentId,
+      effectiveUserId,
+      body.type,
+      body.userName || body.name,
+      body.avatar
+    );
     res.json(result);
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -7648,6 +7692,16 @@ app.delete('/api/admin/notifications/:id/comments/:commentId', adminService.auth
 app.get('/api/admin/notifications/:id/reactions', adminService.authenticate, (req, res) => {
   try {
     const result = adminService.getNotificationReactions(req.params.id);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Admin view comments with full reaction details (who liked/disliked each comment)
+app.get('/api/admin/notifications/:id/comments', adminService.authenticate, (req, res) => {
+  try {
+    const result = adminService.getAdminNotificationComments(req.params.id);
     res.json(result);
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

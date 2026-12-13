@@ -2266,10 +2266,13 @@ async function openNoticeCommentsModal(notifId) {
   renderNoticeCommentsList(notif.comments || []);
   openModal('notice-comments-modal');
 
-  // Load who reacted breakdown from server
+  // Refresh latest comments (including user replies & comment likers) + notice reactions from server
   try {
-    const res = await authFetch(`${API_BASE}/api/admin/notifications/${encodeURIComponent(notifId)}/reactions`);
-    const rData = await res.json();
+    const [reactRes, cmtRes] = await Promise.all([
+      authFetch(`${API_BASE}/api/admin/notifications/${encodeURIComponent(notifId)}/reactions`),
+      authFetch(`${API_BASE}/api/admin/notifications/${encodeURIComponent(notifId)}/comments`)
+    ]);
+    const rData = await reactRes.json().catch(() => null);
     if (rData && rData.success) {
       currentNoticeReactionsData = rData;
       const lCount = rData.totalLikes || (rData.likes ? rData.likes.length : 0);
@@ -2283,6 +2286,11 @@ async function openNoticeCommentsModal(notifId) {
       document.getElementById('modal-ratio-text').innerText = `${rat}% Positive Reactions`;
 
       renderNoticeReactionsList(rData);
+    }
+    const cData = await cmtRes.json().catch(() => null);
+    if (cData && cData.success && Array.isArray(cData.comments)) {
+      notif.comments = cData.comments;
+      renderNoticeCommentsList(cData.comments);
     }
   } catch (_) {}
 }
@@ -2350,6 +2358,35 @@ function renderNoticeReactionsList(data) {
   }
 }
 
+function extractCommentReactorsForAdmin(c) {
+  if (Array.isArray(c.likesList) || Array.isArray(c.dislikesList)) {
+    return {
+      likes: Array.isArray(c.likesList) ? c.likesList : [],
+      dislikes: Array.isArray(c.dislikesList) ? c.dislikesList : []
+    };
+  }
+  const likes = [];
+  const dislikes = [];
+  if (c.userReactions && typeof c.userReactions === 'object') {
+    for (const [uid, r] of Object.entries(c.userReactions)) {
+      const type = typeof r === 'string' ? r : r?.type;
+      const userName = (typeof r === 'object' && r?.userName) ? r.userName : ('User ' + String(uid).slice(-4));
+      const time = (typeof r === 'object' && r?.time) ? r.time : c.createdAt;
+      const avatar = (typeof r === 'object' && r?.avatar) ? r.avatar : ('https://api.dicebear.com/7.x/bottts/svg?seed=' + encodeURIComponent(userName));
+      const entry = { userId: uid, userName, time, avatar };
+      if (type === 'like') likes.push(entry);
+      else if (type === 'dislike') dislikes.push(entry);
+    }
+  }
+  return { likes, dislikes };
+}
+
+function toggleCommentReactorsDrawer(commentId) {
+  const el = document.getElementById(`notice-comment-reactors-${commentId}`);
+  if (!el) return;
+  el.style.display = (el.style.display === 'none' || !el.style.display) ? 'block' : 'none';
+}
+
 function renderNoticeCommentsList(comments) {
   const listEl = document.getElementById('modal-comments-list');
   const countBadge = document.getElementById('modal-comments-count-badge') || document.getElementById('modal-comments-count');
@@ -2362,33 +2399,83 @@ function renderNoticeCommentsList(comments) {
   }
 
   listEl.innerHTML = comments.map(c => {
+    const reactors = extractCommentReactorsForAdmin(c);
+    const likesCount = reactors.likes.length || Number(c.likes) || 0;
+    const dislikesCount = reactors.dislikes.length || Number(c.dislikes) || 0;
+
     const repliesHtml = (Array.isArray(c.replies) && c.replies.length > 0) ? `
       <div style="margin-top: 8px; margin-left: 12px; border-left: 2px solid #00f2fe; padding-left: 8px;">
-        ${c.replies.map(r => `
-          <div style="background: rgba(0,242,254,0.08); border-radius: 6px; padding: 6px 10px; margin-top: 4px;">
-            <div style="font-size: 11px; font-weight: 700; color: #00f2fe;"><i class="fa-solid fa-shield-halved"></i> FOBS TV Admin <span style="font-size: 10px; color: #94a3b8; font-weight: 400;">• ${formatDate(r.createdAt)}</span></div>
-            <div style="font-size: 12px; color: #fff; margin-top: 2px;">${escapeHtml(r.text)}</div>
-          </div>
-        `).join('')}
+        ${c.replies.map(r => {
+          const isUserRep = r.role === 'user';
+          return `
+            <div style="background: ${isUserRep ? 'rgba(99,102,241,0.12)' : 'rgba(0,242,254,0.08)'}; border-radius: 6px; padding: 6px 10px; margin-top: 4px;">
+              <div style="font-size: 11px; font-weight: 700; color: ${isUserRep ? '#a5b4fc' : '#00f2fe'};">
+                ${isUserRep
+                  ? `<i class="fa-solid fa-user"></i> ${escapeHtml(r.author || c.name || 'Viewer')} <span style="font-size:9.5px; padding:1px 5px; border-radius:4px; background:rgba(165,180,252,0.16); color:#c7d2fe; margin-left:4px;">User Reply</span>`
+                  : `<i class="fa-solid fa-shield-halved"></i> ${escapeHtml(r.author || 'FOBS TV Admin')}`
+                }
+                <span style="font-size: 10px; color: #94a3b8; font-weight: 400;"> • ${formatDate(r.createdAt)}</span>
+              </div>
+              <div style="font-size: 12px; color: #fff; margin-top: 2px;">${escapeHtml(r.text)}</div>
+            </div>
+          `;
+        }).join('')}
       </div>
     ` : '';
+
+    const reactorsListHtml = `
+      <div id="notice-comment-reactors-${c.id}" style="display: none; margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: rgba(15,23,42,0.85); border: 1px solid rgba(56,189,248,0.2);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; font-size:11px; font-weight:700; color:#cbd5e1;">
+          <span>Comment Reactions Breakdown</span>
+          <span style="color:#10b981;">👍 ${likesCount}</span>
+          <span style="color:#ef4444;">👎 ${dislikesCount}</span>
+        </div>
+        ${(reactors.likes.length === 0 && reactors.dislikes.length === 0)
+          ? '<div style="font-size: 11.5px; color: #64748b;">No likes or dislikes on this comment yet.</div>'
+          : `
+            <div style="display: flex; flex-direction: column; gap: 5px; max-height: 150px; overflow-y: auto;">
+              ${reactors.likes.map(u => `
+                <div style="display:flex; align-items:center; gap:8px; background:rgba(16,185,129,0.08); padding:5px 8px; border-radius:6px;">
+                  <img src="${escapeHtml(u.avatar || '')}" style="width:22px; height:22px; border-radius:50%;" alt="">
+                  <span style="font-size:12px; font-weight:600; color:#34d399; flex:1;">${escapeHtml(u.userName || 'Viewer')}</span>
+                  <span style="font-size:10px; color:#10b981; font-weight:700;">👍 Liked</span>
+                  <span style="font-size:10px; color:#64748b;">${formatDate(u.time)}</span>
+                </div>
+              `).join('')}
+              ${reactors.dislikes.map(u => `
+                <div style="display:flex; align-items:center; gap:8px; background:rgba(239,68,68,0.08); padding:5px 8px; border-radius:6px;">
+                  <img src="${escapeHtml(u.avatar || '')}" style="width:22px; height:22px; border-radius:50%;" alt="">
+                  <span style="font-size:12px; font-weight:600; color:#f87171; flex:1;">${escapeHtml(u.userName || 'Viewer')}</span>
+                  <span style="font-size:10px; color:#ef4444; font-weight:700;">👎 Disliked</span>
+                  <span style="font-size:10px; color:#64748b;">${formatDate(u.time)}</span>
+                </div>
+              `).join('')}
+            </div>
+          `
+        }
+      </div>
+    `;
 
     return `
       <div class="comment-item" style="flex-direction: column; align-items: stretch;">
         <div style="display: flex; gap: 10px;">
           <img class="comment-avatar" src="${c.avatar || 'https://api.dicebear.com/7.x/bottts/svg?seed=' + encodeURIComponent(c.name || 'User')}" alt="">
           <div class="comment-content" style="flex: 1;">
-            <div style="display: flex; justify-content: space-between;">
+            <div style="display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
               <div>
                 <span class="comment-user-name">${escapeHtml(c.name || 'Viewer')}</span>
                 <span class="comment-time">${formatDate(c.createdAt)}</span>
               </div>
-              <div style="display: flex; gap: 6px;">
+              <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+                <button class="btn-sm-secondary" style="padding: 2px 8px; font-size: 11px; color: #34d399; border-color: rgba(16,185,129,0.3);" onclick="toggleCommentReactorsDrawer('${c.id}')" title="Click to view who liked/disliked this comment">
+                  👍 ${likesCount} &nbsp; 👎 ${dislikesCount}
+                </button>
                 <button class="btn-sm-primary" style="padding: 2px 7px; font-size: 11px;" onclick="toggleNoticeReplyBox('${c.id}')"><i class="fa-solid fa-reply"></i> Reply</button>
                 <button class="btn-action-icon danger" onclick="deleteNoticeComment('${state.activeNoticeId}', '${c.id}')" title="Delete comment"><i class="fa-solid fa-trash-can"></i></button>
               </div>
             </div>
             <div class="comment-text">${escapeHtml(c.text)}</div>
+            ${reactorsListHtml}
             ${repliesHtml}
             <div id="notice-reply-box-${c.id}" style="display: none; margin-top: 8px; margin-left: 12px; gap: 6px;">
               <input type="text" id="notice-reply-input-${c.id}" class="custom-input-sm" placeholder="Write reply to ${escapeHtml(c.name || 'viewer')} as Admin..." style="flex: 1;" onkeypress="if(event.key==='Enter') sendNoticeCommentReply('${state.activeNoticeId}', '${c.id}')">
