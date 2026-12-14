@@ -184,19 +184,36 @@ function deepMergeSeries(existing, incoming) {
   return merged;
 }
 
+let _customCatalogCache = null;
+let _customCatalogMtimeMs = 0;
+
 function readCustomCatalog() {
+  try {
+    if (fs.existsSync(CUSTOM_CATALOG_FILE)) {
+      const st = fs.statSync(CUSTOM_CATALOG_FILE);
+      if (_customCatalogCache && st.mtimeMs > 0 && st.mtimeMs === _customCatalogMtimeMs) {
+        return _customCatalogCache;
+      }
+      const data = JSON.parse(fs.readFileSync(CUSTOM_CATALOG_FILE, 'utf8'));
+      const norm = normalizeCatalog(data);
+      _customCatalogCache = norm;
+      _customCatalogMtimeMs = st.mtimeMs;
+      return norm;
+    }
+  } catch (e) { }
+
   const merged = { movies: [], series: [], liveTv: [], upcoming: [] };
   const mergeIn = (source) => {
     const norm = normalizeCatalog(source);
     for (const m of norm.movies) {
       if (!m || !m.id) continue;
-      const idx = merged.movies.findIndex(x => x.id === m.id || (m.title && x.title && m.title.trim().toLowerCase() === x.title.trim().toLowerCase()));
+      const idx = merged.movies.findIndex(x => x.id === m.id || (m.title && x.title && x.title.trim().toLowerCase() === m.title.trim().toLowerCase()));
       if (idx >= 0) merged.movies[idx] = { ...merged.movies[idx], ...m };
       else merged.movies.push(m);
     }
     for (const s of norm.series) {
       if (!s || !s.id) continue;
-      const idx = merged.series.findIndex(x => x.id === s.id || (s.title && x.title && s.title.trim().toLowerCase() === x.title.trim().toLowerCase()));
+      const idx = merged.series.findIndex(x => x.id === s.id || (s.title && x.title && x.title.trim().toLowerCase() === x.title.trim().toLowerCase()));
       if (idx >= 0) {
         merged.series[idx] = deepMergeSeries(merged.series[idx], s);
       } else {
@@ -217,7 +234,7 @@ function readCustomCatalog() {
     }
   };
 
-  // 1. Read from backup file first (base truth)
+  // Fallback to backup only if primary file is missing or unreadable
   try {
     if (fs.existsSync(CUSTOM_CATALOG_BACKUP)) {
       const data = JSON.parse(fs.readFileSync(CUSTOM_CATALOG_BACKUP, 'utf8'));
@@ -225,31 +242,46 @@ function readCustomCatalog() {
     }
   } catch (e) { }
 
-  // 2. Read from active local file and merge (newer additions take precedence)
-  try {
-    if (fs.existsSync(CUSTOM_CATALOG_FILE)) {
-      const data = JSON.parse(fs.readFileSync(CUSTOM_CATALOG_FILE, 'utf8'));
-      mergeIn(data);
-    }
-  } catch (e) { }
-
+  _customCatalogCache = merged;
   return merged;
+}
+
+let _diskWriteChain = Promise.resolve();
+function enqueueAtomicDiskWrite(targets, jsonStr, onAfter = null) {
+  _diskWriteChain = _diskWriteChain.then(async () => {
+    for (const target of targets) {
+      if (!target) continue;
+      try {
+        const dir = path.dirname(target);
+        if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+        const tmpFile = `${target}.${process.pid}.${Date.now()}.tmp`;
+        await fs.promises.writeFile(tmpFile, jsonStr, 'utf8');
+        await fs.promises.rename(tmpFile, target);
+        if (onAfter) {
+          try { onAfter(target); } catch (_) {}
+        }
+      } catch (err) {
+        console.warn('[AsyncDiskWrite] Warning for', path.basename(target), ':', err.message);
+      }
+    }
+  }).catch(() => {});
+  return _diskWriteChain;
 }
 
 function writeCustomCatalog(catalog) {
   if (!catalog || typeof catalog !== 'object') return;
   const norm = normalizeCatalog(catalog);
+  _customCatalogCache = norm;
+  _customCatalogMtimeMs = Date.now();
   try {
-    const jsonStr = JSON.stringify(norm, null, 2);
-    atomicWriteFile(CUSTOM_CATALOG_FILE, jsonStr);
-    try { atomicWriteFile(CUSTOM_CATALOG_BACKUP, jsonStr); } catch (e) { }
-    // Rolling timestamped backup
-    try {
-      const bDir = path.join(__dirname, '..', 'data', 'backups');
-      if (!fs.existsSync(bDir)) fs.mkdirSync(bDir, { recursive: true });
-      const bPath = path.join(bDir, `custom_catalog_${new Date().toISOString().split('T')[0]}.json`);
-      atomicWriteFile(bPath, jsonStr);
-    } catch (_) {}
+    const jsonStr = JSON.stringify(norm);
+    const bDir = path.join(__dirname, '..', 'data', 'backups');
+    const bPath = path.join(bDir, `custom_catalog_${new Date().toISOString().split('T')[0]}.json`);
+    enqueueAtomicDiskWrite([CUSTOM_CATALOG_FILE, CUSTOM_CATALOG_BACKUP, bPath], jsonStr, (t) => {
+      if (t === CUSTOM_CATALOG_FILE) {
+        try { _customCatalogMtimeMs = fs.statSync(CUSTOM_CATALOG_FILE).mtimeMs; } catch (_) {}
+      }
+    });
   } catch (e) {
     console.error('[writeCustomCatalog] Error saving custom catalog:', e.message);
   }
@@ -371,31 +403,40 @@ function writeContent(content) {
 
   // Safety latch: prevent accidental downgrade of catalog
   try {
-    const current = readContent();
+    const current = _cachedContentData || readContent();
     if (current.movies?.length > 20 && content.movies?.length < current.movies.length - 10) {
       console.warn(`[writeContent] Blocked suspicious reduction in movies: from ${current.movies.length} down to ${content.movies.length}`);
       return false;
     }
     // Deep-merge all series from current on-disk catalog into content so NO series can EVER lose episodes!
     if (Array.isArray(current.series) && Array.isArray(content.series)) {
+      const curById = new Map();
+      const curByTitle = new Map();
+      for (const cur of current.series) {
+        if (!cur) continue;
+        if (cur.id) curById.set(cur.id, cur);
+        if (cur.title) curByTitle.set(cur.title.trim().toLowerCase(), cur);
+      }
+      const presentIds = new Set();
+      const presentTitles = new Set();
       for (let i = 0; i < content.series.length; i++) {
         const s = content.series[i];
-        const cur = current.series.find(x => x.id === s.id || (x.title && s.title && x.title.trim().toLowerCase() === s.title.trim().toLowerCase()));
-        if (cur) {
+        const cur = (s.id && curById.get(s.id)) || (s.title && curByTitle.get(s.title.trim().toLowerCase()));
+        if (cur && cur !== s) {
           content.series[i] = deepMergeSeries(cur, s);
         }
+        if (content.series[i].id) presentIds.add(content.series[i].id);
+        if (content.series[i].title) presentTitles.add(content.series[i].title.trim().toLowerCase());
       }
-      // Also ensure any series present in current but missing in content is preserved
       for (const cur of current.series) {
-        const has = content.series.some(x => x.id === cur.id || (x.title && cur.title && x.title.trim().toLowerCase() === cur.title.trim().toLowerCase()));
-        if (!has) {
-          content.series.unshift(cur);
-        }
+        const has = (cur.id && presentIds.has(cur.id)) || (cur.title && presentTitles.has(cur.title.trim().toLowerCase()));
+        if (!has) content.series.unshift(cur);
       }
     }
   } catch (e) { }
 
-  // Auto-sync custom/newly added movies and series to custom_catalog.local.json
+  // Auto-sync custom/newly added movies and series to custom_catalog.local.json (async only when modified!)
+  let customSnap = null;
   try {
     const custom = readCustomCatalog();
     if (!Array.isArray(custom.movies)) custom.movies = [];
@@ -403,80 +444,83 @@ function writeContent(content) {
     let customChanged = false;
 
     if (Array.isArray(content.movies)) {
+      const cMap = new Map();
+      custom.movies.forEach((x, idx) => {
+        if (x?.id) cMap.set(x.id, idx);
+        if (x?.title) cMap.set('t:' + x.title.trim().toLowerCase(), idx);
+      });
       for (const m of content.movies) {
         const isCustom = m.isCustom ||
           (m.id && (String(m.id).startsWith('movie_') || String(m.id).startsWith('mb-m-') || String(m.id).startsWith('custom_')));
-        if (isCustom) {
-          const idx = custom.movies.findIndex(x => x.id === m.id || (x.title && m.title && x.title.trim().toLowerCase() === m.title.trim().toLowerCase()));
-          if (idx >= 0) {
-            custom.movies[idx] = { ...custom.movies[idx], ...m, isCustom: true };
-          } else {
-            custom.movies.unshift({ ...m, isCustom: true });
+        if (!isCustom) continue;
+        const idx = cMap.get(m.id) ?? (m.title ? cMap.get('t:' + m.title.trim().toLowerCase()) : undefined);
+        if (idx !== undefined) {
+          const ex = custom.movies[idx];
+          if (ex !== m && (ex.updatedAt !== m.updatedAt || ex.streamUrl !== m.streamUrl || ex.title !== m.title)) {
+            custom.movies[idx] = { ...ex, ...m, isCustom: true };
+            customChanged = true;
           }
+        } else {
+          custom.movies.unshift({ ...m, isCustom: true });
           customChanged = true;
         }
       }
     }
 
     if (Array.isArray(content.series)) {
+      const sMap = new Map();
+      custom.series.forEach((x, idx) => {
+        if (x?.id) sMap.set(x.id, idx);
+        if (x?.title) sMap.set('t:' + x.title.trim().toLowerCase(), idx);
+      });
       for (let i = 0; i < content.series.length; i++) {
         const s = content.series[i];
         const isCustom = s.isCustom ||
           (s.id && (String(s.id).startsWith('series_') || String(s.id).startsWith('mb-s-') || String(s.id).startsWith('custom_')));
-        if (isCustom) {
-          const idx = custom.series.findIndex(x => x.id === s.id || (x.title && s.title && x.title.trim().toLowerCase() === s.title.trim().toLowerCase()));
-          if (idx >= 0) {
-            const merged = deepMergeSeries(custom.series[idx], s);
+        if (!isCustom) continue;
+        const idx = sMap.get(s.id) ?? (s.title ? sMap.get('t:' + s.title.trim().toLowerCase()) : undefined);
+        if (idx !== undefined) {
+          const ex = custom.series[idx];
+          const exEpLen = Array.isArray(ex?.episodes) ? ex.episodes.length : 0;
+          const sEpLen = Array.isArray(s?.episodes) ? s.episodes.length : 0;
+          if (ex !== s && (ex.updatedAt !== s.updatedAt || exEpLen !== sEpLen || ex.title !== s.title)) {
+            const merged = deepMergeSeries(ex, s);
             merged.isCustom = true;
             custom.series[idx] = merged;
-            content.series[i] = merged; // Guarantee content.series keeps the complete merged episodes!
-          } else {
-            custom.series.unshift({ ...s, isCustom: true });
+            content.series[i] = merged;
+            customChanged = true;
           }
+        } else {
+          custom.series.unshift({ ...s, isCustom: true });
           customChanged = true;
         }
       }
     }
 
-    if (customChanged) {
-      writeCustomCatalog(custom);
-    }
+    if (customChanged) customSnap = custom;
   } catch (e) {
     console.warn('[writeContent] Custom catalog auto-sync warning:', e.message);
   }
 
   try {
-    // Write high-performance compact JSON to keep file size < 60MB and eliminate git/disk bloat
+    _cachedContentData = content;
+    _cachedMtimeMs = Date.now();
+
     const jsonStr = JSON.stringify(content);
+    enqueueAtomicDiskWrite([CONTENT_FILE, CONTENT_BACKUP_FILE, CONTENT_LOCAL_FILE], jsonStr, (t) => {
+      if (t === CONTENT_FILE) {
+        try { _cachedMtimeMs = fs.statSync(CONTENT_FILE).mtimeMs; } catch (_) {}
+      }
+    });
+    if (customSnap) {
+      setImmediate(() => writeCustomCatalog(customSnap));
+    }
 
-    // 1. Atomically update main content.json
-    atomicWriteFile(CONTENT_FILE, jsonStr);
-
-    // 2. Atomically update content.backup.json so backup is NEVER outdated!
-    try {
-      atomicWriteFile(CONTENT_BACKUP_FILE, jsonStr);
-    } catch (e) { }
-
-    // 3. Atomically update content.local.json (git-immune local copy)
-    try {
-      atomicWriteFile(CONTENT_LOCAL_FILE, jsonStr);
-    } catch (e) { }
-
-    // 4. Auto-sync catalog to MongoDB in background for 100% permanence
     try {
       if (typeof dbService.bulkUpsertCatalogMongo === 'function') {
         dbService.bulkUpsertCatalogMongo(content).catch(e => console.warn('[writeContent] Mongo sync error:', e.message));
       }
     } catch (_) { }
-
-    try {
-      if (fs.existsSync(CONTENT_FILE)) {
-        _cachedMtimeMs = fs.statSync(CONTENT_FILE).mtimeMs;
-      } else {
-        _cachedMtimeMs = Date.now();
-      }
-      _cachedContentData = content;
-    } catch (e) { }
 
     return true;
   } catch (err) {
@@ -485,25 +529,81 @@ function writeContent(content) {
   }
 }
 
+function getContentFileMtimeMs() {
+  try {
+    if (fs.existsSync(CONTENT_FILE)) return fs.statSync(CONTENT_FILE).mtimeMs;
+  } catch (_) {}
+  return _cachedMtimeMs || 0;
+}
+
+// Shared mtime-cached JSON reader so high-frequency 15s client polls never stall on synchronous disk JSON.parse
+function createMtimeJsonCache(primaryFile, secondaryFile, defaultVal, fallbackFn = null) {
+  let cached = null;
+  let cachedFile = '';
+  let cachedMtime = 0;
+
+  const getFile = (filePath) => {
+    try {
+      if (!filePath || !fs.existsSync(filePath)) return null;
+      const stat = fs.statSync(filePath);
+      if (cached !== null && cachedFile === filePath && stat.mtimeMs > 0 && stat.mtimeMs === cachedMtime) {
+        return { data: cached, fromCache: true };
+      }
+      const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+      return { data: parsed, mtimeMs: stat.mtimeMs, file: filePath, fromCache: false };
+    } catch (_) {
+      return null;
+    }
+  };
+
+  return {
+    read(isNonEmpty = null) {
+      const p = getFile(primaryFile);
+      if (p) {
+        const ok = isNonEmpty ? isNonEmpty(p.data) : Boolean(p.data);
+        if (ok) {
+          if (!p.fromCache) { cached = p.data; cachedFile = p.file; cachedMtime = p.mtimeMs; }
+          return p.data;
+        }
+      }
+      const s = getFile(secondaryFile);
+      if (s) {
+        const ok = isNonEmpty ? isNonEmpty(s.data) : Boolean(s.data);
+        if (ok) {
+          if (!s.fromCache) { cached = s.data; cachedFile = s.file; cachedMtime = s.mtimeMs; }
+          return s.data;
+        }
+      }
+      const fb = fallbackFn ? fallbackFn() : null;
+      return fb || (Array.isArray(defaultVal) ? [] : {});
+    },
+    invalidate(nextData = null, statFile = null) {
+      cached = nextData;
+      cachedFile = statFile || primaryFile || '';
+      try {
+        cachedMtime = (cachedFile && fs.existsSync(cachedFile)) ? fs.statSync(cachedFile).mtimeMs : Date.now();
+      } catch (_) {
+        cachedMtime = Date.now();
+      }
+    }
+  };
+}
+
+const _notifCache = createMtimeJsonCache(NOTIFICATIONS_LOCAL_FILE, NOTIFICATIONS_FILE, [], () => dbService.getSystemNotifications());
+const _runningCache = createMtimeJsonCache(RUNNING_NOTICES_LOCAL_FILE, RUNNING_NOTICES_FILE, []);
+const _requestsCache = createMtimeJsonCache(REQUESTS_FILE, REQUESTS_LOCAL_FILE, [], () => dbService.getMediaRequests());
+const _viewsCache = createMtimeJsonCache(VIEWS_LOCAL_FILE, VIEWS_FILE, {});
+
 function readNotifications() {
-  try {
-    if (fs.existsSync(NOTIFICATIONS_LOCAL_FILE)) {
-      const localData = JSON.parse(fs.readFileSync(NOTIFICATIONS_LOCAL_FILE, 'utf8'));
-      if (Array.isArray(localData) && localData.length > 0) return localData;
-    }
-  } catch (e) { }
-  try {
-    if (fs.existsSync(NOTIFICATIONS_FILE)) {
-      return JSON.parse(fs.readFileSync(NOTIFICATIONS_FILE, 'utf8'));
-    }
-  } catch (e) { }
-  return dbService.getSystemNotifications() || [];
+  return _notifCache.read(d => Array.isArray(d) && d.length > 0);
 }
 
 function writeNotifications(list) {
   try {
-    fs.writeFileSync(NOTIFICATIONS_FILE, JSON.stringify(list, null, 2), 'utf8');
-    fs.writeFileSync(NOTIFICATIONS_LOCAL_FILE, JSON.stringify(list, null, 2), 'utf8');
+    const str = JSON.stringify(list, null, 2);
+    fs.writeFileSync(NOTIFICATIONS_FILE, str, 'utf8');
+    fs.writeFileSync(NOTIFICATIONS_LOCAL_FILE, str, 'utf8');
+    _notifCache.invalidate(list, NOTIFICATIONS_LOCAL_FILE);
     if (typeof dbService.saveAppConfigMongo === 'function') dbService.saveAppConfigMongo('notifications', list).catch(() => {});
     return true;
   } catch (e) {
@@ -513,24 +613,15 @@ function writeNotifications(list) {
 }
 
 function readRunningNotices() {
-  try {
-    if (fs.existsSync(RUNNING_NOTICES_LOCAL_FILE)) {
-      const localData = JSON.parse(fs.readFileSync(RUNNING_NOTICES_LOCAL_FILE, 'utf8'));
-      if (Array.isArray(localData)) return localData;
-    }
-  } catch (e) { }
-  try {
-    if (fs.existsSync(RUNNING_NOTICES_FILE)) {
-      return JSON.parse(fs.readFileSync(RUNNING_NOTICES_FILE, 'utf8'));
-    }
-  } catch (e) { }
-  return [];
+  return _runningCache.read(d => Array.isArray(d));
 }
 
 function writeRunningNotices(list) {
   try {
-    fs.writeFileSync(RUNNING_NOTICES_FILE, JSON.stringify(list, null, 2), 'utf8');
-    fs.writeFileSync(RUNNING_NOTICES_LOCAL_FILE, JSON.stringify(list, null, 2), 'utf8');
+    const str = JSON.stringify(list, null, 2);
+    fs.writeFileSync(RUNNING_NOTICES_FILE, str, 'utf8');
+    fs.writeFileSync(RUNNING_NOTICES_LOCAL_FILE, str, 'utf8');
+    _runningCache.invalidate(list, RUNNING_NOTICES_LOCAL_FILE);
     if (typeof dbService.saveAppConfigMongo === 'function') dbService.saveAppConfigMongo('running_notices', list).catch(() => {});
     return true;
   } catch (e) {
@@ -540,25 +631,15 @@ function writeRunningNotices(list) {
 }
 
 function readRequests() {
-  try {
-    if (fs.existsSync(REQUESTS_FILE)) {
-      const data = JSON.parse(fs.readFileSync(REQUESTS_FILE, 'utf8'));
-      if (Array.isArray(data)) return data;
-    }
-  } catch (e) { }
-  try {
-    if (fs.existsSync(REQUESTS_LOCAL_FILE)) {
-      const localData = JSON.parse(fs.readFileSync(REQUESTS_LOCAL_FILE, 'utf8'));
-      if (Array.isArray(localData) && localData.length > 0) return localData;
-    }
-  } catch (e) { }
-  return dbService.getMediaRequests() || [];
+  return _requestsCache.read(d => Array.isArray(d) && d.length > 0);
 }
 
 function writeRequests(list) {
   try {
-    fs.writeFileSync(REQUESTS_FILE, JSON.stringify(list, null, 2), 'utf8');
-    fs.writeFileSync(REQUESTS_LOCAL_FILE, JSON.stringify(list, null, 2), 'utf8');
+    const str = JSON.stringify(list, null, 2);
+    fs.writeFileSync(REQUESTS_FILE, str, 'utf8');
+    fs.writeFileSync(REQUESTS_LOCAL_FILE, str, 'utf8');
+    _requestsCache.invalidate(list, REQUESTS_FILE);
     if (typeof dbService.saveAppConfigMongo === 'function') dbService.saveAppConfigMongo('requests', list).catch(() => {});
     return true;
   } catch (e) {
@@ -568,24 +649,15 @@ function writeRequests(list) {
 }
 
 function readViewsMap() {
-  try {
-    if (fs.existsSync(VIEWS_LOCAL_FILE)) {
-      const local = JSON.parse(fs.readFileSync(VIEWS_LOCAL_FILE, 'utf8'));
-      if (local && Object.keys(local).length > 0) return local;
-    }
-  } catch (e) { }
-  try {
-    if (fs.existsSync(VIEWS_FILE)) {
-      return JSON.parse(fs.readFileSync(VIEWS_FILE, 'utf8'));
-    }
-  } catch (e) { }
-  return {};
+  return _viewsCache.read(d => d && typeof d === 'object' && Object.keys(d).length > 0);
 }
 
 function writeViewsMap(map) {
   try {
-    fs.writeFileSync(VIEWS_LOCAL_FILE, JSON.stringify(map, null, 2), 'utf8');
-    fs.writeFileSync(VIEWS_FILE, JSON.stringify(map, null, 2), 'utf8');
+    const str = JSON.stringify(map, null, 2);
+    fs.writeFileSync(VIEWS_LOCAL_FILE, str, 'utf8');
+    fs.writeFileSync(VIEWS_FILE, str, 'utf8');
+    _viewsCache.invalidate(map, VIEWS_LOCAL_FILE);
     return true;
   } catch (e) {
     console.error('Error writing views.json:', e);
@@ -599,6 +671,9 @@ class AdminService {
   }
   writeContent(data) {
     return writeContent(data);
+  }
+  getContentFileMtimeMs() {
+    return getContentFileMtimeMs();
   }
   /**
    * Verify password & issue JWT

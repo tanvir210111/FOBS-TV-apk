@@ -404,7 +404,7 @@ window.submitSimpleLogin = submitSimpleLogin;
 // FOBS TV Mobile Application Client Logic
 
 const BACKEND_URL = 'https://fobstv.mediascopeit.tech';
-const FALLBACK_BACKEND_URL = 'https://bond-mysql-coordinator-drew.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://tv.mediascopeit.tech';
 const REMOTE_FALLBACK_MANIFEST = 'https://cdn.jsdelivr.net/gh/tanvir210111/FOBS-TV-apk@main/public/fallback-url.json';
 
 // Dynamically determine the backend API base URL
@@ -564,16 +564,33 @@ async function checkAndDownloadLivePatch() {
       if (sRes.ok) {
         const newCode = await sRes.text();
         if (newCode && newCode.trim().length > 10 && !newCode.includes('No active patches')) {
+          let savedPatch = false;
           try {
             localStorage.setItem('fobs_live_patch_code', newCode);
             localStorage.setItem('fobs_live_patch_ver', String(data.version || Date.now()));
+            savedPatch = true;
           } catch (quotaErr) {
             try {
-              localStorage.removeItem(CACHE_KEY);
-              localStorage.removeItem('fobs_content_cache');
+              // Prune legacy bloated cache keys first without wiping active catalog
+              Object.keys(localStorage).forEach(k => {
+                if (k && (k === 'fobs_content_cache' || (k.startsWith('fobs_tv_content_cache') && k !== CACHE_KEY))) {
+                  localStorage.removeItem(k);
+                }
+              });
               localStorage.setItem('fobs_live_patch_code', newCode);
               localStorage.setItem('fobs_live_patch_ver', String(data.version || Date.now()));
-            } catch (_) { }
+              savedPatch = true;
+            } catch (_) {
+              try {
+                localStorage.removeItem(CACHE_KEY);
+                localStorage.setItem('fobs_live_patch_code', newCode);
+                localStorage.setItem('fobs_live_patch_ver', String(data.version || Date.now()));
+                savedPatch = true;
+              } catch (_) { }
+            }
+          }
+          if (!savedPatch) {
+            console.warn('Live OTA Patch saved in-memory only (localStorage quota full).');
           }
           console.log(`⚡ FOBS TV Live OTA Patch updated to version ${data.version}!`);
           const existing = document.getElementById('fobsLivePatchScript');
@@ -1572,15 +1589,20 @@ window.loadCachedContent = loadCachedContent;
 
 function saveContentToCache(data) {
   try {
+    const slimCard = (it) => {
+      if (!it || typeof it !== 'object') return it;
+      const { seasons, episodes, servers, captions, subtitles, cast, description, overview, ...rest } = it;
+      return rest;
+    };
     const light = {
-      featured: data.featured,
-      movies: (data.movies || []).slice(0, 100),
-      series: (data.series || []).slice(0, 100).map(s => {
-        const { seasons, episodes, ...rest } = s;
-        return rest;
-      }),
+      featured: slimCard(data.featured),
+      movies: (data.movies || []).slice(0, 120).map(slimCard),
+      series: (data.series || []).slice(0, 120).map(slimCard),
       liveTv: (data.liveTv || []).slice(0, 60),
-      upcoming: data.upcoming
+      upcoming: (data.upcoming || []).slice(0, 30).map(slimCard),
+      homeSections: data.homeSections || [],
+      curatedTrending: data.curatedTrending || {},
+      ongoing: (data.ongoing || []).slice(0, 40)
     };
     localStorage.setItem(CACHE_KEY, JSON.stringify(light));
     localStorage.setItem(SYNC_KEY, Date.now().toString());
@@ -12181,18 +12203,27 @@ function setupVideoListeners() {
               const freshStream = data.streamUrl || data.directUrl;
               console.log('⚡ Successfully renewed expired MovieBox stream token:', freshStream);
               videoPlayer.src = freshStream;
-              const onMetadata = () => {
-                videoPlayer.removeEventListener('loadedmetadata', onMetadata);
-                videoPlayer.removeEventListener('canplay', onMetadata);
+              let seekApplied = false;
+              const applySeekOnce = () => {
+                if (seekApplied || !(resumeTime > 1)) return;
                 try {
-                  if (resumeTime > 0) videoPlayer.currentTime = resumeTime;
-                } catch (err) {}
+                  if (videoPlayer.readyState >= 1) {
+                    videoPlayer.currentTime = resumeTime;
+                    if (Math.abs((videoPlayer.currentTime || 0) - resumeTime) < 3) seekApplied = true;
+                  }
+                } catch (_) {}
+              };
+              const onMetadata = () => {
+                applySeekOnce();
                 videoPlayer.play().catch(() => {});
                 if (loader) loader.classList.remove('active');
                 if (typeof hideConnectingLoader === 'function') hideConnectingLoader(true);
               };
               videoPlayer.addEventListener('loadedmetadata', onMetadata, { once: true });
               videoPlayer.addEventListener('canplay', onMetadata, { once: true });
+              videoPlayer.addEventListener('playing', () => {
+                if (!seekApplied && resumeTime > 2 && videoPlayer.currentTime < 1.5) applySeekOnce();
+              }, { once: true });
               videoPlayer.load();
               videoPlayer.play().catch(() => {});
               return;
@@ -12209,16 +12240,27 @@ function setupVideoListeners() {
         : `${apiBase}/api/stream?url=${encodeURIComponent(targetUrl)}&_renew=${Date.now()}`;
 
       videoPlayer.src = proxyUrl;
+      let proxySeekApplied = false;
+      const applyProxySeek = () => {
+        if (proxySeekApplied || !(resumeTime > 1)) return;
+        try {
+          if (videoPlayer.readyState >= 1) {
+            videoPlayer.currentTime = resumeTime;
+            if (Math.abs((videoPlayer.currentTime || 0) - resumeTime) < 3) proxySeekApplied = true;
+          }
+        } catch (_) {}
+      };
       const onLoaded = () => {
-        videoPlayer.removeEventListener('loadedmetadata', onLoaded);
-        videoPlayer.removeEventListener('canplay', onLoaded);
-        try { if (resumeTime > 0) videoPlayer.currentTime = resumeTime; } catch(err) {}
+        applyProxySeek();
         videoPlayer.play().catch(() => {});
         if (loader) loader.classList.remove('active');
         if (typeof hideConnectingLoader === 'function') hideConnectingLoader(true);
       };
       videoPlayer.addEventListener('loadedmetadata', onLoaded, { once: true });
       videoPlayer.addEventListener('canplay', onLoaded, { once: true });
+      videoPlayer.addEventListener('playing', () => {
+        if (!proxySeekApplied && resumeTime > 2 && videoPlayer.currentTime < 1.5) applyProxySeek();
+      }, { once: true });
       videoPlayer.load();
       videoPlayer.play().catch(() => {});
       return;

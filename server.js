@@ -1567,7 +1567,15 @@ app.get('/api/content', async (req, res) => {
 
     const isLite = req.query.lite === '1' || req.query.lite === 'true';
 
-    // Lightning-fast RAM cache check (60s TTL) with pre-gzipped streaming
+    // Lightning-fast RAM cache check (60s TTL, synced across PM2 workers by file mtime every 1.5s)
+    const nowCheck = Date.now();
+    if (!_contentApiCache._lastMtimeProbe || (nowCheck - _contentApiCache._lastMtimeProbe > 1500)) {
+      _contentApiCache._lastMtimeProbe = nowCheck;
+      const diskMtime = typeof adminService.getContentFileMtimeMs === 'function' ? adminService.getContentFileMtimeMs() : 0;
+      if (_contentApiCache.diskMtime && diskMtime && diskMtime !== _contentApiCache.diskMtime) {
+        _contentApiCache = { payload: null, etag: null, timestamp: 0, diskMtime };
+      }
+    }
     const activeCache = isLite ? (_contentApiCache.lite || {}) : _contentApiCache;
     if (activeCache.payload && activeCache.etag && (Date.now() - activeCache.timestamp < 60000)) {
       const clientEtag = req.headers['if-none-match'];
@@ -1787,6 +1795,7 @@ app.get('/api/content', async (req, res) => {
       gzipBuffer: gzipBuffer,
       etag: `"${hash}"`,
       timestamp: Date.now(),
+      diskMtime: typeof adminService.getContentFileMtimeMs === 'function' ? adminService.getContentFileMtimeMs() : 0,
       lite: _contentApiCache.lite || null
     };
 
@@ -3199,6 +3208,8 @@ function pipeResilientStream(req, res, initialResponse, fetchUrl, requestHeaders
   let retryCount = 0;
   const maxRetries = 20;
 
+  try { if (typeof res.setMaxListeners === 'function') res.setMaxListeners(32); } catch (_) {}
+
   // In-memory Fast-Start RAM cache accumulator (first 2MB for instant moov atom delivery)
   const isCapturingFirstChunk = (initialStart === 0 && cleanUrlHash && !streamFirstChunkCache.has(cleanUrlHash));
   const firstChunkChunks = [];
@@ -3213,12 +3224,22 @@ function pipeResilientStream(req, res, initialResponse, fetchUrl, requestHeaders
     } catch (_) { }
   }
 
+  const cleanupListeners = () => {
+    try { req.off ? req.off('close', onClientClose) : req.removeListener('close', onClientClose); } catch (_) {}
+    try { res.off ? res.off('close', onClientClose) : res.removeListener('close', onClientClose); } catch (_) {}
+    try { req.off ? req.off('error', onClientClose) : req.removeListener('error', onClientClose); } catch (_) {}
+    try { res.off ? res.off('error', onClientClose) : res.removeListener('error', onClientClose); } catch (_) {}
+  };
+
   const onClientClose = () => {
     isClientClosed = true;
     saveFirstChunk();
+    cleanupListeners();
     try {
-      if (currentResponse && currentResponse.data && typeof currentResponse.data.destroy === 'function') {
-        currentResponse.data.destroy();
+      if (currentResponse && currentResponse.data) {
+        try { currentResponse.data.unpipe(res); } catch (_) {}
+        try { currentResponse.data.removeAllListeners(); } catch (_) {}
+        if (typeof currentResponse.data.destroy === 'function') currentResponse.data.destroy();
       }
       if (currentResponse && currentResponse.socket && typeof currentResponse.socket.destroy === 'function') {
         currentResponse.socket.destroy();
@@ -3231,9 +3252,19 @@ function pipeResilientStream(req, res, initialResponse, fetchUrl, requestHeaders
   req.on('error', onClientClose);
   res.on('error', onClientClose);
 
+  function detachUpstream(upstream) {
+    if (!upstream) return;
+    try { upstream.unpipe(res); } catch (_) {}
+    try { upstream.removeAllListeners('data'); } catch (_) {}
+    try { upstream.removeAllListeners('error'); } catch (_) {}
+    try { upstream.removeAllListeners('end'); } catch (_) {}
+    try { if (typeof upstream.destroy === 'function') upstream.destroy(); } catch (_) {}
+  }
+
   function attachStream(resp) {
     currentResponse = resp;
     const upstream = resp.data;
+    let settled = false;
 
     upstream.on('data', (chunk) => {
       bytesTransferred += chunk.length;
@@ -3247,21 +3278,27 @@ function pipeResilientStream(req, res, initialResponse, fetchUrl, requestHeaders
     });
 
     upstream.on('error', (err) => {
+      if (settled) return;
+      settled = true;
       console.warn(`[ResilientStream] Upstream socket error after ${bytesTransferred} bytes: ${err.message}`);
       saveFirstChunk();
-      try { upstream.destroy(); } catch (_) { }
+      detachUpstream(upstream);
       if (!isClientClosed && !res.writableEnded && !res.destroyed) {
         attemptResume();
       }
     });
 
     upstream.on('end', () => {
+      if (settled) return;
+      settled = true;
       saveFirstChunk();
+      detachUpstream(upstream);
       const reachedEnd = expectedBytes > 0 && bytesTransferred >= expectedBytes;
       if (!reachedEnd && !isClientClosed && !res.writableEnded && !res.destroyed) {
         console.log(`[ResilientStream] Upstream closed early (${bytesTransferred}/${expectedBytes || 'unknown'}). Auto-resuming seamlessly...`);
         attemptResume();
       } else {
+        cleanupListeners();
         if (!res.writableEnded) {
           res.end();
         }

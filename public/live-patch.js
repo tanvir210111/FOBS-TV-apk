@@ -1,12 +1,47 @@
-// FOBS TV Live OTA Patch v3.8.5 - Closable Admin Comment Reply Popup Cycle + Comment Likes + Notice Comment Lock
+// FOBS TV Live OTA Patch v3.8.6 - Backend/App Stability + Slim Cache + No Mid-Playback Restart + Admin Reply Cycle
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.8.5';
+  window.FOBS_LIVE_PATCH_VERSION = '3.8.6';
   try {
-    if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com/i.test(window.API_BASE_URL)) {
+    if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
     }
-    if (window._fobsIsolatedPollVer === '3.8.5') return;
-    window._fobsIsolatedPollVer = '3.8.5';
+    if (typeof window.FALLBACK_BACKEND_URL === 'string' && /trycloudflare\.com/i.test(window.FALLBACK_BACKEND_URL)) {
+      window.FALLBACK_BACKEND_URL = 'https://tv.mediascopeit.tech';
+    }
+    if (window._fobsIsolatedPollVer === '3.8.6') return;
+    window._fobsIsolatedPollVer = '3.8.6';
+
+    // One-time WebView localStorage cleanup + slim saveContentToCache override (prevents QuotaExceededError from rolling back OTA or wiping categories!)
+    try {
+      ['fobs_content_cache', 'fobs_cst_map', 'fobs_cst_cache_bust'].forEach(k => {
+        try { localStorage.removeItem(k); } catch (_) {}
+      });
+      if (!window._fobsSlimCacheInstalled) {
+        window._fobsSlimCacheInstalled = true;
+        const slimCard = (it) => {
+          if (!it || typeof it !== 'object') return it;
+          const { seasons, episodes, servers, captions, subtitles, cast, description, overview, ...rest } = it;
+          return rest;
+        };
+        window.saveContentToCache = function (data) {
+          if (!data || typeof data !== 'object') return;
+          try {
+            const light = {
+              featured: slimCard(data.featured),
+              movies: (data.movies || []).slice(0, 120).map(slimCard),
+              series: (data.series || []).slice(0, 120).map(slimCard),
+              liveTv: (data.liveTv || []).slice(0, 60),
+              upcoming: (data.upcoming || []).slice(0, 30).map(slimCard),
+              homeSections: data.homeSections || [],
+              curatedTrending: data.curatedTrending || {},
+              ongoing: (data.ongoing || []).slice(0, 40)
+            };
+            localStorage.setItem('fobs_tv_content_cache_v83', JSON.stringify(light));
+            localStorage.setItem('fobs_tv_last_sync_time', Date.now().toString());
+          } catch (_) {}
+        };
+      }
+    } catch (_) {}
 
     const getApiBaseP = () => {
       let b = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
@@ -399,7 +434,7 @@
     };
 
     const checkDirectAdminMessages = () => {
-      if (isIntroStillPlaying()) return;
+      if (isIntroStillPlaying() || (typeof document !== 'undefined' && document.hidden)) return;
       const qs = `userId=${encodeURIComponent(getPollUid())}&viewerId=${encodeURIComponent(getDmViewerId())}&userEmail=${encodeURIComponent(getDmEmail())}&_t=${Date.now()}`;
       fetch(`${getApiBaseP()}/api/user/direct-messages?${qs}`, { cache: 'no-store' })
         .then(r => (r && r.ok ? r.json() : null))
@@ -410,8 +445,11 @@
         })
         .catch(() => {});
     };
-    setTimeout(checkDirectAdminMessages, 4500);
-    setInterval(checkDirectAdminMessages, 15000);
+    if (!window._fobsDmPollStarted) {
+      window._fobsDmPollStarted = true;
+      setTimeout(checkDirectAdminMessages, 4500);
+      setInterval(checkDirectAdminMessages, 25000);
+    }
 
     // Video Report Admin Reply Popup + User Reply System
     const showReportReplyPopup = (rep) => {
@@ -489,7 +527,7 @@
     };
 
     const checkVideoReportReplies = () => {
-      if (isIntroStillPlaying()) return;
+      if (isIntroStillPlaying() || (typeof document !== 'undefined' && document.hidden)) return;
       let localIds = '[]';
       try { localIds = localStorage.getItem('fobs_my_report_ids') || '[]'; } catch (_) {}
       const qs = `userId=${encodeURIComponent(getPollUid())}&deviceId=${encodeURIComponent(getDmViewerId())}&userEmail=${encodeURIComponent(getDmEmail())}&userName=${encodeURIComponent(getPollUName())}&reportIds=${encodeURIComponent(localIds)}&_t=${Date.now()}`;
@@ -502,8 +540,11 @@
         })
         .catch(() => {});
     };
-    setTimeout(checkVideoReportReplies, 5200);
-    setInterval(checkVideoReportReplies, 20000);
+    if (!window._fobsRepPollStarted) {
+      window._fobsRepPollStarted = true;
+      setTimeout(checkVideoReportReplies, 6200);
+      setInterval(checkVideoReportReplies, 28000);
+    }
 
     // Notice / Poll Comment Admin Reply Popup + User Follow-Up Cycle (Always freely closable; independent of first-comment lock!)
     const getPollUAvatar = () => {
@@ -630,7 +671,7 @@
     };
 
     const checkNoticeAdminReplies = () => {
-      if (isIntroStillPlaying()) return;
+      if (isIntroStillPlaying() || (typeof document !== 'undefined' && document.hidden)) return;
       const uid = getPollUid();
       if (!uid) return;
       fetch(`${getApiBaseP()}/api/announcements/unread-replies?userId=${encodeURIComponent(uid)}&_t=${Date.now()}`, { cache: 'no-store' })
@@ -642,8 +683,11 @@
         })
         .catch(() => {});
     };
-    setTimeout(checkNoticeAdminReplies, 3800);
-    setInterval(checkNoticeAdminReplies, 15000);
+    if (!window._fobsNoticeRepPollStarted) {
+      window._fobsNoticeRepPollStarted = true;
+      setTimeout(checkNoticeAdminReplies, 5000);
+      setInterval(checkNoticeAdminReplies, 22000);
+    }
   } catch (_) {}
 })();
 
@@ -959,7 +1003,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.7.2';
+  window.FOBS_LIVE_PATCH_VERSION = '3.8.6';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -3267,20 +3311,46 @@
     }
   }
 
-  // 1n. Anti-ISP-Block Multi-Domain Stream Failover (Bypass mobile ISP DuckDNS blocks without VPN)
-  if (window._fobsIspFailoverVer !== '3.3.8') {
-    window._fobsIspFailoverVer = '3.3.8';
-    const BACKUP_HOSTS = ['https://fobstv.mediascopeit.tech', 'https://tv.mediascopeit.tech'];
+  // 1n. Anti-ISP-Block Stream Failover (Preserves exact playhead position & avoids same-VPS reload resets!)
+  if (window._fobsIspFailoverVer !== '3.8.6') {
+    window._fobsIspFailoverVer = '3.8.6';
+    const BACKUP_HOSTS = ['https://fobstv.mediascopeit.tech'];
     const BLOCKED_CDN_RE = /(hakunaymatata|bcdnxw|haildrop|fogtwist|sunburst|stormshade|upbolt|luluvido|kmdl\.eu\.org|ok\.ru|pkembed|vkuser)/i;
 
     const vpFail = document.getElementById('mainVideoPlayer');
-    if (vpFail && !vpFail._fobsIspFailoverBound) {
-      vpFail._fobsIspFailoverBound = true;
-      let failAttempt = 0;
+    if (vpFail) {
+      if (!vpFail._fobsPlayheadTrack386) {
+        vpFail._fobsPlayheadTrack386 = true;
+        vpFail.addEventListener('timeupdate', () => {
+          if (vpFail.currentTime > 1 && !vpFail._fobsSwitchingHost) {
+            vpFail._fobsLastValidTime = vpFail.currentTime;
+          }
+        });
+      }
 
-      const trySwitchHost = () => {
+      const seekBackSafely = (t) => {
+        if (!(t > 1)) return;
+        let done = false;
+        const apply = () => {
+          if (done || !(t > 1)) return;
+          try {
+            if (vpFail.readyState >= 1) {
+              vpFail.currentTime = t;
+              if (Math.abs((vpFail.currentTime || 0) - t) < 3) done = true;
+            }
+          } catch (_) {}
+        };
+        vpFail.addEventListener('loadedmetadata', apply, { once: true });
+        vpFail.addEventListener('canplay', apply, { once: true });
+        vpFail.addEventListener('playing', () => {
+          if (!done && t > 2 && vpFail.currentTime < 1.5) apply();
+          vpFail._fobsSwitchingHost = false;
+        }, { once: true });
+      };
+
+      const trySwitchHost386 = () => {
         const po = document.getElementById('playerOverlay');
-        if (!po || !po.classList.contains('open') || vpFail._isClosing) return;
+        if (!po || !po.classList.contains('open') || vpFail._isClosing || vpFail._ignoreErrors || vpFail._isChangingTrack || vpFail._fobsSwitchingHost) return;
         if (window.appState?.currentMedia?.isOffline) return;
         const curSrc = vpFail.currentSrc || vpFail.src || '';
         if (!curSrc || curSrc.startsWith('blob:') || curSrc.startsWith('http://127.0.0.1')) return;
@@ -3288,53 +3358,46 @@
         let nextSrc = null;
         if (curSrc.includes('fobstv.duckdns.org')) {
           nextSrc = curSrc.replace(/https?:\/\/fobstv\.duckdns\.org/i, BACKUP_HOSTS[0]);
-          failAttempt = 1;
-        } else if (curSrc.includes('fobstv.mediascopeit.tech') && failAttempt < 2) {
-          nextSrc = curSrc.replace(/https?:\/\/fobstv\.mediascopeit\.tech/i, BACKUP_HOSTS[1]);
-          failAttempt = 2;
         } else if (BLOCKED_CDN_RE.test(curSrc) && !curSrc.includes('/api/stream')) {
           nextSrc = `${BACKUP_HOSTS[0]}/api/stream?url=${encodeURIComponent(curSrc)}`;
-          failAttempt = 3;
         }
-
+        // Never reload between fobstv.mediascopeit.tech <-> tv.mediascopeit.tech mid-playback (they hit the same VPS and reset currentTime to 0!)
         if (nextSrc && nextSrc !== curSrc) {
-          const t = vpFail.currentTime || 0;
+          const t = Math.max(vpFail.currentTime || 0, vpFail._fobsLastValidTime || 0, vpFail._lastPlayhead || 0);
+          vpFail._fobsSwitchingHost = true;
           vpFail.src = nextSrc;
+          seekBackSafely(t);
           vpFail.load();
-          if (t > 1) {
-            vpFail.addEventListener('loadedmetadata', () => {
-              try { vpFail.currentTime = t; } catch (_) {}
-            }, { once: true });
-          }
           vpFail.play().catch(() => {});
+          setTimeout(() => { vpFail._fobsSwitchingHost = false; }, 5000);
         }
       };
 
-      vpFail.addEventListener('error', () => {
-        if (vpFail.readyState < 2) trySwitchHost();
-      });
+      if (!vpFail._fobsIspFailoverBound) {
+        vpFail._fobsIspFailoverBound = true;
+        vpFail.addEventListener('error', () => {
+          if (vpFail.readyState < 2) trySwitchHost386();
+        });
+      }
 
-      if (typeof window.playMedia === 'function' && !window.playMedia._fobsIspFailover) {
+      if (typeof window.playMedia === 'function' && !window.playMedia._fobsIspFailover386) {
         const _origPm = window.playMedia;
         window.playMedia = function (url) {
-          failAttempt = 0;
+          vpFail._fobsLastValidTime = 0;
+          vpFail._fobsSwitchingHost = false;
           if (url && typeof url === 'string') {
-          if (url.startsWith('/api/hdhub4u/')) {
-            let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
-            if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
-            if (apiBase) arguments[0] = apiBase + url;
-          } else if (BLOCKED_CDN_RE.test(url) && !url.includes('/api/')) {
-            arguments[0] = `https://fobstv.mediascopeit.tech/api/stream?url=${encodeURIComponent(url)}`;
-          }
-        }
-          setTimeout(() => {
-            if (vpFail && vpFail.readyState < 1 && vpFail.currentTime < 0.05) {
-              trySwitchHost();
+            if (url.startsWith('/api/hdhub4u/')) {
+              let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
+              if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
+              if (apiBase) arguments[0] = apiBase + url;
+            } else if (BLOCKED_CDN_RE.test(url) && !url.includes('/api/')) {
+              arguments[0] = `https://fobstv.mediascopeit.tech/api/stream?url=${encodeURIComponent(url)}`;
             }
-          }, 5500);
+          }
           return _origPm.apply(this, arguments);
         };
         window.playMedia._fobsIspFailover = true;
+        window.playMedia._fobsIspFailover386 = true;
       }
     }
   }

@@ -112,11 +112,19 @@ setInterval(() => {
 const DM_DATA_DIR = path.join(__dirname, '..', 'data');
 const DIRECT_MESSAGES_FILE = path.join(DM_DATA_DIR, 'user_direct_messages.json');
 
+let _dmCache = null;
+let _dmMtime = 0;
+
 function readDirectMessages() {
   try {
     if (fs.existsSync(DIRECT_MESSAGES_FILE)) {
+      const st = fs.statSync(DIRECT_MESSAGES_FILE);
+      if (_dmCache && st.mtimeMs > 0 && st.mtimeMs === _dmMtime) return _dmCache;
       const parsed = JSON.parse(fs.readFileSync(DIRECT_MESSAGES_FILE, 'utf8'));
-      return Array.isArray(parsed) ? parsed : [];
+      const arr = Array.isArray(parsed) ? parsed : [];
+      _dmCache = arr;
+      _dmMtime = st.mtimeMs;
+      return arr;
     }
   } catch (_) {}
   return [];
@@ -124,8 +132,11 @@ function readDirectMessages() {
 
 function writeDirectMessages(list) {
   try {
+    const trimmed = (list || []).slice(0, 500);
+    _dmCache = trimmed;
     if (!fs.existsSync(DM_DATA_DIR)) fs.mkdirSync(DM_DATA_DIR, { recursive: true });
-    fs.writeFileSync(DIRECT_MESSAGES_FILE, JSON.stringify((list || []).slice(0, 500), null, 2));
+    fs.writeFileSync(DIRECT_MESSAGES_FILE, JSON.stringify(trimmed, null, 2));
+    try { _dmMtime = fs.statSync(DIRECT_MESSAGES_FILE).mtimeMs; } catch (_) { _dmMtime = Date.now(); }
   } catch (_) {}
 }
 
@@ -288,21 +299,33 @@ const DEVICES_FILE = path.join(__dirname, '..', 'data', 'devices.json');
 const DEVICES_LOCAL_FILE = path.join(__dirname, '..', 'data', 'devices.local.json');
 const SUBTITLE_OFFSETS_FILE = path.join(__dirname, '..', 'data', 'subtitle_offsets.json');
 
+let _usersMapCache = null;
+let _usersMapMtime = 0;
+let _usersMapFile = '';
+let _devicesMapCache = null;
+let _devicesMapMtime = 0;
+let _devicesMapFile = '';
+
 function getLocalUsersMap() {
-  try {
-    if (fs.existsSync(USERS_LOCAL_FILE)) {
-      const data = JSON.parse(fs.readFileSync(USERS_LOCAL_FILE, 'utf8'));
-      if (data && Object.keys(data).length > 0) return data;
+  for (const fPath of [USERS_LOCAL_FILE, USERS_FILE]) {
+    try {
+      if (!fs.existsSync(fPath)) continue;
+      const st = fs.statSync(fPath);
+      if (_usersMapCache && _usersMapFile === fPath && st.mtimeMs > 0 && st.mtimeMs === _usersMapMtime) {
+        return _usersMapCache;
+      }
+      const data = JSON.parse(fs.readFileSync(fPath, 'utf8'));
+      if (data && (fPath === USERS_FILE || Object.keys(data).length > 0)) {
+        _usersMapCache = data;
+        _usersMapFile = fPath;
+        _usersMapMtime = st.mtimeMs;
+        return data;
+      }
+    } catch (e) {
+      if (fPath === USERS_FILE) console.error('Error reading users file:', e.message);
     }
-  } catch (e) {}
-  try {
-    if (fs.existsSync(USERS_FILE)) {
-      return JSON.parse(fs.readFileSync(USERS_FILE, 'utf8'));
-    }
-  } catch (e) {
-    console.error('Error reading users file:', e.message);
   }
-  return {};
+  return _usersMapCache || {};
 }
 
 function pickHighestAppVersion(...versions) {
@@ -329,32 +352,87 @@ function pickHighestAppVersion(...versions) {
 
 function atomicWriteJsonSync(filePath, data) {
   const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf8');
+  fs.writeFileSync(tmpPath, JSON.stringify(data), 'utf8');
   fs.renameSync(tmpPath, filePath);
+}
+
+let _usersFlushTimer = null;
+let _devicesFlushTimer = null;
+async function flushJsonAsync(targets, data, onDone) {
+  const str = JSON.stringify(data);
+  for (const fp of targets) {
+    try {
+      const tmp = `${fp}.${process.pid}.${Date.now()}.tmp`;
+      await fs.promises.writeFile(tmp, str, 'utf8');
+      await fs.promises.rename(tmp, fp);
+      if (onDone) onDone(fp);
+    } catch (_) {}
+  }
+}
+
+function scheduleUsersFlush(map) {
+  _usersMapCache = map;
+  _usersMapFile = USERS_LOCAL_FILE;
+  _usersMapMtime = Date.now();
+  if (_usersFlushTimer) return;
+  _usersFlushTimer = setTimeout(() => {
+    _usersFlushTimer = null;
+    if (_usersMapCache) {
+      flushJsonAsync([USERS_LOCAL_FILE, USERS_FILE], _usersMapCache, (fp) => {
+        if (fp === USERS_LOCAL_FILE) {
+          try { _usersMapMtime = fs.statSync(USERS_LOCAL_FILE).mtimeMs; } catch (_) {}
+        }
+      });
+    }
+  }, 5000);
+}
+
+function scheduleDevicesFlush(devices) {
+  _devicesMapCache = devices;
+  _devicesMapFile = DEVICES_LOCAL_FILE;
+  _devicesMapMtime = Date.now();
+  if (_devicesFlushTimer) return;
+  _devicesFlushTimer = setTimeout(() => {
+    _devicesFlushTimer = null;
+    if (_devicesMapCache) {
+      flushJsonAsync([DEVICES_LOCAL_FILE, DEVICES_FILE], _devicesMapCache, (fp) => {
+        if (fp === DEVICES_LOCAL_FILE) {
+          try { _devicesMapMtime = fs.statSync(DEVICES_LOCAL_FILE).mtimeMs; } catch (_) {}
+        }
+      });
+    }
+  }, 5000);
 }
 
 function saveLocalUsersMap(map) {
   try {
+    _usersMapCache = map;
     atomicWriteJsonSync(USERS_LOCAL_FILE, map);
     atomicWriteJsonSync(USERS_FILE, map);
+    try { _usersMapMtime = fs.statSync(USERS_LOCAL_FILE).mtimeMs; _usersMapFile = USERS_LOCAL_FILE; } catch (_) {}
   } catch (e) {
     console.error('Error saving users file:', e.message);
   }
 }
 
 function getDevicesMap() {
-  try {
-    if (fs.existsSync(DEVICES_LOCAL_FILE)) {
-      const data = JSON.parse(fs.readFileSync(DEVICES_LOCAL_FILE, 'utf8'));
-      if (data && Object.keys(data).length > 0) return data;
-    }
-  } catch (e) {}
-  try {
-    if (fs.existsSync(DEVICES_FILE)) {
-      return JSON.parse(fs.readFileSync(DEVICES_FILE, 'utf8'));
-    }
-  } catch (e) {}
-  return {};
+  for (const fPath of [DEVICES_LOCAL_FILE, DEVICES_FILE]) {
+    try {
+      if (!fs.existsSync(fPath)) continue;
+      const st = fs.statSync(fPath);
+      if (_devicesMapCache && _devicesMapFile === fPath && st.mtimeMs > 0 && st.mtimeMs === _devicesMapMtime) {
+        return _devicesMapCache;
+      }
+      const data = JSON.parse(fs.readFileSync(fPath, 'utf8'));
+      if (data && (fPath === DEVICES_FILE || Object.keys(data).length > 0)) {
+        _devicesMapCache = data;
+        _devicesMapFile = fPath;
+        _devicesMapMtime = st.mtimeMs;
+        return data;
+      }
+    } catch (e) {}
+  }
+  return _devicesMapCache || {};
 }
 
 function formatRelativeTime(dateStr) {
@@ -418,11 +496,7 @@ function recordDevice({ deviceId, ip = '', userAgent = '', platform = 'Android',
     if (userEmail && userEmail.includes('@')) existing.userEmail = userEmail;
     if (userName && userName !== 'User' && userName !== 'App Member') existing.userName = userName;
     devices[cleanId] = existing;
-    
-    atomicWriteJsonSync(DEVICES_LOCAL_FILE, devices);
-    try {
-      atomicWriteJsonSync(DEVICES_FILE, devices);
-    } catch(e) {}
+    scheduleDevicesFlush(devices);
 
     if (userId || userEmail || cleanId) {
       try { updateUserLastActive(userId, userEmail, cleanId); } catch (_) {}
@@ -461,7 +535,7 @@ function updateUserLastActive(userId = '', userEmail = '', deviceId = '') {
     if (updatedUser) {
       updatedUser.lastActive = nowIso;
       usersMap[targetKey] = updatedUser;
-      saveLocalUsersMap(usersMap);
+      scheduleUsersFlush(usersMap);
     }
 
     // 2. Update in MongoDB if connected
@@ -483,7 +557,7 @@ function updateUserLastActive(userId = '', userEmail = '', deviceId = '') {
         const devices = getDevicesMap();
         if (devices[devId]) {
           devices[devId].lastActive = nowIso;
-          fs.writeFileSync(DEVICES_LOCAL_FILE, JSON.stringify(devices, null, 2), 'utf8');
+          scheduleDevicesFlush(devices);
         }
       } catch (_) {}
     }
@@ -2043,27 +2117,38 @@ const ReportSchema = new mongoose.Schema({
 
 let Report = null;
 
+let _reportsCache = null;
+let _reportsMtime = 0;
+let _reportsFile = '';
+
 function getLocalReports() {
-  try {
-    if (fs.existsSync(REPORTS_LOCAL_FILE)) {
-      const data = JSON.parse(fs.readFileSync(REPORTS_LOCAL_FILE, 'utf8'));
-      if (Array.isArray(data) && data.length > 0) return data;
-    }
-  } catch (e) {}
-  try {
-    if (fs.existsSync(REPORTS_FILE)) {
-      return JSON.parse(fs.readFileSync(REPORTS_FILE, 'utf8')) || [];
-    }
-  } catch (e) {}
-  return [];
+  for (const fPath of [REPORTS_LOCAL_FILE, REPORTS_FILE]) {
+    try {
+      if (!fs.existsSync(fPath)) continue;
+      const st = fs.statSync(fPath);
+      if (_reportsCache && _reportsFile === fPath && st.mtimeMs > 0 && st.mtimeMs === _reportsMtime) {
+        return _reportsCache;
+      }
+      const data = JSON.parse(fs.readFileSync(fPath, 'utf8'));
+      if (Array.isArray(data) && (fPath === REPORTS_FILE || data.length > 0)) {
+        _reportsCache = data;
+        _reportsFile = fPath;
+        _reportsMtime = st.mtimeMs;
+        return data;
+      }
+    } catch (e) {}
+  }
+  return _reportsCache || [];
 }
 
 function saveLocalReports(reports) {
   try {
+    _reportsCache = reports;
     const dir = path.dirname(REPORTS_LOCAL_FILE);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(REPORTS_LOCAL_FILE, JSON.stringify(reports, null, 2), 'utf8');
     try { fs.writeFileSync(REPORTS_FILE, JSON.stringify(reports, null, 2), 'utf8'); } catch (_) {}
+    try { _reportsMtime = fs.statSync(REPORTS_LOCAL_FILE).mtimeMs; _reportsFile = REPORTS_LOCAL_FILE; } catch (_) { _reportsMtime = Date.now(); }
   } catch (e) {
     console.error('Error saving reports file:', e.message);
   }
