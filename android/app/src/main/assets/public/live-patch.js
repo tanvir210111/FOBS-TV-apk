@@ -1,12 +1,12 @@
-// FOBS TV Live OTA Patch v3.8.4 - Redesigned Comment Box + Owner-Only Admin Reply-Back + Comment Likes + Notice Comment Lock
+// FOBS TV Live OTA Patch v3.8.5 - Closable Admin Comment Reply Popup Cycle + Comment Likes + Notice Comment Lock
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.8.4';
+  window.FOBS_LIVE_PATCH_VERSION = '3.8.5';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
     }
-    if (window._fobsIsolatedPollVer === '3.8.4') return;
-    window._fobsIsolatedPollVer = '3.8.4';
+    if (window._fobsIsolatedPollVer === '3.8.5') return;
+    window._fobsIsolatedPollVer = '3.8.5';
 
     const getApiBaseP = () => {
       let b = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
@@ -189,9 +189,16 @@
         lockedDismiss._fobsAnnLock383 = true;
         window.dismissAnnouncementPopup = lockedDismiss;
       }
-      if (typeof window.handleAndroidBack === 'function' && !window.handleAndroidBack._fobsAnnLock383) {
+      if (typeof window.handleAndroidBack === 'function' && !window.handleAndroidBack._fobsAnnLock385) {
         const origBack = window.handleAndroidBack;
         const lockedBack = function () {
+          const nrPop = document.getElementById('fobsNoticeReplyPopupOverlay');
+          if (nrPop) {
+            const closeBtn = document.getElementById('fobsNoticeRepCloseBtn') || document.getElementById('fobsNoticeRepDismissBtn');
+            if (closeBtn) closeBtn.click();
+            else nrPop.remove();
+            return true;
+          }
           const ov = document.getElementById('announcementPopupOverlay');
           const isOpen = ov && (ov.classList.contains('open') || getComputedStyle(ov).display === 'flex');
           if (isOpen && (window._fobsPollVoteLocked || window._fobsNoticeCommentLocked)) {
@@ -201,6 +208,7 @@
           return origBack.apply(this, arguments);
         };
         lockedBack._fobsAnnLock383 = true;
+        lockedBack._fobsAnnLock385 = true;
         window.handleAndroidBack = lockedBack;
       }
     };
@@ -259,14 +267,16 @@
         .catch(() => {});
     };
 
-    if (typeof window.finishIntroAndShowApp === 'function' && !window.finishIntroAndShowApp._fobsPollWait) {
+    if (typeof window.finishIntroAndShowApp === 'function' && !window.finishIntroAndShowApp._fobsPollWait385) {
       const origFinishIntro = window.finishIntroAndShowApp;
       const wrappedFinishIntro = function () {
         const res = origFinishIntro.apply(this, arguments);
         setTimeout(showPendingPollAfterIntro, 350);
+        setTimeout(() => { try { checkNoticeAdminReplies(); } catch (_) {} }, 950);
         return res;
       };
       wrappedFinishIntro._fobsPollWait = true;
+      wrappedFinishIntro._fobsPollWait385 = true;
       window.finishIntroAndShowApp = wrappedFinishIntro;
     }
 
@@ -494,6 +504,146 @@
     };
     setTimeout(checkVideoReportReplies, 5200);
     setInterval(checkVideoReportReplies, 20000);
+
+    // Notice / Poll Comment Admin Reply Popup + User Follow-Up Cycle (Always freely closable; independent of first-comment lock!)
+    const getPollUAvatar = () => {
+      try {
+        if (window.appState?.currentUser?.picture) return String(window.appState.currentUser.picture);
+        const u = JSON.parse(localStorage.getItem('fobs_user') || 'null');
+        if (u && u.picture) return String(u.picture);
+      } catch (_) {}
+      return `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(getPollUName())}`;
+    };
+
+    const showNoticeAdminReplyPopup = (rep) => {
+      if (!rep || !rep.noticeId || !rep.commentId || !rep.latestAdminReply || !rep.latestAdminReply.id) return;
+      const repId = String(rep.latestAdminReply.id);
+      const seenKey = 'fobs_ann_rep_seen_' + rep.commentId + '_' + repId;
+      try {
+        if (localStorage.getItem(seenKey) === '1') return;
+      } catch (_) {}
+
+      const annOv = document.getElementById('announcementPopupOverlay');
+      const annIsOpen = annOv && (annOv.classList.contains('open') || annOv.style.display === 'flex');
+      if (
+        isIntroStillPlaying() ||
+        annIsOpen ||
+        document.getElementById('fobsDirectMsgPopupOverlay') ||
+        document.getElementById('fobsReportReplyPopupOverlay') ||
+        document.getElementById('fobsNoticeReplyPopupOverlay')
+      ) {
+        return;
+      }
+
+      const repliesList = Array.isArray(rep.replies) ? rep.replies : [];
+      const threadHtml = repliesList.map((r, idx) => {
+        const isUserRep = r.role === 'user';
+        const isLatestAdmin = !isUserRep && (r.id === repId || idx === repliesList.length - 1);
+        return `
+          <div style="padding:7px 10px; border-radius:10px; background:${isUserRep ? 'rgba(99,102,241,0.14)' : (isLatestAdmin ? 'rgba(0,242,254,0.14)' : 'rgba(0,242,254,0.07)')}; border:1px solid ${isUserRep ? 'rgba(129,140,248,0.32)' : (isLatestAdmin ? 'rgba(0,242,254,0.45)' : 'rgba(0,242,254,0.18)')};">
+            <div style="font-size:10.5px; font-weight:700; color:${isUserRep ? '#a5b4fc' : '#00f2fe'}; margin-bottom:2px;">
+              ${isUserRep ? ('👤 ' + escP(r.author || getPollUName())) : ('🛡️ ' + escP(r.author || 'FOBS TV Admin'))}
+            </div>
+            <div style="font-size:12.5px; color:#f1f5f9; line-height:1.45; word-break:break-word;">${escP(r.text || '')}</div>
+          </div>
+        `;
+      }).join('');
+
+      const ov = document.createElement('div');
+      ov.id = 'fobsNoticeReplyPopupOverlay';
+      ov.style.cssText = 'position:fixed; inset:0; z-index:2147483646; background:rgba(2,6,23,0.82); backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; padding:18px;';
+      ov.innerHTML = `
+        <div style="width:100%; max-width:420px; border-radius:18px; background:linear-gradient(160deg,#0f172a,#1e293b); border:1px solid #00f2fe; box-shadow:0 20px 50px rgba(0,0,0,0.68); padding:18px; color:#f8fafc; font-family:inherit;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px;">
+            <span style="padding:4px 10px; border-radius:99px; background:rgba(0,242,254,0.16); color:#00f2fe; font-size:11px; font-weight:800; letter-spacing:0.5px;">
+              <i class="fa-solid fa-reply" style="margin-right:5px;"></i>ADMIN COMMENT REPLY
+            </span>
+            <button type="button" id="fobsNoticeRepCloseBtn" aria-label="Close" style="width:32px; height:32px; border-radius:50%; border:none; background:rgba(255,255,255,0.12); color:#fff; cursor:pointer; font-size:15px;">✕</button>
+          </div>
+          <h3 style="margin:0 0 4px; font-size:16px; font-weight:800; color:#fff;">অ্যাডমিন আপনার কমেন্টে রিপ্লাই দিয়েছেন!</h3>
+          <div style="font-size:11.5px; color:#94a3b8; margin-bottom:10px;">${escP(rep.noticeTag || 'NOTICE')} • ${escP(rep.noticeTitle || 'Notice')}</div>
+          <div style="font-size:12px; color:#cbd5e1; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); border-radius:10px; padding:8px 10px; margin-bottom:10px;">
+            <span style="color:#38bdf8; font-weight:700;">আপনার কমেন্ট:</span> ${escP(rep.commentText || '')}
+          </div>
+          <div id="fobsNoticeRepThread" style="max-height:175px; overflow-y:auto; display:flex; flex-direction:column; gap:7px; margin-bottom:12px; padding-right:2px;">
+            ${threadHtml}
+          </div>
+          <div style="margin-bottom:10px;">
+            <label style="display:block; font-size:11.5px; color:#94a3b8; margin-bottom:5px; font-weight:600;">পাল্টা রিপ্লাই দিন (Reply back):</label>
+            <textarea id="fobsNoticeRepInput" rows="2" placeholder="আপনার উত্তর লিখুন..." maxlength="400" style="width:100%; box-sizing:border-box; border-radius:10px; border:1px solid rgba(56,189,248,0.28); background:rgba(2,6,23,0.7); color:#fff; padding:9px 11px; font-size:13px; resize:none; outline:none;"></textarea>
+          </div>
+          <div style="display:flex; gap:8px; justify-content:flex-end;">
+            <button type="button" id="fobsNoticeRepDismissBtn" style="padding:9px 15px; border-radius:10px; border:1px solid rgba(255,255,255,0.18); background:transparent; color:#cbd5e1; font-size:13px; font-weight:600; cursor:pointer;">Close</button>
+            <button type="button" id="fobsNoticeRepSendBtn" style="padding:9px 16px; border-radius:10px; border:none; background:linear-gradient(135deg,#00f2fe,#4facfe); color:#020617; font-size:13px; font-weight:800; cursor:pointer;">Send Reply</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(ov);
+      const threadBox = document.getElementById('fobsNoticeRepThread');
+      if (threadBox) threadBox.scrollTop = threadBox.scrollHeight;
+
+      const ackAndClose = () => {
+        try { localStorage.setItem(seenKey, '1'); } catch (_) {}
+        fetch(`${getApiBaseP()}/api/announcements/${encodeURIComponent(rep.noticeId)}/comments/${encodeURIComponent(rep.commentId)}/ack-reply`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userId: getPollUid(), replyId: repId })
+        }).catch(() => {});
+        ov.remove();
+      };
+
+      ov.addEventListener('click', (e) => { if (e && e.target === ov) ackAndClose(); });
+      document.getElementById('fobsNoticeRepCloseBtn').onclick = ackAndClose;
+      document.getElementById('fobsNoticeRepDismissBtn').onclick = ackAndClose;
+      document.getElementById('fobsNoticeRepSendBtn').onclick = async () => {
+        const inp = document.getElementById('fobsNoticeRepInput');
+        const txt = (inp?.value || '').trim();
+        if (!txt) {
+          if (typeof window.showToast === 'function') window.showToast('অনুগ্রহ করে প্রথমে রিপ্লাই লিখুন!');
+          try { if (inp) inp.focus(); } catch (_) {}
+          return;
+        }
+        const btn = document.getElementById('fobsNoticeRepSendBtn');
+        if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
+        try {
+          const r = await fetch(`${getApiBaseP()}/api/announcements/${encodeURIComponent(rep.noticeId)}/comments/${encodeURIComponent(rep.commentId)}/user-reply`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ userId: getPollUid(), name: getPollUName(), avatar: getPollUAvatar(), text: txt })
+          });
+          const d = await r.json();
+          if (d && d.success) {
+            if (window._fobsCurrentAnnouncement && window._fobsCurrentAnnouncement.id === rep.noticeId && Array.isArray(d.comments)) {
+              window._fobsCurrentAnnouncement.comments = d.comments;
+            }
+            if (typeof window.showToast === 'function') window.showToast('আপনার রিপ্লাই অ্যাডমিনের কাছে পাঠানো হয়েছে!');
+            ackAndClose();
+          } else {
+            if (btn) { btn.disabled = false; btn.textContent = 'Send Reply'; }
+            if (typeof window.showToast === 'function') window.showToast((d && d.error) || 'রিপ্লাই পাঠানো যায়নি!');
+          }
+        } catch (_) {
+          if (btn) { btn.disabled = false; btn.textContent = 'Send Reply'; }
+          if (typeof window.showToast === 'function') window.showToast('নেটওয়ার্ক সমস্যা, আবার চেষ্টা করুন!');
+        }
+      };
+    };
+
+    const checkNoticeAdminReplies = () => {
+      if (isIntroStillPlaying()) return;
+      const uid = getPollUid();
+      if (!uid) return;
+      fetch(`${getApiBaseP()}/api/announcements/unread-replies?userId=${encodeURIComponent(uid)}&_t=${Date.now()}`, { cache: 'no-store' })
+        .then(r => (r && r.ok ? r.json() : null))
+        .then(d => {
+          if (d && Array.isArray(d.replies) && d.replies.length > 0) {
+            showNoticeAdminReplyPopup(d.replies[0]);
+          }
+        })
+        .catch(() => {});
+    };
+    setTimeout(checkNoticeAdminReplies, 3800);
+    setInterval(checkNoticeAdminReplies, 15000);
   } catch (_) {}
 })();
 
@@ -6274,7 +6424,7 @@
   let lastRepeatNavTs = 0;
 
   const MODAL_SELECTORS = [
-    '#simpleLoginModalOverlay', '#fobsUserReplyPopupOverlay', '#announcementPopupOverlay',
+    '#simpleLoginModalOverlay', '#fobsNoticeReplyPopupOverlay', '#fobsUserReplyPopupOverlay', '#announcementPopupOverlay',
     '#runningNoticeDetailModal', '#appUpdateModal', '#subtitleModal', '#reportModalOverlay',
     '#languageSheetOverlay', '#seasonSheetOverlay', '#qualitySheetOverlay', '#downloadOptionsModal',
     '#comingSoonBookingModal', '#trailerPlayerModal', '#preBookingsModal', '#moreDetailsOverlay',
@@ -6629,7 +6779,7 @@
         if (typeof window.showToast === 'function') window.showToast(msg);
         return true;
       }
-      const closeBtn = topModal.querySelector('.announcement-close-btn, .announcement-dismiss-btn, .sheet-close-btn, .modal-close-btn, .ls-drawer-close, .details-close-btn, .mb-page-back-btn, #fobsReplyPopClose');
+      const closeBtn = topModal.querySelector('.announcement-close-btn, .announcement-dismiss-btn, .sheet-close-btn, .modal-close-btn, .ls-drawer-close, .details-close-btn, .mb-page-back-btn, #fobsReplyPopClose, #fobsNoticeRepCloseBtn');
       if (closeBtn && isFastVisible(closeBtn)) closeBtn.click();
       else { topModal.classList.remove('open'); topModal.style.display = 'none'; }
       return true;

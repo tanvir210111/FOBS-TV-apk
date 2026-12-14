@@ -17573,6 +17573,13 @@ window.handleAndroidBack = function() {
     if (typeof closeSimpleLoginModal === 'function') closeSimpleLoginModal();
     return true;
   }
+  const nrPop = document.getElementById('fobsNoticeReplyPopupOverlay');
+  if (nrPop) {
+    const closeEl = document.getElementById('fobsNoticeRepCloseBtn') || document.getElementById('fobsNoticeRepDismissBtn');
+    if (closeEl) closeEl.click();
+    else nrPop.remove();
+    return true;
+  }
   const replyPop = document.getElementById('fobsUserReplyPopupOverlay');
   if (replyPop) {
     const closeEl = document.getElementById('fobsReplyPopClose') || document.getElementById('fobsReplyPopOk');

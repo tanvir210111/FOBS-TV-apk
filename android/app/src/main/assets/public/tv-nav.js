@@ -19,6 +19,7 @@
 
   const MODAL_SELECTORS = [
     '#simpleLoginModalOverlay',
+    '#fobsNoticeReplyPopupOverlay',
     '#fobsUserReplyPopupOverlay',
     '#announcementPopupOverlay',
     '#runningNoticeDetailModal',
@@ -573,7 +574,7 @@
         if (typeof window.showToast === 'function') window.showToast(msg);
         return true;
       }
-      const closeBtn = topModal.querySelector('.announcement-close-btn, .announcement-dismiss-btn, .sheet-close-btn, .modal-close-btn, .ls-drawer-close, .details-close-btn, .mb-page-back-btn, #fobsReplyPopClose');
+      const closeBtn = topModal.querySelector('.announcement-close-btn, .announcement-dismiss-btn, .sheet-close-btn, .modal-close-btn, .ls-drawer-close, .details-close-btn, .mb-page-back-btn, #fobsReplyPopClose, #fobsNoticeRepCloseBtn');
       if (closeBtn && isFastVisible(closeBtn)) {
         closeBtn.click();
       } else {

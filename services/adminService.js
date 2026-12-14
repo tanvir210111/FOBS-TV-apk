@@ -3864,6 +3864,10 @@ class AdminService {
       createdAt: new Date().toISOString()
     };
     comment.replies.push(replyObj);
+    const adminReplies = comment.replies.filter(r => !r.role || r.role === 'admin');
+    if (adminReplies.length > 0) {
+      comment.userSeenAdminReplyId = adminReplies[adminReplies.length - 1].id || '';
+    }
     writeNotifications(list);
 
     return {
@@ -3985,6 +3989,81 @@ class AdminService {
       };
     });
     return { success: true, comments };
+  }
+
+  getUnreadNotificationAdminReplies(userId) {
+    if (!userId) return { success: true, replies: [] };
+    const uidStr = String(userId);
+    const list = readNotifications();
+    const unread = [];
+
+    for (const item of list) {
+      if (!item || !Array.isArray(item.comments)) continue;
+      for (const comment of item.comments) {
+        if (!comment || !comment.userId || String(comment.userId) !== uidStr) continue;
+        const replies = Array.isArray(comment.replies) ? comment.replies : [];
+        if (replies.length === 0) continue;
+
+        const lastReply = replies[replies.length - 1];
+        // Only treat as unread notification if the latest message in thread is from Admin
+        if (lastReply && lastReply.role === 'user') continue;
+
+        const adminReplies = replies.filter(r => !r.role || r.role === 'admin');
+        if (adminReplies.length === 0) continue;
+        const latestAdminReply = adminReplies[adminReplies.length - 1];
+        if (!latestAdminReply || !latestAdminReply.id) continue;
+        if (comment.userSeenAdminReplyId && String(comment.userSeenAdminReplyId) === String(latestAdminReply.id)) continue;
+
+        unread.push({
+          noticeId: item.id,
+          noticeTitle: item.title || 'Notice',
+          noticeTag: item.tag || 'Notice',
+          commentId: comment.id,
+          commentText: comment.text || '',
+          commentCreatedAt: comment.createdAt || '',
+          latestAdminReply: {
+            id: latestAdminReply.id,
+            author: latestAdminReply.author || 'FOBS TV Admin',
+            text: latestAdminReply.text || '',
+            createdAt: latestAdminReply.createdAt || ''
+          },
+          replies: replies.map(r => ({
+            id: r.id,
+            role: r.role === 'user' ? 'user' : 'admin',
+            author: r.author || (r.role === 'user' ? (comment.name || 'You') : 'FOBS TV Admin'),
+            text: r.text || '',
+            createdAt: r.createdAt || ''
+          }))
+        });
+      }
+    }
+
+    unread.sort((a, b) => new Date(b.latestAdminReply.createdAt || 0) - new Date(a.latestAdminReply.createdAt || 0));
+    return { success: true, replies: unread };
+  }
+
+  ackNotificationAdminReply(id, commentId, userId, replyId = null) {
+    if (!id || !commentId || !userId) {
+      return { success: false, error: 'Notice ID, comment ID, and userId are required' };
+    }
+    const list = readNotifications();
+    const item = list.find(n => n.id === id);
+    if (!item) return { success: false, error: 'Announcement not found' };
+
+    const comment = (item.comments || []).find(c => c.id === commentId);
+    if (!comment) return { success: false, error: 'Comment not found' };
+    if (!comment.userId || String(comment.userId) !== String(userId)) {
+      return { success: false, status: 403, error: 'Forbidden' };
+    }
+
+    const adminReplies = (Array.isArray(comment.replies) ? comment.replies : []).filter(r => !r.role || r.role === 'admin');
+    const latestAdminId = adminReplies.length > 0 ? adminReplies[adminReplies.length - 1].id : '';
+    const seenId = replyId ? String(replyId) : String(latestAdminId || '');
+    if (seenId) {
+      comment.userSeenAdminReplyId = seenId;
+      writeNotifications(list);
+    }
+    return { success: true, userSeenAdminReplyId: comment.userSeenAdminReplyId || '' };
   }
 
   deleteNotificationComment(id, commentId) {

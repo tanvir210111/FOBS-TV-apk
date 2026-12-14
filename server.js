@@ -6202,6 +6202,17 @@ app.get('/api/announcements/popup', (req, res) => {
   }
 });
 
+// Poll unread Admin replies to this user's Notice/Poll comments
+app.get('/api/announcements/unread-replies', (req, res) => {
+  try {
+    const userId = req.query.userId || req.headers['x-user-id'] || req.ip;
+    const result = adminService.getUnreadNotificationAdminReplies(userId);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // React (Like / Dislike) to Announcement
 app.post('/api/announcements/:id/react', (req, res) => {
   try {
@@ -6267,6 +6278,22 @@ app.post('/api/announcements/:id/comments/:commentId/user-reply', (req, res) => 
       body.name || body.userName,
       body.avatar
     );
+    if (!result.success && result.status) {
+      return res.status(result.status).json(result);
+    }
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Acknowledge/mark seen for an Admin reply on user's notice comment
+app.post('/api/announcements/:id/comments/:commentId/ack-reply', (req, res) => {
+  try {
+    const { id, commentId } = req.params;
+    const body = req.body || {};
+    const effectiveUserId = body.userId || req.query.userId || req.headers['x-user-id'] || req.ip;
+    const result = adminService.ackNotificationAdminReply(id, commentId, effectiveUserId, body.replyId);
     if (!result.success && result.status) {
       return res.status(result.status).json(result);
     }
