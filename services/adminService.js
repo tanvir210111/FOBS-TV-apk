@@ -623,22 +623,45 @@ function writeContent(content) {
   try {
     _cachedContentData = content;
     _cachedMtimeMs = Date.now();
+    global._fobsAdminStatsCache = null;
 
-    const jsonStr = JSON.stringify(content);
-    enqueueAtomicDiskWrite([CONTENT_FILE, CONTENT_BACKUP_FILE, CONTENT_LOCAL_FILE], jsonStr, (t) => {
-      if (t === CONTENT_FILE) {
-        try { _cachedMtimeMs = fs.statSync(CONTENT_FILE).mtimeMs; } catch (_) {}
-      }
-    });
-    if (customSnap) {
-      setImmediate(() => writeCustomCatalog(customSnap));
-    }
+    // Defer heavy JSON.stringify + atomic disk write off the HTTP request path so 1-click imports return in <50ms
+    if (global._fobsWriteContentTimer) clearTimeout(global._fobsWriteContentTimer);
+    global._fobsPendingWriteContent = content;
+    global._fobsPendingCustomSnap = customSnap || global._fobsPendingCustomSnap || null;
 
-    try {
-      if (typeof dbService.bulkUpsertCatalogMongo === 'function') {
-        dbService.bulkUpsertCatalogMongo(content).catch(e => console.warn('[writeContent] Mongo sync error:', e.message));
+    global._fobsWriteContentTimer = setTimeout(() => {
+      global._fobsWriteContentTimer = null;
+      const snap = global._fobsPendingWriteContent;
+      const cSnap = global._fobsPendingCustomSnap;
+      global._fobsPendingWriteContent = null;
+      global._fobsPendingCustomSnap = null;
+      if (!snap) return;
+      try {
+        const jsonStr = JSON.stringify(snap);
+        const nowTs = Date.now();
+        const shouldWriteBackups = !global._fobsLastBackupWriteTs || (nowTs - global._fobsLastBackupWriteTs > 5 * 60 * 1000);
+        const targets = shouldWriteBackups ? [CONTENT_FILE, CONTENT_BACKUP_FILE, CONTENT_LOCAL_FILE] : [CONTENT_FILE];
+        if (shouldWriteBackups) global._fobsLastBackupWriteTs = nowTs;
+        enqueueAtomicDiskWrite(targets, jsonStr, (t) => {
+          if (t === CONTENT_FILE) {
+            try { _cachedMtimeMs = fs.statSync(CONTENT_FILE).mtimeMs; } catch (_) {}
+          }
+        });
+        if (cSnap) {
+          setImmediate(() => writeCustomCatalog(cSnap));
+        }
+        // Throttle full-catalog Mongo bulk upsert to avoid flooding DB on rapid imports
+        if (typeof dbService.bulkUpsertCatalogMongo === 'function') {
+          if (!global._fobsLastMongoBulkTs || (nowTs - global._fobsLastMongoBulkTs > 30000)) {
+            global._fobsLastMongoBulkTs = nowTs;
+            dbService.bulkUpsertCatalogMongo(snap).catch(e => console.warn('[writeContent] Mongo sync error:', e.message));
+          }
+        }
+      } catch (bgErr) {
+        console.error('[writeContent] Deferred disk write error:', bgErr.message);
       }
-    } catch (_) { }
+    }, 120);
 
     return true;
   } catch (err) {
@@ -826,6 +849,15 @@ class AdminService {
    * Dashboard Stats
    */
   async getStats() {
+    const nowTs = Date.now();
+    if (global._fobsAdminStatsCache && (nowTs - global._fobsAdminStatsCache.ts < 15000)) {
+      const cached = global._fobsAdminStatsCache.data;
+      const mem = process.memoryUsage();
+      cached.stats.uptimeSeconds = Math.floor(process.uptime());
+      cached.stats.memoryMb = Math.round(mem.rss / (1024 * 1024));
+      return cached;
+    }
+
     const content = readContent();
     const viewsMap = readViewsMap();
 
@@ -862,18 +894,24 @@ class AdminService {
 
     const requests = readRequests();
     const notifications = readNotifications();
-    const userStats = await dbService.getUserStats();
 
-    let pendingReports = 0;
-    let totalReports = 0;
-    try {
-      const allReports = await dbService.getAllReports();
-      totalReports = allReports.length;
-      pendingReports = allReports.filter(r => (r.status || 'pending').toLowerCase() === 'pending').length;
-    } catch (_) { }
+    const withTimeout = (p, ms, fallback) => Promise.race([
+      Promise.resolve(p).catch(() => fallback),
+      new Promise(r => setTimeout(() => r(fallback), ms))
+    ]);
+
+    const [userStats, allReports] = await Promise.all([
+      withTimeout(dbService.getUserStats(), 2000, { totalUsers: 1, totalRegistered: 0, totalDevices: 1 }),
+      withTimeout(dbService.getAllReports(), 2000, [])
+    ]);
+
+    const totalReports = Array.isArray(allReports) ? allReports.length : 0;
+    const pendingReports = Array.isArray(allReports)
+      ? allReports.filter(r => (r.status || 'pending').toLowerCase() === 'pending').length
+      : 0;
 
     const mem = process.memoryUsage();
-    return {
+    const result = {
       success: true,
       stats: {
         totalMovies: (content.movies || []).length,
@@ -893,6 +931,8 @@ class AdminService {
         nodeVersion: process.version
       }
     };
+    global._fobsAdminStatsCache = { ts: Date.now(), data: result };
+    return result;
   }
 
   /**
@@ -907,6 +947,40 @@ class AdminService {
         (m.subjectId ? viewsMap[m.subjectId] : 0) ||
         (m.subjectId ? viewsMap[`mb-m-${m.subjectId}`] : 0) ||
         m.views || 0;
+      if (options.summary !== false) {
+        return {
+          id: m.id,
+          subjectId: m.subjectId,
+          rtallySlug: m.rtallySlug,
+          imdbId: m.imdbId,
+          title: m.title,
+          year: m.year,
+          rating: m.rating || m.imdbRating,
+          poster: m.poster,
+          cover: m.cover || m.backdrop,
+          backdrop: m.backdrop,
+          genre: m.genre,
+          duration: m.duration,
+          dubLanguage: m.dubLanguage || m.audio,
+          audio: m.audio || m.dubLanguage,
+          language: m.language,
+          isHindi: m.isHindi,
+          hasBanglaSub: m.hasBanglaSub,
+          badgeLeft: m.badgeLeft,
+          badgeRight: m.badgeRight,
+          streamUrl: m.streamUrl,
+          downloadUrl: m.downloadUrl,
+          source: m.source,
+          overview: (m.overview || m.description || '').slice(0, 260),
+          views: count,
+          industry: m.industry,
+          category: m.category,
+          isCustom: m.isCustom,
+          isFeatured: m.isFeatured,
+          updatedAt: m.updatedAt,
+          addedAt: m.addedAt
+        };
+      }
       return { ...m, views: count };
     });
 

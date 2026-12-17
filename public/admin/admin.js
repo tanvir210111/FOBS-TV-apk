@@ -9029,12 +9029,16 @@ async function quickImportRtallyItem(idx, btnEl) {
     btnEl.disabled = true;
     btnEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Importing...';
   }
+  const controller = new AbortController();
+  const abortTimer = setTimeout(() => controller.abort(), 25000);
   try {
     const res = await authFetch(`${API_BASE}/api/admin/rtally/import`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(item)
+      body: JSON.stringify(item),
+      signal: controller.signal
     });
+    clearTimeout(abortTimer);
     const data = await res.json();
     if (!data || !data.success) throw new Error(data?.error || 'Import failed');
     item.alreadyImported = true;
@@ -9043,7 +9047,9 @@ async function quickImportRtallyItem(idx, btnEl) {
     showToast(`✅ "${data.item?.title || item.title}" Rtally থেকে সফলভাবে ইমপোর্ট হয়েছে!`, 'success', 4000);
     renderRtallyFeedGrid(state.rtallyFilteredItems);
   } catch (err) {
-    showToast(`❌ Import failed: ${err.message}`, 'error', 5000);
+    clearTimeout(abortTimer);
+    const msg = err.name === 'AbortError' ? 'Request timed out (25s), please retry' : err.message;
+    showToast(`❌ Import failed: ${msg}`, 'error', 5000);
     if (btnEl) {
       btnEl.disabled = false;
       btnEl.innerHTML = origHtml;

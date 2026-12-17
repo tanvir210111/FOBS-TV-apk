@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.7 - Click-to-Close Ads Pop Up (20m Repeat) + Rtally + Banners + Fast TV Remote
+// FOBS TV Live OTA Patch v3.9.8 - Back-Exit Guard + Click-to-Close Ads Pop Up + Rtally + Banners + Fast TV Remote
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.7';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.8';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -1538,7 +1538,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.7';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.8';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -8238,6 +8238,8 @@
 
   window.openSurpriseSmartlink = function () {
     reportSurpriseClick();
+    window._fobsExternalAdOpenedAt = Date.now();
+    window._fobsExternalReturnGuardUntil = Date.now() + 3000;
     try {
       if (typeof window.openExternalUrl === 'function') {
         window.openExternalUrl(SURPRISE_SMARTLINK_URL);
@@ -8437,15 +8439,15 @@
 })();
 
 // =============================================================================
-// Ads Pop Up Mandatory Click-to-Close + 20-Min Repeat Module (v3.9.7 OTA)
+// Ads Pop Up Mandatory Click-to-Close + 20-Min Repeat Module (v3.9.8 OTA)
 // - Admin configures Title, Message, Optional Image, Ad URL & Cooldown (default 20 min)
 // - Cannot be closed via Back / backdrop until user clicks the Ad Link button
 // - Appears after intro (never while video is playing) on launch + every 20 minutes
 // =============================================================================
 (function () {
   'use strict';
-  if (typeof window === 'undefined' || window._fobsAdsPopupMgrVer === '3.9.7') return;
-  window._fobsAdsPopupMgrVer = '3.9.7';
+  if (typeof window === 'undefined' || window._fobsAdsPopupMgrVer === '3.9.8') return;
+  window._fobsAdsPopupMgrVer = '3.9.8';
 
   let latestPopupCfg = null;
 
@@ -8562,7 +8564,23 @@
           }
           return true;
         }
-        return origBack.apply(this, arguments);
+        // Absorb accidental extra Back press immediately upon returning from external ad browser
+        if (Date.now() < (window._fobsExternalReturnGuardUntil || 0)) {
+          return true;
+        }
+        const handled = origBack.apply(this, arguments);
+        if (handled) return true;
+        // Double-back exit guard on home screen so accidental single Back never kills the app
+        const nowTs = Date.now();
+        if (!window._fobsLastHomeBackTs || (nowTs - window._fobsLastHomeBackTs) > 2200) {
+          window._fobsLastHomeBackTs = nowTs;
+          if (typeof window.showToast === 'function') {
+            window.showToast('অ্যাপ থেকে বের হতে আরেকবার ব্যাক চাপুন');
+          }
+          return true;
+        }
+        window._fobsLastHomeBackTs = 0;
+        return false;
       };
       wrapped._fobsAdsPopGuard = true;
       window.handleAndroidBack = wrapped;
@@ -8596,6 +8614,8 @@
     try { localStorage.setItem('fobs_adspop_loc_' + popId, String(now)); } catch (_) {}
 
     window._fobsAdsPopupLocked = false;
+    window._fobsExternalAdOpenedAt = Date.now();
+    window._fobsExternalReturnGuardUntil = Date.now() + 3000;
     const ov = document.getElementById('fobsAdsPopupOverlay');
     if (ov) {
       ov.classList.remove('open');
@@ -8698,15 +8718,25 @@
   window.fobsEvaluateAdsPopup = evaluateAndShowAdsPopup;
   window.fobsFetchAdsPopup = fetchAdsPopupConfig;
 
+  installBackGuard();
+  setTimeout(installBackGuard, 1200);
   setTimeout(fetchAdsPopupConfig, 1400);
   setTimeout(evaluateAndShowAdsPopup, 3200);
   // Check 20-minute boundary every 15s + re-fetch latest admin config every 5 minutes
   setInterval(evaluateAndShowAdsPopup, 15000);
   setInterval(fetchAdsPopupConfig, 5 * 60 * 1000);
+  let _wasHiddenForExternal = false;
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
+    if (document.visibilityState === 'hidden') {
+      _wasHiddenForExternal = true;
+    } else if (document.visibilityState === 'visible') {
+      if (_wasHiddenForExternal) {
+        _wasHiddenForExternal = false;
+        window._fobsExternalReturnGuardUntil = Date.now() + 2000;
+      }
+      installBackGuard();
       evaluateAndShowAdsPopup();
     }
   });
-  console.log('💎 Live OTA: Mandatory Click-to-Close Ads Pop Up Manager v3.9.7 Active');
+  console.log('💎 Live OTA: Mandatory Click-to-Close Ads Pop Up + Back-Exit Guard v3.9.8 Active');
 })();

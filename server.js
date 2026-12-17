@@ -1569,7 +1569,7 @@ app.get('/api/content', async (req, res) => {
       }
     } catch (e) { }
 
-    res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+    res.setHeader('Cache-Control', 'public, max-age=10, stale-while-revalidate=20');
 
     const isLite = req.query.lite === '1' || req.query.lite === 'true';
 
@@ -1585,7 +1585,7 @@ app.get('/api/content', async (req, res) => {
       }
     }
     const activeCache = isLite ? (_contentApiCache.lite || {}) : _contentApiCache;
-    if (activeCache.payload && activeCache.etag && (Date.now() - activeCache.timestamp < 60000)) {
+    if (activeCache.payload && activeCache.etag && (Date.now() - activeCache.timestamp < 20000)) {
       const clientEtag = req.headers['if-none-match'];
       if (clientEtag && clientEtag === activeCache.etag) {
         return res.status(304).end();
@@ -1800,6 +1800,83 @@ app.get('/api/content', async (req, res) => {
       data.fobsSpecial = special.fobsSpecial;
     } catch (_) { }
 
+    const cMtimeEnd = typeof adminService.getContentFileMtimeMs === 'function' ? adminService.getContentFileMtimeMs() : 0;
+    const tMtimeEnd = typeof adminService.getCuratedFileMtimeMs === 'function' ? adminService.getCuratedFileMtimeMs() : 0;
+    const combinedEndMtime = `${cMtimeEnd}:${tMtimeEnd}`;
+
+    const stripLiteItem = (item) => {
+      if (!item || typeof item !== 'object') return item;
+      const isSeriesItem = item.type === 'series' || Array.isArray(item.seasons) || Array.isArray(item.episodes);
+      if (!isSeriesItem) {
+        const { subtitles, captions, cast, credits, raw, ...rest } = item;
+        return rest;
+      }
+      const { episodes, subtitles, captions, cast, credits, raw, ...rest } = item;
+      const liteSeasons = Array.isArray(item.seasons)
+        ? item.seasons.map(sea => {
+          const { episodes: _se, ...sRest } = sea || {};
+          return { ...sRest, episodesCount: sea?.episodesCount || (Array.isArray(sea?.episodes) ? sea.episodes.length : 0) };
+        })
+        : [];
+      return {
+        ...rest,
+        _isLite: true,
+        seasons: liteSeasons,
+        totalEpisodes: item.totalEpisodes || item.episodesCount || (Array.isArray(item.episodes) ? item.episodes.length : 0)
+      };
+    };
+
+    const stripSpecialGroup = (grp) => {
+      if (!grp || typeof grp !== 'object') return grp;
+      if (Array.isArray(grp)) return grp.map(stripLiteItem);
+      const out = { ...grp };
+      if (Array.isArray(out.movies)) out.movies = out.movies.map(stripLiteItem);
+      if (Array.isArray(out.series)) out.series = out.series.map(stripLiteItem);
+      if (Array.isArray(out.items)) out.items = out.items.map(stripLiteItem);
+      return out;
+    };
+
+    // Always build ultra-lightweight catalog first (~100ms, never blocks on 348MB full JSON.stringify)
+    let liteEntry = null;
+    try {
+      const liteData = {
+        ...data,
+        _isLite: true,
+        movies: (data.movies || []).map(stripLiteItem),
+        series: (data.series || []).map(stripLiteItem),
+        ongoing: Array.isArray(data.ongoing) ? data.ongoing.map(stripLiteItem) : [],
+        banglaSubtitle: stripSpecialGroup(data.banglaSubtitle),
+        fobsSpecial: stripSpecialGroup(data.fobsSpecial)
+      };
+      const liteStr = JSON.stringify(liteData);
+      const liteHash = crypto.createHash('md5').update(liteStr).digest('hex');
+      let liteGzip = null;
+      try { liteGzip = zlib.gzipSync(Buffer.from(liteStr, 'utf8'), { level: 6 }); } catch (_) { }
+      liteEntry = {
+        payload: liteStr,
+        gzipBuffer: liteGzip,
+        etag: `"${liteHash}"`,
+        timestamp: Date.now()
+      };
+    } catch (_) { }
+
+    if (isLite && liteEntry) {
+      _contentApiCache = {
+        ..._contentApiCache,
+        diskMtime: combinedEndMtime,
+        lite: liteEntry
+      };
+      res.setHeader('ETag', liteEntry.etag);
+      const acceptEncoding = req.headers['accept-encoding'] || '';
+      if (liteEntry.gzipBuffer && acceptEncoding.includes('gzip')) {
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        return res.send(liteEntry.gzipBuffer);
+      }
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      return res.send(liteEntry.payload);
+    }
+
     const jsonString = JSON.stringify(data);
     const hash = crypto.createHash('md5').update(jsonString).digest('hex');
     let gzipBuffer = null;
@@ -1807,53 +1884,14 @@ app.get('/api/content', async (req, res) => {
       gzipBuffer = zlib.gzipSync(Buffer.from(jsonString, 'utf8'), { level: 6 });
     } catch (_) { }
 
-    const cMtimeEnd = typeof adminService.getContentFileMtimeMs === 'function' ? adminService.getContentFileMtimeMs() : 0;
-    const tMtimeEnd = typeof adminService.getCuratedFileMtimeMs === 'function' ? adminService.getCuratedFileMtimeMs() : 0;
     _contentApiCache = {
       payload: jsonString,
       gzipBuffer: gzipBuffer,
       etag: `"${hash}"`,
       timestamp: Date.now(),
-      diskMtime: `${cMtimeEnd}:${tMtimeEnd}`,
-      lite: _contentApiCache.lite || null
+      diskMtime: combinedEndMtime,
+      lite: liteEntry || _contentApiCache.lite || null
     };
-
-    // Build ultra-lightweight (~250KB gzipped) catalog without heavy episode arrays for instant mobile loading
-    try {
-      const liteData = {
-        ...data,
-        _isLite: true,
-        movies: (data.movies || []).map(m => {
-          const { subtitles, cast, ...rest } = m;
-          return rest;
-        }),
-        series: (data.series || []).map(s => {
-          const { episodes, subtitles, cast, ...rest } = s;
-          const liteSeasons = Array.isArray(s.seasons)
-            ? s.seasons.map(sea => {
-              const { episodes: _se, ...sRest } = sea;
-              return { ...sRest, episodesCount: sea.episodesCount || (Array.isArray(sea.episodes) ? sea.episodes.length : 0) };
-            })
-            : [];
-          return {
-            ...rest,
-            _isLite: true,
-            seasons: liteSeasons,
-            totalEpisodes: s.totalEpisodes || (Array.isArray(s.episodes) ? s.episodes.length : 0)
-          };
-        })
-      };
-      const liteStr = JSON.stringify(liteData);
-      const liteHash = crypto.createHash('md5').update(liteStr).digest('hex');
-      let liteGzip = null;
-      try { liteGzip = zlib.gzipSync(Buffer.from(liteStr, 'utf8'), { level: 6 }); } catch (_) { }
-      _contentApiCache.lite = {
-        payload: liteStr,
-        gzipBuffer: liteGzip,
-        etag: `"${liteHash}"`,
-        timestamp: Date.now()
-      };
-    } catch (_) { }
 
     const chosen = isLite && _contentApiCache.lite ? _contentApiCache.lite : _contentApiCache;
     res.setHeader('ETag', chosen.etag);
@@ -7394,9 +7432,44 @@ app.post('/api/admin/users/purge-old', adminService.authenticate, async (req, re
   }
 });
 
+let _adminContentCache = { mtime: 0, payload: null, gzipBuffer: null, ts: 0 };
 app.get('/api/admin/content', adminService.authenticate, (req, res) => {
   const isFull = req.query.full === '1';
-  const result = adminService.getContent({ summary: !isFull });
+  if (!isFull) {
+    const curMtime = typeof adminService.getContentFileMtimeMs === 'function' ? adminService.getContentFileMtimeMs() : 0;
+    if (_adminContentCache.payload && _adminContentCache.mtime === curMtime && (Date.now() - _adminContentCache.ts < 30000)) {
+      const acceptEnc = req.headers['accept-encoding'] || '';
+      if (_adminContentCache.gzipBuffer && acceptEnc.includes('gzip')) {
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        return res.send(_adminContentCache.gzipBuffer);
+      }
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      return res.send(_adminContentCache.payload);
+    }
+    const result = adminService.getContent({ summary: true });
+    const cData = result.data || {};
+    const str = JSON.stringify({
+      success: true,
+      movies: cData.movies || [],
+      series: cData.series || [],
+      liveTv: cData.liveTv || [],
+      categories: cData.categories || [],
+      industries: cData.industries || []
+    });
+    let gz = null;
+    try { gz = zlib.gzipSync(Buffer.from(str, 'utf8'), { level: 5 }); } catch (_) {}
+    _adminContentCache = { mtime: curMtime, payload: str, gzipBuffer: gz, ts: Date.now() };
+    const acceptEnc = req.headers['accept-encoding'] || '';
+    if (gz && acceptEnc.includes('gzip')) {
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      return res.send(gz);
+    }
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    return res.send(str);
+  }
+  const result = adminService.getContent({ summary: false });
   const cData = result.data || {};
   res.json({
     success: true,
