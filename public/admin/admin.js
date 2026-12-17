@@ -9105,16 +9105,112 @@ async function loadAdsPopupTab() {
     if (tbody) {
       const clicks = stats.clicks || [];
       if (clicks.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="4" class="text-center" style="padding:24px; color:#64748b;">এখনো কেউ Ads Pop Up-এ ক্লিক করেনি।</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center" style="padding:24px; color:#64748b;">এখনো কেউ Ads Pop Up-এ ক্লিক করেনি।</td></tr>';
       } else {
-        tbody.innerHTML = clicks.map(x => `
-          <tr>
-            <td><div style="font-weight:700; color:#f8fafc;">${escapeHtml(x.userName || 'Guest Viewer')}</div><div style="font-size:11px; color:#94a3b8;">${escapeHtml(x.userEmail || x.userId || '')}</div></td>
-            <td><span style="padding:3px 9px; border-radius:99px; font-size:11px; font-weight:700; background:rgba(244,63,94,0.14); color:#fda4af;">${escapeHtml(x.device || 'App')}</span></td>
-            <td style="color:#94a3b8; font-family:monospace; font-size:12px;">${escapeHtml(x.ip || '-')}</td>
-            <td style="color:#cbd5e1; font-size:12px;">${x.clickedAt ? escapeHtml(new Date(x.clickedAt).toLocaleString()) : '-'}</td>
-          </tr>
-        `).join('');
+        // Group clicks per user with per-day breakdown & expandable dropdown
+        const userMap = new Map();
+        clicks.forEach((x) => {
+          const email = String(x.userEmail || '').trim().toLowerCase();
+          const uid = String(x.userId || '').trim().toLowerCase();
+          const name = String(x.userName || 'Guest Viewer').trim();
+          const key = email || (uid && uid !== 'guest' ? uid : `guest_${name.toLowerCase()}_${x.ip || ''}`);
+          if (!userMap.has(key)) {
+            userMap.set(key, {
+              key,
+              userName: name,
+              userEmail: x.userEmail || x.userId || '',
+              device: x.device || 'App',
+              ip: x.ip || '-',
+              lastClickedAt: x.clickedAt || null,
+              totalClicks: 0,
+              byDay: new Map(),
+              logs: []
+            });
+          }
+          const grp = userMap.get(key);
+          grp.totalClicks += 1;
+          grp.logs.push(x);
+          if (x.clickedAt && (!grp.lastClickedAt || new Date(x.clickedAt) > new Date(grp.lastClickedAt))) {
+            grp.lastClickedAt = x.clickedAt;
+            if (x.device) grp.device = x.device;
+            if (x.ip) grp.ip = x.ip;
+          }
+          const dObj = x.clickedAt ? new Date(x.clickedAt) : null;
+          const dayKey = (dObj && !isNaN(dObj.getTime()))
+            ? dObj.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+            : 'Unknown Date';
+          grp.byDay.set(dayKey, (grp.byDay.get(dayKey) || 0) + 1);
+        });
+
+        const grouped = Array.from(userMap.values()).sort((a, b) => {
+          const tb = b.lastClickedAt ? new Date(b.lastClickedAt).getTime() : 0;
+          const ta = a.lastClickedAt ? new Date(a.lastClickedAt).getTime() : 0;
+          return tb - ta;
+        });
+
+        tbody.innerHTML = grouped.map((u, idx) => {
+          const detailId = `adspop-user-dd-${idx}`;
+          const chevId = `adspop-user-chev-${idx}`;
+          const dayEntries = Array.from(u.byDay.entries());
+          const dayPillsInline = dayEntries.slice(0, 2).map(([d, cnt]) => `${d}: ${cnt}`).join(' • ');
+          const hasMoreDays = dayEntries.length > 2 ? ` +${dayEntries.length - 2}` : '';
+          const isMulti = u.totalClicks > 1;
+
+          const dayCardsHtml = dayEntries.map(([d, cnt]) => `
+            <div style="display:inline-flex; align-items:center; gap:6px; padding:5px 10px; border-radius:8px; background:rgba(56,189,248,0.10); border:1px solid rgba(56,189,248,0.25); font-size:11.5px; color:#e0f2fe;">
+              <i class="fa-regular fa-calendar" style="color:#38bdf8;"></i>
+              <span>${escapeHtml(d)}</span>
+              <strong style="color:#fbbf24;">${cnt} বার</strong>
+            </div>
+          `).join('');
+
+          const logRowsHtml = u.logs.map((lg, lIdx) => `
+            <div style="display:flex; justify-content:space-between; align-items:center; padding:5px 8px; border-bottom:1px solid rgba(255,255,255,0.05); font-size:11.5px; color:#cbd5e1;">
+              <span>#${u.logs.length - lIdx} • ${lg.clickedAt ? escapeHtml(new Date(lg.clickedAt).toLocaleString()) : '-'}</span>
+              <span style="color:#94a3b8;">${escapeHtml(lg.device || 'App')} • <span style="font-family:monospace;">${escapeHtml(lg.ip || '-')}</span></span>
+            </div>
+          `).join('');
+
+          return `
+            <tr onclick="toggleAdsPopupUserDropdown('${detailId}', '${chevId}')" style="cursor:pointer;" title="বিস্তারিত ক্লিক ও দিন অনুযায়ী হিসাব দেখতে ক্লিক করুন">
+              <td>
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <i id="${chevId}" class="fa-solid fa-chevron-right" style="font-size:11px; color:${isMulti ? '#fbbf24' : '#64748b'}; transition:transform 0.2s;"></i>
+                  <div>
+                    <div style="font-weight:700; color:#f8fafc;">
+                      ${escapeHtml(u.userName)}
+                      ${isMulti ? `<span style="margin-left:6px; padding:1px 7px; border-radius:99px; font-size:10.5px; font-weight:700; background:rgba(251,191,36,0.16); color:#fbbf24; border:1px solid rgba(251,191,36,0.35);">${u.totalClicks}x</span>` : ''}
+                    </div>
+                    <div style="font-size:11px; color:#94a3b8;">${escapeHtml(u.userEmail)}</div>
+                  </div>
+                </div>
+              </td>
+              <td><span style="padding:3px 9px; border-radius:99px; font-size:11px; font-weight:700; background:rgba(244,63,94,0.14); color:#fda4af;">${escapeHtml(u.device)}</span></td>
+              <td style="color:#94a3b8; font-family:monospace; font-size:12px;">${escapeHtml(u.ip)}</td>
+              <td style="color:#cbd5e1; font-size:12px;">${u.lastClickedAt ? escapeHtml(new Date(u.lastClickedAt).toLocaleString()) : '-'}</td>
+              <td style="text-align:right;">
+                <div style="display:inline-flex; flex-direction:column; align-items:flex-end; gap:2px;">
+                  <span style="padding:3px 10px; border-radius:99px; font-size:12px; font-weight:800; background:rgba(16,185,129,0.16); color:#34d399; border:1px solid rgba(16,185,129,0.35);">মোট ${u.totalClicks} বার</span>
+                  <span style="font-size:10.5px; color:#94a3b8;">${escapeHtml(dayPillsInline + hasMoreDays)}</span>
+                </div>
+              </td>
+            </tr>
+            <tr id="${detailId}" style="display:none; background:rgba(15,23,42,0.55);">
+              <td colspan="5" style="padding:12px 16px;">
+                <div style="margin-bottom:8px; font-size:12px; font-weight:700; color:#f8fafc;">
+                  <i class="fa-solid fa-chart-column" style="color:#38bdf8; margin-right:6px;"></i>
+                  ${escapeHtml(u.userName)} — এ পর্যন্ত মোট <span style="color:#34d399;">${u.totalClicks} বার</span> ক্লিক করেছে (দিন অনুযায়ী):
+                </div>
+                <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                  ${dayCardsHtml}
+                </div>
+                <div style="max-height:170px; overflow-y:auto; background:rgba(2,6,23,0.45); border:1px solid rgba(255,255,255,0.06); border-radius:8px; padding:4px 6px;">
+                  ${logRowsHtml}
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join('');
       }
     }
   } catch (err) {
@@ -9154,8 +9250,18 @@ function useDefaultAdsterraLink() {
   if (urlEl) urlEl.value = 'https://directyp.org/4/bc32ceff69b3a3b1fae3e592761b7489';
 }
 
+function toggleAdsPopupUserDropdown(detailId, chevId) {
+  const row = document.getElementById(detailId);
+  const chev = document.getElementById(chevId);
+  if (!row) return;
+  const open = row.style.display === 'none' || !row.style.display;
+  row.style.display = open ? 'table-row' : 'none';
+  if (chev) chev.style.transform = open ? 'rotate(90deg)' : 'rotate(0deg)';
+}
+
 window.loadAdsPopupTab = loadAdsPopupTab;
 window.saveAdsPopupConfig = saveAdsPopupConfig;
 window.useDefaultAdsterraLink = useDefaultAdsterraLink;
+window.toggleAdsPopupUserDropdown = toggleAdsPopupUserDropdown;
 
 

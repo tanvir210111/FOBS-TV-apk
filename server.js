@@ -5100,6 +5100,22 @@ app.get('/api/download', async (req, res) => {
   let explicitEp = (req.query.ep !== undefined && req.query.ep !== null && req.query.ep !== '') ? parseInt(req.query.ep, 10) : (parseInt(req.query.episode, 10) || 0);
   let explicitLang = req.query.lang || '';
 
+  // 0. Direct Rtally Unwrap: if any APK wrapped /api/rtally/(download|stream)/<slug> inside /api/download?url=..., delegate directly!
+  if (targetUrl && /\/api\/rtally\/(?:download|stream)\//i.test(String(targetUrl))) {
+    try {
+      const parsedR = new URL(String(targetUrl).startsWith('http') ? String(targetUrl) : `http://127.0.0.1${String(targetUrl).startsWith('/') ? '' : '/'}${String(targetUrl)}`);
+      const slugM = parsedR.pathname.match(/\/api\/rtally\/(?:download|stream)\/([^/?#]+)/i);
+      if (slugM && slugM[1]) {
+        req.params = { ...(req.params || {}), slug: decodeURIComponent(slugM[1]) };
+        req.query.q = req.query.q || parsedR.searchParams.get('q') || String(reqQ || 720);
+        req.query.se = parsedR.searchParams.get('se') || req.query.se || '1';
+        req.query.ep = parsedR.searchParams.get('ep') || req.query.ep || '1';
+        if (parsedR.searchParams.get('title') && !req.query.title) req.query.title = parsedR.searchParams.get('title');
+        return handleRtallyStreamOrDownload(req, res, true);
+      }
+    } catch (_) {}
+  }
+
   // 1. Recursive Unwrapping: unpack any nested /api/download?url= or /api/stream?url= to prevent proxy loops
   let unwrapCount = 0;
   while (typeof targetUrl === 'string' && unwrapCount < 5 && (targetUrl.includes('/api/download') || targetUrl.includes('/api/stream?url='))) {
@@ -7755,6 +7771,8 @@ async function handleRtallyStreamOrDownload(req, res, isDownload = false) {
     const outHeaders = {
       'Accept-Ranges': 'bytes',
       'Access-Control-Allow-Origin': '*',
+      'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges, X-Resolved-Resolution',
+      'X-Resolved-Resolution': String(info.resolution || q),
       'Cache-Control': 'no-store'
     };
     if (upHeaders['content-length']) outHeaders['Content-Length'] = upHeaders['content-length'];

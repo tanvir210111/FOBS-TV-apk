@@ -14293,7 +14293,7 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
     if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
 
     let proxiedDownloadUrl;
-    if (url.includes('/api/download') || url.includes('/api/hdhub4u/download')) {
+    if (url.includes('/api/download') || url.includes('/api/hdhub4u/download') || url.includes('/api/rtally/download')) {
       // Already an /api/download endpoint: DO NOT re-wrap inside ?url= to prevent recursive proxy loops!
       proxiedDownloadUrl = url.startsWith('http') ? url : `${apiBase}${url.startsWith('/') ? '' : '/'}${url}`;
       if (!proxiedDownloadUrl.includes('title=')) {

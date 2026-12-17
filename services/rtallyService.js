@@ -487,34 +487,54 @@ async function resolvePlayableStreams(slug, { q = 480, se = 1, ep = 1, force = f
 
 async function getRtallyMediaInfo(slug, { se = 1, ep = 1 } = {}) {
   const doc = await getRtallyPostBySlug(slug, false);
-  const qualities = [];
-  for (const r of doc.resolutions) {
+  const seNum = parseInt(se, 10) || 1;
+  const epNum = parseInt(ep, 10) || 1;
+
+  // Probe all resolutions in parallel & include ONLY resolutions that have working CDN mirrors
+  const probed = await Promise.all((doc.resolutions || []).map(async (r) => {
     const label = r >= 2160 ? '2160p' : `${r}p`;
-    const cacheKey = `${doc.slug}:s${parseInt(se, 10) || 1}:e${parseInt(ep, 10) || 1}:q${r}`;
+    const cacheKey = `${doc.slug}:s${seNum}:e${epNum}:q${r}`;
     const cached = resolvedUrlCache.get(cacheKey);
-    let sizeText = cached?.sizeText || '';
-    let sizeBytes = cached?.sizeBytes || 0;
-    if (!sizeText) {
-      // Quick non-blocking estimate or probe only if needed
-      try {
-        const resData = await resolvePlayableStreams(doc.slug, { q: r, se, ep, force: false });
-        sizeText = resData.sizeText || '';
-        sizeBytes = resData.sizeBytes || 0;
-      } catch (_) {}
+    if (cached && cached.candidates && cached.candidates.length > 0) {
+      return {
+        resolution: r,
+        label,
+        sizeText: cached.sizeText || (r >= 2160 ? '4K UHD' : (r >= 1080 ? 'FHD' : (r >= 720 ? 'HD' : 'SD'))),
+        sizeBytes: cached.sizeBytes || 0,
+        working: true
+      };
     }
-    qualities.push({
+    try {
+      const resData = await resolvePlayableStreams(doc.slug, { q: r, se: seNum, ep: epNum, force: false });
+      if (resData && Array.isArray(resData.candidates) && resData.candidates.length > 0) {
+        return {
+          resolution: r,
+          label,
+          sizeText: resData.sizeText || (r >= 2160 ? '4K UHD' : (r >= 1080 ? 'FHD' : (r >= 720 ? 'HD' : 'SD'))),
+          sizeBytes: resData.sizeBytes || 0,
+          working: true
+        };
+      }
+    } catch (_) {}
+    return null;
+  }));
+
+  const workingQualities = probed.filter(Boolean).sort((a, b) => a.resolution - b.resolution);
+  const fallbackQualities = workingQualities.length > 0
+    ? workingQualities
+    : (doc.resolutions || []).map(r => ({
       resolution: r,
-      label,
-      sizeText: sizeText || (r >= 2160 ? '4K UHD' : (r >= 1080 ? 'FHD' : (r >= 720 ? 'HD' : 'SD'))),
-      sizeBytes
-    });
-  }
+      label: r >= 2160 ? '2160p' : `${r}p`,
+      sizeText: r >= 2160 ? '4K UHD' : (r >= 1080 ? 'FHD' : (r >= 720 ? 'HD' : 'SD')),
+      sizeBytes: 0
+    }));
+
   return {
     success: true,
     slug: doc.slug,
     title: doc.title,
     isSeries: doc.isSeries,
-    qualities
+    qualities: fallbackQualities
   };
 }
 
@@ -543,7 +563,33 @@ function probeAndOpenUpstream(upstreamUrl, reqHeaders = {}) {
 }
 
 async function openWorkingUpstreamStream(slug, opts = {}, reqHeaders = {}) {
-  let info = await resolvePlayableStreams(slug, { ...opts, force: false });
+  const requestedQ = parseInt(opts.q, 10) || 720;
+  let info = null;
+  let lastErr = null;
+
+  try {
+    info = await resolvePlayableStreams(slug, { ...opts, force: false });
+  } catch (e) {
+    lastErr = e;
+    // Automatic quality fallback: if requested resolution has no active CDN mirrors, try nearest working resolution
+    try {
+      const doc = await getRtallyPostBySlug(slug, false);
+      const others = (doc.resolutions || [])
+        .filter(r => r !== requestedQ)
+        .sort((a, b) => Math.abs(a - requestedQ) - Math.abs(b - requestedQ));
+      for (const altQ of others) {
+        try {
+          info = await resolvePlayableStreams(slug, { ...opts, q: altQ, force: false });
+          if (info && info.candidates && info.candidates.length > 0) break;
+        } catch (_) {}
+      }
+    } catch (_) {}
+  }
+
+  if (!info || !info.candidates || info.candidates.length === 0) {
+    throw lastErr || new Error('No active CDN streams resolved; please retry.');
+  }
+
   for (let pass = 0; pass < 2; pass++) {
     for (const candidateUrl of info.candidates) {
       try {
@@ -556,7 +602,11 @@ async function openWorkingUpstreamStream(slug, opts = {}, reqHeaders = {}) {
     }
     // If all cached candidates failed (expired token!), force fresh re-resolve once!
     if (pass === 0) {
-      info = await resolvePlayableStreams(slug, { ...opts, force: true });
+      try {
+        info = await resolvePlayableStreams(slug, { ...opts, q: info.resolution, force: true });
+      } catch (_) {
+        break;
+      }
     }
   }
   throw new Error('All resolved CDN mirrors returned error; please retry.');

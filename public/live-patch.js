@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.10 - Resume-Without-Intro + Ultra-Light Rendering + Back-Exit Guard + Ads Pop Up + Rtally + Banners + Fast TV Remote
+// FOBS TV Live OTA Patch v3.9.11 - Rtally Dynamic Quality/Seek/4K/Download Fix + Resume-Without-Intro + Ultra-Light Rendering + Back-Exit Guard + Ads Pop Up
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.10';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.11';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -1538,7 +1538,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.10';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.11';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -8327,61 +8327,80 @@
 })();
 
 // =============================================================================
-// Rtally.site Client Player, Quality Switcher & Download Bridge (v3.9.6 OTA)
-// Ensures already-installed Mobile/TV/PC APKs also download & switch quality cleanly!
+// Rtally.site Client Player, Dynamic Quality Switcher, Seek-Resume & Download Bridge (v3.9.11 OTA)
+// Ensures already-installed Mobile/TV/PC APKs switch quality without resetting to 0:00,
+// auto-fallback if 4K MKV is unsupported on device, show real dynamic qualities, & download cleanly!
 // =============================================================================
 (function () {
   'use strict';
-  if (typeof window === 'undefined' || window._fobsRtallyOtaVer === '3.9.6') return;
-  window._fobsRtallyOtaVer = '3.9.6';
+  if (typeof window === 'undefined' || window._fobsRtallyOtaVer === '3.9.11') return;
+  window._fobsRtallyOtaVer = '3.9.11';
+
+  function getRtallyApiBase() {
+    let base = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
+    if (/fobstv\.duckdns\.org/i.test(base)) base = 'https://fobstv.mediascopeit.tech';
+    return base;
+  }
 
   function installRtallyOtaBridge() {
-    if (typeof window.isRtallyMedia === 'function') return; // Updated app.js already handles Rtally natively!
+    if (typeof window.isRtallyMedia !== 'function') {
+      window.isRtallyMedia = function (media, url = '') {
+        const u = String(url || media?.streamUrl || media?.directStreamUrl || (Array.isArray(media?.servers) ? media.servers[0]?.url : '') || '');
+        return Boolean(media?.source === 'rtally' || (media?.id && String(media.id).startsWith('rtally-')) || u.includes('/api/rtally/'));
+      };
+    }
 
-    window.isRtallyMedia = function (media, url = '') {
-      const u = String(url || media?.streamUrl || media?.directStreamUrl || (Array.isArray(media?.servers) ? media.servers[0]?.url : '') || '');
-      return Boolean(media?.source === 'rtally' || (media?.id && String(media.id).startsWith('rtally-')) || u.includes('/api/rtally/'));
-    };
-
-    window.extractRtallyParams = function (media, ep = null, url = '') {
-      const targetUrl = String(url || ep?.streamUrl || media?.streamUrl || '');
-      let slug = media?.rtallySlug || '';
-      if (!slug && media?.id && String(media.id).startsWith('rtally-')) slug = String(media.id).replace(/^rtally-[ms]-/i, '');
-      if (!slug && targetUrl) {
-        const m = targetUrl.match(/\/api\/rtally\/(?:stream|download)\/([^/?#]+)/i);
-        if (m) slug = decodeURIComponent(m[1]);
-      }
-      const se = parseInt(ep?.seasonNumber || ep?.season || media?.seasons?.[0]?.seasonNumber || 1, 10) || 1;
-      const epNum = parseInt(ep?.episodeNumber || ep?.episode || ep?.number || 1, 10) || 1;
-      return { slug, se, ep: epNum };
-    };
+    if (typeof window.extractRtallyParams !== 'function') {
+      window.extractRtallyParams = function (media, ep = null, url = '') {
+        const targetUrl = String(url || ep?.streamUrl || media?.streamUrl || '');
+        let slug = media?.rtallySlug || '';
+        if (!slug && media?.id && String(media.id).startsWith('rtally-')) slug = String(media.id).replace(/^rtally-[ms]-/i, '');
+        if (!slug && targetUrl) {
+          const m = targetUrl.match(/\/api\/rtally\/(?:stream|download)\/([^/?#]+)/i);
+          if (m) slug = decodeURIComponent(m[1]);
+        }
+        const se = parseInt(ep?.seasonNumber || ep?.season || media?.seasons?.[0]?.seasonNumber || 1, 10) || 1;
+        const epNum = parseInt(ep?.episodeNumber || ep?.episode || ep?.number || 1, 10) || 1;
+        return { slug, se, ep: epNum };
+      };
+    }
 
     window.syncRtallyMediaInfo = async function (media, ep = null, url = '') {
       if (!media || !window.isRtallyMedia(media, url)) return null;
       const { slug, se, ep: epNum } = window.extractRtallyParams(media, ep, url);
       if (!slug) return null;
       try {
-        let base = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
-        if (/fobstv\.duckdns\.org/i.test(base)) base = 'https://fobstv.mediascopeit.tech';
+        const base = getRtallyApiBase();
         const res = await fetch(`${base}/api/rtally/info?slug=${encodeURIComponent(slug)}&se=${se}&ep=${epNum}`);
         const data = await res.json();
         if (data && data.success && Array.isArray(data.qualities) && data.qualities.length > 0 && window.appState) {
           media._rtallyInfoCache = data;
-          media.qualityDetails = data.qualities.map(q => ({
+          const mapped = data.qualities.map(q => ({
             ...q,
-            url: `/api/rtally/stream/${encodeURIComponent(slug)}?${data.isSeries ? `se=${se}&ep=${epNum}&` : ''}q=${q.resolution}`
+            label: q.resolution >= 2160 ? '4K' : `${q.resolution}p`,
+            url: `/api/rtally/stream/${encodeURIComponent(slug)}?${data.isSeries ? `se=${se}&ep=${epNum}&` : ''}q=${q.resolution}`,
+            downloadUrl: `/api/rtally/download/${encodeURIComponent(slug)}?${data.isSeries ? `se=${se}&ep=${epNum}&` : ''}q=${q.resolution}`
           }));
+          media.qualityDetails = mapped;
           if (window.appState.currentMedia?.id === media.id) {
-            window.appState.availableQualities = media.qualityDetails;
+            window.appState.availableQualities = mapped;
+            if (!window.appState.userExplicitQuality && mapped[0]?.label) {
+              window.appState.currentQuality = mapped[0].label;
+              if (typeof window.updateQualityDisplay === 'function') {
+                try { window.updateQualityDisplay(window.appState.currentQuality); } catch (_) {}
+              }
+            }
             if (typeof window.renderDynamicQualityButtons === 'function') {
-              window.renderDynamicQualityButtons(window.appState.availableQualities, window.appState.currentQuality);
+              try { window.renderDynamicQualityButtons(mapped, window.appState.currentQuality); } catch (_) {}
             }
           }
+          return data;
         }
       } catch (_) {}
+      return null;
     };
 
-    if (typeof window.openPlayer === 'function' && !window.openPlayer._fobsRtallyWrapped) {
+    if (typeof window.openPlayer === 'function' && !window.openPlayer._fobsRtallyWrapped311) {
       const origOpen = window.openPlayer;
       window.openPlayer = function (media) {
         const r = origOpen.apply(this, arguments);
@@ -8390,45 +8409,101 @@
         }
         return r;
       };
-      window.openPlayer._fobsRtallyWrapped = true;
+      window.openPlayer._fobsRtallyWrapped311 = true;
     }
 
-    if (typeof window.selectQuality === 'function' && !window.selectQuality._fobsRtallyWrapped) {
+    if (typeof window.selectQuality === 'function' && !window.selectQuality._fobsRtallyWrapped311) {
       const origSelQ = window.selectQuality;
       window.selectQuality = function (qualityArg) {
         const cm = window.appState?.currentMedia;
         const vp = document.getElementById('mainVideoPlayer');
         const curSrc = vp?.currentSrc || vp?.src || cm?.streamUrl || '';
         if (cm && window.isRtallyMedia(cm, curSrc) && curSrc.includes('/api/rtally/stream')) {
-          const targetRes = parseInt(String(qualityArg || '480').replace(/4k/i, '2160'), 10) || 720;
+          const targetRes = parseInt(String(qualityArg || '720').replace(/4k|uhd/i, '2160'), 10) || 720;
+          const targetLabel = targetRes >= 2160 ? '4K' : `${targetRes}p`;
+          const prevLabel = window.appState?.currentQuality || '720p';
+          const prevSrc = curSrc;
+          const savedPos = (vp && isFinite(vp.currentTime) && vp.currentTime > 0) ? vp.currentTime : 0;
+
           const clean = curSrc.replace(/([?&])q=[^&#]*/gi, '').replace(/[?&]$/, '');
           const nextUrl = `${clean}${clean.includes('?') ? '&' : '?'}q=${targetRes}`;
+
+          if (window.appState) {
+            window.appState.userExplicitQuality = true;
+            window.appState.currentQuality = targetLabel;
+          }
           if (typeof window.closeQualitySheet === 'function') try { window.closeQualitySheet(); } catch (_) {}
-          if (typeof window.updateQualityDisplay === 'function') try { window.updateQualityDisplay(targetRes >= 2160 ? '2160p' : `${targetRes}p`); } catch (_) {}
-          if (typeof window.playStreamUrl === 'function') window.playStreamUrl(nextUrl, null, vp?.currentTime || 0);
+          if (typeof window.updateQualityDisplay === 'function') try { window.updateQualityDisplay(targetLabel); } catch (_) {}
+
+          // Resilient seek-restorer + 4K unsupported codec fallback (never reset to 00:00!)
+          if (vp) {
+            if (vp._fobsRtallyCleanup) { try { vp._fobsRtallyCleanup(); } catch (_) {} }
+            let seekAttempts = 0;
+            let fallbackDone = false;
+            const restoreSeek = () => {
+              if (!savedPos || savedPos < 1) return;
+              if (!isFinite(vp.duration) || vp.duration <= 0) return;
+              const targetT = Math.min(savedPos, Math.max(0, vp.duration - 1));
+              if (Math.abs((vp.currentTime || 0) - targetT) > 1.5 && seekAttempts < 4) {
+                seekAttempts++;
+                try { vp.currentTime = targetT; } catch (_) {}
+              }
+              try { vp.dispatchEvent(new Event('timeupdate')); } catch (_) {}
+            };
+            const onErr = () => {
+              if (fallbackDone || targetRes < 2160 || !prevSrc || prevSrc === nextUrl) return;
+              fallbackDone = true;
+              cleanup();
+              if (typeof window.showToast === 'function') {
+                window.showToast('4K এই ডিভাইসে সাপোর্ট করছে না — আগের কোয়ালিটিতে চালু হচ্ছে');
+              }
+              if (window.appState) window.appState.currentQuality = prevLabel;
+              if (typeof window.updateQualityDisplay === 'function') try { window.updateQualityDisplay(prevLabel); } catch (_) {}
+              if (typeof window.playStreamUrl === 'function') window.playStreamUrl(prevSrc, null, savedPos);
+            };
+            const cleanup = () => {
+              vp.removeEventListener('loadedmetadata', restoreSeek);
+              vp.removeEventListener('canplay', restoreSeek);
+              vp.removeEventListener('playing', restoreSeek);
+              vp.removeEventListener('error', onErr);
+              clearTimeout(guardTimer);
+              vp._fobsRtallyCleanup = null;
+            };
+            vp.addEventListener('loadedmetadata', restoreSeek);
+            vp.addEventListener('canplay', restoreSeek);
+            vp.addEventListener('playing', restoreSeek);
+            vp.addEventListener('error', onErr);
+            const guardTimer = setTimeout(cleanup, 15000);
+            vp._fobsRtallyCleanup = cleanup;
+          }
+
+          if (typeof window.playStreamUrl === 'function') {
+            window.playStreamUrl(nextUrl, null, savedPos);
+          }
           return;
         }
         return origSelQ.apply(this, arguments);
       };
-      window.selectQuality._fobsRtallyWrapped = true;
+      window.selectQuality._fobsRtallyWrapped311 = true;
     }
 
     // Rewrite MovieBox fallback queue URL to /api/rtally/download/... for already-baked APKs!
-    if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.enqueue === 'function' && !window.fobsDownloadQueue._fobsRtallyWrapped) {
+    if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.enqueue === 'function' && !window.fobsDownloadQueue._fobsRtallyWrapped311) {
       const origEnqueue = window.fobsDownloadQueue.enqueue.bind(window.fobsDownloadQueue);
       window.fobsDownloadQueue.enqueue = function (task) {
         const cm = window.appState?.currentMedia;
-        if (task && cm && window.isRtallyMedia(cm) && (!task.url || !String(task.url).includes('/api/rtally/'))) {
+        if (task && cm && window.isRtallyMedia(cm)) {
           const meta = window.extractRtallyParams(cm, { seasonNumber: task.season, episodeNumber: task.episode });
           if (meta.slug) {
-            const qNum = parseInt(task.resolution || task.quality, 10) || 480;
+            const qNum = parseInt(String(task.resolution || task.quality || '720').replace(/4k|uhd/i, '2160'), 10) || 720;
             const safeTitle = encodeURIComponent(String(task.title || cm.title || 'video').replace(/[^a-zA-Z0-9_\-\u0980-\u09FF ]/g, '_'));
-            task.url = `/api/rtally/download/${encodeURIComponent(meta.slug)}?se=${task.isSeries ? (task.season || 1) : 0}&ep=${task.isSeries ? (task.episode || 1) : 0}&q=${qNum}&title=${safeTitle}`;
+            const base = getRtallyApiBase();
+            task.url = `${base}/api/rtally/download/${encodeURIComponent(meta.slug)}?se=${task.isSeries ? (task.season || 1) : 0}&ep=${task.isSeries ? (task.episode || 1) : 0}&q=${qNum}&title=${safeTitle}`;
           }
         }
         return origEnqueue(task);
       };
-      window.fobsDownloadQueue._fobsRtallyWrapped = true;
+      window.fobsDownloadQueue._fobsRtallyWrapped311 = true;
     }
   }
 
@@ -8436,7 +8511,7 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', installRtallyOtaBridge, { once: true });
   setTimeout(installRtallyOtaBridge, 600);
   setTimeout(installRtallyOtaBridge, 1800);
-  console.log('🎬 Live OTA: Rtally Stream & Download Bridge v3.9.7 Active');
+  console.log('🎬 Live OTA: Rtally Dynamic Quality, Seek-Resume & Download Bridge v3.9.11 Active');
 })();
 
 // =============================================================================
