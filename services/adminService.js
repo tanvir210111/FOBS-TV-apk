@@ -3296,14 +3296,12 @@ class AdminService {
       if (payload.isFeatured) {
         content.featured = { ...newSeries };
       }
+      // Custom catalog persistence is handled asynchronously inside writeContent(content)
       try {
-        const custom = readCustomCatalog();
-        if (!Array.isArray(custom.series)) custom.series = [];
-        const cIdx = custom.series.findIndex(s => s.id === newSeries.id || (s.title && s.title.trim().toLowerCase() === newSeries.title.trim().toLowerCase()));
-        if (cIdx >= 0) custom.series[cIdx] = { ...custom.series[cIdx], ...newSeries, isCustom: true };
-        else custom.series.unshift(newSeries);
-        writeCustomCatalog(custom);
-      } catch (e) { }
+        if (typeof dbService.upsertSeries === 'function') {
+          dbService.upsertSeries(newSeries).catch(() => {});
+        }
+      } catch (_) {}
       writeContent(content);
 
       if (payload.addToTrending) {
