@@ -6990,17 +6990,18 @@ class AdminService {
     const slugSet = new Set();
     const imdbSet = new Set();
     const titleSet = new Set();
+    const norm = (val) => (typeof this.normTitle === 'function' ? this.normTitle(val) : String(val || '').toLowerCase().replace(/[^a-z0-9]+/g, ''));
     allSaved.forEach(x => {
       if (!x) return;
       if (x.id) idSet.add(String(x.id).toLowerCase());
       if (x.rtallySlug) slugSet.add(String(x.rtallySlug).toLowerCase());
       if (x.imdbId) imdbSet.add(String(x.imdbId).toLowerCase());
-      if (x.title) titleSet.add(this.normalizeTitleKey(x.title));
+      if (x.title) titleSet.add(norm(x.title));
     });
 
     return items.map(it => {
       const slug = String(it.slug || '').toLowerCase();
-      const normKey = this.normalizeTitleKey(it.title || '');
+      const normKey = norm(it.title || '');
       const meta = this._inferRtallyMeta(it);
       const alreadyImported = Boolean(
         idSet.has(String(it.id || '').toLowerCase()) ||
