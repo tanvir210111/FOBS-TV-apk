@@ -17112,6 +17112,12 @@ function openExternalUrl(url) {
   }
 }
 
+function openSurpriseSmartlink() {
+  const url = 'https://directyp.org/4/bc32ceff69b3a3b1fae3e592761b7489';
+  openExternalUrl(url);
+}
+window.openSurpriseSmartlink = openSurpriseSmartlink;
+
 // FOBS Community Modal Handlers
 function openCommunity() {
   const overlay = document.getElementById('communityOverlay');

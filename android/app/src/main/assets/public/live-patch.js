@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.2 - Adsterra 320x50 Banner Placements + Ultra-Fast TV Remote Engine
+// FOBS TV Live OTA Patch v3.9.3 - Adsterra Smartlink Surprise Button + 320x50 Banners + Ultra-Fast TV Remote
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.2';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.3';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -8,8 +8,8 @@
     if (typeof window.FALLBACK_BACKEND_URL === 'string' && /trycloudflare\.com/i.test(window.FALLBACK_BACKEND_URL)) {
       window.FALLBACK_BACKEND_URL = 'https://tv.mediascopeit.tech';
     }
-    if (window._fobsIsolatedPollVer === '3.9.2') return;
-    window._fobsIsolatedPollVer = '3.9.2';
+    if (window._fobsIsolatedPollVer === '3.9.3') return;
+    window._fobsIsolatedPollVer = '3.9.3';
 
     // Profile Edit Module for OTA v3.8.9 (Everyone can upload pic & change name; email stays locked)
     const resolveAvatar389 = (url) => {
@@ -1538,7 +1538,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.2';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.3';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -7042,13 +7042,13 @@
 // =============================================================================
 (function () {
   'use strict';
-  if (typeof window === 'undefined' || window._fobsTvNavPatchVer === '3.9.2') return;
+  if (typeof window === 'undefined' || window._fobsTvNavPatchVer === '3.9.3') return;
   const hadLegacyTvWithoutTeardown = Boolean(
     typeof window.fobsTvNavSyncFocus === 'function' &&
     typeof window._fobsTeardownLegacyTvNav !== 'function' &&
     !window._fobsTvNavBootSkipped
   );
-  window._fobsTvNavPatchVer = '3.9.2';
+  window._fobsTvNavPatchVer = '3.9.3';
   window._fobsTvNavEngineVer = '3.8.0';
   window._fobsTvNavEngineReplaced = true;
   if (typeof window._fobsTeardownLegacyTvNav === 'function') {
@@ -7859,7 +7859,7 @@
   window.addEventListener('keydown', handleKeyDown, true);
   window.fobsTvNavSyncFocus = syncModalFocusOnTv;
   window.fobsTvNavDebugState = () => ({
-    ver: '3.9.2',
+    ver: '3.9.3',
     isSmartTv: isSmartTvEnv(),
     topModal: getTopOpenModal()?.id || null,
     currentFocused: currentFocused ? (currentFocused.id || currentFocused.className) : null,
@@ -7867,7 +7867,7 @@
   });
 
   // Safety upgrade path for older baked v3.3.4 APKs whose tv-nav.js lacks _fobsTeardownLegacyTvNav:
-  // wait once for OTA localStorage persistence then do a single clean reload so v3.9.2 runs BEFORE tv-nav.js!
+  // wait once for OTA localStorage persistence then do a single clean reload so v3.9.3 runs BEFORE tv-nav.js!
   if (hadLegacyTvWithoutTeardown && isSmartTvEnv()) {
     let tries = 0;
     const upgradeTimer = setInterval(() => {
@@ -7878,9 +7878,9 @@
           clearInterval(upgradeTimer);
           return;
         }
-        if (localStorage.getItem('fobs_live_patch_ver') === '3.9.2' && !sessionStorage.getItem('fobs_tv_ota_reloaded_392')) {
+        if (localStorage.getItem('fobs_live_patch_ver') === '3.9.3' && !sessionStorage.getItem('fobs_tv_ota_reloaded_393')) {
           clearInterval(upgradeTimer);
-          sessionStorage.setItem('fobs_tv_ota_reloaded_392', '1');
+          sessionStorage.setItem('fobs_tv_ota_reloaded_393', '1');
           window.location.reload();
         }
       } catch (_) {
@@ -7889,7 +7889,7 @@
     }, 500);
   }
 
-  console.log('📡 Live OTA: Ultra-Fast TV Remote Engine v3.9.2 Active');
+  console.log('📡 Live OTA: Ultra-Fast TV Remote Engine v3.9.3 Active');
 })();
 
 // =============================================================================
@@ -8117,8 +8117,45 @@
   let syncTimer = null;
   function syncAllAdBanners() {
     ensureAdStyles();
+    ensureSurpriseButton();
     ensureFixedSlotsExist();
     ['homeView', 'movieView', 'seriesView', 'animeView'].forEach(syncCategoryBannersInView);
+  }
+
+  const SURPRISE_SMARTLINK_URL = 'https://directyp.org/4/bc32ceff69b3a3b1fae3e592761b7489';
+  window.openSurpriseSmartlink = function () {
+    try {
+      if (typeof window.openExternalUrl === 'function') {
+        window.openExternalUrl(SURPRISE_SMARTLINK_URL);
+        return;
+      }
+    } catch (_) {}
+    try {
+      if (window.AndroidApp && typeof window.AndroidApp.openExternalUrl === 'function') {
+        window.AndroidApp.openExternalUrl(SURPRISE_SMARTLINK_URL);
+        return;
+      }
+    } catch (_) {}
+    try { window.open(SURPRISE_SMARTLINK_URL, '_blank'); } catch (_) { window.location.href = SURPRISE_SMARTLINK_URL; }
+  };
+
+  function ensureSurpriseButton() {
+    const manualBtn = document.getElementById('btnSubManualSync');
+    if (!manualBtn || !manualBtn.parentNode) return;
+    let btn = document.getElementById('btnClickForSurprise');
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.className = 'action-strip-btn fobs-surprise-btn';
+      btn.id = 'btnClickForSurprise';
+      btn.type = 'button';
+      btn.title = 'ক্লিক ফর সারপ্রাইজ';
+      btn.setAttribute('style', 'background: linear-gradient(135deg, rgba(245, 158, 11, 0.18), rgba(236, 72, 153, 0.18)); border-color: rgba(245, 158, 11, 0.45);');
+      btn.innerHTML = '<i class="fa-solid fa-gift" style="color: #fbbf24;"></i><span style="color: #fde68a; font-weight: 700;">ক্লিক ফর সারপ্রাইজ</span>';
+      btn.onclick = function () { window.openSurpriseSmartlink(); };
+    }
+    if (manualBtn.nextElementSibling !== btn) {
+      manualBtn.parentNode.insertBefore(btn, manualBtn.nextSibling);
+    }
   }
 
   function scheduleAdSync(delay) {
