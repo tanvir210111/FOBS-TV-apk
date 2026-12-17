@@ -28,14 +28,14 @@ const POST_CACHE_TTL_MS = 15 * 60 * 1000;
 const STREAM_CACHE_TTL_MS = 2.5 * 60 * 60 * 1000; // 2.5h (< 5h S3/R2 expiry)
 
 const PLAYABLE_GROQ_FILTER = [
-  'small match "*hubcloud*"', 'small match "*vcloud*"', 'small match "*hubdrive*"',
-  'medium match "*hubcloud*"', 'medium match "*vcloud*"', 'medium match "*hubdrive*"',
-  'large match "*hubcloud*"', 'large match "*vcloud*"', 'large match "*hubdrive*"',
-  'extraLarge match "*hubcloud*"', 'extraLarge match "*vcloud*"', 'extraLarge match "*hubdrive*"',
-  'small_single match "*hubcloud*"', 'small_single match "*vcloud*"', 'small_single match "*hubdrive*"',
-  'medium_single match "*hubcloud*"', 'medium_single match "*vcloud*"', 'medium_single match "*hubdrive*"',
-  'large_single match "*hubcloud*"', 'large_single match "*vcloud*"', 'large_single match "*hubdrive*"',
-  'extraLarge_single match "*hubcloud*"', 'extraLarge_single match "*vcloud*"', 'extraLarge_single match "*hubdrive*"'
+  'small match "*hubcloud*"', 'small match "*hubdrive*"',
+  'medium match "*hubcloud*"', 'medium match "*hubdrive*"',
+  'large match "*hubcloud*"', 'large match "*hubdrive*"',
+  'extraLarge match "*hubcloud*"', 'extraLarge match "*hubdrive*"',
+  'small_single match "*hubcloud*"', 'small_single match "*hubdrive*"',
+  'medium_single match "*hubcloud*"', 'medium_single match "*hubdrive*"',
+  'large_single match "*hubcloud*"', 'large_single match "*hubdrive*"',
+  'extraLarge_single match "*hubcloud*"', 'extraLarge_single match "*hubdrive*"'
 ].join(' || ');
 
 const POST_PROJECTION = `{
@@ -80,7 +80,8 @@ async function fetchText(url, extraHeaders = {}, timeoutMs = 10000) {
 function extractSupportedHostLinks(rawField) {
   if (!rawField || typeof rawField !== 'string') return [];
   const matches = rawField.match(/https?:\/\/[^\s"'<>`,]+/gi) || [];
-  return [...new Set(matches.filter(u => /hubcloud\.|vcloud\.|hubdrive\./i.test(u)))];
+  // Skip vcloud.* (Cloudflare Turnstile anti-bot challenge gated); keep directly resolvable HubCloud / HubDrive mirrors
+  return [...new Set(matches.filter(u => /hubcloud\.|hubdrive\./i.test(u)))];
 }
 
 function parseSeriesEpisodeGroups(rawField) {
@@ -93,7 +94,7 @@ function parseSeriesEpisodeGroups(rawField) {
 }
 
 function isHubOrVCloudLink(url) {
-  return typeof url === 'string' && /hubcloud\.|vcloud\.|hubdrive\./i.test(url);
+  return typeof url === 'string' && /hubcloud\.|hubdrive\./i.test(url);
 }
 
 function buildQualityMapFromDoc(doc) {
@@ -294,7 +295,7 @@ async function getRtallyPostBySlug(inputSlugOrUrl, force = false) {
   }
   const norm = normalizeSanityDoc(data.result);
   if (!norm) {
-    throw new Error(`Post "${data.result.title || slug}" does not contain supported HubCloud/VCloud/HubDrive links`);
+    throw new Error(`Post "${data.result.title || slug}" does not contain supported HubCloud/HubDrive links (vcloud-only posts are Cloudflare-blocked)`);
   }
   postCache.set(slug, { doc: norm, ts: Date.now() });
   return norm;
