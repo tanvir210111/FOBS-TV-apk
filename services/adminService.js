@@ -141,6 +141,31 @@ function atomicWriteFile(targetFile, dataStr) {
   fs.renameSync(tmpFile, targetFile);
 }
 
+function dedupeByIdFast(arr, isSeries = false) {
+  if (!Array.isArray(arr) || arr.length < 2) return Array.isArray(arr) ? arr : [];
+  const seen = new Map();
+  const out = [];
+  for (const item of arr) {
+    if (!item) continue;
+    const id = item.id ? String(item.id) : '';
+    if (!id) {
+      out.push(item);
+      continue;
+    }
+    if (!seen.has(id)) {
+      seen.set(id, out.length);
+      out.push(item);
+    } else if (isSeries) {
+      const prevIdx = seen.get(id);
+      const prev = out[prevIdx];
+      const prevEps = prev.episodesCount || (Array.isArray(prev.episodes) ? prev.episodes.length : 0);
+      const curEps = item.episodesCount || (Array.isArray(item.episodes) ? item.episodes.length : 0);
+      if (curEps > prevEps) out[prevIdx] = item;
+    }
+  }
+  return out;
+}
+
 function normalizeCatalog(raw) {
   if (!raw) return { movies: [], series: [], liveTv: [], upcoming: [] };
   if (Array.isArray(raw)) {
@@ -153,11 +178,13 @@ function normalizeCatalog(raw) {
         norm.series.push(item);
       }
     }
+    norm.movies = dedupeByIdFast(norm.movies, false);
+    norm.series = dedupeByIdFast(norm.series, true);
     return norm;
   }
   return {
-    movies: Array.isArray(raw.movies) ? raw.movies : [],
-    series: Array.isArray(raw.series) ? raw.series : [],
+    movies: dedupeByIdFast(Array.isArray(raw.movies) ? raw.movies : [], false),
+    series: dedupeByIdFast(Array.isArray(raw.series) ? raw.series : [], true),
     liveTv: Array.isArray(raw.liveTv) ? raw.liveTv : [],
     upcoming: Array.isArray(raw.upcoming) ? raw.upcoming : []
   };
