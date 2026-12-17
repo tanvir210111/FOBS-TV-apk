@@ -3330,15 +3330,7 @@ class AdminService {
       content.movies.unshift(movie);
     }
 
-    // Persist to git-immune custom catalog so it NEVER gets wiped by updates
-    try {
-      const custom = readCustomCatalog();
-      if (!Array.isArray(custom.movies)) custom.movies = [];
-      const cIdx = custom.movies.findIndex(m => m.id === movie.id || (m.title && m.title.trim().toLowerCase() === movie.title.trim().toLowerCase()));
-      if (cIdx >= 0) custom.movies[cIdx] = { ...custom.movies[cIdx], ...movie };
-      else custom.movies.unshift(movie);
-      writeCustomCatalog(custom);
-    } catch (e) { }
+    // Custom catalog persistence is handled asynchronously inside writeContent(content) so HTTP returns in <20ms
 
     // Persist to MongoDB for absolute permanence
     try {
@@ -3464,15 +3456,7 @@ class AdminService {
       content.series.unshift(series);
     }
 
-    // Persist to git-immune custom catalog
-    try {
-      const custom = readCustomCatalog();
-      if (!Array.isArray(custom.series)) custom.series = [];
-      const cIdx = custom.series.findIndex(s => s.id === series.id || (s.title && s.title.trim().toLowerCase() === series.title.trim().toLowerCase()));
-      if (cIdx >= 0) custom.series[cIdx] = { ...custom.series[cIdx], ...series };
-      else custom.series.unshift(series);
-      writeCustomCatalog(custom);
-    } catch (e) { }
+    // Custom catalog persistence is handled asynchronously inside writeContent(content) so HTTP returns in <20ms
 
     // Persist to MongoDB for absolute permanence
     try {
