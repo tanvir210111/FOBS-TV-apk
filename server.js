@@ -709,6 +709,7 @@ app.use((req, res, next) => {
     p.startsWith('/api') ||
     p.startsWith('/download') ||
     p.startsWith('/ads') ||
+    p.startsWith('/uploads') ||
     p === '/health' ||
     p === '/sw.js' ||
     p === '/live-patch.js' ||
@@ -777,6 +778,10 @@ app.use('/admin', (req, res, next) => {
   res.setHeader('Surrogate-Control', 'no-store');
   next();
 });
+
+const USER_AVATARS_DIR = path.join(__dirname, 'data', 'avatars');
+try { fs.mkdirSync(USER_AVATARS_DIR, { recursive: true }); } catch (_) {}
+app.use('/uploads/avatars', express.static(USER_AVATARS_DIR, { maxAge: '7d' }));
 
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -6081,6 +6086,98 @@ app.get('/api/auth/me', authService.authenticateToken, async (req, res) => {
   }
 });
 
+// 2b. Update User Profile (Name & Avatar Upload - Email is strictly immutable)
+app.post('/api/user/profile', authService.optionalAuthenticateToken, async (req, res) => {
+  try {
+    const body = req.body || {};
+    const { name, avatarData, removeAvatar, googleId, userId, email, currentEmail, deviceId } = body;
+
+    const cleanEmailHint = String(req.user?.email || email || currentEmail || '').trim().toLowerCase();
+    let targetId = String(req.user?.googleId || req.user?.id || googleId || userId || '').trim();
+    if (!targetId && cleanEmailHint && cleanEmailHint.includes('@')) {
+      targetId = 'usr_' + crypto.createHash('md5').update(cleanEmailHint).digest('hex').substring(0, 16);
+    }
+    if (!targetId && deviceId) {
+      targetId = 'guest_' + String(deviceId).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
+    }
+    if (!targetId) {
+      return res.status(400).json({ success: false, error: 'অ্যাকাউন্ট শনাক্ত করা যায়নি। অনুগ্রহ করে আগে সাইন ইন করুন।' });
+    }
+
+    const cleanName = typeof name === 'string' ? name.replace(/\s+/g, ' ').trim().slice(0, 40) : '';
+    if (name !== undefined && cleanName.length < 2) {
+      return res.status(400).json({ success: false, error: 'নাম কমপক্ষে ২ অক্ষরের হতে হবে।' });
+    }
+
+    let uploadedPictureUrl = undefined;
+    if (typeof avatarData === 'string' && avatarData.startsWith('data:image/')) {
+      const m = avatarData.match(/^data:image\/(png|jpeg|jpg|webp|gif);base64,([A-Za-z0-9+/=]+)$/i);
+      if (!m) {
+        return res.status(400).json({ success: false, error: 'সঠিক ছবি ফরম্যাট নয় (PNG, JPG, WEBP বা GIF দিন)।' });
+      }
+      const extRaw = m[1].toLowerCase();
+      const ext = extRaw === 'jpeg' ? 'jpg' : extRaw;
+      const buf = Buffer.from(m[2], 'base64');
+      if (!buf || buf.length === 0 || buf.length > 5 * 1024 * 1024) {
+        return res.status(400).json({ success: false, error: 'ছবির সাইজ ৫ MB-এর কম হতে হবে।' });
+      }
+      // Verify magic bytes for security
+      const isPng = buf.length > 4 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47;
+      const isJpg = buf.length > 3 && buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF;
+      const isGif = buf.length > 4 && buf.slice(0, 3).toString('ascii') === 'GIF';
+      const isWebp = buf.length > 12 && buf.slice(0, 4).toString('ascii') === 'RIFF' && buf.slice(8, 12).toString('ascii') === 'WEBP';
+      if (!isPng && !isJpg && !isGif && !isWebp) {
+        return res.status(400).json({ success: false, error: 'অবৈধ ইমেজ ফাইল!' });
+      }
+
+      const safePrefix = targetId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 36);
+      try {
+        const existingFiles = fs.readdirSync(USER_AVATARS_DIR);
+        for (const f of existingFiles) {
+          if (f.startsWith(`${safePrefix}_`)) {
+            try { fs.unlinkSync(path.join(USER_AVATARS_DIR, f)); } catch (_) {}
+          }
+        }
+      } catch (_) {}
+
+      const filename = `${safePrefix}_${Date.now()}.${ext}`;
+      fs.writeFileSync(path.join(USER_AVATARS_DIR, filename), buf);
+
+      const fwdHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+      const fwdProto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+      const publicBase = (fwdHost && !/^(127\.0\.0\.1|localhost)(:\d+)?$/i.test(fwdHost))
+        ? `${fwdProto}://${fwdHost}`
+        : 'https://fobstv.mediascopeit.tech';
+      uploadedPictureUrl = `${publicBase}/uploads/avatars/${filename}`;
+    }
+
+    const updatedUser = await dbService.updateUserProfile({
+      googleId: targetId,
+      email: req.user?.email || cleanEmailHint,
+      name: cleanName || undefined,
+      picture: uploadedPictureUrl,
+      removeAvatar: Boolean(removeAvatar && !uploadedPictureUrl)
+    });
+
+    const token = authService.generateAppToken(updatedUser);
+    res.json({
+      success: true,
+      token,
+      user: {
+        googleId: updatedUser.googleId,
+        email: updatedUser.email,
+        name: updatedUser.name,
+        picture: updatedUser.picture,
+        customNameSet: !!updatedUser.customNameSet,
+        customAvatarSet: !!updatedUser.customAvatarSet
+      }
+    });
+  } catch (err) {
+    console.error('Update Profile Error:', err.message);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // 3. Watchlist Toggle (Add / Remove)
 app.post('/api/user/watchlist/toggle', authService.optionalAuthenticateToken, async (req, res) => {
   try {
@@ -6541,8 +6638,9 @@ app.post('/api/comments/:mediaId', async (req, res) => {
         const decoded = authService.verifyToken(authHeader.split(' ')[1]);
         if (decoded && decoded.googleId) {
           userId = decoded.googleId;
-          userName = decoded.name || userName;
-          userAvatar = decoded.picture || userAvatar;
+          const dbU = await dbService.getUserById(decoded.googleId).catch(() => null);
+          userName = (dbU && dbU.name) || decoded.name || userName;
+          userAvatar = (dbU && dbU.picture) || decoded.picture || userAvatar;
         }
       } catch (e) { }
     }

@@ -1004,6 +1004,8 @@ const UserSchema = new mongoose.Schema({
   email: { type: String, default: '', lowercase: true, trim: true, index: true },
   name: { type: String, default: 'User' },
   picture: { type: String, default: '' },
+  customNameSet: { type: Boolean, default: false },
+  customAvatarSet: { type: Boolean, default: false },
   appVersion: { type: String, default: '3.2.0' },
   watchlist: [WatchlistItemSchema],
   history: [WatchHistoryItemSchema],
@@ -1363,13 +1365,21 @@ async function findOrCreateUser({ googleId, email, name, picture, appVersion = '
         });
         await user.save();
       } else {
-        if (cleanEmail && cleanEmail.includes('@')) {
+        if (cleanEmail && cleanEmail.includes('@') && !user.email) {
           user.email = cleanEmail;
         }
-        if (cleanName && cleanName !== 'User') {
+        const defaultPrefix = cleanEmail ? cleanEmail.split('@')[0] : '';
+        const isIncomingAutoName = !cleanName || cleanName === 'User' || cleanName === defaultPrefix;
+        if (cleanName && !isIncomingAutoName && !user.customNameSet) {
           user.name = cleanName;
+        } else if (!user.name || user.name === 'User') {
+          user.name = cleanName || defaultPrefix || 'User';
         }
-        if (picture) user.picture = picture;
+        const isIncomingDicebear = !picture || /api\.dicebear\.com/i.test(String(picture));
+        const hasCustomExistingPic = Boolean(user.customAvatarSet || (user.picture && /\/uploads\/avatars\//i.test(user.picture)));
+        if (picture && (!hasCustomExistingPic || !isIncomingDicebear)) {
+          user.picture = picture;
+        }
         user.appVersion = appVersion || user.appVersion || '3.2.0';
         user.lastLogin = now;
         await user.save();
@@ -1390,6 +1400,8 @@ async function findOrCreateUser({ googleId, email, name, picture, appVersion = '
       email: cleanEmail,
       name: cleanName,
       picture: picture || '',
+      customNameSet: false,
+      customAvatarSet: false,
       appVersion: appVersion || '3.2.0',
       watchlist: [],
       history: [],
@@ -1398,9 +1410,25 @@ async function findOrCreateUser({ googleId, email, name, picture, appVersion = '
     };
   } else {
     user.lastLogin = now;
-    if (cleanEmail && cleanEmail.includes('@')) user.email = cleanEmail;
-    if (cleanName && cleanName !== 'User') user.name = cleanName;
-    if (picture) user.picture = picture;
+    if (cleanEmail && cleanEmail.includes('@') && !user.email) user.email = cleanEmail;
+    const defaultPrefix = cleanEmail ? cleanEmail.split('@')[0] : '';
+    const isIncomingAutoName = !cleanName || cleanName === 'User' || cleanName === defaultPrefix;
+    if (userDoc?.customNameSet && userDoc.name) {
+      user.name = userDoc.name;
+      user.customNameSet = true;
+    } else if (cleanName && !isIncomingAutoName && !user.customNameSet) {
+      user.name = cleanName;
+    } else if (!user.name || user.name === 'User') {
+      user.name = cleanName || defaultPrefix || 'User';
+    }
+    const isIncomingDicebear = !picture || /api\.dicebear\.com/i.test(String(picture));
+    const hasCustomExistingPic = Boolean(user.customAvatarSet || userDoc?.customAvatarSet || (user.picture && /\/uploads\/avatars\//i.test(user.picture)));
+    if (userDoc?.customAvatarSet && userDoc.picture) {
+      user.picture = userDoc.picture;
+      user.customAvatarSet = true;
+    } else if (picture && (!hasCustomExistingPic || !isIncomingDicebear)) {
+      user.picture = picture;
+    }
     user.appVersion = appVersion || user.appVersion || '3.2.0';
   }
   memoryUsers.set(googleId, user);
@@ -1448,20 +1476,105 @@ async function syncUserEmail({ userId, email, name, appVersion }) {
     try {
       const existingDoc = await User.findOne({ $or: [{ googleId: altKey1 }, { googleId: altKey2 }, { googleId: altKey3 }, { email: cleanEmail }, { _id: targetKey }] }).lean();
       const mergedVer = pickHighestAppVersion(appVersion, existingDoc?.appVersion);
+      const setObj = {
+        email: existingDoc?.email || cleanEmail,
+        appVersion: mergedVer,
+        lastLogin: new Date()
+      };
+      if (!existingDoc?.customNameSet && cleanName && (!existingDoc?.name || existingDoc.name === 'User' || existingDoc.name === 'Registered Member')) {
+        setObj.name = cleanName;
+      }
       await User.updateOne(
         { $or: [{ googleId: altKey1 }, { googleId: altKey2 }, { googleId: altKey3 }, { email: cleanEmail }, { _id: targetKey }] },
-        { 
-          $set: { 
-            email: cleanEmail, 
-            name: cleanName,
-            appVersion: mergedVer,
-            lastLogin: new Date()
-          } 
-        }
+        { $set: setObj }
       );
     } catch(e) {}
   }
   return true;
+}
+
+/**
+ * Update User Profile (Name and/or Avatar Picture only - Email is strictly immutable!)
+ */
+async function updateUserProfile({ googleId, email = '', name, picture, removeAvatar = false }) {
+  const cleanId = String(googleId || '').trim();
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (!cleanId && !cleanEmail) {
+    throw new Error('User identifier required');
+  }
+
+  const cleanName = typeof name === 'string' ? name.replace(/\s+/g, ' ').trim().slice(0, 40) : undefined;
+  const cleanPicture = typeof picture === 'string' ? picture.trim() : undefined;
+  const now = new Date();
+  let updatedDoc = null;
+
+  if (isMongoConnected && User) {
+    try {
+      const orClauses = [];
+      if (cleanId) orClauses.push({ googleId: cleanId });
+      if (cleanEmail && cleanEmail.includes('@')) orClauses.push({ email: cleanEmail });
+      let user = orClauses.length ? await User.findOne({ $or: orClauses }) : null;
+
+      if (!user) {
+        user = new User({
+          googleId: cleanId || ('usr_' + Date.now().toString(36)),
+          email: cleanEmail,
+          name: cleanName || (cleanEmail ? cleanEmail.split('@')[0] : 'FOBS Member'),
+          picture: cleanPicture || '',
+          customNameSet: Boolean(cleanName),
+          customAvatarSet: Boolean(cleanPicture && !removeAvatar),
+          createdAt: now,
+          lastLogin: now
+        });
+      } else {
+        // Email is strictly immutable
+        if (cleanName) {
+          user.name = cleanName;
+          user.customNameSet = true;
+        }
+        if (removeAvatar) {
+          user.picture = cleanPicture || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(user.name || 'FOBS')}`;
+          user.customAvatarSet = false;
+        } else if (cleanPicture) {
+          user.picture = cleanPicture;
+          user.customAvatarSet = true;
+        }
+        user.lastLogin = now;
+      }
+      await user.save();
+      updatedDoc = user.toObject();
+    } catch (err) {
+      console.warn('⚠️ MongoDB updateUserProfile warning:', err.message);
+    }
+  }
+
+  const usersMap = getLocalUsersMap();
+  let mapKey = cleanId && usersMap[cleanId] ? cleanId : '';
+  if (!mapKey && cleanEmail && cleanEmail.includes('@')) {
+    mapKey = Object.keys(usersMap).find(k => (usersMap[k]?.email || '').toLowerCase() === cleanEmail) || '';
+  }
+  const targetKey = mapKey || cleanId || updatedDoc?.googleId || ('usr_' + Date.now().toString(36));
+  const existingLocal = usersMap[targetKey] || memoryUsers.get(targetKey) || null;
+
+  const finalEmail = existingLocal?.email || updatedDoc?.email || cleanEmail || '';
+  const mergedUser = {
+    ...(existingLocal || {}),
+    ...(updatedDoc || {}),
+    googleId: updatedDoc?.googleId || existingLocal?.googleId || targetKey,
+    email: finalEmail,
+    name: cleanName || updatedDoc?.name || existingLocal?.name || (finalEmail ? finalEmail.split('@')[0] : 'FOBS Member'),
+    picture: removeAvatar
+      ? (cleanPicture || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(cleanName || existingLocal?.name || 'FOBS')}`)
+      : (cleanPicture || updatedDoc?.picture || existingLocal?.picture || ''),
+    customNameSet: Boolean(cleanName || existingLocal?.customNameSet || updatedDoc?.customNameSet),
+    customAvatarSet: removeAvatar ? false : Boolean(cleanPicture || existingLocal?.customAvatarSet || updatedDoc?.customAvatarSet),
+    lastLogin: now.toISOString()
+  };
+
+  memoryUsers.set(mergedUser.googleId, mergedUser);
+  usersMap[mergedUser.googleId] = mergedUser;
+  saveLocalUsersMap(usersMap);
+  return mergedUser;
 }
 
 async function getUserById(googleId) {
@@ -2840,6 +2953,7 @@ module.exports = {
   syncUserEmail,
   purgeOldVersionUsers,
   getUserById,
+  updateUserProfile,
   toggleWatchlist,
   updateWatchHistory,
   saveFeedback,

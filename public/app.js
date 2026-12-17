@@ -18341,16 +18341,249 @@ function triggerGoogleLogin() {
 }
 window.triggerGoogleLogin = triggerGoogleLogin;
 
+function resolveUserAvatarUrl(url) {
+  if (!url || typeof url !== 'string') return '';
+  if (url.startsWith('/uploads/')) return `${API_BASE_URL}${url}`;
+  return url;
+}
+window.resolveUserAvatarUrl = resolveUserAvatarUrl;
+
 function handleMeProfileClick() {
   if (currentUser) {
-    if (confirm(`You are signed in as ${currentUser.name || 'User'} (${currentUser.email || ''}). Do you want to log out?`)) {
-      handleUserLogout();
-    }
+    openEditProfileModal();
   } else {
     openAuthModal();
   }
 }
 window.handleMeProfileClick = handleMeProfileClick;
+
+let _editProfilePendingAvatar = null;
+let _editProfileResetAvatar = false;
+
+function getGuestProfileLocal() {
+  try {
+    return JSON.parse(localStorage.getItem('fobs_guest_profile') || 'null');
+  } catch (_) {
+    return null;
+  }
+}
+
+function setEditProfilePreview(url, fallbackName) {
+  const img = document.getElementById('epAvatarPreviewImg');
+  const icon = document.getElementById('epAvatarPreviewIcon');
+  const resolved = resolveUserAvatarUrl(url);
+  if (img && resolved) {
+    img.src = resolved;
+    img.style.display = 'block';
+    if (icon) icon.style.display = 'none';
+  } else {
+    if (img) { img.src = ''; img.style.display = 'none'; }
+    if (icon) {
+      icon.style.display = 'block';
+      const initial = String(fallbackName || '').trim().charAt(0).toUpperCase();
+      icon.innerHTML = initial ? escapeHtml(initial) : '<i class="fa-solid fa-user"></i>';
+    }
+  }
+}
+
+function openEditProfileModal() {
+  const overlay = document.getElementById('editProfileModalOverlay');
+  if (!overlay) return;
+  const guestProf = getGuestProfileLocal();
+  const active = currentUser || guestProf || {};
+  _editProfilePendingAvatar = null;
+  _editProfileResetAvatar = false;
+
+  const nameInput = document.getElementById('editProfileNameInput');
+  const emailInput = document.getElementById('editProfileEmailInput');
+  const resetBtn = document.getElementById('epResetAvatarBtn');
+  const fileInput = document.getElementById('editProfileAvatarInput');
+  if (fileInput) fileInput.value = '';
+
+  const curName = active.name || (currentUser ? 'User' : 'Guest User');
+  if (nameInput) nameInput.value = curName;
+  if (emailInput) {
+    emailInput.value = currentUser?.email || '';
+    emailInput.placeholder = currentUser?.email ? '' : 'সাইন-ইন করা নেই (ইমেইল লক করা)';
+  }
+  setEditProfilePreview(active.picture || '', curName);
+  if (resetBtn) {
+    resetBtn.classList.toggle('hidden', !(active.picture && (/\/uploads\/avatars\//i.test(active.picture) || active.picture.startsWith('data:image/'))));
+  }
+
+  overlay.style.display = 'flex';
+  overlay.classList.add('open');
+  if (typeof window.fobsTvNavSyncFocus === 'function') setTimeout(window.fobsTvNavSyncFocus, 80);
+}
+window.openEditProfileModal = openEditProfileModal;
+
+function closeEditProfileModal() {
+  const overlay = document.getElementById('editProfileModalOverlay');
+  if (!overlay) return;
+  overlay.style.display = 'none';
+  overlay.classList.remove('open');
+}
+window.closeEditProfileModal = closeEditProfileModal;
+
+function compressAvatarFileToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Failed to read image'));
+    reader.onload = () => {
+      const rawDataUrl = String(reader.result || '');
+      if (file.type === 'image/gif' && rawDataUrl.length < 1500000) {
+        return resolve(rawDataUrl);
+      }
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxDim = 320;
+          const size = Math.min(img.width || maxDim, img.height || maxDim);
+          const sx = Math.max(0, Math.floor(((img.width || maxDim) - size) / 2));
+          const sy = Math.max(0, Math.floor(((img.height || maxDim) - size) / 2));
+          const canvas = document.createElement('canvas');
+          canvas.width = maxDim;
+          canvas.height = maxDim;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, sx, sy, size, size, 0, 0, maxDim, maxDim);
+          resolve(canvas.toDataURL('image/jpeg', 0.85));
+        } catch (err) {
+          resolve(rawDataUrl);
+        }
+      };
+      img.onerror = () => resolve(rawDataUrl);
+      img.src = rawDataUrl;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+async function handleEditProfileAvatarChange(event) {
+  const file = event?.target?.files?.[0];
+  if (!file) return;
+  if (!file.type.startsWith('image/')) {
+    showToast('অনুগ্রহ করে একটি ছবি (PNG/JPG/WEBP) সিলেক্ট করুন');
+    return;
+  }
+  if (file.size > 15 * 1024 * 1024) {
+    showToast('ছবি ১৫ MB-এর চেয়ে ছোট হতে হবে');
+    return;
+  }
+  try {
+    const dataUrl = await compressAvatarFileToDataUrl(file);
+    _editProfilePendingAvatar = dataUrl;
+    _editProfileResetAvatar = false;
+    setEditProfilePreview(dataUrl, document.getElementById('editProfileNameInput')?.value);
+    const resetBtn = document.getElementById('epResetAvatarBtn');
+    if (resetBtn) resetBtn.classList.remove('hidden');
+  } catch (err) {
+    showToast('ছবি প্রসেস করতে সমস্যা হয়েছে');
+  }
+}
+window.handleEditProfileAvatarChange = handleEditProfileAvatarChange;
+
+function resetEditProfileAvatar() {
+  _editProfilePendingAvatar = null;
+  _editProfileResetAvatar = true;
+  const nameVal = (document.getElementById('editProfileNameInput')?.value || currentUser?.name || 'FOBS').trim();
+  const fallback = currentUser ? `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(nameVal)}` : '';
+  setEditProfilePreview(fallback, nameVal);
+  const resetBtn = document.getElementById('epResetAvatarBtn');
+  if (resetBtn) resetBtn.classList.add('hidden');
+}
+window.resetEditProfileAvatar = resetEditProfileAvatar;
+
+async function saveEditedProfile() {
+  const nameInput = document.getElementById('editProfileNameInput');
+  const saveBtn = document.getElementById('btnSaveEditedProfile');
+  const newName = (nameInput ? nameInput.value : '').replace(/\s+/g, ' ').trim();
+  if (newName.length < 2) {
+    showToast('⚠️ নাম কমপক্ষে ২ অক্ষরের হতে হবে');
+    nameInput?.focus();
+    return;
+  }
+
+  if (saveBtn) {
+    saveBtn.disabled = true;
+    saveBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> সেভ হচ্ছে...';
+  }
+
+  try {
+    const token = localStorage.getItem(AUTH_TOKEN_KEY) || '';
+    const deviceId = localStorage.getItem('fobs_device_id') || '';
+    const payload = {
+      name: newName,
+      avatarData: _editProfilePendingAvatar || undefined,
+      removeAvatar: _editProfileResetAvatar,
+      googleId: currentUser?.googleId || currentUser?.id || undefined,
+      email: currentUser?.email || undefined,
+      deviceId: !currentUser ? deviceId : undefined
+    };
+
+    const headers = { 'Content-Type': 'application/json' };
+    if (token && !token.startsWith('fobs_local_token_') && !token.startsWith('fobs_quick_token_')) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    const res = await fetch(`${API_BASE_URL}/api/user/profile`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload)
+    }).catch(() => null);
+
+    let updatedUser = null;
+    let newToken = '';
+    if (res) {
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.error || 'প্রোফাইল আপডেট করা যায়নি');
+      }
+      if (data?.success && data.user) {
+        updatedUser = data.user;
+        newToken = data.token || '';
+      }
+    }
+
+    if (currentUser) {
+      const finalUser = {
+        ...currentUser,
+        name: updatedUser?.name || newName,
+        picture: updatedUser?.picture || (_editProfileResetAvatar ? `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(newName)}` : (_editProfilePendingAvatar || currentUser.picture)),
+        email: currentUser.email // Email never changes
+      };
+      currentUser = finalUser;
+      try { localStorage.setItem('fobs_user', JSON.stringify(finalUser)); } catch (_) {}
+      if (newToken) {
+        try { localStorage.setItem(AUTH_TOKEN_KEY, newToken); } catch (_) {}
+      }
+      try { document.cookie = `fobs_user=${encodeURIComponent(JSON.stringify(finalUser))}; path=/; max-age=31536000; SameSite=Lax`; } catch (_) {}
+      try {
+        if (window.AndroidApp && typeof window.AndroidApp.saveUserSession === 'function') {
+          window.AndroidApp.saveUserSession(JSON.stringify(finalUser));
+        }
+      } catch (_) {}
+    } else {
+      const prevGuest = getGuestProfileLocal() || {};
+      const guestProf = {
+        name: updatedUser?.name || newName,
+        picture: updatedUser?.picture || (_editProfileResetAvatar ? '' : (_editProfilePendingAvatar || prevGuest.picture || ''))
+      };
+      try { localStorage.setItem('fobs_guest_profile', JSON.stringify(guestProf)); } catch (_) {}
+    }
+
+    updateAuthUI();
+    closeEditProfileModal();
+    showToast('✅ প্রোফাইল সফলভাবে আপডেট হয়েছে!');
+  } catch (err) {
+    showToast(`⚠️ ${err.message || 'প্রোফাইল আপডেট ব্যর্থ হয়েছে'}`);
+  } finally {
+    if (saveBtn) {
+      saveBtn.disabled = false;
+      saveBtn.innerHTML = '<i class="fa-solid fa-circle-check"></i> সেভ করুন (Save Changes)';
+    }
+  }
+}
+window.saveEditedProfile = saveEditedProfile;
 
 function openAuthModal() {
   openSimpleLoginModal();
@@ -18545,10 +18778,11 @@ function updateAuthUI() {
   if (typeof updateMeBookingsCount === 'function') updateMeBookingsCount();
 
   if (currentUser) {
+    const picUrl = resolveUserAvatarUrl(currentUser.picture);
     if (loginBtn) loginBtn.classList.add('hidden');
     if (profileBox) profileBox.classList.remove('hidden');
     if (avatarImg) {
-      avatarImg.src = currentUser.picture || 'assets/fobs_logo.png';
+      avatarImg.src = picUrl || 'assets/fobs_logo.png';
     }
     if (nameEl) nameEl.textContent = currentUser.name || 'User';
     if (emailEl) emailEl.textContent = currentUser.email || '';
@@ -18557,18 +18791,26 @@ function updateAuthUI() {
 
     // Me Screen Logged In State
     const meInitial = document.getElementById('meAvatarInitial');
-    if (meAvatar && currentUser.picture) {
-      meAvatar.src = currentUser.picture;
+    const meEditBtn = document.getElementById('meEditProfileBtn');
+    const desktopMeAvatar = document.querySelector('#desktopMeBtn .nav-me-avatar');
+    if (meAvatar && picUrl) {
+      meAvatar.src = picUrl;
       meAvatar.style.display = 'block';
       if (meInitial) meInitial.style.display = 'none';
     } else if (meInitial) {
       meInitial.style.display = 'block';
       if (meAvatar) meAvatar.style.display = 'none';
     }
+    if (desktopMeAvatar) {
+      desktopMeAvatar.innerHTML = picUrl
+        ? `<img src="${escapeHtml(picUrl)}" alt="Profile" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`
+        : '<i class="fa-solid fa-user"></i>';
+    }
     if (meName) meName.textContent = currentUser.name || 'User';
     if (meEmail) meEmail.textContent = currentUser.email || '';
     if (meStatusPill) meStatusPill.classList.remove('hidden');
     if (meLoginBtn) { meLoginBtn.classList.add('hidden'); meLoginBtn.style.setProperty('display', 'none', 'important'); }
+    if (meEditBtn) meEditBtn.classList.remove('hidden');
     if (profileBox) profileBox.classList.remove('hidden');
     if (meLogoutBtn) meLogoutBtn.classList.remove('hidden');
 
@@ -18577,7 +18819,7 @@ function updateAuthUI() {
 
     const commentUserAvatar = document.getElementById('commentInputUserAvatar');
     if (commentUserAvatar) {
-      commentUserAvatar.src = currentUser.picture || 'assets/fobs_logo.png';
+      commentUserAvatar.src = picUrl || 'assets/fobs_logo.png';
     }
     const commentLoginNotice = document.getElementById('commentLoginNotice');
     if (commentLoginNotice) commentLoginNotice.style.display = 'none';
@@ -18587,19 +18829,37 @@ function updateAuthUI() {
     const menu = document.getElementById('profileDropdownMenu');
     if (menu) menu.classList.add('hidden');
 
-    // Me Screen Logged Out State
+    const guestProf = getGuestProfileLocal();
+    const guestPic = resolveUserAvatarUrl(guestProf?.picture || '');
+    const guestName = guestProf?.name || 'Guest User';
+
+    // Me Screen Logged Out State (preserving Guest custom pic/name if set)
     const meInitial = document.getElementById('meAvatarInitial');
-    if (meAvatar) {
-      meAvatar.src = '';
-      meAvatar.style.display = 'none';
+    const meEditBtn = document.getElementById('meEditProfileBtn');
+    const desktopMeAvatar = document.querySelector('#desktopMeBtn .nav-me-avatar');
+    if (meAvatar && guestPic) {
+      meAvatar.src = guestPic;
+      meAvatar.style.display = 'block';
+      if (meInitial) meInitial.style.display = 'none';
+    } else {
+      if (meAvatar) {
+        meAvatar.src = '';
+        meAvatar.style.display = 'none';
+      }
+      if (meInitial) {
+        meInitial.style.display = 'block';
+        meInitial.innerHTML = guestProf?.name ? escapeHtml(guestName.charAt(0).toUpperCase()) : '<i class="fa-solid fa-user"></i>';
+      }
     }
-    if (meInitial) {
-      meInitial.style.display = 'block';
-      meInitial.innerHTML = '<i class="fa-solid fa-user"></i>';
+    if (desktopMeAvatar) {
+      desktopMeAvatar.innerHTML = guestPic
+        ? `<img src="${escapeHtml(guestPic)}" alt="Profile" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`
+        : '<i class="fa-solid fa-user"></i>';
     }
-    if (meName) meName.textContent = 'Guest User';
+    if (meName) meName.textContent = guestName;
     if (meStatusPill) meStatusPill.classList.add('hidden');
-    if (meLoginBtn) meLoginBtn.classList.remove('hidden');
+    if (meLoginBtn) { meLoginBtn.classList.remove('hidden'); meLoginBtn.style.removeProperty('display'); }
+    if (meEditBtn) meEditBtn.classList.add('hidden');
     if (meLogoutBtn) meLogoutBtn.classList.add('hidden');
 
     const meUid = document.getElementById('meUidLabel');
@@ -18607,7 +18867,7 @@ function updateAuthUI() {
 
     const commentUserAvatar = document.getElementById('commentInputUserAvatar');
     if (commentUserAvatar) {
-      commentUserAvatar.src = 'assets/fobs_logo.png';
+      commentUserAvatar.src = guestPic || 'assets/fobs_logo.png';
     }
   }
 

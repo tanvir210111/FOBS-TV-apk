@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.8.8 - High Quality Left Badge Display + Trending Curator & Stability
+// FOBS TV Live OTA Patch v3.8.9 - Profile Edit (Upload Photo + Change Name, Locked Email) + High Quality Left Badge
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.8.8';
+  window.FOBS_LIVE_PATCH_VERSION = '3.8.9';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -8,8 +8,332 @@
     if (typeof window.FALLBACK_BACKEND_URL === 'string' && /trycloudflare\.com/i.test(window.FALLBACK_BACKEND_URL)) {
       window.FALLBACK_BACKEND_URL = 'https://tv.mediascopeit.tech';
     }
-    if (window._fobsIsolatedPollVer === '3.8.8') return;
-    window._fobsIsolatedPollVer = '3.8.8';
+    if (window._fobsIsolatedPollVer === '3.8.9') return;
+    window._fobsIsolatedPollVer = '3.8.9';
+
+    // Profile Edit Module for OTA v3.8.9 (Everyone can upload pic & change name; email stays locked)
+    const resolveAvatar389 = (url) => {
+      if (!url || typeof url !== 'string') return '';
+      const base = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
+      return url.startsWith('/uploads/') ? `${base}${url}` : url;
+    };
+    window.resolveUserAvatarUrl = resolveAvatar389;
+
+    const getStoredUser389 = () => {
+      try {
+        const u = JSON.parse(localStorage.getItem('fobs_user') || 'null');
+        if (u && (u.name || u.email || u.googleId || u.id)) return u;
+      } catch (_) {}
+      return (window.currentUser && (window.currentUser.name || window.currentUser.email || window.currentUser.googleId)) ? window.currentUser : null;
+    };
+    const getGuestProf389 = () => {
+      try { return JSON.parse(localStorage.getItem('fobs_guest_profile') || 'null'); } catch (_) { return null; }
+    };
+
+    const ensureEditProfileDOM389 = () => {
+      if (!document.getElementById('fobsEditProfileStyles389')) {
+        const st = document.createElement('style');
+        st.id = 'fobsEditProfileStyles389';
+        st.textContent = `
+          .mb-header-edit-btn { background: rgba(0,242,254,0.14); color: #00f2fe; border: 1px solid rgba(0,242,254,0.35); border-radius: 16px; padding: 6px 12px; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; flex-shrink: 0; }
+          .me-avatar-cam-badge { position: absolute; right: -3px; bottom: -3px; width: 21px; height: 21px; border-radius: 50%; background: linear-gradient(135deg, #00f2fe 0%, #4facfe 100%); color: #06131f; font-size: 10px; display: flex; align-items: center; justify-content: center; border: 2px solid #0b0d14; box-shadow: 0 2px 8px rgba(0,242,254,0.4); cursor: pointer; z-index: 3; }
+          .ep-avatar-picker-wrap { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+          .ep-avatar-preview { width: 92px; height: 92px; border-radius: 50%; background: linear-gradient(135deg, #7c3aed 0%, #4facfe 100%); position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; cursor: pointer; border: 2.5px solid rgba(0,242,254,0.55); box-shadow: 0 6px 22px rgba(0,242,254,0.25); font-size: 34px; color: #fff; }
+          .ep-avatar-preview img { width: 100%; height: 100%; object-fit: cover; }
+          .ep-avatar-overlay { position: absolute; inset: auto 0 0 0; height: 28px; background: rgba(0,0,0,0.65); color: #00f2fe; font-size: 12px; display: flex; align-items: center; justify-content: center; }
+          .ep-avatar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; }
+          .ep-upload-btn { background: rgba(0,242,254,0.14); color: #00f2fe; border: 1px solid rgba(0,242,254,0.35); border-radius: 10px; padding: 8px 14px; font-size: 12.5px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+          .ep-reset-btn { background: rgba(255,255,255,0.08); color: #cbd5e1; border: 1px solid rgba(255,255,255,0.16); border-radius: 10px; padding: 8px 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
+        `;
+        (document.head || document.documentElement).appendChild(st);
+      }
+
+      const avatarWrap = document.getElementById('meAvatarWrap');
+      if (avatarWrap) {
+        avatarWrap.style.overflow = 'visible';
+        if (!avatarWrap.querySelector('.me-avatar-cam-badge')) {
+          const badge = document.createElement('span');
+          badge.className = 'me-avatar-cam-badge';
+          badge.title = 'Change Profile Photo';
+          badge.innerHTML = '<i class="fa-solid fa-camera"></i>';
+          badge.onclick = (e) => { e.stopPropagation(); window.openEditProfileModal(); };
+          avatarWrap.appendChild(badge);
+        }
+      }
+
+      const profHeader = document.querySelector('#meView .mb-profile-header');
+      if (profHeader && !document.getElementById('meEditProfileBtn')) {
+        const editBtn = document.createElement('button');
+        editBtn.id = 'meEditProfileBtn';
+        editBtn.className = 'mb-header-edit-btn hidden';
+        editBtn.innerHTML = '<i class="fa-solid fa-pen-to-square"></i><span>Edit</span>';
+        editBtn.onclick = (e) => { e.stopPropagation(); window.openEditProfileModal(); };
+        const loginCta = document.getElementById('meLoginCtaBtn');
+        if (loginCta) profHeader.insertBefore(editBtn, loginCta);
+        else profHeader.appendChild(editBtn);
+      }
+
+      const firstGroup = document.querySelector('#meView .mb-menu-group');
+      if (firstGroup && !document.getElementById('meEditProfileRow')) {
+        const row = document.createElement('div');
+        row.className = 'mb-menu-row';
+        row.id = 'meEditProfileRow';
+        row.onclick = () => window.openEditProfileModal();
+        row.innerHTML = `
+          <div class="mb-m-left">
+            <i class="fa-solid fa-user-pen" style="color: #00f2fe;"></i>
+            <span>Edit Profile</span>
+          </div>
+          <div class="mb-m-right">
+            <span class="mb-highlight-tag" style="background: rgba(0, 242, 254, 0.14); color: #00f2fe; border: 1px solid rgba(0, 242, 254, 0.3);">Photo &amp; Name</span>
+            <i class="fa-solid fa-chevron-right"></i>
+          </div>`;
+        firstGroup.insertBefore(row, firstGroup.firstChild);
+      }
+
+      if (!document.getElementById('editProfileModalOverlay') && document.body) {
+        const div = document.createElement('div');
+        div.id = 'editProfileModalOverlay';
+        div.className = 'mb-fullscreen-page-overlay';
+        div.style.cssText = 'display: none; z-index: 99999999 !important; position: fixed !important; inset: 0 !important; background: rgba(0,0,0,0.88); backdrop-filter: blur(10px);';
+        div.onclick = (e) => { if (e.target === div) window.closeEditProfileModal(); };
+        div.innerHTML = `
+          <div class="mb-sheet-modal edit-profile-modal" id="editProfileModal" style="max-width: 430px;">
+            <div class="sheet-handle"></div>
+            <div class="sheet-header" style="text-align: center; justify-content: center; position: relative;">
+              <h3 style="margin: 0; font-size: 18px; font-weight: 800; color: #fff;">প্রোফাইল এডিট করুন (Edit Profile)</h3>
+              <button class="sheet-close-btn" onclick="closeEditProfileModal()" style="position: absolute; right: 16px; background: rgba(255,255,255,0.1); border: none; border-radius: 50%; width: 32px; height: 32px; color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center;"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="sheet-content" style="padding: 16px 22px 26px;">
+              <div class="ep-avatar-picker-wrap">
+                <div class="ep-avatar-preview" onclick="document.getElementById('editProfileAvatarInput').click()">
+                  <img id="epAvatarPreviewImg" src="" alt="Avatar" style="display: none;">
+                  <span id="epAvatarPreviewIcon"><i class="fa-solid fa-user"></i></span>
+                  <span class="ep-avatar-overlay"><i class="fa-solid fa-camera"></i></span>
+                </div>
+                <input type="file" id="editProfileAvatarInput" accept="image/*" style="display: none;" onchange="handleEditProfileAvatarChange(event)">
+                <div class="ep-avatar-actions">
+                  <button type="button" class="ep-upload-btn" onclick="document.getElementById('editProfileAvatarInput').click()"><i class="fa-solid fa-image"></i> ছবি আপলোড করুন (Upload Photo)</button>
+                  <button type="button" id="epResetAvatarBtn" class="ep-reset-btn hidden" onclick="resetEditProfileAvatar()"><i class="fa-solid fa-rotate-left"></i> রিসেট</button>
+                </div>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 14px; margin: 18px 0 20px; text-align: left;">
+                <div>
+                  <label style="font-size: 12px; font-weight: 700; color: #cbd5e1; margin-bottom: 6px; display: block;">আপনার নাম (Display Name)</label>
+                  <input type="text" id="editProfileNameInput" maxlength="40" placeholder="আপনার নাম লিখুন..." style="width: 100%; box-sizing: border-box; background: rgba(255,255,255,0.06); border: 1px solid rgba(0,242,254,0.35); border-radius: 10px; padding: 12px 14px; color: #fff; font-size: 14px; outline: none;">
+                </div>
+                <div>
+                  <label style="font-size: 12px; font-weight: 700; color: #94a3b8; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between;">
+                    <span>ইমেইল (Email)</span>
+                    <span style="font-size: 11px; color: #f59e0b; display: inline-flex; align-items: center; gap: 4px;"><i class="fa-solid fa-lock"></i> পরিবর্তনযোগ্য নয়</span>
+                  </label>
+                  <input type="email" id="editProfileEmailInput" readonly disabled style="width: 100%; box-sizing: border-box; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 12px 14px; color: #94a3b8; font-size: 13.5px; cursor: not-allowed; opacity: 0.78; outline: none;">
+                  <div style="font-size: 11px; color: #64748b; margin-top: 5px;">নিরাপত্তার কারণে ইমেইল পরিবর্তন করা যাবে না। শুধু নাম এবং প্রোফাইল ছবি পরিবর্তন করতে পারবেন।</div>
+                </div>
+              </div>
+              <button type="button" id="btnSaveEditedProfile" onclick="saveEditedProfile()" style="width: 100%; padding: 13px; background: linear-gradient(135deg, #00f2fe 0%, #4facfe 100%); border: none; border-radius: 12px; color: #05131f; font-size: 15px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;"><i class="fa-solid fa-circle-check"></i> সেভ করুন (Save Changes)</button>
+            </div>
+          </div>`;
+        document.body.appendChild(div);
+      }
+    };
+
+    let _epPendingAvatar389 = null;
+    let _epResetAvatar389 = false;
+    const setEpPreview389 = (url, fallbackName) => {
+      const img = document.getElementById('epAvatarPreviewImg');
+      const icon = document.getElementById('epAvatarPreviewIcon');
+      const resolved = resolveAvatar389(url);
+      if (img && resolved) {
+        img.src = resolved;
+        img.style.display = 'block';
+        if (icon) icon.style.display = 'none';
+      } else {
+        if (img) { img.src = ''; img.style.display = 'none'; }
+        if (icon) {
+          icon.style.display = 'block';
+          const ch = String(fallbackName || '').trim().charAt(0).toUpperCase();
+          icon.textContent = '';
+          if (ch) icon.textContent = ch;
+          else icon.innerHTML = '<i class="fa-solid fa-user"></i>';
+        }
+      }
+    };
+
+    window.openEditProfileModal = function () {
+      ensureEditProfileDOM389();
+      const overlay = document.getElementById('editProfileModalOverlay');
+      if (!overlay) return;
+      const u = getStoredUser389();
+      const g = getGuestProf389();
+      const active = u || g || {};
+      _epPendingAvatar389 = null;
+      _epResetAvatar389 = false;
+
+      const nameInput = document.getElementById('editProfileNameInput');
+      const emailInput = document.getElementById('editProfileEmailInput');
+      const resetBtn = document.getElementById('epResetAvatarBtn');
+      const fileInput = document.getElementById('editProfileAvatarInput');
+      if (fileInput) fileInput.value = '';
+
+      const curName = active.name || (u ? 'User' : 'Guest User');
+      if (nameInput) nameInput.value = curName;
+      if (emailInput) {
+        emailInput.value = u?.email || '';
+        emailInput.placeholder = u?.email ? '' : 'সাইন-ইন করা নেই (ইমেইল লক করা)';
+      }
+      setEpPreview389(active.picture || '', curName);
+      if (resetBtn) {
+        resetBtn.classList.toggle('hidden', !(active.picture && (/\/uploads\/avatars\//i.test(active.picture) || active.picture.startsWith('data:image/'))));
+      }
+      overlay.style.display = 'flex';
+      overlay.classList.add('open');
+      if (typeof window.fobsTvNavSyncFocus === 'function') setTimeout(window.fobsTvNavSyncFocus, 80);
+    };
+    window.closeEditProfileModal = function () {
+      const overlay = document.getElementById('editProfileModalOverlay');
+      if (!overlay) return;
+      overlay.style.display = 'none';
+      overlay.classList.remove('open');
+    };
+    window.handleEditProfileAvatarChange = function (event) {
+      const file = event?.target?.files?.[0];
+      if (!file) return;
+      if (!file.type || !file.type.startsWith('image/')) {
+        if (typeof window.showToast === 'function') window.showToast('অনুগ্রহ করে একটি ছবি সিলেক্ট করুন');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const raw = String(reader.result || '');
+        if (file.type === 'image/gif' && raw.length < 1500000) {
+          _epPendingAvatar389 = raw;
+          _epResetAvatar389 = false;
+          setEpPreview389(raw, document.getElementById('editProfileNameInput')?.value);
+          document.getElementById('epResetAvatarBtn')?.classList.remove('hidden');
+          return;
+        }
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const maxDim = 320;
+            const size = Math.min(img.width || maxDim, img.height || maxDim);
+            const sx = Math.max(0, Math.floor(((img.width || maxDim) - size) / 2));
+            const sy = Math.max(0, Math.floor(((img.height || maxDim) - size) / 2));
+            const canvas = document.createElement('canvas');
+            canvas.width = maxDim;
+            canvas.height = maxDim;
+            canvas.getContext('2d').drawImage(img, sx, sy, size, size, 0, 0, maxDim, maxDim);
+            _epPendingAvatar389 = canvas.toDataURL('image/jpeg', 0.85);
+          } catch (_) {
+            _epPendingAvatar389 = raw;
+          }
+          _epResetAvatar389 = false;
+          setEpPreview389(_epPendingAvatar389, document.getElementById('editProfileNameInput')?.value);
+          document.getElementById('epResetAvatarBtn')?.classList.remove('hidden');
+        };
+        img.onerror = () => {
+          _epPendingAvatar389 = raw;
+          _epResetAvatar389 = false;
+          setEpPreview389(raw, document.getElementById('editProfileNameInput')?.value);
+          document.getElementById('epResetAvatarBtn')?.classList.remove('hidden');
+        };
+        img.src = raw;
+      };
+      reader.readAsDataURL(file);
+    };
+    window.resetEditProfileAvatar = function () {
+      _epPendingAvatar389 = null;
+      _epResetAvatar389 = true;
+      const u = getStoredUser389();
+      const nm = (document.getElementById('editProfileNameInput')?.value || u?.name || 'FOBS').trim();
+      setEpPreview389(u ? `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(nm)}` : '', nm);
+      document.getElementById('epResetAvatarBtn')?.classList.add('hidden');
+    };
+    window.saveEditedProfile = async function () {
+      const nameInput = document.getElementById('editProfileNameInput');
+      const saveBtn = document.getElementById('btnSaveEditedProfile');
+      const newName = (nameInput ? nameInput.value : '').replace(/\s+/g, ' ').trim();
+      if (newName.length < 2) {
+        if (typeof window.showToast === 'function') window.showToast('⚠️ নাম কমপক্ষে ২ অক্ষরের হতে হবে');
+        nameInput?.focus();
+        return;
+      }
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> সেভ হচ্ছে...';
+      }
+      try {
+        const u = getStoredUser389();
+        const token = localStorage.getItem(window.AUTH_TOKEN_KEY || 'fobs_auth_token') || '';
+        const deviceId = localStorage.getItem('fobs_device_id') || '';
+        const base = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
+        const headers = { 'Content-Type': 'application/json' };
+        if (token && !token.startsWith('fobs_local_token_') && !token.startsWith('fobs_quick_token_')) {
+          headers['Authorization'] = `Bearer ${token}`;
+        }
+        const res = await fetch(`${base}/api/user/profile`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            name: newName,
+            avatarData: _epPendingAvatar389 || undefined,
+            removeAvatar: _epResetAvatar389,
+            googleId: u?.googleId || u?.id || undefined,
+            email: u?.email || undefined,
+            deviceId: !u ? deviceId : undefined
+          })
+        }).catch(() => null);
+        let updatedUser = null;
+        let newToken = '';
+        if (res) {
+          const data = await res.json().catch(() => null);
+          if (!res.ok) throw new Error(data?.error || 'প্রোফাইল আপডেট করা যায়নি');
+          if (data?.success && data.user) { updatedUser = data.user; newToken = data.token || ''; }
+        }
+        if (u) {
+          const finalUser = {
+            ...u,
+            name: updatedUser?.name || newName,
+            picture: updatedUser?.picture || (_epResetAvatar389 ? `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(newName)}` : (_epPendingAvatar389 || u.picture)),
+            email: u.email
+          };
+          window.currentUser = finalUser;
+          try { localStorage.setItem('fobs_user', JSON.stringify(finalUser)); } catch (_) {}
+          if (newToken) { try { localStorage.setItem(window.AUTH_TOKEN_KEY || 'fobs_auth_token', newToken); } catch (_) {} }
+          try { document.cookie = `fobs_user=${encodeURIComponent(JSON.stringify(finalUser))}; path=/; max-age=31536000; SameSite=Lax`; } catch (_) {}
+          try { if (window.AndroidApp && typeof window.AndroidApp.saveUserSession === 'function') window.AndroidApp.saveUserSession(JSON.stringify(finalUser)); } catch (_) {}
+        } else {
+          const prevG = getGuestProf389() || {};
+          try {
+            localStorage.setItem('fobs_guest_profile', JSON.stringify({
+              name: updatedUser?.name || newName,
+              picture: updatedUser?.picture || (_epResetAvatar389 ? '' : (_epPendingAvatar389 || prevG.picture || ''))
+            }));
+          } catch (_) {}
+        }
+        if (typeof window.updateAuthUI === 'function') window.updateAuthUI();
+        if (typeof window.syncMeDynamicUI === 'function') window.syncMeDynamicUI();
+        window.closeEditProfileModal();
+        if (typeof window.showToast === 'function') window.showToast('✅ প্রোফাইল সফলভাবে আপডেট হয়েছে!');
+      } catch (err) {
+        if (typeof window.showToast === 'function') window.showToast(`⚠️ ${err.message || 'প্রোফাইল আপডেট ব্যর্থ হয়েছে'}`);
+      } finally {
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.innerHTML = '<i class="fa-solid fa-circle-check"></i> সেভ করুন (Save Changes)';
+        }
+      }
+    };
+
+    window.handleMeProfileClick = function () {
+      const u = getStoredUser389();
+      if (u) window.openEditProfileModal();
+      else if (typeof window.openAuthModal === 'function') window.openAuthModal();
+      else if (typeof window.openSimpleLoginModal === 'function') window.openSimpleLoginModal();
+    };
+    setTimeout(ensureEditProfileDOM389, 150);
+    setTimeout(ensureEditProfileDOM389, 900);
 
     // Always display HIGHEST available quality on card left badge (without altering fast-start playback stream)
     const resolveHighQualityLabel388 = (item) => {
@@ -1155,7 +1479,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.8.8';
+  window.FOBS_LIVE_PATCH_VERSION = '3.8.9';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -2637,27 +2961,49 @@
         const meName = document.getElementById('meUserName');
         const meUid = document.getElementById('meUidLabel');
         const meLoginBtn = document.getElementById('meLoginCtaBtn');
+        const meEditBtn = document.getElementById('meEditProfileBtn');
         const meLogoutBtn = document.getElementById('meLogoutBtn');
         const meStatusPill = document.getElementById('meStatusPill');
+        const desktopMeAvatar = document.querySelector('#desktopMeBtn .nav-me-avatar');
 
         if (user && (user.name || user.email || user.id || user.googleId)) {
+          const resolvedPic = typeof window.resolveUserAvatarUrl === 'function' ? window.resolveUserAvatarUrl(user.picture) : (user.picture || '');
           if (meName) meName.textContent = user.name || 'FOBS Member';
           if (meUid) meUid.textContent = user.email || `ID: ${String(user.googleId || user.id || '').slice(0, 12)}`;
           if (meLoginBtn) {
             meLoginBtn.classList.add('hidden');
             meLoginBtn.style.setProperty('display', 'none', 'important');
           }
+          if (meEditBtn) meEditBtn.classList.remove('hidden');
           if (meLogoutBtn) meLogoutBtn.classList.remove('hidden');
           if (meStatusPill) meStatusPill.classList.remove('hidden');
-          if (meAvatar && user.picture) {
-            meAvatar.src = user.picture;
+          if (meAvatar && resolvedPic) {
+            meAvatar.src = resolvedPic;
             meAvatar.style.display = 'block';
             if (meInitial) meInitial.style.display = 'none';
           }
+          if (desktopMeAvatar) {
+            desktopMeAvatar.innerHTML = resolvedPic
+              ? `<img src="${resolvedPic.replace(/"/g, '&quot;')}" alt="Profile" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`
+              : '<i class="fa-solid fa-user"></i>';
+          }
         } else {
+          let gProf = null;
+          try { gProf = JSON.parse(localStorage.getItem('fobs_guest_profile') || 'null'); } catch (_) {}
+          const gPic = gProf?.picture ? (typeof window.resolveUserAvatarUrl === 'function' ? window.resolveUserAvatarUrl(gProf.picture) : gProf.picture) : '';
           if (meLoginBtn) {
             meLoginBtn.classList.remove('hidden');
             meLoginBtn.style.removeProperty('display');
+          }
+          if (meEditBtn) meEditBtn.classList.add('hidden');
+          if (gProf?.name && meName) meName.textContent = gProf.name;
+          if (meAvatar && gPic) {
+            meAvatar.src = gPic;
+            meAvatar.style.display = 'block';
+            if (meInitial) meInitial.style.display = 'none';
+          }
+          if (desktopMeAvatar && gPic) {
+            desktopMeAvatar.innerHTML = `<img src="${gPic.replace(/"/g, '&quot;')}" alt="Profile" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`;
           }
         }
 
@@ -6639,7 +6985,7 @@
   let lastRepeatNavTs = 0;
 
   const MODAL_SELECTORS = [
-    '#simpleLoginModalOverlay', '#fobsNoticeReplyPopupOverlay', '#fobsUserReplyPopupOverlay', '#announcementPopupOverlay',
+    '#editProfileModalOverlay', '#simpleLoginModalOverlay', '#fobsNoticeReplyPopupOverlay', '#fobsUserReplyPopupOverlay', '#announcementPopupOverlay',
     '#runningNoticeDetailModal', '#appUpdateModal', '#subtitleModal', '#reportModalOverlay',
     '#languageSheetOverlay', '#seasonSheetOverlay', '#qualitySheetOverlay', '#downloadOptionsModal',
     '#comingSoonBookingModal', '#trailerPlayerModal', '#preBookingsModal', '#moreDetailsOverlay',

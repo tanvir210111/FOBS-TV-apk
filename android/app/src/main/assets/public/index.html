@@ -1179,9 +1179,12 @@
       <section id="meView" class="tab-view me-tab-view mb-me-screen">
         <!-- User Profile Area -->
         <div class="mb-profile-header" onclick="triggerGoogleLogin()" style="margin-top: 10px; cursor: pointer;">
-          <div class="mb-avatar-circle" id="meAvatarWrap">
-            <img id="meUserAvatar" class="mb-user-photo" src="" alt="" style="display: none;">
-            <span id="meAvatarInitial" class="mb-avatar-initial"><i class="fa-solid fa-user"></i></span>
+          <div class="mb-avatar-circle" id="meAvatarWrap" style="overflow: visible;">
+            <div style="width:100%;height:100%;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center;">
+              <img id="meUserAvatar" class="mb-user-photo" src="" alt="" style="display: none;">
+              <span id="meAvatarInitial" class="mb-avatar-initial"><i class="fa-solid fa-user"></i></span>
+            </div>
+            <span class="me-avatar-cam-badge" onclick="event.stopPropagation(); openEditProfileModal()" title="Change Profile Photo"><i class="fa-solid fa-camera"></i></span>
           </div>
           <div class="mb-profile-info">
             <div class="mb-name-line">
@@ -1192,6 +1195,11 @@
                   style="margin-right: 4px;"></i>Tap to Sign In</span>
             </div>
           </div>
+          <button id="meEditProfileBtn" class="mb-header-edit-btn hidden"
+            onclick="event.stopPropagation(); openEditProfileModal()">
+            <i class="fa-solid fa-pen-to-square"></i>
+            <span>Edit</span>
+          </button>
           <button id="meLoginCtaBtn" class="mb-header-login-btn"
             onclick="event.stopPropagation(); triggerGoogleLogin()">
             <i class="fa-solid fa-arrow-right-to-bracket"></i>
@@ -1223,8 +1231,19 @@
           </div>
         </div>
 
-        <!-- Menu Group 1: My List, Downloads, Messages -->
+        <!-- Menu Group 1: Edit Profile, My List, Downloads, Messages -->
         <div class="mb-menu-group">
+          <div class="mb-menu-row" id="meEditProfileRow" onclick="openEditProfileModal()">
+            <div class="mb-m-left">
+              <i class="fa-solid fa-user-pen" style="color: #00f2fe;"></i>
+              <span>Edit Profile</span>
+            </div>
+            <div class="mb-m-right">
+              <span class="mb-highlight-tag" style="background: rgba(0, 242, 254, 0.14); color: #00f2fe; border: 1px solid rgba(0, 242, 254, 0.3);">Photo &amp; Name</span>
+              <i class="fa-solid fa-chevron-right"></i>
+            </div>
+          </div>
+
           <div class="mb-menu-row" onclick="openWatchlistModal()">
             <div class="mb-m-left">
               <i class="fa-solid fa-bookmark"></i>
@@ -4137,6 +4156,72 @@
                                                                 সাইন-ইন করুন (Sign In) <i
                                                                   class="fa-solid fa-arrow-right"
                                                                   style="margin-left: 6px;"></i>
+                                                              </button>
+                                                            </div>
+                                                          </div>
+                                                        </div>
+
+                                                        <!-- EDIT PROFILE MODAL (PHOTO UPLOAD & NAME ONLY, EMAIL LOCKED) -->
+                                                        <div class="mb-fullscreen-page-overlay"
+                                                          id="editProfileModalOverlay"
+                                                          onclick="if(event.target===this) closeEditProfileModal()"
+                                                          style="display: none; z-index: 99999999 !important; position: fixed !important; inset: 0 !important; background: rgba(0,0,0,0.88); backdrop-filter: blur(10px);">
+                                                          <div class="mb-sheet-modal edit-profile-modal" id="editProfileModal"
+                                                            style="max-width: 430px;">
+                                                            <div class="sheet-handle"></div>
+                                                            <div class="sheet-header"
+                                                              style="text-align: center; justify-content: center; position: relative;">
+                                                              <h3 style="margin: 0; font-size: 18px; font-weight: 800; color: #fff;">
+                                                                প্রোফাইল এডিট করুন (Edit Profile)
+                                                              </h3>
+                                                              <button class="sheet-close-btn"
+                                                                onclick="closeEditProfileModal()"
+                                                                style="position: absolute; right: 16px; background: rgba(255,255,255,0.1); border: none; border-radius: 50%; width: 32px; height: 32px; color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center;">
+                                                                <i class="fa-solid fa-xmark"></i>
+                                                              </button>
+                                                            </div>
+                                                            <div class="sheet-content" style="padding: 16px 22px 26px;">
+                                                              <div class="ep-avatar-picker-wrap">
+                                                                <div class="ep-avatar-preview" onclick="document.getElementById('editProfileAvatarInput').click()">
+                                                                  <img id="epAvatarPreviewImg" src="" alt="Avatar" style="display: none;">
+                                                                  <span id="epAvatarPreviewIcon"><i class="fa-solid fa-user"></i></span>
+                                                                  <span class="ep-avatar-overlay"><i class="fa-solid fa-camera"></i></span>
+                                                                </div>
+                                                                <input type="file" id="editProfileAvatarInput" accept="image/*" style="display: none;" onchange="handleEditProfileAvatarChange(event)">
+                                                                <div class="ep-avatar-actions">
+                                                                  <button type="button" class="ep-upload-btn" onclick="document.getElementById('editProfileAvatarInput').click()">
+                                                                    <i class="fa-solid fa-image"></i> ছবি আপলোড করুন (Upload Photo)
+                                                                  </button>
+                                                                  <button type="button" id="epResetAvatarBtn" class="ep-reset-btn hidden" onclick="resetEditProfileAvatar()">
+                                                                    <i class="fa-solid fa-rotate-left"></i> রিসেট
+                                                                  </button>
+                                                                </div>
+                                                              </div>
+
+                                                              <div style="display: flex; flex-direction: column; gap: 14px; margin: 18px 0 20px; text-align: left;">
+                                                                <div>
+                                                                  <label style="font-size: 12px; font-weight: 700; color: #cbd5e1; margin-bottom: 6px; display: block;">
+                                                                    আপনার নাম (Display Name)
+                                                                  </label>
+                                                                  <input type="text" id="editProfileNameInput" maxlength="40" placeholder="আপনার নাম লিখুন..."
+                                                                    style="width: 100%; box-sizing: border-box; background: rgba(255,255,255,0.06); border: 1px solid rgba(0, 242, 254, 0.35); border-radius: 10px; padding: 12px 14px; color: #fff; font-size: 14px; outline: none;">
+                                                                </div>
+                                                                <div>
+                                                                  <label style="font-size: 12px; font-weight: 700; color: #94a3b8; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between;">
+                                                                    <span>ইমেইল (Email)</span>
+                                                                    <span style="font-size: 11px; color: #f59e0b; display: inline-flex; align-items: center; gap: 4px;"><i class="fa-solid fa-lock"></i> পরিবর্তনযোগ্য নয়</span>
+                                                                  </label>
+                                                                  <input type="email" id="editProfileEmailInput" readonly disabled
+                                                                    style="width: 100%; box-sizing: border-box; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 12px 14px; color: #94a3b8; font-size: 13.5px; cursor: not-allowed; opacity: 0.78; outline: none;">
+                                                                  <div style="font-size: 11px; color: #64748b; margin-top: 5px;">
+                                                                    নিরাপত্তার কারণে ইমেইল পরিবর্তন করা যাবে না। শুধু নাম এবং প্রোফাইল ছবি পরিবর্তন করতে পারবেন।
+                                                                  </div>
+                                                                </div>
+                                                              </div>
+
+                                                              <button type="button" id="btnSaveEditedProfile" onclick="saveEditedProfile()"
+                                                                style="width: 100%; padding: 13px; background: linear-gradient(135deg, #00f2fe 0%, #4facfe 100%); border: none; border-radius: 12px; color: #05131f; font-size: 15px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;">
+                                                                <i class="fa-solid fa-circle-check"></i> সেভ করুন (Save Changes)
                                                               </button>
                                                             </div>
                                                           </div>
