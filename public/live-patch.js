@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.0 - Lightweight TV Performance Mode + Instant Zero-Lag TV Remote Engine
+// FOBS TV Live OTA Patch v3.9.1 - Ultra-Fast TV Remote Engine & Zero-Trap Modal Detection
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.0';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.1';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -8,8 +8,8 @@
     if (typeof window.FALLBACK_BACKEND_URL === 'string' && /trycloudflare\.com/i.test(window.FALLBACK_BACKEND_URL)) {
       window.FALLBACK_BACKEND_URL = 'https://tv.mediascopeit.tech';
     }
-    if (window._fobsIsolatedPollVer === '3.9.0') return;
-    window._fobsIsolatedPollVer = '3.9.0';
+    if (window._fobsIsolatedPollVer === '3.9.1') return;
+    window._fobsIsolatedPollVer = '3.9.1';
 
     // Profile Edit Module for OTA v3.8.9 (Everyone can upload pic & change name; email stays locked)
     const resolveAvatar389 = (url) => {
@@ -489,7 +489,7 @@
 
     // One-time WebView localStorage cleanup + slim saveContentToCache override (prevents QuotaExceededError from rolling back OTA or wiping categories!)
     try {
-      ['fobs_content_cache', 'fobs_cst_map', 'fobs_cst_cache_bust'].forEach(k => {
+      ['fobs_content_cache', 'fobs_cst_map', 'fobs_cst_cache_bust', 'fobs_tv_content_cache_v80', 'fobs_tv_content_cache_v81', 'fobs_tv_content_cache_v82'].forEach(k => {
         try { localStorage.removeItem(k); } catch (_) {}
       });
       if (!window._fobsSlimCacheInstalled) {
@@ -1538,7 +1538,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.0';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.1';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -7032,18 +7032,23 @@
 })();
 
 // =============================================================================
-// Smart TV Remote (D-Pad) Navigation Engine v3.9.0 Live OTA Override
-// Zero-lag (<1ms) band-first spatial navigation + Lightweight GPU CSS for Android TV:
+// Smart TV Remote (D-Pad) Navigation Engine v3.9.1 Live OTA Override
+// Zero-lag (<1ms) band-first spatial navigation + accurate modal open checks + Lightweight TV CSS:
 // - Keeps _fobsTvNavEngineVer = '3.8.0' so baked tv-nav.js skips booting on reload
-// - Tears down legacy tv-nav.js listener if downloaded mid-session
-// - Zero document.body subtree MutationObserver storms
-// - O(1) Left/Right row stepping + Band-first Up/Down (95% fewer layout reads)
-// - Disables backdrop-filter blurs, continuous glow/pulse animations & box-shadow repaints on TV
+// - Tears down legacy tv-nav.js listener if downloaded mid-session (or reloads once cleanly on pre-3.8 APKs)
+// - Fixes closed .bottom-sheet-overlay offsetWidth>0 false positive that trapped all D-Pad keys in v3.9.0
+// - Fixes .app-header selector & allows Right/Left across full top bar to Search and Me
+// - Disables heavy box-shadow / transform / backdrop-filter repaints on Android TV GPUs
 // =============================================================================
 (function () {
   'use strict';
-  if (typeof window === 'undefined' || window._fobsTvNavPatchVer === '3.9.0') return;
-  window._fobsTvNavPatchVer = '3.9.0';
+  if (typeof window === 'undefined' || window._fobsTvNavPatchVer === '3.9.1') return;
+  const hadLegacyTvWithoutTeardown = Boolean(
+    typeof window.fobsTvNavSyncFocus === 'function' &&
+    typeof window._fobsTeardownLegacyTvNav !== 'function' &&
+    !window._fobsTvNavBootSkipped
+  );
+  window._fobsTvNavPatchVer = '3.9.1';
   window._fobsTvNavEngineVer = '3.8.0';
   window._fobsTvNavEngineReplaced = true;
   if (typeof window._fobsTeardownLegacyTvNav === 'function') {
@@ -7063,22 +7068,21 @@
     '#activityModalOverlay', '#watchlistModalOverlay', '#historyModalOverlay', '#creditsOverlay',
     '#downloadsOverlay', '#downloadFolderModal', '#communityOverlay', '#fobsAuthModal',
     '.ls-side-drawer.open', '.bottom-sheet-overlay.open', '.details-modal.open',
-    '.media-detail-overlay.open', '.mb-fullscreen-page-overlay'
+    '.media-detail-overlay.open', '.mb-fullscreen-page-overlay.open'
   ];
 
   const SINGLE_ROW_SELECTOR = [
-    '.desktop-nav-menu', '.hero-spotlight-actions', '.hero-actions', '.horizontal-scroll',
+    '.header-top-row', '.hero-spotlight-actions', '.hero-actions', '.hero-cards-track', '.horizontal-scroll',
     '.category-pills', '.episodes-scroll-row', '.action-strip', '.player-action-strip',
     '.ls-center-controls', '.ls-bottom-actions', '.ls-quick-pills', '.dl-quality-tabs',
-    '.dl-season-selector', '.fobs-dl-seasons-bar', '.fobs-ann-actions', '.mb-history-slider',
-    '.header-top-row'
+    '.dl-season-selector', '.fobs-dl-seasons-bar', '.fobs-ann-actions', '.mb-history-slider'
   ].join(', ');
 
   const ROW_CONTAINER_SELECTOR = SINGLE_ROW_SELECTOR + ', .ls-top-bar, .ls-top-actions, .fobs-ann-poll-opts, .fobs-dl-folder-grid, .fobs-dl-eps-list, .grid-3-col, .channels-grid';
 
   const BAND_CONTAINER_SELECTOR = [
-    '.main-header', '#runningNoticeBar', '.hero-spotlight-actions', '.hero-actions',
-    '.category-pills', '.content-section', '.mb-profile-header', '.mb-official-strip',
+    '.app-header', '.main-header', '#runningNoticeBar', '.hero-spotlight-actions', '.hero-actions',
+    '.hero-cards-track', '.category-pills', '.content-section', '.mb-profile-header', '.mb-official-strip',
     '.mb-history-section', '.mb-menu-group', '.mb-official-footer', '#meLogoutBtn',
     '.grid-3-col', '.channels-grid'
   ].join(', ');
@@ -7086,7 +7090,7 @@
   const FOCUSABLE_SELECTOR = [
     '.brand-logo', '.nav-tab-pill', '#searchInput', '.search-btn', '.nav-me-btn', '#headerUpdateBtn',
     '#runningNoticeBar', '.btn-hero-watch', '.btn-hero-list', '.btn-hero-info', '.category-pill',
-    '.media-card', '.hero-peek-card', '.live-channel-card', '.channel-card', '.genre-card',
+    '.media-card', '.hero-peek-card', '.live-channel-card', '.channel-card', '.genre-card', '.section-more',
     '.action-btn', '.nav-icon-btn', '.tv-nav-item', '.bottom-tab-item', '.player-nav-btn',
     '.player-header-action-btn', '.pt-mini-play-btn', '.pt-action-btn', '.ls-icon-btn',
     '.ls-header-action-btn', '.ls-lock-pill-btn', '.ls-center-btn', '.ls-mini-play-btn',
@@ -7146,6 +7150,7 @@
         backdrop-filter: none !important;
         -webkit-backdrop-filter: none !important;
       }
+      html.fobs-tv-mode .app-header,
       html.fobs-tv-mode .main-header {
         background: rgba(11, 13, 20, 0.96) !important;
       }
@@ -7172,18 +7177,33 @@
         animation: none !important;
       }
       .tv-focused,
-      .brand-logo.tv-focused,
-      .search-btn.tv-focused,
-      .fobs-dl-folder-card.tv-focused,
-      .dl-q-tab.tv-focused,
-      .dl-season-btn.tv-focused,
-      .dl-ep-item.tv-focused,
-      .fobs-dl-season-pill.tv-focused,
-      .fobs-dl-play-btn.tv-focused,
-      .fobs-dl-action-btn.tv-focused {
+      html.fobs-tv-mode .tv-focused,
+      html.fobs-tv-mode .media-card.tv-focused,
+      html.fobs-tv-mode .hero-peek-card.tv-focused,
+      html.fobs-tv-mode .live-channel-card.tv-focused,
+      html.fobs-tv-mode .channel-card.tv-focused,
+      html.fobs-tv-mode .nav-tab-pill.tv-focused,
+      html.fobs-tv-mode button.tv-focused,
+      html.fobs-tv-mode .btn-hero-watch.tv-focused,
+      html.fobs-tv-mode .btn-hero-list.tv-focused,
+      html.fobs-tv-mode .category-pill.tv-focused,
+      html.fobs-tv-mode .brand-logo.tv-focused,
+      html.fobs-tv-mode .search-btn.tv-focused,
+      html.fobs-tv-mode .mb-h-card.tv-focused,
+      html.fobs-tv-mode .mb-menu-row.tv-focused,
+      html.fobs-tv-mode .fobs-dl-folder-card.tv-focused,
+      html.fobs-tv-mode .dl-q-tab.tv-focused,
+      html.fobs-tv-mode .dl-season-btn.tv-focused,
+      html.fobs-tv-mode .dl-ep-item.tv-focused,
+      html.fobs-tv-mode .fobs-dl-season-pill.tv-focused,
+      html.fobs-tv-mode .fobs-dl-play-btn.tv-focused,
+      html.fobs-tv-mode .fobs-dl-action-btn.tv-focused,
+      html.fobs-tv-mode #lsProgressWrapper.tv-focused {
         outline: 3px solid #00f2fe !important;
         outline-offset: 2px !important;
         box-shadow: none !important;
+        transform: none !important;
+        transition: none !important;
       }
     `;
   }
@@ -7197,19 +7217,27 @@
     return el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0;
   }
 
-  function isStyleVisible(el) {
-    if (!isFastVisible(el)) return false;
-    const cs = window.getComputedStyle(el);
-    return cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0';
-  }
-
   function isOverlayOpenFast(el) {
     if (!el || !el.isConnected) return false;
     if (el.classList.contains('hidden')) return false;
-    if (el.style && (el.style.display === 'none' || el.style.visibility === 'hidden')) return false;
-    if (el.classList.contains('open') || (el.style && (el.style.display === 'flex' || el.style.display === 'block'))) {
-      return true;
+    if (el.style && (el.style.display === 'none' || el.style.visibility === 'hidden' || el.style.pointerEvents === 'none')) {
+      return false;
     }
+    const usesOpenClassOrInline =
+      el.classList.contains('bottom-sheet-overlay') ||
+      el.classList.contains('details-modal') ||
+      el.classList.contains('media-detail-overlay') ||
+      el.classList.contains('ls-side-drawer') ||
+      el.classList.contains('mb-fullscreen-page-overlay');
+    if (usesOpenClassOrInline) {
+      const hasOpenFlag = el.classList.contains('open') || (el.style && (el.style.display === 'flex' || el.style.display === 'block'));
+      if (!hasOpenFlag) return false;
+    }
+    try {
+      const cs = window.getComputedStyle(el);
+      if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || cs.pointerEvents === 'none') return false;
+      if (parseFloat(cs.opacity || '1') <= 0.02) return false;
+    } catch (_) {}
     return el.offsetWidth > 0 && el.offsetHeight > 0;
   }
 
@@ -7258,7 +7286,7 @@
     }
 
     const activeTabEl = document.querySelector('.tab-view.active') || document;
-    const headerEl = document.querySelector('.main-header');
+    const headerEl = document.querySelector('.app-header, .main-header');
     const noticeEl = document.getElementById('runningNoticeBar');
     const out = [];
     if (headerEl) out.push(...headerEl.querySelectorAll(FOCUSABLE_SELECTOR));
@@ -7280,18 +7308,17 @@
   function scrollElementIntoViewFast(el) {
     if (!el) return;
     try {
-      const row = el.closest('.horizontal-scroll, .episodes-scroll-row, .mb-history-slider, .dl-quality-tabs, .dl-season-selector, .category-pills, .fobs-dl-seasons-bar');
+      const row = el.closest('.horizontal-scroll, .episodes-scroll-row, .hero-cards-track, .mb-history-slider, .dl-quality-tabs, .dl-season-selector, .category-pills, .fobs-dl-seasons-bar');
       if (row) {
-        const elLeft = el.offsetLeft;
-        const elRight = elLeft + el.offsetWidth;
+        const rr = row.getBoundingClientRect();
+        const er = el.getBoundingClientRect();
         const pad = 42;
-        if (elLeft < row.scrollLeft + pad) {
-          row.scrollLeft = Math.max(0, elLeft - pad);
-        } else if (elRight > row.scrollLeft + row.clientWidth - pad) {
-          row.scrollLeft = Math.max(0, elRight - row.clientWidth + pad);
+        if (er.left < rr.left + pad) {
+          row.scrollLeft = Math.max(0, row.scrollLeft + (er.left - rr.left) - pad);
+        } else if (er.right > rr.right - pad) {
+          row.scrollLeft = Math.max(0, row.scrollLeft + (er.right - rr.right) + pad);
         }
         // Only vertically align the row container itself if out of viewport (skips full card layout!)
-        const rr = row.getBoundingClientRect();
         const vh = window.innerHeight || document.documentElement.clientHeight || 720;
         if (rr.top < 76) {
           window.scrollBy(0, rr.top - 96);
@@ -7407,11 +7434,11 @@
       if (curBand) {
         const activeRoot = document.querySelector('.tab-view.active') || document;
         const bands = [];
-        const hdr = document.querySelector('.main-header');
+        const hdr = document.querySelector('.app-header, .main-header');
         if (hdr && isFastVisible(hdr)) bands.push(hdr);
         const nBar = document.getElementById('runningNoticeBar');
         if (nBar && isFastVisible(nBar)) bands.push(nBar);
-        activeRoot.querySelectorAll('.hero-spotlight-actions, .hero-actions, .category-pills, .content-section, .mb-profile-header, .mb-official-strip, .mb-history-section, .mb-menu-group, .mb-official-footer, #meLogoutBtn').forEach(b => {
+        activeRoot.querySelectorAll('.hero-spotlight-actions, .hero-actions, .hero-cards-track, .category-pills, .content-section, .mb-profile-header, .mb-official-strip, .mb-history-section, .mb-menu-group, .mb-official-footer, #meLogoutBtn').forEach(b => {
           if (isFastVisible(b)) bands.push(b);
         });
         const curRect = currentFocused.getBoundingClientRect();
@@ -7759,29 +7786,108 @@
     }, 90);
   }
 
-  // Lightweight modal focus sync WITHOUT expensive document.body subtree MutationObserver!
-  try {
-    ['switchMainTab', 'openPlayerById', 'openLiveTvPlayer', 'closePlayer', 'openAnnouncementPopup', 'openSimpleLoginModal', 'openEditProfileModal', 'openDownloadsView', 'openSettingsModal', 'openMessagesModal'].forEach(fnName => {
-      if (typeof window[fnName] === 'function' && !window[fnName]._fobsTvSyncHook) {
-        const orig = window[fnName];
-        window[fnName] = function () {
-          const r = orig.apply(this, arguments);
-          setTimeout(syncModalFocusOnTv, 80);
-          return r;
-        };
-        window[fnName]._fobsTvSyncHook = true;
+  // Lightweight modal/tab focus sync WITHOUT expensive document.body subtree MutationObserver!
+  // Installed both now and after DOMContentLoaded because applyCachedLivePatch() executes inside app.js L610 before app.js globals exist.
+  const TV_SYNC_HOOK_FNS = [
+    'switchMainTab', 'openPlayerById', 'openLiveTvPlayer', 'closePlayer',
+    'showAnnouncementPopup', 'closeAnnouncementPopup',
+    'openSimpleLoginModal', 'closeSimpleLoginModal',
+    'openEditProfileModal', 'closeEditProfileModal',
+    'openDownloadsView', 'closeDownloadsView',
+    'openSettingsModal', 'closeSettingsModal',
+    'openMessagesModal', 'closeMessagesModal',
+    'openActivityModal', 'closeActivityModal',
+    'openWatchlistModal', 'closeWatchlistModal',
+    'openHistoryModal', 'closeHistoryModal',
+    'openSubtitleModal', 'closeSubtitleModal',
+    'openDetailsSheet', 'closeDetailsSheet',
+    'openQualitySheet', 'closeQualitySheet',
+    'openLanguageSheet', 'closeLanguageSheet',
+    'openSeasonSheet', 'closeSeasonSheet',
+    'openMediaRequestModal', 'closeMediaRequestModal',
+    'openFeedbackModal', 'closeFeedbackModal',
+    'openReportModal', 'closeReportModal',
+    'openAuthModal', 'closeAuthModal',
+    'openUpdateModal', 'showLegacyForcePopup'
+  ];
+
+  function installTvModalSyncHooks() {
+    try {
+      for (let i = 0; i < TV_SYNC_HOOK_FNS.length; i++) {
+        const fnName = TV_SYNC_HOOK_FNS[i];
+        const fn = window[fnName];
+        if (typeof fn === 'function' && !fn._fobsTvSyncHook) {
+          const wrapped = function () {
+            const r = fn.apply(this, arguments);
+            setTimeout(syncModalFocusOnTv, 80);
+            return r;
+          };
+          wrapped._fobsTvSyncHook = true;
+          window[fnName] = wrapped;
+        }
       }
-    });
-  } catch (_) {}
+    } catch (_) {}
+  }
+
+  function ensureInitialOrModalTvFocus() {
+    if (!isSmartTvEnv() && !isNavActive) return;
+    const topModal = getTopOpenModal();
+    if (topModal) {
+      if (!currentFocused || !topModal.contains(currentFocused) || !isFastVisible(currentFocused)) {
+        syncModalFocusOnTv();
+      }
+      return;
+    }
+    const items = getActiveFocusables();
+    if (items.length > 0 && (!currentFocused || !isFastVisible(currentFocused) || !items.includes(currentFocused))) {
+      setFocus(pickPreferredInitial(items));
+    }
+  }
+
+  installTvModalSyncHooks();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', installTvModalSyncHooks, { once: true });
+  }
+  setTimeout(installTvModalSyncHooks, 500);
+  setTimeout(installTvModalSyncHooks, 1800);
 
   if (isSmartTvEnv()) {
-    setTimeout(() => {
-      const items = getActiveFocusables();
-      if (items.length > 0 && (!currentFocused || !isFastVisible(currentFocused))) setFocus(pickPreferredInitial(items));
-    }, 800);
+    setTimeout(ensureInitialOrModalTvFocus, 800);
+    setTimeout(ensureInitialOrModalTvFocus, 2400);
   }
 
   window.addEventListener('keydown', handleKeyDown, true);
   window.fobsTvNavSyncFocus = syncModalFocusOnTv;
-  console.log('📡 Live OTA: Lightweight TV Remote Engine v3.9.0 Active');
+  window.fobsTvNavDebugState = () => ({
+    ver: '3.9.1',
+    isSmartTv: isSmartTvEnv(),
+    topModal: getTopOpenModal()?.id || null,
+    currentFocused: currentFocused ? (currentFocused.id || currentFocused.className) : null,
+    focusableCount: getActiveFocusables().length
+  });
+
+  // Safety upgrade path for older baked v3.3.4 APKs whose tv-nav.js lacks _fobsTeardownLegacyTvNav:
+  // wait once for OTA localStorage persistence then do a single clean reload so v3.9.1 runs BEFORE tv-nav.js!
+  if (hadLegacyTvWithoutTeardown && isSmartTvEnv()) {
+    let tries = 0;
+    const upgradeTimer = setInterval(() => {
+      tries++;
+      try {
+        const playerOpen = document.body.classList.contains('player-open') || document.body.classList.contains('is-fullscreen');
+        if (playerOpen || tries > 20) {
+          clearInterval(upgradeTimer);
+          return;
+        }
+        if (localStorage.getItem('fobs_live_patch_ver') === '3.9.1' && !sessionStorage.getItem('fobs_tv_ota_reloaded_391')) {
+          clearInterval(upgradeTimer);
+          sessionStorage.setItem('fobs_tv_ota_reloaded_391', '1');
+          window.location.reload();
+        }
+      } catch (_) {
+        clearInterval(upgradeTimer);
+      }
+    }, 500);
+  }
+
+  console.log('📡 Live OTA: Ultra-Fast TV Remote Engine v3.9.1 Active');
 })();
