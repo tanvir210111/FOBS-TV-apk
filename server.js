@@ -5839,7 +5839,18 @@ app.post('/api/admin/ongoing', adminService.authenticate, (req, res) => {
   try {
     const items = req.body.items || req.body.ids;
     const result = adminService.saveOngoingRankings(items);
-    _contentApiCache = { payload: null, etag: null, timestamp: 0 };
+    if (typeof invalidateContentApiCache === 'function') invalidateContentApiCache();
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/ongoing/complete', adminService.authenticate, (req, res) => {
+  try {
+    const ids = req.body.ids || (req.body.id ? [req.body.id] : []);
+    const result = adminService.completeOngoingItems(ids);
+    if (typeof invalidateContentApiCache === 'function') invalidateContentApiCache();
     res.json(result);
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

@@ -5711,6 +5711,91 @@ class AdminService {
   }
 
   /**
+   * Mark one or more Ongoing items as Completed and transfer them cleanly into their native Series/Movie category
+   */
+  completeOngoingItems(targetIds = []) {
+    const idList = (Array.isArray(targetIds) ? targetIds : [targetIds])
+      .map(x => String(x || '').trim())
+      .filter(Boolean);
+    if (idList.length === 0) return { success: false, error: 'At least one item ID is required' };
+    const idSet = new Set(idList);
+
+    const curRankings = this.getOngoingRankings();
+    const removedMetaMap = new Map();
+    const nextRankings = [];
+    for (const entry of curRankings) {
+      const eid = String(entry.id || entry).trim();
+      if (idSet.has(eid)) {
+        removedMetaMap.set(eid, entry);
+      } else {
+        nextRankings.push(entry);
+      }
+    }
+
+    const content = readContent();
+    const all = [...(content.series || []), ...(content.movies || [])];
+    const transferred = [];
+
+    const inferNativeCategory = (item, ogMeta) => {
+      const curCat = String(item.category || '').trim();
+      const curInd = String(item.industry || '').trim();
+      if (curCat && !/^ongoing$/i.test(curCat)) return { category: curCat, industry: curInd || curCat };
+      if (curInd && !/^ongoing$/i.test(curInd)) return { category: curInd, industry: curInd };
+      const hint = `${ogMeta?.badgeRight || ''} ${item.dubLanguage || ''} ${item.language || ''} ${item.title || ''} ${item.genre || ''}`.toLowerCase();
+      if (/anime/i.test(hint)) return { category: 'Anime', industry: 'Anime' };
+      if (/korean|kdrama|k-drama/i.test(hint)) return { category: 'Korean Drama', industry: 'Korean' };
+      if (/chinese|cdrama|c-drama/i.test(hint)) return { category: 'Chinese Drama', industry: 'Chinese' };
+      if (/japanese|jdrama|j-drama/i.test(hint)) return { category: 'Japanese Drama', industry: 'Japanese' };
+      if (/turkish/i.test(hint)) return { category: 'Turkish Drama', industry: 'Turkish' };
+      if (/bollywood/i.test(hint)) return { category: 'Bollywood', industry: 'Bollywood' };
+      if (/south/i.test(hint)) return { category: 'South Indian', industry: 'South Indian' };
+      if (/hindi/i.test(hint)) return { category: 'Hindi Dubbed', industry: 'Hindi Dubbed' };
+      return { category: 'Web Series', industry: 'Hollywood' };
+    };
+
+    for (const item of all) {
+      if (!item || !item.id) continue;
+      const sid = String(item.id).trim();
+      if (!idSet.has(sid)) continue;
+
+      const ogMeta = removedMetaMap.get(sid) || {};
+      const native = inferNativeCategory(item, ogMeta);
+      item.isOngoing = false;
+      item.status = 'Completed';
+      item.category = native.category;
+      item.industry = native.industry;
+
+      // Replace Ongoing/Complete badgeLeft with highest resolution badge
+      const curLeft = String(item.badgeLeft || '').trim();
+      if (!curLeft || /^(ongoing|complete|completed)$/i.test(curLeft)) {
+        item.badgeLeft = this.resolveHighestQualityBadge(item, null, '1080p FHD');
+      }
+      if (item.badgeBottom && /ongoing/i.test(String(item.badgeBottom))) {
+        delete item.badgeBottom;
+      }
+
+      transferred.push({
+        id: item.id,
+        title: item.title,
+        category: item.category,
+        industry: item.industry,
+        badgeLeft: item.badgeLeft
+      });
+    }
+
+    // Save updated ongoing rankings (removes completed items from ongoing.local.json, ongoing.json, ongoing.backup.json, MongoDB)
+    this.saveOngoingRankings(nextRankings);
+    writeContent(content);
+
+    return {
+      success: true,
+      transferredCount: transferred.length,
+      transferred,
+      remainingOngoingCount: nextRankings.length
+    };
+  }
+
+  /**
    * App Layout & Category Dynamic Configuration (Saved permanently in layout.local.json)
    */
   getHomeLayout() {

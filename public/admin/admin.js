@@ -7115,11 +7115,16 @@ function renderOngoingList() {
           </div>
         </td>
 
-        <!-- Column 6: Remove from Ongoing Only -->
+        <!-- Column 6: Complete & Transfer to Series Category + Remove -->
         <td style="text-align: center; vertical-align: middle;">
-          <button type="button" class="btn-action-icon delete" onclick="removeOngoingItem(${index})" title="Remove from Ongoing section only (series remains safe in catalog)" style="color: #ef4444; border-color: rgba(239, 68, 68, 0.4);">
-            <i class="fa-solid fa-trash-can"></i>
-          </button>
+          <div style="display: flex; gap: 6px; justify-content: center; align-items: center;">
+            <button type="button" class="btn-action-icon" onclick="completeOngoingItem(${index}, this)" title="কমপ্লিট করে নিজস্ব সিরিজ ক্যাটাগরিতে ট্রান্সফার করুন (${escapeHtml(category)})" style="width:auto; padding: 0 9px; height: 32px; gap: 4px; display: inline-flex; align-items: center; color: #34d399; border-color: rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.12); font-size: 11px; font-weight: 700;">
+              <i class="fa-solid fa-circle-check"></i> Complete
+            </button>
+            <button type="button" class="btn-action-icon delete" onclick="removeOngoingItem(${index})" title="Remove from Ongoing section only (series remains safe in catalog)" style="color: #ef4444; border-color: rgba(239, 68, 68, 0.4);">
+              <i class="fa-solid fa-trash-can"></i>
+            </button>
+          </div>
         </td>
       </tr>
     `;
@@ -7470,8 +7475,44 @@ window.closeAddOngoingModal = closeAddOngoingModal;
 window.setAddOngoingTypeFilter = setAddOngoingTypeFilter;
 window.filterAddOngoingModal = filterAddOngoingModal;
 window.renderAddOngoingModalList = renderAddOngoingModalList;
+async function completeOngoingItem(index, btnEl) {
+  const list = state.ongoingItems || [];
+  const entry = list[index];
+  if (!entry) return;
+  const sId = typeof entry === 'string' ? entry : entry.id;
+  const ref = findOngoingItem(sId);
+  const title = ref ? ref.title : sId;
+  const cat = ref ? (ref.category || ref.industry || 'Series') : 'Series';
+
+  const origHtml = btnEl ? btnEl.innerHTML : '';
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+  }
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/ongoing/complete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: sId })
+    });
+    const data = await res.json();
+    if (!data || !data.success) throw new Error(data?.error || 'Transfer failed');
+    state.ongoingItems.splice(index, 1);
+    renderOngoingList();
+    const tr = (data.transferred && data.transferred[0]) || {};
+    showToast(`✅ "${tr.title || title}" কমপ্লিট হয়ে "${tr.category || cat}" ক্যাটাগরিতে ট্রান্সফার হয়েছে!`, 'success', 4500);
+  } catch (err) {
+    showToast(`❌ Transfer failed: ${err.message}`, 'error');
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.innerHTML = origHtml;
+    }
+  }
+}
+
 window.moveOngoingItem = moveOngoingItem;
 window.removeOngoingItem = removeOngoingItem;
+window.completeOngoingItem = completeOngoingItem;
 window.addOngoingItem = addOngoingItem;
 window.searchOngoingCandidates = searchOngoingCandidates;
 window.updateOngoingBadgeValue = updateOngoingBadgeValue;
