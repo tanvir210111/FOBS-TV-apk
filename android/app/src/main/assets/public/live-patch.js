@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.11 - Rtally Dynamic Quality/Seek/4K/Download Fix + Resume-Without-Intro + Ultra-Light Rendering + Back-Exit Guard + Ads Pop Up
+// FOBS TV Live OTA Patch v3.9.12 - Admin Close on Ads Pop Up + Rtally Dynamic Quality/Seek/4K/Download Fix + Resume-Without-Intro + Ultra-Light Rendering
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.11';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.12';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -1538,7 +1538,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.11';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.12';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -8730,28 +8730,68 @@
     try { window.open(cfg.adUrl, '_blank'); } catch (_) { window.location.href = cfg.adUrl; }
   }
 
+  function isOwnerAdminUser() {
+    try {
+      const u = window.appState?.currentUser || window.currentUser || JSON.parse(localStorage.getItem('fobs_user') || 'null');
+      const email = String(u?.email || '').trim().toLowerCase();
+      return email === 'admin@gmail.com';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function dismissAdsPopupAsAdmin(cfg) {
+    const now = Date.now();
+    const popId = (cfg && cfg.id) || 'adpop_default';
+    try { sessionStorage.setItem('fobs_adspop_sess_' + popId, String(now)); } catch (_) {}
+    try { localStorage.setItem('fobs_adspop_loc_' + popId, String(now)); } catch (_) {}
+    window._fobsAdsPopupLocked = false;
+    const ov = document.getElementById('fobsAdsPopupOverlay');
+    if (ov) {
+      ov.classList.remove('open');
+      ov.style.display = 'none';
+    }
+    if (typeof window.fobsTvNavSyncFocus === 'function') setTimeout(window.fobsTvNavSyncFocus, 60);
+  }
+
   function showAdsPopupOverlay(cfg) {
     ensureAdsPopupStyles();
     installBackGuard();
 
+    const isAdmin = isOwnerAdminUser();
     let ov = document.getElementById('fobsAdsPopupOverlay');
     if (!ov) {
       ov = document.createElement('div');
       ov.id = 'fobsAdsPopupOverlay';
-      ov.onclick = function (e) {
-        if (e.target === ov && window._fobsAdsPopupLocked && typeof window.showToast === 'function') {
-          window.showToast('বিজ্ঞাপন লিংকে ক্লিক না করে এই পপআপ বন্ধ করা যাবে না!');
-        }
-      };
       document.body.appendChild(ov);
     }
+    ov.onclick = function (e) {
+      if (e.target === ov) {
+        if (isOwnerAdminUser()) {
+          dismissAdsPopupAsAdmin(cfg);
+          return;
+        }
+        if (window._fobsAdsPopupLocked && typeof window.showToast === 'function') {
+          window.showToast('বিজ্ঞাপন লিংকে ক্লিক না করে এই পপআপ বন্ধ করা যাবে না!');
+        }
+      }
+    };
 
     const imgHtml = cfg.imageUrl
       ? `<img id="fobsAdsPopupImg" class="fobs-adspop-img" src="${escHtml(cfg.imageUrl)}" alt="Ad Offer" onerror="this.style.display='none'">`
       : '';
 
+    const adminCloseTopBtn = isAdmin
+      ? `<button type="button" id="fobsAdsPopupAdminCloseX" aria-label="Close" title="Close (Admin Only)" tabindex="0" style="position:absolute; top:12px; right:12px; width:34px; height:34px; border-radius:50%; border:1px solid rgba(255,255,255,0.22); background:rgba(15,23,42,0.85); color:#f8fafc; font-size:16px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center;">&times;</button>`
+      : '';
+
+    const adminSkipBtn = isAdmin
+      ? `<button type="button" id="fobsAdsPopupAdminSkipBtn" tabindex="0" style="margin-top:10px; width:100%; padding:9px 14px; border-radius:10px; border:1px solid rgba(148,163,184,0.35); background:rgba(30,41,59,0.75); color:#cbd5e1; font-size:12.5px; font-weight:600; cursor:pointer;">✕ Close Popup (Admin Only)</button>`
+      : '';
+
     ov.innerHTML = `
-      <div class="fobs-adspop-card">
+      <div class="fobs-adspop-card" style="position:relative;">
+        ${adminCloseTopBtn}
         <div class="fobs-adspop-badge"><i class="fa-solid fa-bolt"></i> SPONSORED</div>
         ${imgHtml}
         <h3 class="fobs-adspop-title">${escHtml(cfg.title || 'Special Offer')}</h3>
@@ -8760,21 +8800,26 @@
           <i class="fa-solid fa-arrow-up-right-from-square"></i>
           <span>${escHtml(cfg.buttonText || 'Click & Continue')}</span>
         </button>
-        <div class="fobs-adspop-hint">লিংকে ক্লিক করলেই পপআপ বন্ধ হবে</div>
+        ${adminSkipBtn}
+        <div class="fobs-adspop-hint">${isAdmin ? 'Admin bypass active (admin@gmail.com)' : 'লিংকে ক্লিক করলেই পপআপ বন্ধ হবে'}</div>
       </div>
     `;
 
     const actionBtn = document.getElementById('fobsAdsPopupActionBtn');
     const imgEl = document.getElementById('fobsAdsPopupImg');
+    const adminCloseX = document.getElementById('fobsAdsPopupAdminCloseX');
+    const adminSkip = document.getElementById('fobsAdsPopupAdminSkipBtn');
     if (actionBtn) actionBtn.onclick = () => handleAdPopupClick(cfg);
     if (imgEl) imgEl.onclick = () => handleAdPopupClick(cfg);
+    if (adminCloseX) adminCloseX.onclick = () => dismissAdsPopupAsAdmin(cfg);
+    if (adminSkip) adminSkip.onclick = () => dismissAdsPopupAsAdmin(cfg);
 
-    window._fobsAdsPopupLocked = true;
+    window._fobsAdsPopupLocked = !isAdmin;
     ov.style.display = 'flex';
     ov.classList.add('open');
 
     if (typeof window.fobsTvNavSyncFocus === 'function') setTimeout(window.fobsTvNavSyncFocus, 70);
-    setTimeout(() => { try { actionBtn && actionBtn.focus(); } catch (_) {} }, 100);
+    setTimeout(() => { try { (isAdmin && adminSkip ? adminSkip : actionBtn)?.focus(); } catch (_) {} }, 100);
   }
 
   function evaluateAndShowAdsPopup() {
