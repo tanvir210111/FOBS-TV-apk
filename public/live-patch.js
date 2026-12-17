@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.4 - Visible 320x50 Banners + Click For Surprise Tracker + Fast TV Remote
+// FOBS TV Live OTA Patch v3.9.5 - Live TV Search & 2-Row Grid Banners + Visible 320x50 Banners + Surprise Tracker
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.4';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.5';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -8,8 +8,8 @@
     if (typeof window.FALLBACK_BACKEND_URL === 'string' && /trycloudflare\.com/i.test(window.FALLBACK_BACKEND_URL)) {
       window.FALLBACK_BACKEND_URL = 'https://tv.mediascopeit.tech';
     }
-    if (window._fobsIsolatedPollVer === '3.9.4') return;
-    window._fobsIsolatedPollVer = '3.9.4';
+    if (window._fobsIsolatedPollVer === '3.9.5') return;
+    window._fobsIsolatedPollVer = '3.9.5';
 
     // Profile Edit Module for OTA v3.8.9 (Everyone can upload pic & change name; email stays locked)
     const resolveAvatar389 = (url) => {
@@ -1538,7 +1538,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.4';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.5';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -7042,13 +7042,13 @@
 // =============================================================================
 (function () {
   'use strict';
-  if (typeof window === 'undefined' || window._fobsTvNavPatchVer === '3.9.4') return;
+  if (typeof window === 'undefined' || window._fobsTvNavPatchVer === '3.9.5') return;
   const hadLegacyTvWithoutTeardown = Boolean(
     typeof window.fobsTvNavSyncFocus === 'function' &&
     typeof window._fobsTeardownLegacyTvNav !== 'function' &&
     !window._fobsTvNavBootSkipped
   );
-  window._fobsTvNavPatchVer = '3.9.4';
+  window._fobsTvNavPatchVer = '3.9.5';
   window._fobsTvNavEngineVer = '3.8.0';
   window._fobsTvNavEngineReplaced = true;
   if (typeof window._fobsTeardownLegacyTvNav === 'function') {
@@ -7400,7 +7400,7 @@
 
     // Band-First Fast Path for Up/Down on main screens (measures ~10 section bands instead of 250+ cards!)
     if ((direction === 'up' || direction === 'down') && !topModal && !isPlayerActive && currentFocused && currentFocused.isConnected) {
-      const gridContainer = currentFocused.closest('.grid-3-col, .channels-grid, .fobs-dl-folder-grid');
+      const gridContainer = currentFocused.closest('.grid-3-col, .channels-grid, .live-tv-grid, .fobs-dl-folder-grid');
       if (gridContainer) {
         const gridItems = Array.from(gridContainer.querySelectorAll(FOCUSABLE_SELECTOR)).filter(isFastVisible);
         const gIdx = gridItems.indexOf(currentFocused);
@@ -7859,7 +7859,7 @@
   window.addEventListener('keydown', handleKeyDown, true);
   window.fobsTvNavSyncFocus = syncModalFocusOnTv;
   window.fobsTvNavDebugState = () => ({
-    ver: '3.9.4',
+    ver: '3.9.5',
     isSmartTv: isSmartTvEnv(),
     topModal: getTopOpenModal()?.id || null,
     currentFocused: currentFocused ? (currentFocused.id || currentFocused.className) : null,
@@ -7867,7 +7867,7 @@
   });
 
   // Safety upgrade path for older baked v3.3.4 APKs whose tv-nav.js lacks _fobsTeardownLegacyTvNav:
-  // wait once for OTA localStorage persistence then do a single clean reload so v3.9.4 runs BEFORE tv-nav.js!
+  // wait once for OTA localStorage persistence then do a single clean reload so v3.9.5 runs BEFORE tv-nav.js!
   if (hadLegacyTvWithoutTeardown && isSmartTvEnv()) {
     let tries = 0;
     const upgradeTimer = setInterval(() => {
@@ -7878,9 +7878,9 @@
           clearInterval(upgradeTimer);
           return;
         }
-        if (localStorage.getItem('fobs_live_patch_ver') === '3.9.4' && !sessionStorage.getItem('fobs_tv_ota_reloaded_394')) {
+        if (localStorage.getItem('fobs_live_patch_ver') === '3.9.5' && !sessionStorage.getItem('fobs_tv_ota_reloaded_395')) {
           clearInterval(upgradeTimer);
-          sessionStorage.setItem('fobs_tv_ota_reloaded_394', '1');
+          sessionStorage.setItem('fobs_tv_ota_reloaded_395', '1');
           window.location.reload();
         }
       } catch (_) {
@@ -7889,16 +7889,16 @@
     }, 500);
   }
 
-  console.log('📡 Live OTA: Ultra-Fast TV Remote Engine v3.9.4 Active');
+  console.log('📡 Live OTA: Ultra-Fast TV Remote Engine v3.9.5 Active');
 })();
 
 // =============================================================================
-// Adsterra 320x50 Banner Manager + Surprise Smartlink Tracker (v3.9.4)
+// Adsterra 320x50 Banner Manager + Surprise Smartlink Tracker (v3.9.5)
 // =============================================================================
 (function () {
   'use strict';
-  if (typeof window === 'undefined' || window._fobsAdBannerMgrVer === '3.9.4') return;
-  window._fobsAdBannerMgrVer = '3.9.4';
+  if (typeof window === 'undefined' || window._fobsAdBannerMgrVer === '3.9.5') return;
+  window._fobsAdBannerMgrVer = '3.9.5';
 
   const AD_KEY = 'b166618996913bdd6d17e457e3869643';
   const AD_SRC = 'https://bancadeltempoidea.org/22/' + AD_KEY;
@@ -7935,6 +7935,8 @@
       .fobs-ad-player-banner { margin: 8px auto 10px !important; }
       .fobs-ad-me-history-banner { margin: 10px auto 12px !important; }
       .fobs-ad-me-bottom-banner { margin: 14px auto 10px !important; }
+      .fobs-ad-livetv-search-banner { margin: 4px auto 12px !important; }
+      .fobs-ad-livetv-grid-banner { grid-column: 1 / -1 !important; margin: 4px auto 6px !important; }
       .fobs-ad-banner-slot .fobs-banner-frame,
       .fobs-ad-banner-slot iframe {
         display: block !important;
@@ -7997,7 +7999,8 @@
     if (
       slot.id === 'fobsAdPlayerBanner' ||
       slot.id === 'fobsAdMeHistoryBanner' ||
-      slot.id === 'fobsAdMeBottomBanner'
+      slot.id === 'fobsAdMeBottomBanner' ||
+      slot.id === 'fobsAdLiveTvSearchBanner'
     ) {
       mountIframe(slot);
       return;
@@ -8075,6 +8078,74 @@
       }
       observeOrMount(bSlot);
     }
+
+    // 4. Live TV Search Banner: right below .livetv-search-box inside #livetvView
+    const ltvSearch = document.querySelector('#livetvView .livetv-search-box');
+    if (ltvSearch && ltvSearch.parentNode) {
+      let lsSlot = document.getElementById('fobsAdLiveTvSearchBanner');
+      if (!lsSlot) {
+        lsSlot = document.createElement('div');
+        lsSlot.id = 'fobsAdLiveTvSearchBanner';
+        lsSlot.className = 'fobs-ad-banner-slot fobs-ad-livetv-search-banner';
+        lsSlot.dataset.adSlot = 'livetv-search';
+      }
+      if (ltvSearch.nextElementSibling !== lsSlot) {
+        ltvSearch.parentNode.insertBefore(lsSlot, ltvSearch.nextSibling);
+      }
+      observeOrMount(lsSlot);
+    }
+  }
+
+  function syncLiveTvGridBanners() {
+    const view = document.getElementById('livetvView');
+    const grid = document.getElementById('liveTvGrid');
+    if (!view || !grid) return;
+
+    const cards = Array.from(grid.children).filter(el => el.classList && el.classList.contains('live-channel-card'));
+    let cols = 2;
+    if (view.classList.contains('active')) {
+      try {
+        const gtc = window.getComputedStyle(grid).gridTemplateColumns || '';
+        const tracks = gtc.trim().split(/\s+/).filter(t => t && t !== 'none');
+        if (tracks.length >= 2) cols = tracks.length;
+        else if (window.innerWidth >= 900) cols = 4;
+      } catch (_) {}
+    } else if (window.innerWidth >= 900) {
+      cols = 4;
+    }
+    const step = cols * 2; // Every 2 rows (4 channels on 2-col mobile!)
+
+    const keepAfter = new Set();
+    for (let i = 0; i < cards.length; i++) {
+      if ((i + 1) % step === 0) {
+        keepAfter.add(cards[i]);
+      }
+    }
+
+    Array.from(grid.querySelectorAll(':scope > .fobs-ad-livetv-grid-banner')).forEach(existing => {
+      const prev = existing.previousElementSibling;
+      if (!prev || !keepAfter.has(prev)) {
+        if (io) { try { io.unobserve(existing); } catch (_) {} }
+        existing.remove();
+      }
+    });
+
+    let pairIdx = 0;
+    cards.forEach((card) => {
+      if (!keepAfter.has(card)) return;
+      pairIdx++;
+      let slot = card.nextElementSibling;
+      if (!slot || !slot.classList.contains('fobs-ad-livetv-grid-banner')) {
+        slot = document.createElement('div');
+        slot.className = 'fobs-ad-banner-slot fobs-ad-livetv-grid-banner';
+        slot.style.gridColumn = '1 / -1';
+        slot.dataset.adSlot = 'livetv-row-' + pairIdx;
+        grid.insertBefore(slot, card.nextSibling);
+      }
+      if (view.classList.contains('active')) {
+        observeOrMount(slot);
+      }
+    });
   }
 
   function isSectionVisiblePopulated(sec) {
@@ -8131,6 +8202,7 @@
     ensureSurpriseButton();
     ensureFixedSlotsExist();
     ['homeView', 'movieView', 'seriesView', 'animeView'].forEach(syncCategoryBannersInView);
+    syncLiveTvGridBanners();
   }
 
   const SURPRISE_SMARTLINK_URL = 'https://directyp.org/4/bc32ceff69b3a3b1fae3e592761b7489';
@@ -8202,11 +8274,17 @@
   }
 
   function installAdHooks() {
-    ['switchMainTab', 'openPlayerById', 'openPlayer', 'renderAllViews', 'renderHomeFeeds', 'renderAllMovies', 'renderAllSeries', 'renderAllAnime', 'renderDynamicMovieSections', 'renderDynamicSeriesSections'].forEach(fnName => {
+    ['switchMainTab', 'openPlayerById', 'openPlayer', 'renderAllViews', 'renderHomeFeeds', 'renderAllMovies', 'renderAllSeries', 'renderAllAnime', 'renderDynamicMovieSections', 'renderDynamicSeriesSections', 'renderLiveTv', 'filterLiveTvCategory', 'handleLiveTvSearch', 'loadMoreLiveTvChannels'].forEach(fnName => {
       const fn = window[fnName];
       if (typeof fn === 'function' && !fn._fobsAdHooked) {
         const wrapped = function () {
           const r = fn.apply(this, arguments);
+          if (fnName === 'switchMainTab' && arguments[0] === 'livetv') {
+            const g = document.getElementById('liveTvGrid');
+            if (g && !g.querySelector('.live-channel-card') && typeof window.renderLiveTv === 'function') {
+              try { window.renderLiveTv(); } catch (_) {}
+            }
+          }
           scheduleAdSync(120);
           return r;
         };
@@ -8238,5 +8316,5 @@
   };
   window.addEventListener('scroll', onAdScroll, { passive: true, capture: true });
   window.fobsSyncAdBanners = syncAllAdBanners;
-  console.log('📢 Live OTA: Adsterra 320x50 Banner Manager v3.9.4 Active');
+  console.log('📢 Live OTA: Adsterra 320x50 Banner Manager v3.9.5 Active');
 })();

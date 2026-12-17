@@ -13601,6 +13601,15 @@ html.fobs-tv-mode .mb-history-header.tv-focused {
   margin: 14px auto 10px;
 }
 
+.fobs-ad-livetv-search-banner {
+  margin: 4px auto 12px;
+}
+
+.fobs-ad-livetv-grid-banner {
+  grid-column: 1 / -1 !important;
+  margin: 4px auto 6px !important;
+}
+
 .fobs-ad-banner-slot .fobs-banner-frame,
 .fobs-ad-banner-slot iframe {
   display: block !important;

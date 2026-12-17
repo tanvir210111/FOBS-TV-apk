@@ -4836,6 +4836,10 @@ function switchMainTab(tabName) {
       applyAnimeHeroSlide(currentAnimeHeroIndex, false);
       startAnimeHeroAutoSlide();
     }, 50);
+  } else if (tabName === 'livetv') {
+    setTimeout(() => {
+      if (typeof renderLiveTv === 'function') renderLiveTv();
+    }, 20);
   } else if (tabName === 'me') {
     if (typeof updateAuthUI === 'function') updateAuthUI();
     if (typeof renderMeHistorySlider === 'function') renderMeHistorySlider();
