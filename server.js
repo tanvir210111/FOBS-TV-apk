@@ -1567,13 +1567,15 @@ app.get('/api/content', async (req, res) => {
 
     const isLite = req.query.lite === '1' || req.query.lite === 'true';
 
-    // Lightning-fast RAM cache check (60s TTL, synced across PM2 workers by file mtime every 1.5s)
+    // Lightning-fast RAM cache check (60s TTL, synced across PM2 workers by content + curated_trending file mtime every 1.5s)
     const nowCheck = Date.now();
     if (!_contentApiCache._lastMtimeProbe || (nowCheck - _contentApiCache._lastMtimeProbe > 1500)) {
       _contentApiCache._lastMtimeProbe = nowCheck;
-      const diskMtime = typeof adminService.getContentFileMtimeMs === 'function' ? adminService.getContentFileMtimeMs() : 0;
-      if (_contentApiCache.diskMtime && diskMtime && diskMtime !== _contentApiCache.diskMtime) {
-        _contentApiCache = { payload: null, etag: null, timestamp: 0, diskMtime };
+      const cMtime = typeof adminService.getContentFileMtimeMs === 'function' ? adminService.getContentFileMtimeMs() : 0;
+      const tMtime = typeof adminService.getCuratedFileMtimeMs === 'function' ? adminService.getCuratedFileMtimeMs() : 0;
+      const combinedMtime = `${cMtime}:${tMtime}`;
+      if (_contentApiCache.diskMtime && combinedMtime !== '0:0' && combinedMtime !== _contentApiCache.diskMtime) {
+        _contentApiCache = { payload: null, etag: null, timestamp: 0, diskMtime: combinedMtime };
       }
     }
     const activeCache = isLite ? (_contentApiCache.lite || {}) : _contentApiCache;
@@ -1790,12 +1792,14 @@ app.get('/api/content', async (req, res) => {
       gzipBuffer = zlib.gzipSync(Buffer.from(jsonString, 'utf8'), { level: 6 });
     } catch (_) { }
 
+    const cMtimeEnd = typeof adminService.getContentFileMtimeMs === 'function' ? adminService.getContentFileMtimeMs() : 0;
+    const tMtimeEnd = typeof adminService.getCuratedFileMtimeMs === 'function' ? adminService.getCuratedFileMtimeMs() : 0;
     _contentApiCache = {
       payload: jsonString,
       gzipBuffer: gzipBuffer,
       etag: `"${hash}"`,
       timestamp: Date.now(),
-      diskMtime: typeof adminService.getContentFileMtimeMs === 'function' ? adminService.getContentFileMtimeMs() : 0,
+      diskMtime: `${cMtimeEnd}:${tMtimeEnd}`,
       lite: _contentApiCache.lite || null
     };
 

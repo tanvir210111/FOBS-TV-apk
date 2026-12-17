@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.8.6 - Backend/App Stability + Slim Cache + No Mid-Playback Restart + Admin Reply Cycle
+// FOBS TV Live OTA Patch v3.8.7 - Trending Curator Exact Order & Dual-Audio Ranking + Stability
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.8.6';
+  window.FOBS_LIVE_PATCH_VERSION = '3.8.7';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -8,8 +8,81 @@
     if (typeof window.FALLBACK_BACKEND_URL === 'string' && /trycloudflare\.com/i.test(window.FALLBACK_BACKEND_URL)) {
       window.FALLBACK_BACKEND_URL = 'https://tv.mediascopeit.tech';
     }
-    if (window._fobsIsolatedPollVer === '3.8.6') return;
-    window._fobsIsolatedPollVer = '3.8.6';
+    if (window._fobsIsolatedPollVer === '3.8.7') return;
+    window._fobsIsolatedPollVer = '3.8.7';
+
+    // Exact Curated Trending order override (never drop 2nd audio variant or overwrite movie-first home rankings!)
+    const installTrendingOrderFix = () => {
+      const _origCurated = window.getCuratedItems;
+      if (typeof _origCurated !== 'function' || _origCurated._fobsCurated387) return;
+      const fixedGetCuratedItems = function (category, limit) {
+        const c = window.appState?.content;
+        if (!c) return [];
+        const allMedia = [...(c.movies || []), ...(c.series || [])];
+        const mediaMap = new Map();
+        allMedia.forEach(m => {
+          if (m.id) mediaMap.set(String(m.id), m);
+          if (m.subjectId) mediaMap.set(String(m.subjectId), m);
+          const clean = String(m.id || '').replace(/^mb-[ms]-/, '');
+          if (clean) mediaMap.set(clean, m);
+        });
+
+        let ids = (c.curatedTrending && Array.isArray(c.curatedTrending[category]))
+          ? c.curatedTrending[category]
+          : [];
+        if (category === 'home' && (!ids || ids.length === 0)) {
+          const mIds = (c.curatedTrending && Array.isArray(c.curatedTrending.movies)) ? c.curatedTrending.movies : [];
+          const sIds = (c.curatedTrending && Array.isArray(c.curatedTrending.series)) ? c.curatedTrending.series : [];
+          const weaved = [];
+          const maxL = Math.max(sIds.length, mIds.length);
+          for (let i = 0; i < maxL; i++) {
+            if (i < sIds.length) weaved.push(sIds[i]);
+            if (i < mIds.length) weaved.push(mIds[i]);
+          }
+          if (weaved.length > 0) ids = weaved;
+        }
+
+        const list = [];
+        const seen = new Set();
+        for (const id of ids) {
+          const sId = String(id).trim();
+          if (sId.includes('1789038705722774000') || sId === 'mb-m-4068249679832695632') continue;
+          const clean = sId.replace(/^mb-[ms]-/, '');
+          const found = mediaMap.get(sId) || mediaMap.get(clean);
+          if (found && !seen.has(found.id)) {
+            seen.add(found.id);
+            list.push(found);
+          }
+        }
+        let result = list;
+        if (result.length === 0 && typeof _origCurated === 'function') {
+          return _origCurated.apply(this, arguments);
+        }
+        return typeof limit === 'number' ? result.slice(0, limit) : result;
+      };
+      fixedGetCuratedItems._fobsCurated387 = true;
+      window.getCuratedItems = fixedGetCuratedItems;
+    };
+    installTrendingOrderFix();
+    setTimeout(installTrendingOrderFix, 200);
+    setTimeout(installTrendingOrderFix, 1000);
+    setTimeout(() => {
+      try {
+        const base = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
+        fetch(`${base}/api/trending-curator?_t=${Date.now()}`, { cache: 'no-store' })
+          .then(r => (r && r.ok ? r.json() : null))
+          .then(d => {
+            if (d && d.success && d.data && window.appState?.content) {
+              window.appState.content.curatedTrending = d.data;
+              if (typeof window.renderHomeFeeds === 'function') window.renderHomeFeeds();
+              if (typeof window.renderAllMovies === 'function') window.renderAllMovies();
+              if (typeof window.renderAllSeries === 'function') window.renderAllSeries();
+              if (typeof window.renderAllAnime === 'function') window.renderAllAnime();
+            }
+          })
+          .catch(() => {});
+      } catch (_) {}
+    }, 1800);
 
     // One-time WebView localStorage cleanup + slim saveContentToCache override (prevents QuotaExceededError from rolling back OTA or wiping categories!)
     try {
@@ -1003,7 +1076,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.8.6';
+  window.FOBS_LIVE_PATCH_VERSION = '3.8.7';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');

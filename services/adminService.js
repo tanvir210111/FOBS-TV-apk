@@ -5204,6 +5204,16 @@ class AdminService {
   /**
    * Top 30 Curated Trending & Ranking System
    */
+  getCuratedFileMtimeMs() {
+    try {
+      const localCuratorFile = path.join(__dirname, '..', 'data', 'curated_trending.local.json');
+      const curatorFile = path.join(__dirname, '..', 'data', 'curated_trending.json');
+      const target = fs.existsSync(localCuratorFile) ? localCuratorFile : curatorFile;
+      if (fs.existsSync(target)) return fs.statSync(target).mtimeMs;
+    } catch (_) {}
+    return 0;
+  }
+
   getCuratedTrending() {
     const localCuratorFile = path.join(__dirname, '..', 'data', 'curated_trending.local.json');
     const curatorFile = path.join(__dirname, '..', 'data', 'curated_trending.json');
@@ -5259,9 +5269,9 @@ class AdminService {
     const series = Array.isArray(rankings.series) ? rankings.series.slice(0, 30) : [];
     const anime = Array.isArray(rankings.anime) ? rankings.anime.slice(0, 30) : [];
 
-    // Synthesize or sanitize home list
+    // Only weave series+movies automatically when home list is completely empty
     let home = Array.isArray(rankings.home) ? rankings.home.filter(id => id !== 'mb-m-4068249679832695632') : [];
-    if (home.length === 0 || home.every(id => String(id).startsWith('mb-m-'))) {
+    if (home.length === 0) {
       // Auto-weave top series and top movies so both appear prominently on Home Screen!
       const weaved = [];
       const seen = new Set();
