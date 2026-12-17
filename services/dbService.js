@@ -1203,6 +1203,125 @@ async function getSurpriseClicks(limit = 500) {
   };
 }
 
+const ADS_POPUP_FILE = path.join(__dirname, '..', 'data', 'ads_popup.local.json');
+const ADS_POPUP_CLICKS_FILE = path.join(__dirname, '..', 'data', 'ads_popup_clicks.local.json');
+const AdsPopupClickSchema = new mongoose.Schema({
+  popupId: { type: String, index: true },
+  userId: { type: String, index: true },
+  userName: { type: String, default: 'Guest Viewer' },
+  userEmail: { type: String, default: '' },
+  device: { type: String, default: 'App' },
+  ip: { type: String, default: '' },
+  clickedAt: { type: Date, default: Date.now, index: true }
+}, { strict: false, versionKey: false });
+let AdsPopupClick = null;
+
+async function getAdsPopupConfig(force = false) {
+  let cfg = null;
+  if (isMongoConnected && AppConfig) {
+    cfg = await getAppConfigMongo('ads_popup_config').catch(() => null);
+  }
+  if (!cfg) {
+    try {
+      if (fs.existsSync(ADS_POPUP_FILE)) {
+        cfg = JSON.parse(fs.readFileSync(ADS_POPUP_FILE, 'utf8') || 'null');
+      }
+    } catch (_) {}
+  }
+  if (!cfg || typeof cfg !== 'object') {
+    cfg = {
+      id: 'adpop_default',
+      isActive: false,
+      title: 'Special Surprise Offer',
+      message: 'অ্যাপ ব্যবহার চালিয়ে যেতে নিচের বাটনে ক্লিক করে ভিজিট করুন।',
+      imageUrl: '',
+      buttonText: 'Click & Continue',
+      adUrl: '',
+      cooldownMinutes: 20,
+      showOnEveryLaunch: true,
+      updatedAt: null
+    };
+  }
+  return cfg;
+}
+
+async function saveAdsPopupConfig(input = {}) {
+  const prev = await getAdsPopupConfig();
+  const next = {
+    id: input.regenerateId ? ('adpop_' + Date.now()) : (prev.id || ('adpop_' + Date.now())),
+    isActive: Boolean(input.isActive),
+    title: String(input.title || 'Special Offer').trim().slice(0, 140),
+    message: String(input.message || '').trim().slice(0, 600),
+    imageUrl: String(input.imageUrl || '').trim().slice(0, 600),
+    buttonText: String(input.buttonText || 'Click & Continue').trim().slice(0, 80),
+    adUrl: String(input.adUrl || '').trim().slice(0, 800),
+    cooldownMinutes: Math.min(Math.max(parseInt(input.cooldownMinutes, 10) || 20, 1), 1440),
+    showOnEveryLaunch: input.showOnEveryLaunch !== false,
+    updatedAt: new Date().toISOString()
+  };
+  await saveAppConfigMongo('ads_popup_config', next);
+  try {
+    fs.writeFileSync(ADS_POPUP_FILE, JSON.stringify(next, null, 2), 'utf8');
+  } catch (_) {}
+  return next;
+}
+
+async function recordAdsPopupClick(entry = {}) {
+  const doc = {
+    popupId: String(entry.popupId || 'adpop_default').slice(0, 100),
+    userId: String(entry.userId || 'guest').slice(0, 120),
+    userName: String(entry.userName || 'Guest Viewer').slice(0, 120),
+    userEmail: String(entry.userEmail || '').slice(0, 160),
+    device: String(entry.device || 'App').slice(0, 80),
+    ip: String(entry.ip || '').slice(0, 80),
+    clickedAt: new Date()
+  };
+  if (isMongoConnected) {
+    try {
+      if (!AdsPopupClick) AdsPopupClick = mongoose.models.AdsPopupClick || mongoose.model('AdsPopupClick', AdsPopupClickSchema);
+      await AdsPopupClick.create(doc);
+    } catch (e) {
+      console.warn('[dbService] recordAdsPopupClick mongo error:', e.message);
+    }
+  }
+  try {
+    let arr = [];
+    if (fs.existsSync(ADS_POPUP_CLICKS_FILE)) {
+      arr = JSON.parse(fs.readFileSync(ADS_POPUP_CLICKS_FILE, 'utf8') || '[]');
+      if (!Array.isArray(arr)) arr = [];
+    }
+    arr.unshift(doc);
+    if (arr.length > 500) arr = arr.slice(0, 500);
+    fs.writeFileSync(ADS_POPUP_CLICKS_FILE, JSON.stringify(arr, null, 2), 'utf8');
+  } catch (_) {}
+  return doc;
+}
+
+async function getAdsPopupStats(limit = 200) {
+  let clicks = [];
+  if (isMongoConnected) {
+    try {
+      if (!AdsPopupClick) AdsPopupClick = mongoose.models.AdsPopupClick || mongoose.model('AdsPopupClick', AdsPopupClickSchema);
+      clicks = await AdsPopupClick.find({}, { _id: 0 }).sort({ clickedAt: -1 }).limit(limit).lean();
+    } catch (_) {}
+  }
+  if (!clicks || clicks.length === 0) {
+    try {
+      if (fs.existsSync(ADS_POPUP_CLICKS_FILE)) {
+        const raw = JSON.parse(fs.readFileSync(ADS_POPUP_CLICKS_FILE, 'utf8') || '[]');
+        if (Array.isArray(raw)) clicks = raw.slice(0, limit);
+      }
+    } catch (_) {}
+  }
+  const startOfDay = new Date().setHours(0, 0, 0, 0);
+  let todayClicks = 0;
+  for (const c of clicks) {
+    const t = new Date(c.clickedAt).getTime();
+    if (Number.isFinite(t) && t >= startOfDay) todayClicks++;
+  }
+  return { totalClicks: clicks.length, todayClicks, clicks };
+}
+
 async function hydrateAppConfigsFromMongo() {
   try {
     const blocked = await getAppConfigMongo('blocked_entities');
@@ -3086,6 +3205,10 @@ module.exports = {
   getAppConfigMongo,
   recordSurpriseClick,
   getSurpriseClicks,
+  getAdsPopupConfig,
+  saveAdsPopupConfig,
+  recordAdsPopupClick,
+  getAdsPopupStats,
   presenceEmitter,
   userPresenceMap,
   isMongoConnected: () => isMongoConnected,

@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.6 - Rtally Stream/Download Bridge + Live TV Banners + Surprise Tracker
+// FOBS TV Live OTA Patch v3.9.7 - Click-to-Close Ads Pop Up (20m Repeat) + Rtally + Banners + Fast TV Remote
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.6';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.7';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -8,8 +8,8 @@
     if (typeof window.FALLBACK_BACKEND_URL === 'string' && /trycloudflare\.com/i.test(window.FALLBACK_BACKEND_URL)) {
       window.FALLBACK_BACKEND_URL = 'https://tv.mediascopeit.tech';
     }
-    if (window._fobsIsolatedPollVer === '3.9.6') return;
-    window._fobsIsolatedPollVer = '3.9.6';
+    if (window._fobsIsolatedPollVer === '3.9.7') return;
+    window._fobsIsolatedPollVer = '3.9.7';
 
     // Profile Edit Module for OTA v3.8.9 (Everyone can upload pic & change name; email stays locked)
     const resolveAvatar389 = (url) => {
@@ -1538,7 +1538,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.6';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.7';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -7042,13 +7042,13 @@
 // =============================================================================
 (function () {
   'use strict';
-  if (typeof window === 'undefined' || window._fobsTvNavPatchVer === '3.9.6') return;
+  if (typeof window === 'undefined' || window._fobsTvNavPatchVer === '3.9.7') return;
   const hadLegacyTvWithoutTeardown = Boolean(
     typeof window.fobsTvNavSyncFocus === 'function' &&
     typeof window._fobsTeardownLegacyTvNav !== 'function' &&
     !window._fobsTvNavBootSkipped
   );
-  window._fobsTvNavPatchVer = '3.9.6';
+  window._fobsTvNavPatchVer = '3.9.7';
   window._fobsTvNavEngineVer = '3.8.0';
   window._fobsTvNavEngineReplaced = true;
   if (typeof window._fobsTeardownLegacyTvNav === 'function') {
@@ -7060,7 +7060,7 @@
   let lastRepeatNavTs = 0;
 
   const MODAL_SELECTORS = [
-    '#editProfileModalOverlay', '#simpleLoginModalOverlay', '#fobsNoticeReplyPopupOverlay', '#fobsUserReplyPopupOverlay', '#announcementPopupOverlay',
+    '#fobsAdsPopupOverlay', '#editProfileModalOverlay', '#simpleLoginModalOverlay', '#fobsNoticeReplyPopupOverlay', '#fobsUserReplyPopupOverlay', '#announcementPopupOverlay',
     '#runningNoticeDetailModal', '#appUpdateModal', '#subtitleModal', '#reportModalOverlay',
     '#languageSheetOverlay', '#seasonSheetOverlay', '#qualitySheetOverlay', '#downloadOptionsModal',
     '#comingSoonBookingModal', '#trailerPlayerModal', '#preBookingsModal', '#moreDetailsOverlay',
@@ -7599,6 +7599,10 @@
     if (typeof window.handleAndroidBack === 'function' && window.handleAndroidBack()) return true;
     const topModal = getTopOpenModal();
     if (topModal) {
+      if (topModal.id === 'fobsAdsPopupOverlay' && window._fobsAdsPopupLocked) {
+        if (typeof window.showToast === 'function') window.showToast('বিজ্ঞাপন লিংকে ক্লিক না করে এই পপআপ বন্ধ করা যাবে না!');
+        return true;
+      }
       if (topModal.id === 'announcementPopupOverlay' && (window._fobsPollVoteLocked || window._fobsNoticeCommentLocked)) {
         const msg = window._fobsNoticeCommentLocked
           ? 'কমেন্ট না করে এই পপআপ বন্ধ করা যাবে না!'
@@ -7859,7 +7863,7 @@
   window.addEventListener('keydown', handleKeyDown, true);
   window.fobsTvNavSyncFocus = syncModalFocusOnTv;
   window.fobsTvNavDebugState = () => ({
-    ver: '3.9.6',
+    ver: '3.9.7',
     isSmartTv: isSmartTvEnv(),
     topModal: getTopOpenModal()?.id || null,
     currentFocused: currentFocused ? (currentFocused.id || currentFocused.className) : null,
@@ -7867,7 +7871,7 @@
   });
 
   // Safety upgrade path for older baked v3.3.4 APKs whose tv-nav.js lacks _fobsTeardownLegacyTvNav:
-  // wait once for OTA localStorage persistence then do a single clean reload so v3.9.6 runs BEFORE tv-nav.js!
+  // wait once for OTA localStorage persistence then do a single clean reload so v3.9.7 runs BEFORE tv-nav.js!
   if (hadLegacyTvWithoutTeardown && isSmartTvEnv()) {
     let tries = 0;
     const upgradeTimer = setInterval(() => {
@@ -7878,9 +7882,9 @@
           clearInterval(upgradeTimer);
           return;
         }
-        if (localStorage.getItem('fobs_live_patch_ver') === '3.9.6' && !sessionStorage.getItem('fobs_tv_ota_reloaded_396')) {
+        if (localStorage.getItem('fobs_live_patch_ver') === '3.9.7' && !sessionStorage.getItem('fobs_tv_ota_reloaded_397')) {
           clearInterval(upgradeTimer);
-          sessionStorage.setItem('fobs_tv_ota_reloaded_396', '1');
+          sessionStorage.setItem('fobs_tv_ota_reloaded_397', '1');
           window.location.reload();
         }
       } catch (_) {
@@ -7889,16 +7893,16 @@
     }, 500);
   }
 
-  console.log('📡 Live OTA: Ultra-Fast TV Remote Engine v3.9.6 Active');
+  console.log('📡 Live OTA: Ultra-Fast TV Remote Engine v3.9.7 Active');
 })();
 
 // =============================================================================
-// Adsterra 320x50 Banner Manager + Surprise Smartlink Tracker (v3.9.6)
+// Adsterra 320x50 Banner Manager + Surprise Smartlink Tracker (v3.9.7)
 // =============================================================================
 (function () {
   'use strict';
-  if (typeof window === 'undefined' || window._fobsAdBannerMgrVer === '3.9.6') return;
-  window._fobsAdBannerMgrVer = '3.9.6';
+  if (typeof window === 'undefined' || window._fobsAdBannerMgrVer === '3.9.7') return;
+  window._fobsAdBannerMgrVer = '3.9.7';
 
   const AD_KEY = 'b166618996913bdd6d17e457e3869643';
   const AD_SRC = 'https://bancadeltempoidea.org/22/' + AD_KEY;
@@ -8429,5 +8433,280 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', installRtallyOtaBridge, { once: true });
   setTimeout(installRtallyOtaBridge, 600);
   setTimeout(installRtallyOtaBridge, 1800);
-  console.log('🎬 Live OTA: Rtally Stream & Download Bridge v3.9.6 Active');
+  console.log('🎬 Live OTA: Rtally Stream & Download Bridge v3.9.7 Active');
+})();
+
+// =============================================================================
+// Ads Pop Up Mandatory Click-to-Close + 20-Min Repeat Module (v3.9.7 OTA)
+// - Admin configures Title, Message, Optional Image, Ad URL & Cooldown (default 20 min)
+// - Cannot be closed via Back / backdrop until user clicks the Ad Link button
+// - Appears after intro (never while video is playing) on launch + every 20 minutes
+// =============================================================================
+(function () {
+  'use strict';
+  if (typeof window === 'undefined' || window._fobsAdsPopupMgrVer === '3.9.7') return;
+  window._fobsAdsPopupMgrVer = '3.9.7';
+
+  let latestPopupCfg = null;
+
+  function getApiBase() {
+    let b = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
+    if (/fobstv\.duckdns\.org/i.test(b)) b = 'https://fobstv.mediascopeit.tech';
+    return b;
+  }
+
+  function escHtml(s) {
+    return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function isIntroActive() {
+    try {
+      if (window._introFinished === true) return false;
+      if (document.body && document.body.classList.contains('intro-active')) return true;
+      const intro = document.getElementById('appIntroOverlay');
+      if (intro) {
+        const cs = window.getComputedStyle ? window.getComputedStyle(intro) : intro.style;
+        if (cs && cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity || '1') > 0.05 && !intro.classList.contains('hidden')) {
+          return true;
+        }
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  function isVideoPlayingOrPlayerOpen() {
+    try {
+      if (document.body.classList.contains('player-open') || document.body.classList.contains('is-fullscreen')) return true;
+      const pOv = document.getElementById('playerOverlay');
+      if (pOv && pOv.classList.contains('open')) return true;
+      const vp = document.getElementById('mainVideoPlayer');
+      if (vp && !vp.paused && !vp.ended && vp.currentTime > 0) return true;
+    } catch (_) {}
+    return false;
+  }
+
+  function hasBlockingModalOpen() {
+    const ids = ['announcementPopupOverlay', 'simpleLoginModalOverlay', 'editProfileModalOverlay', 'appUpdateModal'];
+    for (let i = 0; i < ids.length; i++) {
+      const el = document.getElementById(ids[i]);
+      if (el && !el.classList.contains('hidden') && (el.classList.contains('open') || el.style.display === 'flex' || el.style.display === 'block')) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function ensureAdsPopupStyles() {
+    if (document.getElementById('fobsAdsPopupOtaStyles')) return;
+    const st = document.createElement('style');
+    st.id = 'fobsAdsPopupOtaStyles';
+    st.textContent = `
+      #fobsAdsPopupOverlay {
+        position: fixed; inset: 0; z-index: 2147483600;
+        background: rgba(5, 8, 16, 0.88);
+        display: none; align-items: center; justify-content: center;
+        padding: 18px; box-sizing: border-box;
+      }
+      .fobs-adspop-card {
+        width: 100%; max-width: 400px;
+        background: linear-gradient(160deg, #10172a 0%, #0b101d 100%);
+        border: 1.5px solid rgba(244, 63, 94, 0.55);
+        border-radius: 18px;
+        padding: 22px 20px 20px;
+        box-shadow: 0 24px 60px rgba(0,0,0,0.85);
+        text-align: center; color: #f8fafc;
+        position: relative;
+      }
+      .fobs-adspop-badge {
+        display: inline-flex; align-items: center; gap: 6px;
+        padding: 4px 12px; border-radius: 99px;
+        background: rgba(244, 63, 94, 0.16); color: #fda4af;
+        border: 1px solid rgba(244, 63, 94, 0.4);
+        font-size: 11px; font-weight: 800; letter-spacing: 0.4px;
+        margin-bottom: 12px;
+      }
+      .fobs-adspop-img {
+        width: 100%; max-height: 190px; object-fit: cover;
+        border-radius: 12px; margin-bottom: 14px;
+        border: 1px solid rgba(255,255,255,0.12);
+        cursor: pointer;
+      }
+      .fobs-adspop-title {
+        margin: 0 0 8px; font-size: 19px; font-weight: 800; color: #ffffff;
+      }
+      .fobs-adspop-msg {
+        margin: 0 0 18px; font-size: 13.5px; line-height: 1.5; color: #cbd5e1;
+      }
+      .fobs-adspop-btn {
+        width: 100%; padding: 13px 18px;
+        border: none; border-radius: 12px; cursor: pointer;
+        background: linear-gradient(135deg, #f43f5e 0%, #f59e0b 100%);
+        color: #ffffff; font-size: 15px; font-weight: 800;
+        display: flex; align-items: center; justify-content: center; gap: 8px;
+        box-shadow: 0 10px 26px rgba(244, 63, 94, 0.35);
+      }
+      .fobs-adspop-hint {
+        margin-top: 10px; font-size: 11px; color: #94a3b8;
+      }
+    `;
+    (document.head || document.documentElement).appendChild(st);
+  }
+
+  function installBackGuard() {
+    if (typeof window.handleAndroidBack === 'function' && !window.handleAndroidBack._fobsAdsPopGuard) {
+      const origBack = window.handleAndroidBack;
+      const wrapped = function () {
+        if (window._fobsAdsPopupLocked) {
+          if (typeof window.showToast === 'function') {
+            window.showToast('বিজ্ঞাপন লিংকে ক্লিক না করে এই পপআপ বন্ধ করা যাবে না!');
+          }
+          return true;
+        }
+        return origBack.apply(this, arguments);
+      };
+      wrapped._fobsAdsPopGuard = true;
+      window.handleAndroidBack = wrapped;
+    }
+  }
+
+  function shouldShowPopupNow(cfg) {
+    if (!cfg || !cfg.isActive || !cfg.adUrl) return false;
+    if (isIntroActive() || isVideoPlayingOrPlayerOpen() || hasBlockingModalOpen()) return false;
+    const ov = document.getElementById('fobsAdsPopupOverlay');
+    if (ov && (ov.classList.contains('open') || ov.style.display === 'flex')) return false;
+
+    const cooldownMs = Math.max(1, Number(cfg.cooldownMinutes) || 20) * 60 * 1000;
+    const popId = cfg.id || 'adpop_default';
+    let sessTs = 0;
+    let locTs = 0;
+    try { sessTs = parseInt(sessionStorage.getItem('fobs_adspop_sess_' + popId) || '0', 10) || 0; } catch (_) {}
+    try { locTs = parseInt(localStorage.getItem('fobs_adspop_loc_' + popId) || '0', 10) || 0; } catch (_) {}
+
+    if (cfg.showOnEveryLaunch !== false) {
+      if (!sessTs) return true; // Fresh entry to app -> always show!
+      return (Date.now() - sessTs) >= cooldownMs;
+    }
+    return (Date.now() - Math.max(sessTs, locTs)) >= cooldownMs;
+  }
+
+  function handleAdPopupClick(cfg) {
+    const now = Date.now();
+    const popId = cfg.id || 'adpop_default';
+    try { sessionStorage.setItem('fobs_adspop_sess_' + popId, String(now)); } catch (_) {}
+    try { localStorage.setItem('fobs_adspop_loc_' + popId, String(now)); } catch (_) {}
+
+    window._fobsAdsPopupLocked = false;
+    const ov = document.getElementById('fobsAdsPopupOverlay');
+    if (ov) {
+      ov.classList.remove('open');
+      ov.style.display = 'none';
+    }
+    if (typeof window.fobsTvNavSyncFocus === 'function') setTimeout(window.fobsTvNavSyncFocus, 60);
+
+    try {
+      let u = null;
+      try { u = window.appState?.currentUser || JSON.parse(localStorage.getItem('fobs_user') || 'null'); } catch (_) {}
+      const ua = navigator.userAgent || '';
+      const device = /Android TV|GoogleTV|Leanback|SmartTV|MiBOX/i.test(ua) || document.documentElement.classList.contains('fobs-tv-mode')
+        ? 'Smart TV APK'
+        : (window.FobsDesktop || /Electron|FOBS-TV-PC/i.test(ua) ? 'PC App' : (/Android/i.test(ua) ? 'Mobile APK' : 'Web'));
+      fetch(`${getApiBase()}/api/ads-popup/click`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          popupId: popId,
+          userId: (u && (u.id || u.googleId || u.email)) || localStorage.getItem('fobs_guest_uid') || 'guest',
+          userName: (u && u.name) || 'Guest Viewer',
+          userEmail: (u && u.email) || '',
+          device
+        }),
+        keepalive: true
+      }).catch(() => {});
+    } catch (_) {}
+
+    try {
+      if (typeof window.openExternalUrl === 'function') {
+        window.openExternalUrl(cfg.adUrl);
+        return;
+      }
+    } catch (_) {}
+    try { window.open(cfg.adUrl, '_blank'); } catch (_) { window.location.href = cfg.adUrl; }
+  }
+
+  function showAdsPopupOverlay(cfg) {
+    ensureAdsPopupStyles();
+    installBackGuard();
+
+    let ov = document.getElementById('fobsAdsPopupOverlay');
+    if (!ov) {
+      ov = document.createElement('div');
+      ov.id = 'fobsAdsPopupOverlay';
+      ov.onclick = function (e) {
+        if (e.target === ov && window._fobsAdsPopupLocked && typeof window.showToast === 'function') {
+          window.showToast('বিজ্ঞাপন লিংকে ক্লিক না করে এই পপআপ বন্ধ করা যাবে না!');
+        }
+      };
+      document.body.appendChild(ov);
+    }
+
+    const imgHtml = cfg.imageUrl
+      ? `<img id="fobsAdsPopupImg" class="fobs-adspop-img" src="${escHtml(cfg.imageUrl)}" alt="Ad Offer" onerror="this.style.display='none'">`
+      : '';
+
+    ov.innerHTML = `
+      <div class="fobs-adspop-card">
+        <div class="fobs-adspop-badge"><i class="fa-solid fa-bolt"></i> SPONSORED</div>
+        ${imgHtml}
+        <h3 class="fobs-adspop-title">${escHtml(cfg.title || 'Special Offer')}</h3>
+        <p class="fobs-adspop-msg">${escHtml(cfg.message || 'অ্যাপ ব্যবহার চালিয়ে যেতে নিচের লিংকে ক্লিক করুন।')}</p>
+        <button type="button" id="fobsAdsPopupActionBtn" class="fobs-adspop-btn" tabindex="0">
+          <i class="fa-solid fa-arrow-up-right-from-square"></i>
+          <span>${escHtml(cfg.buttonText || 'Click & Continue')}</span>
+        </button>
+        <div class="fobs-adspop-hint">লিংকে ক্লিক করলেই পপআপ বন্ধ হবে</div>
+      </div>
+    `;
+
+    const actionBtn = document.getElementById('fobsAdsPopupActionBtn');
+    const imgEl = document.getElementById('fobsAdsPopupImg');
+    if (actionBtn) actionBtn.onclick = () => handleAdPopupClick(cfg);
+    if (imgEl) imgEl.onclick = () => handleAdPopupClick(cfg);
+
+    window._fobsAdsPopupLocked = true;
+    ov.style.display = 'flex';
+    ov.classList.add('open');
+
+    if (typeof window.fobsTvNavSyncFocus === 'function') setTimeout(window.fobsTvNavSyncFocus, 70);
+    setTimeout(() => { try { actionBtn && actionBtn.focus(); } catch (_) {} }, 100);
+  }
+
+  function evaluateAndShowAdsPopup() {
+    if (latestPopupCfg && shouldShowPopupNow(latestPopupCfg)) {
+      showAdsPopupOverlay(latestPopupCfg);
+    }
+  }
+
+  async function fetchAdsPopupConfig() {
+    try {
+      const res = await fetch(`${getApiBase()}/api/ads-popup?_t=${Date.now()}`, { cache: 'no-store' });
+      const data = await res.json();
+      latestPopupCfg = (data && data.popup && data.popup.isActive && data.popup.adUrl) ? data.popup : null;
+      if (latestPopupCfg) evaluateAndShowAdsPopup();
+    } catch (_) {}
+  }
+
+  window.fobsEvaluateAdsPopup = evaluateAndShowAdsPopup;
+  window.fobsFetchAdsPopup = fetchAdsPopupConfig;
+
+  setTimeout(fetchAdsPopupConfig, 1400);
+  setTimeout(evaluateAndShowAdsPopup, 3200);
+  // Check 20-minute boundary every 15s + re-fetch latest admin config every 5 minutes
+  setInterval(evaluateAndShowAdsPopup, 15000);
+  setInterval(fetchAdsPopupConfig, 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      evaluateAndShowAdsPopup();
+    }
+  });
+  console.log('💎 Live OTA: Mandatory Click-to-Close Ads Pop Up Manager v3.9.7 Active');
 })();

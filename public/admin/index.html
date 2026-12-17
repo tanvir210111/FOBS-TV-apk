@@ -225,6 +225,11 @@
           <span>Surprise Clicks</span>
           <span id="badge-surprise-clicks" class="badge-count highlight">0</span>
         </a>
+        <a href="#ads-popup" class="nav-item highlight-pink" data-tab="ads-popup">
+          <i class="fa-solid fa-rectangle-ad" style="color: #f43f5e;"></i>
+          <span>Ads Pop Up</span>
+          <span id="badge-ads-popup-status" class="badge-pill live" style="display:none; background: rgba(34,197,94,0.2); color: #4ade80; border-color: rgba(34,197,94,0.4);">ON</span>
+        </a>
       </nav>
 
       <div class="sidebar-footer">
@@ -1350,6 +1355,102 @@
                 <tr>
                   <td colspan="5" class="text-center">Loading Surprise clicks...</td>
                 </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: ADS POP UP (MANDATORY CLICK TO CLOSE + 20 MIN REPEAT) -->
+      <section id="tab-ads-popup" class="tab-content">
+        <div class="section-top-bar glass" style="display:flex; flex-wrap:wrap; gap:14px; align-items:center; justify-content:space-between; margin-bottom:16px;">
+          <div class="section-desc">
+            <h3><i class="fa-solid fa-rectangle-ad" style="color: #f43f5e;"></i> Ads Pop Up Manager (Click-to-Close)</h3>
+            <p style="margin:4px 0 0; color:#94a3b8; font-size:13px;">ইউজারেরা অ্যাড লিংকে ক্লিক না করা পর্যন্ত পপআপ বন্ধ হবে না, এবং প্রতি ২০ মিনিট পর / যতবার অ্যাপে ঢুকবেন পপআপ আসবে।</p>
+          </div>
+          <div style="display:flex; gap:12px;">
+            <div class="card glass" style="padding:10px 18px; min-width:110px; text-align:center;">
+              <div style="font-size:11px; color:#94a3b8;">Total Ad Clicks</div>
+              <div id="adspop-total-clicks" style="font-size:20px; font-weight:800; color:#f43f5e;">0</div>
+            </div>
+            <div class="card glass" style="padding:10px 18px; min-width:110px; text-align:center;">
+              <div style="font-size:11px; color:#94a3b8;">Today's Clicks</div>
+              <div id="adspop-today-clicks" style="font-size:20px; font-weight:800; color:#00f2fe;">0</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card glass" style="padding: 20px; margin-bottom: 18px;">
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px;">
+            <div>
+              <label style="display:flex; align-items:center; gap:10px; font-weight:700; color:#fff; margin-bottom:14px; cursor:pointer;">
+                <input type="checkbox" id="adsPopupActive" style="width:18px; height:18px; accent-color:#f43f5e;">
+                <span>Enable Mandatory Ads Pop Up (পপআপ চালু করুন)</span>
+              </label>
+
+              <label style="display:block; font-size:12px; color:#cbd5e1; margin-bottom:6px; font-weight:600;">Popup Title</label>
+              <input type="text" id="adsPopupTitle" class="custom-select" style="width:100%; margin-bottom:12px;"
+                placeholder="🎁 Special Surprise — Visit &amp; Unlock App">
+
+              <label style="display:block; font-size:12px; color:#cbd5e1; margin-bottom:6px; font-weight:600;">Message / Notice</label>
+              <textarea id="adsPopupMessage" class="custom-select" rows="3" style="width:100%; margin-bottom:12px; resize:vertical;"
+                placeholder="অ্যাপ ব্যবহার চালিয়ে যেতে নিচের বাটনে ক্লিক করে বিজ্ঞাপনটি ভিজিট করুন..."></textarea>
+
+              <label style="display:block; font-size:12px; color:#cbd5e1; margin-bottom:6px; font-weight:600;">Button Text</label>
+              <input type="text" id="adsPopupBtnText" class="custom-select" style="width:100%;"
+                placeholder="Click &amp; Continue">
+            </div>
+
+            <div>
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Ad Link URL (Required)</label>
+                <button type="button" onclick="useDefaultAdsterraLink()" style="background:rgba(245,158,11,0.18); border:1px solid rgba(245,158,11,0.4); color:#fbbf24; border-radius:6px; padding:2px 8px; font-size:11px; cursor:pointer;">Use Adsterra Smartlink</button>
+              </div>
+              <input type="url" id="adsPopupUrl" class="custom-select" style="width:100%; margin-bottom:12px;"
+                placeholder="https://directyp.org/4/bc32ceff69b3a3b1fae3e592761b7489">
+
+              <label style="display:block; font-size:12px; color:#cbd5e1; margin-bottom:6px; font-weight:600;">Banner / Image URL (Optional)</label>
+              <input type="url" id="adsPopupImageUrl" class="custom-select" style="width:100%; margin-bottom:12px;"
+                placeholder="https://... (খালি রাখলে টেক্সট পপআপ দেখাবে)">
+
+              <label style="display:block; font-size:12px; color:#cbd5e1; margin-bottom:6px; font-weight:600;">Repeat Interval (Minutes)</label>
+              <input type="number" id="adsPopupCooldown" class="custom-select" value="20" min="1" max="1440" style="width:100%; margin-bottom:12px;">
+
+              <label style="display:flex; align-items:center; gap:9px; font-size:12.5px; color:#e2e8f0; cursor:pointer; margin-bottom:8px;">
+                <input type="checkbox" id="adsPopupShowOnEveryLaunch" checked style="width:16px; height:16px; accent-color:#00f2fe;">
+                <span>যতবার অ্যাপে ঢুকবেন + প্রতি ২০ মিনিট পরপর পপআপ আসবে</span>
+              </label>
+
+              <label style="display:flex; align-items:center; gap:9px; font-size:12px; color:#94a3b8; cursor:pointer;">
+                <input type="checkbox" id="adsPopupRegenerateId" style="width:15px; height:15px; accent-color:#fbbf24;">
+                <span>সব ইউজারের কাছে নতুনভাবে দেখান (Reset cooldown)</span>
+              </label>
+            </div>
+          </div>
+
+          <div style="margin-top: 16px; display:flex; gap:10px; align-items:center;">
+            <button type="button" class="btn-primary glow" onclick="saveAdsPopupConfig()">
+              <i class="fa-solid fa-floppy-disk"></i> Save &amp; Publish Ads Pop Up
+            </button>
+            <button type="button" class="btn-secondary" onclick="loadAdsPopupTab()">
+              <i class="fa-solid fa-rotate"></i> Refresh Stats
+            </button>
+          </div>
+        </div>
+
+        <div class="card glass">
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>User (Name &amp; Email)</th>
+                  <th>Device</th>
+                  <th>IP</th>
+                  <th>Clicked At</th>
+                </tr>
+              </thead>
+              <tbody id="adspop-clicks-tbody">
+                <tr><td colspan="4" class="text-center">Loading Ads Pop Up clicks...</td></tr>
               </tbody>
             </table>
           </div>

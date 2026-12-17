@@ -336,6 +336,9 @@ function switchAdminTab(tabName) {
     case 'surprise-clicks':
       loadSurpriseClicks();
       break;
+    case 'ads-popup':
+      loadAdsPopupTab();
+      break;
     case 'users':
       loadUsers();
       initPresenceStream();
@@ -9049,5 +9052,100 @@ window.loadRtallyFeed = loadRtallyFeed;
 window.searchRtallyFeed = searchRtallyFeed;
 window.applyRtallyFilters = applyRtallyFilters;
 window.quickImportRtallyItem = quickImportRtallyItem;
+
+// ===========================================================================
+// ADS POP UP MANAGER (MANDATORY CLICK-TO-CLOSE + 20 MIN REPEAT)
+// ===========================================================================
+async function loadAdsPopupTab() {
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/ads-popup`);
+    const data = await res.json();
+    if (!data || !data.success) throw new Error(data?.error || 'Failed to load Ads Pop Up config');
+    const c = data.config || {};
+    const stats = data.stats || {};
+
+    const actEl = document.getElementById('adsPopupActive');
+    const titleEl = document.getElementById('adsPopupTitle');
+    const msgEl = document.getElementById('adsPopupMessage');
+    const urlEl = document.getElementById('adsPopupUrl');
+    const btnTextEl = document.getElementById('adsPopupBtnText');
+    const imgEl = document.getElementById('adsPopupImageUrl');
+    const cdEl = document.getElementById('adsPopupCooldown');
+    const launchEl = document.getElementById('adsPopupShowOnEveryLaunch');
+    const resetEl = document.getElementById('adsPopupRegenerateId');
+    const badgeEl = document.getElementById('badge-ads-popup-status');
+
+    if (actEl) actEl.checked = Boolean(c.isActive);
+    if (titleEl) titleEl.value = c.title || 'Special Offer';
+    if (msgEl) msgEl.value = c.message || '';
+    if (urlEl) urlEl.value = c.adUrl || '';
+    if (btnTextEl) btnTextEl.value = c.buttonText || 'Click & Continue';
+    if (imgEl) imgEl.value = c.imageUrl || '';
+    if (cdEl) cdEl.value = c.cooldownMinutes || 20;
+    if (launchEl) launchEl.checked = c.showOnEveryLaunch !== false;
+    if (resetEl) resetEl.checked = false;
+    if (badgeEl) badgeEl.style.display = c.isActive ? 'inline-block' : 'none';
+
+    const totEl = document.getElementById('adspop-total-clicks');
+    const todEl = document.getElementById('adspop-today-clicks');
+    if (totEl) totEl.textContent = stats.totalClicks ?? 0;
+    if (todEl) todEl.textContent = stats.todayClicks ?? 0;
+
+    const tbody = document.getElementById('adspop-clicks-tbody');
+    if (tbody) {
+      const clicks = stats.clicks || [];
+      if (clicks.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" class="text-center" style="padding:24px; color:#64748b;">এখনো কেউ Ads Pop Up-এ ক্লিক করেনি।</td></tr>';
+      } else {
+        tbody.innerHTML = clicks.map(x => `
+          <tr>
+            <td><div style="font-weight:700; color:#f8fafc;">${escapeHtml(x.userName || 'Guest Viewer')}</div><div style="font-size:11px; color:#94a3b8;">${escapeHtml(x.userEmail || x.userId || '')}</div></td>
+            <td><span style="padding:3px 9px; border-radius:99px; font-size:11px; font-weight:700; background:rgba(244,63,94,0.14); color:#fda4af;">${escapeHtml(x.device || 'App')}</span></td>
+            <td style="color:#94a3b8; font-family:monospace; font-size:12px;">${escapeHtml(x.ip || '-')}</td>
+            <td style="color:#cbd5e1; font-size:12px;">${x.clickedAt ? escapeHtml(new Date(x.clickedAt).toLocaleString()) : '-'}</td>
+          </tr>
+        `).join('');
+      }
+    }
+  } catch (err) {
+    showToast(`❌ ${err.message}`, 'error');
+  }
+}
+
+async function saveAdsPopupConfig() {
+  const payload = {
+    isActive: Boolean(document.getElementById('adsPopupActive')?.checked),
+    title: (document.getElementById('adsPopupTitle')?.value || '').trim(),
+    message: (document.getElementById('adsPopupMessage')?.value || '').trim(),
+    adUrl: (document.getElementById('adsPopupUrl')?.value || '').trim(),
+    buttonText: (document.getElementById('adsPopupBtnText')?.value || 'Click & Continue').trim(),
+    imageUrl: (document.getElementById('adsPopupImageUrl')?.value || '').trim(),
+    cooldownMinutes: parseInt(document.getElementById('adsPopupCooldown')?.value, 10) || 20,
+    showOnEveryLaunch: Boolean(document.getElementById('adsPopupShowOnEveryLaunch')?.checked),
+    regenerateId: Boolean(document.getElementById('adsPopupRegenerateId')?.checked)
+  };
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/ads-popup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!data || !data.success) throw new Error(data?.error || 'Save failed');
+    showToast(`✅ Ads Pop Up সেভ হয়েছে (${payload.isActive ? 'Live' : 'Disabled'})!`, 'success', 4000);
+    loadAdsPopupTab();
+  } catch (err) {
+    showToast(`❌ ${err.message}`, 'error', 4500);
+  }
+}
+
+function useDefaultAdsterraLink() {
+  const urlEl = document.getElementById('adsPopupUrl');
+  if (urlEl) urlEl.value = 'https://directyp.org/4/bc32ceff69b3a3b1fae3e592761b7489';
+}
+
+window.loadAdsPopupTab = loadAdsPopupTab;
+window.saveAdsPopupConfig = saveAdsPopupConfig;
+window.useDefaultAdsterraLink = useDefaultAdsterraLink;
 
 
