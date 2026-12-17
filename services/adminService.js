@@ -507,6 +507,8 @@ function mergeCatalogArraysInto(target, source) {
       }
     }
   }
+  if (Array.isArray(target.movies)) target.movies = dedupeByIdFast(target.movies, false);
+  if (Array.isArray(target.series)) target.series = dedupeByIdFast(target.series, true);
 }
 
 function readContent() {
@@ -621,6 +623,8 @@ function writeContent(content, options = {}) {
   } catch (e) { }
 
   try {
+    if (Array.isArray(content.movies)) content.movies = dedupeByIdFast(content.movies, false);
+    if (Array.isArray(content.series)) content.series = dedupeByIdFast(content.series, true);
     _cachedContentData = content;
     _cachedMtimeMs = Date.now();
     global._fobsAdminStatsCache = null;
@@ -7475,6 +7479,9 @@ class AdminService {
           }
         }
       }
+
+      content.movies = dedupeByIdFast(content.movies || [], false);
+      content.series = dedupeByIdFast(content.series || [], true);
 
       if (changed > 0) {
         writeContent(content);
