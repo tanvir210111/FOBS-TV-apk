@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.9 - Ultra-Light Rendering (No Blank Cards) + Back-Exit Guard + Ads Pop Up + Rtally + Banners + Fast TV Remote
+// FOBS TV Live OTA Patch v3.9.10 - Resume-Without-Intro + Ultra-Light Rendering + Back-Exit Guard + Ads Pop Up + Rtally + Banners + Fast TV Remote
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.9';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.10';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -1538,7 +1538,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.9';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.10';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -8240,6 +8240,7 @@
     reportSurpriseClick();
     window._fobsExternalAdOpenedAt = Date.now();
     window._fobsExternalReturnGuardUntil = Date.now() + 3000;
+    try { if (typeof window.fobsMarkExternalNav === 'function') window.fobsMarkExternalNav(); } catch (_) {}
     try {
       if (typeof window.openExternalUrl === 'function') {
         window.openExternalUrl(SURPRISE_SMARTLINK_URL);
@@ -8616,6 +8617,7 @@
     window._fobsAdsPopupLocked = false;
     window._fobsExternalAdOpenedAt = Date.now();
     window._fobsExternalReturnGuardUntil = Date.now() + 3000;
+    try { if (typeof window.fobsMarkExternalNav === 'function') window.fobsMarkExternalNav(); } catch (_) {}
     const ov = document.getElementById('fobsAdsPopupOverlay');
     if (ov) {
       ov.classList.remove('open');
@@ -8829,5 +8831,157 @@
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', injectUltraLightCss, { once: true });
   }
-  console.log('⚡ Live OTA: Ultra-Lightweight Rendering Engine (Zero Blank Cards) v3.9.9 Active');
+  console.log('⚡ Live OTA: Ultra-Lightweight Rendering Engine (Zero Blank Cards) v3.9.10 Active');
+})();
+
+// =============================================================================
+// Seamless Resume (Skip Intro on Recents / Ad-Browser Return & Restore Position) (v3.9.10 OTA)
+// - Fresh launch after closing from Recent Apps -> plays intro normally from start
+// - Returning from Recent Apps or External Ad Browser -> skips intro & restores exact tab/scroll
+// =============================================================================
+(function () {
+  'use strict';
+  if (typeof window === 'undefined' || window._fobsResumeEngineVer === '3.9.10') return;
+  window._fobsResumeEngineVer = '3.9.10';
+
+  const SESS_DONE_KEY = 'fobs_intro_done_sess';
+  const SESS_STATE_KEY = 'fobs_resume_state_sess';
+  const EXT_RESUME_KEY = 'fobs_external_resume_v1';
+
+  function getActiveTabName() {
+    try {
+      if (window.appState && window.appState.currentTab) return String(window.appState.currentTab);
+      const activeBtn = document.querySelector('.nav-item.active, .bottom-nav-item.active, [data-tab].active');
+      if (activeBtn && activeBtn.dataset && activeBtn.dataset.tab) return activeBtn.dataset.tab;
+    } catch (_) {}
+    return 'home';
+  }
+
+  function captureState() {
+    return {
+      tab: getActiveTabName(),
+      scrollY: Math.max(0, window.scrollY || document.documentElement.scrollTop || 0),
+      ts: Date.now()
+    };
+  }
+
+  function saveSessionState() {
+    try {
+      const st = captureState();
+      sessionStorage.setItem(SESS_STATE_KEY, JSON.stringify(st));
+      sessionStorage.setItem(SESS_DONE_KEY, '1');
+    } catch (_) {}
+  }
+
+  window.fobsMarkExternalNav = function () {
+    try {
+      const st = captureState();
+      sessionStorage.setItem(SESS_STATE_KEY, JSON.stringify(st));
+      sessionStorage.setItem(SESS_DONE_KEY, '1');
+      localStorage.setItem(EXT_RESUME_KEY, JSON.stringify(st));
+    } catch (_) {}
+  };
+
+  function skipIntroImmediately() {
+    try {
+      const ov = document.getElementById('appIntroOverlay');
+      const vid = document.getElementById('appIntroVideo');
+      if (vid && typeof vid.pause === 'function') {
+        try { vid.pause(); } catch (_) {}
+      }
+      if (ov) {
+        ov.style.display = 'none';
+        ov.classList.add('hidden');
+      }
+      document.body && document.body.classList.remove('intro-active');
+      if (typeof window.finishIntroAndShowApp === 'function') {
+        try { window.finishIntroAndShowApp(); } catch (_) {}
+      }
+    } catch (_) {}
+  }
+
+  function checkAndApplyResume() {
+    let resumeState = null;
+    try {
+      if (sessionStorage.getItem(SESS_DONE_KEY) === '1') {
+        resumeState = JSON.parse(sessionStorage.getItem(SESS_STATE_KEY) || '{}') || {};
+      }
+    } catch (_) {}
+
+    if (!resumeState) {
+      try {
+        const rawExt = localStorage.getItem(EXT_RESUME_KEY);
+        if (rawExt) {
+          localStorage.removeItem(EXT_RESUME_KEY);
+          const parsed = JSON.parse(rawExt);
+          // Only skip intro if returning from external ad/browser within 3 minutes
+          if (parsed && parsed.ts && (Date.now() - parsed.ts) < 3 * 60 * 1000) {
+            resumeState = parsed;
+            sessionStorage.setItem(SESS_DONE_KEY, '1');
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (resumeState) {
+      skipIntroImmediately();
+      setTimeout(skipIntroImmediately, 120);
+      setTimeout(skipIntroImmediately, 450);
+
+      const targetTab = resumeState.tab && resumeState.tab !== 'home' ? resumeState.tab : null;
+      const targetScroll = Number(resumeState.scrollY) || 0;
+      const restorePos = () => {
+        try {
+          if (targetTab && typeof window.switchMainTab === 'function') {
+            window.switchMainTab(targetTab);
+          }
+          if (targetScroll > 30) {
+            window.scrollTo(0, targetScroll);
+          }
+        } catch (_) {}
+      };
+      setTimeout(restorePos, 350);
+      setTimeout(restorePos, 1100);
+    }
+  }
+
+  // Mark session active once normal intro finishes
+  setTimeout(() => {
+    try { sessionStorage.setItem(SESS_DONE_KEY, '1'); } catch (_) {}
+  }, 9000);
+
+  let _scrollSaveTimer = null;
+  window.addEventListener('scroll', () => {
+    clearTimeout(_scrollSaveTimer);
+    _scrollSaveTimer = setTimeout(saveSessionState, 350);
+  }, { passive: true });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      saveSessionState();
+    } else if (document.visibilityState === 'visible') {
+      // Returning from Recent Apps -> ensure intro overlay never re-appears
+      if (sessionStorage.getItem(SESS_DONE_KEY) === '1') {
+        skipIntroImmediately();
+      }
+    }
+  });
+
+  // Wrap openExternalUrl so ANY external link click marks seamless ad/browser return
+  const hookExternal = () => {
+    if (typeof window.openExternalUrl === 'function' && !window.openExternalUrl._fobsResumeHooked) {
+      const orig = window.openExternalUrl;
+      const wrapped = function () {
+        try { window.fobsMarkExternalNav(); } catch (_) {}
+        return orig.apply(this, arguments);
+      };
+      wrapped._fobsResumeHooked = true;
+      window.openExternalUrl = wrapped;
+    }
+  };
+  hookExternal();
+  setTimeout(hookExternal, 1200);
+
+  checkAndApplyResume();
+  console.log('🔄 Live OTA: Seamless Recents Resume & Intro-Skip Engine v3.9.10 Active');
 })();

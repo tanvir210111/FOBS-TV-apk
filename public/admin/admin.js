@@ -84,22 +84,22 @@ function initAuth() {
     });
   }
 
-  // Auto-login if token exists
+  // Auto-login immediately if token exists (instant UI, verify JWT in background via 0ms /api/admin/verify)
   if (authToken) {
+    showApp();
     verifySession();
   }
 }
 
 async function verifySession() {
   try {
-    const res = await authFetch(`${API_BASE}/api/admin/stats`);
-    if (res.ok) {
-      showApp();
-    } else {
+    const res = await authFetch(`${API_BASE}/api/admin/verify`);
+    if (!res.ok) {
       document.getElementById('login-modal').classList.add('active');
+      document.getElementById('app').style.display = 'none';
     }
   } catch (e) {
-    document.getElementById('login-modal').classList.add('active');
+    // Only kick to login on explicit 401/403 (handled inside authFetch), not on transient network hiccups
   }
 }
 
@@ -113,7 +113,8 @@ function showApp() {
     'running-notices', 'comments', 'users', 'requests', 'importer',
     'appcontrol', 'latest-mb', 'sub-sync-logs', 'organize', 'curator',
     'ongoing', 'bangla-subtitle', 'fobs-special',
-    'hdhub4u-feed', 'hdhub4u-extractor'
+    'hdhub4u-feed', 'hdhub4u-extractor',
+    'rtally-feed', 'surprise-clicks', 'ads-popup'
   ];
   if (initialHash && validTabs.includes(initialHash)) {
     switchAdminTab(initialHash);

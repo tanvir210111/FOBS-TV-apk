@@ -7054,6 +7054,10 @@ app.post('/api/admin/login', (req, res) => {
 });
 
 // Admin Protected Endpoints
+app.get('/api/admin/verify', adminService.authenticate, (req, res) => {
+  res.json({ success: true, ok: true });
+});
+
 app.get('/api/admin/stats', adminService.authenticate, async (req, res) => {
   res.json(await adminService.getStats());
 });
