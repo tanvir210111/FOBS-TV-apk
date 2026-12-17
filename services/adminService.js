@@ -167,36 +167,64 @@ function normalizeCatalog(raw) {
  * Ironclad Deep Union Merge for Series & Episodes
  * Guarantees that episodes, seasons, subtitles, and streams can NEVER be truncated, downgraded, or wiped.
  */
+function isForeignSeriesEpisode(seriesId, ep) {
+  if (!ep || typeof ep !== 'object') return true;
+  const m = String(seriesId || '').match(/^mb-s-(\d+)$/);
+  if (!m) return false;
+  const ownSid = m[1];
+  const u = String(ep.streamUrl || ep.directStreamUrl || '');
+  const idM = u.match(/[?&]id=(\d+)/);
+  if (idM && idM[1] && idM[1] !== ownSid) return true;
+  const eid = String(ep.id || '');
+  const eidM = eid.match(/mb-s-(\d+)_s/);
+  if (eidM && eidM[1] && eidM[1] !== ownSid) return true;
+  return false;
+}
+
 function deepMergeSeries(existing, incoming) {
   if (!existing && !incoming) return null;
   if (!existing) return { ...incoming };
   if (!incoming) return { ...existing };
 
+  // Never cross-merge two different MovieBox series IDs
+  const exM = String(existing.id || '').match(/^mb-s-(\d+)$/);
+  const inM = String(incoming.id || '').match(/^mb-s-(\d+)$/);
+  if (exM && inM && exM[1] !== inM[1]) {
+    return { ...existing };
+  }
+
   const merged = { ...existing, ...incoming };
+  const targetSeriesId = merged.id || existing.id || incoming.id || '';
 
   const existingSeasons = Array.isArray(existing.seasons) ? existing.seasons : [];
   const incomingSeasons = Array.isArray(incoming.seasons) ? incoming.seasons : [];
 
   const seasonMap = new Map();
 
-  // 1. Index existing seasons
+  // 1. Index existing seasons (strictly stripping any foreign cross-contaminated episodes)
   for (const s of existingSeasons) {
     const sNum = parseInt(s.seasonNumber || s.season || 1, 10);
+    const cleanEps = (Array.isArray(s.episodes) ? s.episodes : []).filter(ep => !isForeignSeriesEpisode(targetSeriesId, ep));
+    if (cleanEps.length === 0) continue;
     seasonMap.set(sNum, {
       ...s,
       seasonNumber: sNum,
-      episodes: Array.isArray(s.episodes) ? [...s.episodes] : []
+      episodes: cleanEps,
+      episodesCount: cleanEps.length
     });
   }
 
   // 2. Merge incoming seasons & individual episodes
   for (const s of incomingSeasons) {
     const sNum = parseInt(s.seasonNumber || s.season || 1, 10);
+    const cleanInEps = (Array.isArray(s.episodes) ? s.episodes : []).filter(ep => !isForeignSeriesEpisode(targetSeriesId, ep));
+    if (cleanInEps.length === 0) continue;
     if (!seasonMap.has(sNum)) {
       seasonMap.set(sNum, {
         ...s,
         seasonNumber: sNum,
-        episodes: Array.isArray(s.episodes) ? [...s.episodes] : []
+        episodes: cleanInEps,
+        episodesCount: cleanInEps.length
       });
     } else {
       const targetSeason = seasonMap.get(sNum);
@@ -205,7 +233,7 @@ function deepMergeSeries(existing, incoming) {
         const epNum = parseInt(ep.episode || ep.episodeNumber || ep.number, 10);
         if (epNum) epMap.set(epNum, ep);
       }
-      for (const ep of (s.episodes || [])) {
+      for (const ep of cleanInEps) {
         const epNum = parseInt(ep.episode || ep.episodeNumber || ep.number, 10);
         if (epNum) {
           if (!epMap.has(epNum)) {
@@ -227,9 +255,10 @@ function deepMergeSeries(existing, incoming) {
     }
   }
 
-  // Also harvest any loose flat episodes from incoming or existing
+  // Also harvest any loose flat episodes from incoming or existing (rejecting foreign episodes!)
   const looseEps = [...(Array.isArray(existing.episodes) ? existing.episodes : []), ...(Array.isArray(incoming.episodes) ? incoming.episodes : [])];
   for (const lep of looseEps) {
+    if (isForeignSeriesEpisode(targetSeriesId, lep)) continue;
     const sNum = parseInt(lep.seasonNumber || lep.season || 1, 10);
     const epNum = parseInt(lep.episode || lep.episodeNumber || lep.number, 10);
     if (epNum) {
@@ -247,7 +276,9 @@ function deepMergeSeries(existing, incoming) {
     }
   }
 
-  const allSeasons = Array.from(seasonMap.values()).sort((a, b) => (a.seasonNumber || 1) - (b.seasonNumber || 1));
+  const allSeasons = Array.from(seasonMap.values())
+    .filter(sea => Array.isArray(sea.episodes) && sea.episodes.length > 0)
+    .sort((a, b) => (a.seasonNumber || 1) - (b.seasonNumber || 1));
   merged.seasons = allSeasons;
   merged.seasonsCount = allSeasons.length;
 
