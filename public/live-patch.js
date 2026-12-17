@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.12 - Admin Close on Ads Pop Up + Rtally Dynamic Quality/Seek/4K/Download Fix + Resume-Without-Intro + Ultra-Light Rendering
+// FOBS TV Live OTA Patch v3.9.13 - Android TV Crash/OOM Fix + Admin Close on Ads Pop Up + Rtally Dynamic Quality/Seek/4K/Download Fix + Resume-Without-Intro
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.12';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.13';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -1538,7 +1538,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.12';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.13';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -7986,8 +7986,23 @@
     slot.appendChild(iframe);
   }
 
+  function isSmartTvBox() {
+    try {
+      if (document.documentElement.classList.contains('fobs-tv-mode')) return true;
+      if (window.AndroidApp && typeof window.AndroidApp.isTvDevice === 'function' && window.AndroidApp.isTvDevice()) return true;
+      return /Android TV|GoogleTV|Leanback|SmartTV|MiBOX|AFT[A-Z0-9]|BRAVIA|Tizen|Web0S/i.test(navigator.userAgent || '');
+    } catch (_) {
+      return false;
+    }
+  }
+
   function observeOrMount(slot) {
     if (!slot || !slot.isConnected) return;
+    // Smart TV OOM protection: never spawn heavy third-party ad iframes on 1-2GB Android TV boxes
+    if (isSmartTvBox()) {
+      slot.style.display = 'none';
+      return;
+    }
     if (slot.dataset.adMounted === '1') {
       mountIframe(slot);
       return;
@@ -8665,6 +8680,17 @@
 
   function shouldShowPopupNow(cfg) {
     if (!cfg || !cfg.isActive || !cfg.adUrl) return false;
+    // Never show external-browser Ads Pop Up on Smart TV (TV boxes lack normal browsers & crash/exit on ACTION_VIEW)
+    try {
+      const ua = navigator.userAgent || '';
+      if (
+        document.documentElement.classList.contains('fobs-tv-mode') ||
+        (window.AndroidApp && typeof window.AndroidApp.isTvDevice === 'function' && window.AndroidApp.isTvDevice()) ||
+        /Android TV|GoogleTV|Leanback|SmartTV|MiBOX|AFT[A-Z0-9]|BRAVIA|Tizen|Web0S/i.test(ua)
+      ) {
+        return false;
+      }
+    } catch (_) {}
     if (isIntroActive() || isVideoPlayingOrPlayerOpen() || hasBlockingModalOpen()) return false;
     const ov = document.getElementById('fobsAdsPopupOverlay');
     if (ov && (ov.classList.contains('open') || ov.style.display === 'flex')) return false;
@@ -8879,17 +8905,17 @@
     const st = document.createElement('style');
     st.id = 'fobsUltraLightEngineCss';
     st.textContent = `
-      /* Prevent GPU layer VRAM overflow & blank card tiles on Android WebView */
-      .horizontal-scroll,
-      .media-card,
-      .card-poster-wrap,
-      .card-poster-img,
-      .movie-grid,
-      .live-channel-card,
-      .feed-section,
-      .category-section,
-      .dynamic-section,
-      .tab-view {
+      /* Prevent GPU layer VRAM overflow & blank card tiles on Mobile Android WebView (keep TV containment intact!) */
+      html:not(.fobs-tv-mode) .horizontal-scroll,
+      html:not(.fobs-tv-mode) .media-card,
+      html:not(.fobs-tv-mode) .card-poster-wrap,
+      html:not(.fobs-tv-mode) .card-poster-img,
+      html:not(.fobs-tv-mode) .movie-grid,
+      html:not(.fobs-tv-mode) .live-channel-card,
+      html:not(.fobs-tv-mode) .feed-section,
+      html:not(.fobs-tv-mode) .category-section,
+      html:not(.fobs-tv-mode) .dynamic-section,
+      html:not(.fobs-tv-mode) .tab-view {
         -webkit-transform: none !important;
         transform: none !important;
         -webkit-backface-visibility: visible !important;
