@@ -7258,6 +7258,37 @@ app.post('/api/admin/users/:id/update-email', adminService.authenticate, async (
   }
 });
 
+// Track "Click For Surprise" Adsterra Smartlink Clicks
+app.post('/api/analytics/surprise-click', async (req, res) => {
+  try {
+    const body = req.body || {};
+    const ip = (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').toString().split(',')[0].trim();
+    const userAgent = (req.headers['user-agent'] || '').toString();
+    const entry = await dbService.recordSurpriseClick({
+      userId: body.userId || 'guest',
+      userName: body.userName || 'Guest Viewer',
+      userEmail: body.userEmail || '',
+      device: body.device || (/Android TV|Leanback|SmartTV|MiBOX/i.test(userAgent) ? 'Smart TV' : (/Electron|FOBS-TV-PC/i.test(userAgent) ? 'PC App' : (/Android/i.test(userAgent) ? 'Mobile APK' : 'Web'))),
+      mediaTitle: body.mediaTitle || '',
+      ip,
+      userAgent
+    });
+    res.json({ success: true, recorded: entry });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Admin Get "Click For Surprise" Click Logs
+app.get('/api/admin/surprise-clicks', adminService.authenticate, async (req, res) => {
+  try {
+    const data = await dbService.getSurpriseClicks(500);
+    res.json({ success: true, ...data });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 app.get('/api/admin/diagnostic', adminService.authenticate, async (req, res) => {
   const { execSync } = require('child_process');
   let nginxConf = '';

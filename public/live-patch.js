@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.3 - Adsterra Smartlink Surprise Button + 320x50 Banners + Ultra-Fast TV Remote
+// FOBS TV Live OTA Patch v3.9.4 - Visible 320x50 Banners + Click For Surprise Tracker + Fast TV Remote
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.3';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.4';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -8,8 +8,8 @@
     if (typeof window.FALLBACK_BACKEND_URL === 'string' && /trycloudflare\.com/i.test(window.FALLBACK_BACKEND_URL)) {
       window.FALLBACK_BACKEND_URL = 'https://tv.mediascopeit.tech';
     }
-    if (window._fobsIsolatedPollVer === '3.9.3') return;
-    window._fobsIsolatedPollVer = '3.9.3';
+    if (window._fobsIsolatedPollVer === '3.9.4') return;
+    window._fobsIsolatedPollVer = '3.9.4';
 
     // Profile Edit Module for OTA v3.8.9 (Everyone can upload pic & change name; email stays locked)
     const resolveAvatar389 = (url) => {
@@ -1538,7 +1538,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.3';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.4';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -7042,13 +7042,13 @@
 // =============================================================================
 (function () {
   'use strict';
-  if (typeof window === 'undefined' || window._fobsTvNavPatchVer === '3.9.3') return;
+  if (typeof window === 'undefined' || window._fobsTvNavPatchVer === '3.9.4') return;
   const hadLegacyTvWithoutTeardown = Boolean(
     typeof window.fobsTvNavSyncFocus === 'function' &&
     typeof window._fobsTeardownLegacyTvNav !== 'function' &&
     !window._fobsTvNavBootSkipped
   );
-  window._fobsTvNavPatchVer = '3.9.3';
+  window._fobsTvNavPatchVer = '3.9.4';
   window._fobsTvNavEngineVer = '3.8.0';
   window._fobsTvNavEngineReplaced = true;
   if (typeof window._fobsTeardownLegacyTvNav === 'function') {
@@ -7078,7 +7078,7 @@
     '.dl-season-selector', '.fobs-dl-seasons-bar', '.fobs-ann-actions', '.mb-history-slider'
   ].join(', ');
 
-  const ROW_CONTAINER_SELECTOR = SINGLE_ROW_SELECTOR + ', .ls-top-bar, .ls-top-actions, .fobs-ann-poll-opts, .fobs-dl-folder-grid, .fobs-dl-eps-list, .grid-3-col, .channels-grid';
+  const ROW_CONTAINER_SELECTOR = SINGLE_ROW_SELECTOR + ', .action-buttons-strip, .ls-top-bar, .ls-top-actions, .fobs-ann-poll-opts, .fobs-dl-folder-grid, .fobs-dl-eps-list, .grid-3-col, .channels-grid';
 
   const BAND_CONTAINER_SELECTOR = [
     '.app-header', '.main-header', '#runningNoticeBar', '.hero-spotlight-actions', '.hero-actions',
@@ -7859,7 +7859,7 @@
   window.addEventListener('keydown', handleKeyDown, true);
   window.fobsTvNavSyncFocus = syncModalFocusOnTv;
   window.fobsTvNavDebugState = () => ({
-    ver: '3.9.3',
+    ver: '3.9.4',
     isSmartTv: isSmartTvEnv(),
     topModal: getTopOpenModal()?.id || null,
     currentFocused: currentFocused ? (currentFocused.id || currentFocused.className) : null,
@@ -7867,7 +7867,7 @@
   });
 
   // Safety upgrade path for older baked v3.3.4 APKs whose tv-nav.js lacks _fobsTeardownLegacyTvNav:
-  // wait once for OTA localStorage persistence then do a single clean reload so v3.9.3 runs BEFORE tv-nav.js!
+  // wait once for OTA localStorage persistence then do a single clean reload so v3.9.4 runs BEFORE tv-nav.js!
   if (hadLegacyTvWithoutTeardown && isSmartTvEnv()) {
     let tries = 0;
     const upgradeTimer = setInterval(() => {
@@ -7878,9 +7878,9 @@
           clearInterval(upgradeTimer);
           return;
         }
-        if (localStorage.getItem('fobs_live_patch_ver') === '3.9.3' && !sessionStorage.getItem('fobs_tv_ota_reloaded_393')) {
+        if (localStorage.getItem('fobs_live_patch_ver') === '3.9.4' && !sessionStorage.getItem('fobs_tv_ota_reloaded_394')) {
           clearInterval(upgradeTimer);
-          sessionStorage.setItem('fobs_tv_ota_reloaded_393', '1');
+          sessionStorage.setItem('fobs_tv_ota_reloaded_394', '1');
           window.location.reload();
         }
       } catch (_) {
@@ -7889,20 +7889,16 @@
     }, 500);
   }
 
-  console.log('📡 Live OTA: Ultra-Fast TV Remote Engine v3.9.3 Active');
+  console.log('📡 Live OTA: Ultra-Fast TV Remote Engine v3.9.4 Active');
 })();
 
 // =============================================================================
-// Adsterra 320x50 Banner Manager (v3.9.2)
-// - Category tabs (#homeView, #movieView, #seriesView, #animeView): 1 banner after every 2 visible categories
-// - Video Player (#playerOverlay): below Episodes (#seriesEpisodesWrapper), above Join FOBS Community
-// - Me Tab (#meView): 1 banner below Recent/Watch History + 1 banner at bottom above Logout (#meLogoutBtn)
-// Uses isolated per-slot iframe srcdoc so Adsterra document.write() works cleanly across multiple SPA slots.
+// Adsterra 320x50 Banner Manager + Surprise Smartlink Tracker (v3.9.4)
 // =============================================================================
 (function () {
   'use strict';
-  if (typeof window === 'undefined' || window._fobsAdBannerMgrVer === '3.9.2') return;
-  window._fobsAdBannerMgrVer = '3.9.2';
+  if (typeof window === 'undefined' || window._fobsAdBannerMgrVer === '3.9.4') return;
+  window._fobsAdBannerMgrVer = '3.9.4';
 
   const AD_KEY = 'b166618996913bdd6d17e457e3869643';
   const AD_SRC = 'https://bancadeltempoidea.org/22/' + AD_KEY;
@@ -7915,49 +7911,63 @@
   ].join('');
 
   function ensureAdStyles() {
-    if (document.getElementById('fobsAdBannerOtaStyles')) return;
-    const st = document.createElement('style');
-    st.id = 'fobsAdBannerOtaStyles';
+    let st = document.getElementById('fobsAdBannerOtaStyles');
+    if (!st) {
+      st = document.createElement('style');
+      st.id = 'fobsAdBannerOtaStyles';
+      (document.head || document.documentElement).appendChild(st);
+    }
     st.textContent = `
       .fobs-ad-banner-slot {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        width: 100%;
-        min-height: 54px;
-        margin: 10px auto 14px;
-        padding: 2px 8px;
-        box-sizing: border-box;
-        overflow: hidden;
-        clear: both;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: 100% !important;
+        min-height: 54px !important;
+        margin: 10px auto 14px !important;
+        padding: 2px 8px !important;
+        box-sizing: border-box !important;
+        overflow: hidden !important;
+        visibility: visible !important;
+        opacity: 1 !important;
+        clear: both !important;
       }
-      .fobs-ad-player-banner { margin: 8px auto 10px; }
-      .fobs-ad-me-history-banner { margin: 10px auto 12px; }
-      .fobs-ad-me-bottom-banner { margin: 14px auto 10px; }
-      .fobs-ad-iframe {
-        width: 320px;
-        max-width: 100%;
-        height: 50px;
-        border: 0;
-        margin: 0 auto;
-        display: block;
-        overflow: hidden;
-        background: transparent;
-        border-radius: 6px;
+      .fobs-ad-player-banner { margin: 8px auto 10px !important; }
+      .fobs-ad-me-history-banner { margin: 10px auto 12px !important; }
+      .fobs-ad-me-bottom-banner { margin: 14px auto 10px !important; }
+      .fobs-ad-banner-slot .fobs-banner-frame,
+      .fobs-ad-banner-slot iframe {
+        display: block !important;
+        width: 320px !important;
+        max-width: 100% !important;
+        height: 50px !important;
+        border: 0 !important;
+        margin: 0 auto !important;
+        padding: 0 !important;
+        visibility: visible !important;
+        pointer-events: auto !important;
+        opacity: 1 !important;
+        overflow: hidden !important;
+        background: transparent !important;
+        border-radius: 6px !important;
       }
     `;
-    (document.head || document.documentElement).appendChild(st);
   }
 
   let io = null;
   function mountIframe(slot) {
-    if (!slot || !slot.isConnected || slot.dataset.adMounted === '1') return;
+    if (!slot || !slot.isConnected) return;
+    if (slot.dataset.adMounted === '1') {
+      const oldFrame = slot.querySelector('iframe.fobs-ad-iframe');
+      if (oldFrame) oldFrame.className = 'fobs-banner-frame';
+      return;
+    }
     slot.dataset.adMounted = '1';
     if (io) {
       try { io.unobserve(slot); } catch (_) {}
     }
     const iframe = document.createElement('iframe');
-    iframe.className = 'fobs-ad-iframe';
+    iframe.className = 'fobs-banner-frame';
     iframe.width = '320';
     iframe.height = '50';
     iframe.frameBorder = '0';
@@ -7971,8 +7981,11 @@
   }
 
   function observeOrMount(slot) {
-    if (!slot || !slot.isConnected || slot.dataset.adMounted === '1') return;
-    // Skip hidden tabs/overlays until opened
+    if (!slot || !slot.isConnected) return;
+    if (slot.dataset.adMounted === '1') {
+      mountIframe(slot);
+      return;
+    }
     const hiddenParent = slot.closest('.tab-view:not(.active)');
     if (hiddenParent) return;
     if (slot.id === 'fobsAdPlayerBanner') {
@@ -7981,7 +7994,6 @@
       if (!playerOpen) return;
     }
 
-    // Mount Me-tab & Player single slots immediately once their screen is active so fast scrolling sees zero blank delay
     if (
       slot.id === 'fobsAdPlayerBanner' ||
       slot.id === 'fobsAdMeHistoryBanner' ||
@@ -8000,14 +8012,13 @@
               mountIframe(entry.target);
             }
           }
-        }, { rootMargin: '600px 0px' });
+        }, { rootMargin: '900px 0px' });
       }
       io.observe(slot);
-      // Direct fallback check if immediately within viewport
       try {
         const r = slot.getBoundingClientRect();
         const vh = window.innerHeight || document.documentElement.clientHeight || 720;
-        if (r.height >= 0 && r.top <= vh + 600 && r.bottom >= -600) {
+        if (r.height >= 0 && r.top <= vh + 900 && r.bottom >= -900) {
           mountIframe(slot);
         }
       } catch (_) {}
@@ -8123,7 +8134,34 @@
   }
 
   const SURPRISE_SMARTLINK_URL = 'https://directyp.org/4/bc32ceff69b3a3b1fae3e592761b7489';
+  function reportSurpriseClick() {
+    try {
+      let apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
+      if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
+      let u = null;
+      try { u = window.appState?.currentUser || JSON.parse(localStorage.getItem('fobs_user') || 'null'); } catch (_) {}
+      const ua = navigator.userAgent || '';
+      const device = /Android TV|GoogleTV|Leanback|SmartTV|MiBOX/i.test(ua) || document.documentElement.classList.contains('fobs-tv-mode')
+        ? 'Smart TV APK'
+        : (window.FobsDesktop || /Electron|FOBS-TV-PC/i.test(ua) ? 'PC App' : (/Android/i.test(ua) ? 'Mobile APK' : 'Web'));
+      const payload = JSON.stringify({
+        userId: (u && (u.id || u.googleId || u.email)) || localStorage.getItem('fobs_guest_uid') || 'guest',
+        userName: (u && u.name) || 'Guest Viewer',
+        userEmail: (u && u.email) || '',
+        device,
+        mediaTitle: window.appState?.currentMedia?.title || document.getElementById('playerMediaTitle')?.innerText || ''
+      });
+      fetch(`${apiBase}/api/analytics/surprise-click`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+        keepalive: true
+      }).catch(() => {});
+    } catch (_) {}
+  }
+
   window.openSurpriseSmartlink = function () {
+    reportSurpriseClick();
     try {
       if (typeof window.openExternalUrl === 'function') {
         window.openExternalUrl(SURPRISE_SMARTLINK_URL);
@@ -8189,6 +8227,16 @@
   }
   setTimeout(() => { installAdHooks(); syncAllAdBanners(); }, 1000);
   setTimeout(() => { installAdHooks(); syncAllAdBanners(); }, 2600);
+  let adScrollTick = false;
+  const onAdScroll = () => {
+    if (adScrollTick) return;
+    adScrollTick = true;
+    setTimeout(() => {
+      adScrollTick = false;
+      document.querySelectorAll('.fobs-ad-banner-slot:not([data-ad-mounted="1"])').forEach(observeOrMount);
+    }, 220);
+  };
+  window.addEventListener('scroll', onAdScroll, { passive: true, capture: true });
   window.fobsSyncAdBanners = syncAllAdBanners;
-  console.log('📢 Live OTA: Adsterra 320x50 Banner Manager v3.9.2 Active');
+  console.log('📢 Live OTA: Adsterra 320x50 Banner Manager v3.9.4 Active');
 })();

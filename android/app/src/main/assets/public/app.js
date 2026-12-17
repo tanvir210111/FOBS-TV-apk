@@ -17114,6 +17114,27 @@ function openExternalUrl(url) {
 
 function openSurpriseSmartlink() {
   const url = 'https://directyp.org/4/bc32ceff69b3a3b1fae3e592761b7489';
+  try {
+    const u = (typeof currentUser !== 'undefined' && currentUser) ? currentUser : JSON.parse(localStorage.getItem('fobs_user') || 'null');
+    const apiBase = (typeof getApiBaseUrl === 'function' ? getApiBaseUrl() : '') || (typeof API_BASE_URL !== 'undefined' ? API_BASE_URL : 'https://fobstv.mediascopeit.tech');
+    const ua = navigator.userAgent || '';
+    const device = /Android TV|GoogleTV|Leanback|SmartTV|MiBOX/i.test(ua) || document.documentElement.classList.contains('fobs-tv-mode')
+      ? 'Smart TV APK'
+      : (window.FobsDesktop || /Electron|FOBS-TV-PC/i.test(ua) ? 'PC App' : (/Android/i.test(ua) ? 'Mobile APK' : 'Web'));
+    const payload = JSON.stringify({
+      userId: (u && (u.id || u.googleId || u.email)) || localStorage.getItem('fobs_guest_uid') || 'guest',
+      userName: (u && u.name) || 'Guest Viewer',
+      userEmail: (u && u.email) || '',
+      device,
+      mediaTitle: (appState && appState.currentMedia && appState.currentMedia.title) || document.getElementById('playerMediaTitle')?.innerText || ''
+    });
+    fetch(`${apiBase}/api/analytics/surprise-click`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: payload,
+      keepalive: true
+    }).catch(() => {});
+  } catch (_) {}
   openExternalUrl(url);
 }
 window.openSurpriseSmartlink = openSurpriseSmartlink;

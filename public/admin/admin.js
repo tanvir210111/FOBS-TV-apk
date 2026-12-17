@@ -330,6 +330,9 @@ function switchAdminTab(tabName) {
     case 'comments':
       loadAllComments();
       break;
+    case 'surprise-clicks':
+      loadSurpriseClicks();
+      break;
     case 'users':
       loadUsers();
       initPresenceStream();
@@ -8820,5 +8823,69 @@ window.renderHdhubCustEpisodesPreview = renderHdhubCustEpisodesPreview;
 window.openHdhubCustomizeModal = openHdhubCustomizeModal;
 window.syncHdhubCustomizeCategory = syncHdhubCustomizeCategory;
 window.submitHdhubCustomizeImport = submitHdhubCustomizeImport;
+
+async function loadSurpriseClicks() {
+  const tbody = document.getElementById('surprise-clicks-tbody');
+  if (tbody) tbody.innerHTML = '<tr><td colspan="5" class="text-center">Loading Surprise click logs...</td></tr>';
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/surprise-clicks`);
+    const data = await res.json();
+    state.surpriseClicks = data.clicks || [];
+    const totalEl = document.getElementById('surprise-total-count');
+    const todayEl = document.getElementById('surprise-today-count');
+    const uniqEl = document.getElementById('surprise-unique-count');
+    const badgeEl = document.getElementById('badge-surprise-clicks');
+    if (totalEl) totalEl.textContent = data.totalClicks ?? state.surpriseClicks.length;
+    if (todayEl) todayEl.textContent = data.todayClicks ?? 0;
+    if (uniqEl) uniqEl.textContent = data.uniqueUsers ?? 0;
+    if (badgeEl) badgeEl.textContent = data.totalClicks ?? state.surpriseClicks.length;
+    renderSurpriseClicksTable(state.surpriseClicks);
+  } catch (err) {
+    if (tbody) tbody.innerHTML = '<tr><td colspan="5" class="text-center error-text">Failed to load Surprise clicks.</td></tr>';
+  }
+}
+
+function renderSurpriseClicksTable(list) {
+  const tbody = document.getElementById('surprise-clicks-tbody');
+  if (!tbody) return;
+  if (!list || list.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="5" class="text-center" style="padding: 30px; color: #64748b;">এখনো কেউ সারপ্রাইজ বাটনে ক্লিক করেনি।</td></tr>';
+    return;
+  }
+  const esc = (s) => (typeof escapeHtml === 'function' ? escapeHtml(s) : String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'));
+  tbody.innerHTML = list.map(c => {
+    const dt = c.clickedAt ? new Date(c.clickedAt).toLocaleString() : '-';
+    const uName = esc(c.userName || 'Guest Viewer');
+    const uEmail = c.userEmail ? `<div style="font-size: 11px; color: #94a3b8;">${esc(c.userEmail)}</div>` : `<div style="font-size: 11px; color: #64748b;">ID: ${esc(c.userId || 'guest')}</div>`;
+    return `
+      <tr>
+        <td>
+          <div style="font-weight: 700; color: #f8fafc;">${uName}</div>
+          ${uEmail}
+        </td>
+        <td><span style="padding: 3px 9px; border-radius: 99px; font-size: 11px; font-weight: 700; background: rgba(0, 242, 254, 0.12); color: #00f2fe;">${esc(c.device || 'App')}</span></td>
+        <td style="color: #cbd5e1; max-width: 240px;">${esc(c.mediaTitle || '-')}</td>
+        <td style="color: #94a3b8; font-family: monospace; font-size: 12px;">${esc(c.ip || '-')}</td>
+        <td style="color: #cbd5e1; font-size: 12px;">${esc(dt)}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function filterSurpriseClicksTable() {
+  const q = (document.getElementById('surprise-clicks-search')?.value || '').trim().toLowerCase();
+  const list = state.surpriseClicks || [];
+  if (!q) { renderSurpriseClicksTable(list); return; }
+  renderSurpriseClicksTable(list.filter(c =>
+    (c.userName || '').toLowerCase().includes(q) ||
+    (c.userEmail || '').toLowerCase().includes(q) ||
+    (c.device || '').toLowerCase().includes(q) ||
+    (c.mediaTitle || '').toLowerCase().includes(q) ||
+    (c.userId || '').toLowerCase().includes(q)
+  ));
+}
+
+window.loadSurpriseClicks = loadSurpriseClicks;
+window.filterSurpriseClicksTable = filterSurpriseClicksTable;
 
 

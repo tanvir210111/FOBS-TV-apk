@@ -1089,6 +1089,17 @@ const AppConfigSchema = new mongoose.Schema({
   updatedAt: { type: Date, default: Date.now }
 }, { strict: false, versionKey: false });
 
+const SurpriseClickSchema = new mongoose.Schema({
+  userId: { type: String, index: true },
+  userName: { type: String, default: 'Guest Viewer' },
+  userEmail: { type: String, default: '' },
+  device: { type: String, default: 'App' },
+  mediaTitle: { type: String, default: '' },
+  ip: { type: String, default: '' },
+  userAgent: { type: String, default: '' },
+  clickedAt: { type: Date, default: Date.now, index: true }
+}, { strict: false, versionKey: false });
+
 let User = null;
 let Feedback = null;
 let Booking = null;
@@ -1098,6 +1109,7 @@ let Series = null;
 let SpecialSection = null;
 let SubtitleOffset = null;
 let AppConfig = null;
+let SurpriseClick = null;
 const memoryFeedback = [];
 
 async function saveAppConfigMongo(key, value) {
@@ -1122,6 +1134,73 @@ async function getAppConfigMongo(key) {
   } catch (_) {
     return null;
   }
+}
+
+const SURPRISE_CLICKS_FILE = path.join(__dirname, '..', 'data', 'surprise_clicks.local.json');
+async function recordSurpriseClick(entry = {}) {
+  const doc = {
+    userId: String(entry.userId || 'guest').slice(0, 120),
+    userName: String(entry.userName || 'Guest Viewer').slice(0, 120),
+    userEmail: String(entry.userEmail || '').slice(0, 160),
+    device: String(entry.device || 'App').slice(0, 80),
+    mediaTitle: String(entry.mediaTitle || '').slice(0, 200),
+    ip: String(entry.ip || '').slice(0, 80),
+    userAgent: String(entry.userAgent || '').slice(0, 260),
+    clickedAt: new Date()
+  };
+  if (isMongoConnected && SurpriseClick) {
+    try {
+      await SurpriseClick.create(doc);
+    } catch (e) {
+      console.warn('[dbService] recordSurpriseClick mongo error:', e.message);
+    }
+  }
+  try {
+    let arr = [];
+    if (fs.existsSync(SURPRISE_CLICKS_FILE)) {
+      arr = JSON.parse(fs.readFileSync(SURPRISE_CLICKS_FILE, 'utf8') || '[]');
+      if (!Array.isArray(arr)) arr = [];
+    }
+    arr.unshift(doc);
+    if (arr.length > 1000) arr = arr.slice(0, 1000);
+    fs.writeFileSync(SURPRISE_CLICKS_FILE, JSON.stringify(arr, null, 2), 'utf8');
+  } catch (_) {}
+  return doc;
+}
+
+async function getSurpriseClicks(limit = 500) {
+  let clicks = [];
+  if (isMongoConnected && SurpriseClick) {
+    try {
+      clicks = await SurpriseClick.find({}, { _id: 0 }).sort({ clickedAt: -1 }).limit(limit).lean();
+    } catch (e) {
+      console.warn('[dbService] getSurpriseClicks mongo error:', e.message);
+    }
+  }
+  if (!clicks || clicks.length === 0) {
+    try {
+      if (fs.existsSync(SURPRISE_CLICKS_FILE)) {
+        const raw = JSON.parse(fs.readFileSync(SURPRISE_CLICKS_FILE, 'utf8') || '[]');
+        if (Array.isArray(raw)) clicks = raw.slice(0, limit);
+      }
+    } catch (_) {}
+  }
+  const now = new Date();
+  const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  let todayClicks = 0;
+  const uniqueSet = new Set();
+  for (const c of clicks) {
+    const t = new Date(c.clickedAt).getTime();
+    if (Number.isFinite(t) && t >= startOfDay) todayClicks++;
+    const key = (c.userEmail || c.userId || c.userName || '').trim().toLowerCase();
+    if (key) uniqueSet.add(key);
+  }
+  return {
+    totalClicks: clicks.length,
+    todayClicks,
+    uniqueUsers: uniqueSet.size,
+    clicks
+  };
 }
 
 async function hydrateAppConfigsFromMongo() {
@@ -1168,6 +1247,7 @@ async function initMongoDB() {
     SpecialSection = mongoose.models.SpecialSection || mongoose.model('SpecialSection', SpecialSectionSchema);
     SubtitleOffset = mongoose.models.SubtitleOffset || mongoose.model('SubtitleOffset', SubtitleOffsetSchema);
     AppConfig = mongoose.models.AppConfig || mongoose.model('AppConfig', AppConfigSchema);
+    SurpriseClick = mongoose.models.SurpriseClick || mongoose.model('SurpriseClick', SurpriseClickSchema);
     console.log('🍃 MongoDB connected successfully: fobstv database online');
     hydrateAppConfigsFromMongo().catch(() => {});
   } catch (err) {
@@ -3004,6 +3084,8 @@ module.exports = {
   getSubtitleOffset,
   saveAppConfigMongo,
   getAppConfigMongo,
+  recordSurpriseClick,
+  getSurpriseClicks,
   presenceEmitter,
   userPresenceMap,
   isMongoConnected: () => isMongoConnected,
