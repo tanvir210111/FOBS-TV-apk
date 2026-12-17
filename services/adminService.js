@@ -553,103 +553,100 @@ function writeContent(content) {
     }
   } catch (e) { }
 
-  // Auto-sync custom/newly added movies and series to custom_catalog.local.json (async only when modified!)
-  let customSnap = null;
-  try {
-    const custom = readCustomCatalog();
-    if (!Array.isArray(custom.movies)) custom.movies = [];
-    if (!Array.isArray(custom.series)) custom.series = [];
-    let customChanged = false;
-
-    if (Array.isArray(content.movies)) {
-      const cMap = new Map();
-      custom.movies.forEach((x, idx) => {
-        if (x?.id) cMap.set(x.id, idx);
-        if (x?.title) cMap.set('t:' + x.title.trim().toLowerCase(), idx);
-      });
-      for (const m of content.movies) {
-        const isCustom = m.isCustom ||
-          (m.id && (String(m.id).startsWith('movie_') || String(m.id).startsWith('mb-m-') || String(m.id).startsWith('hdhub-') || String(m.id).startsWith('custom_')));
-        if (!isCustom) continue;
-        const idx = cMap.get(m.id) ?? (m.title ? cMap.get('t:' + m.title.trim().toLowerCase()) : undefined);
-        if (idx !== undefined) {
-          const ex = custom.movies[idx];
-          if (ex !== m && (ex.updatedAt !== m.updatedAt || ex.streamUrl !== m.streamUrl || ex.title !== m.title)) {
-            custom.movies[idx] = { ...ex, ...m, isCustom: true };
-            customChanged = true;
-          }
-        } else {
-          custom.movies.unshift({ ...m, isCustom: true });
-          customChanged = true;
-        }
-      }
-    }
-
-    if (Array.isArray(content.series)) {
-      const sMap = new Map();
-      custom.series.forEach((x, idx) => {
-        if (x?.id) sMap.set(x.id, idx);
-        if (x?.title) sMap.set('t:' + x.title.trim().toLowerCase(), idx);
-      });
-      for (let i = 0; i < content.series.length; i++) {
-        const s = content.series[i];
-        const isCustom = s.isCustom ||
-          (s.id && (String(s.id).startsWith('series_') || String(s.id).startsWith('mb-s-') || String(s.id).startsWith('hdhub-') || String(s.id).startsWith('custom_')));
-        if (!isCustom) continue;
-        const idx = sMap.get(s.id) ?? (s.title ? sMap.get('t:' + s.title.trim().toLowerCase()) : undefined);
-        if (idx !== undefined) {
-          const ex = custom.series[idx];
-          const exEpLen = Array.isArray(ex?.episodes) ? ex.episodes.length : 0;
-          const sEpLen = Array.isArray(s?.episodes) ? s.episodes.length : 0;
-          if (ex !== s && (ex.updatedAt !== s.updatedAt || exEpLen !== sEpLen || ex.title !== s.title)) {
-            const merged = deepMergeSeries(ex, s);
-            merged.isCustom = true;
-            custom.series[idx] = merged;
-            content.series[i] = merged;
-            customChanged = true;
-          }
-        } else {
-          custom.series.unshift({ ...s, isCustom: true });
-          customChanged = true;
-        }
-      }
-    }
-
-    if (customChanged) customSnap = custom;
-  } catch (e) {
-    console.warn('[writeContent] Custom catalog auto-sync warning:', e.message);
-  }
-
   try {
     _cachedContentData = content;
     _cachedMtimeMs = Date.now();
     global._fobsAdminStatsCache = null;
 
-    // Defer heavy JSON.stringify + atomic disk write off the HTTP request path so 1-click imports return in <50ms
+    // Defer heavy custom_catalog sync + JSON.stringify + atomic disk write off the HTTP request path so 1-click imports return in <50ms
     if (global._fobsWriteContentTimer) clearTimeout(global._fobsWriteContentTimer);
     global._fobsPendingWriteContent = content;
-    global._fobsPendingCustomSnap = customSnap || global._fobsPendingCustomSnap || null;
 
     global._fobsWriteContentTimer = setTimeout(() => {
       global._fobsWriteContentTimer = null;
       const snap = global._fobsPendingWriteContent;
-      const cSnap = global._fobsPendingCustomSnap;
       global._fobsPendingWriteContent = null;
-      global._fobsPendingCustomSnap = null;
       if (!snap) return;
       try {
+        // Auto-sync custom/newly added movies and series to custom_catalog.local.json in background
+        let customSnap = null;
+        try {
+          const custom = readCustomCatalog();
+          if (!Array.isArray(custom.movies)) custom.movies = [];
+          if (!Array.isArray(custom.series)) custom.series = [];
+          let customChanged = false;
+
+          if (Array.isArray(snap.movies)) {
+            const cMap = new Map();
+            custom.movies.forEach((x, idx) => {
+              if (x?.id) cMap.set(x.id, idx);
+              if (x?.title) cMap.set('t:' + x.title.trim().toLowerCase(), idx);
+            });
+            for (const m of snap.movies) {
+              const isCustom = m.isCustom ||
+                (m.id && (String(m.id).startsWith('movie_') || String(m.id).startsWith('mb-m-') || String(m.id).startsWith('hdhub-') || String(m.id).startsWith('rtally-') || String(m.id).startsWith('custom_')));
+              if (!isCustom) continue;
+              const idx = cMap.get(m.id) ?? (m.title ? cMap.get('t:' + m.title.trim().toLowerCase()) : undefined);
+              if (idx !== undefined) {
+                const ex = custom.movies[idx];
+                if (ex !== m && (ex.updatedAt !== m.updatedAt || ex.streamUrl !== m.streamUrl || ex.title !== m.title)) {
+                  custom.movies[idx] = { ...ex, ...m, isCustom: true };
+                  customChanged = true;
+                }
+              } else {
+                custom.movies.unshift({ ...m, isCustom: true });
+                customChanged = true;
+              }
+            }
+          }
+
+          if (Array.isArray(snap.series)) {
+            const sMap = new Map();
+            custom.series.forEach((x, idx) => {
+              if (x?.id) sMap.set(x.id, idx);
+              if (x?.title) sMap.set('t:' + x.title.trim().toLowerCase(), idx);
+            });
+            for (let i = 0; i < snap.series.length; i++) {
+              const s = snap.series[i];
+              const isCustom = s.isCustom ||
+                (s.id && (String(s.id).startsWith('series_') || String(s.id).startsWith('mb-s-') || String(s.id).startsWith('hdhub-') || String(s.id).startsWith('rtally-') || String(s.id).startsWith('custom_')));
+              if (!isCustom) continue;
+              const idx = sMap.get(s.id) ?? (s.title ? sMap.get('t:' + s.title.trim().toLowerCase()) : undefined);
+              if (idx !== undefined) {
+                const ex = custom.series[idx];
+                const exEpLen = Array.isArray(ex?.episodes) ? ex.episodes.length : 0;
+                const sEpLen = Array.isArray(s?.episodes) ? s.episodes.length : 0;
+                if (ex !== s && (ex.updatedAt !== s.updatedAt || exEpLen !== sEpLen || ex.title !== s.title)) {
+                  const merged = deepMergeSeries(ex, s);
+                  merged.isCustom = true;
+                  custom.series[idx] = merged;
+                  snap.series[i] = merged;
+                  customChanged = true;
+                }
+              } else {
+                custom.series.unshift({ ...s, isCustom: true });
+                customChanged = true;
+              }
+            }
+          }
+
+          if (customChanged) customSnap = custom;
+        } catch (e) {
+          console.warn('[writeContent] Custom catalog auto-sync warning:', e.message);
+        }
+
         const jsonStr = JSON.stringify(snap);
         const nowTs = Date.now();
         const shouldWriteBackups = !global._fobsLastBackupWriteTs || (nowTs - global._fobsLastBackupWriteTs > 5 * 60 * 1000);
-        const targets = shouldWriteBackups ? [CONTENT_FILE, CONTENT_BACKUP_FILE, CONTENT_LOCAL_FILE] : [CONTENT_FILE];
+        const targets = shouldWriteBackups ? [CONTENT_FILE, CONTENT_BACKUP_FILE, CONTENT_LOCAL_FILE] : [CONTENT_FILE, CONTENT_LOCAL_FILE];
         if (shouldWriteBackups) global._fobsLastBackupWriteTs = nowTs;
         enqueueAtomicDiskWrite(targets, jsonStr, (t) => {
-          if (t === CONTENT_FILE) {
-            try { _cachedMtimeMs = fs.statSync(CONTENT_FILE).mtimeMs; } catch (_) {}
+          if (t === CONTENT_FILE || t === CONTENT_LOCAL_FILE) {
+            try { _cachedMtimeMs = fs.statSync(t).mtimeMs; } catch (_) {}
           }
         });
-        if (cSnap) {
-          setImmediate(() => writeCustomCatalog(cSnap));
+        if (customSnap) {
+          setImmediate(() => writeCustomCatalog(customSnap));
         }
         // Throttle full-catalog Mongo bulk upsert to avoid flooding DB on rapid imports
         if (typeof dbService.bulkUpsertCatalogMongo === 'function') {
