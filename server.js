@@ -8440,6 +8440,18 @@ app.listen(PORT, () => {
   console.log(`🎬 FOBS TV Streaming App running at http://localhost:${PORT}`);
 });
 
+if (isPrimaryWorker) setTimeout(async () => {
+  try {
+    const res = await adminService.hydrateCatalogFromMongo();
+    if (res && res.changed > 0) {
+      invalidateContentApiCache();
+      console.log(`[MongoHydrate] ✓ Restored/synced ${res.changed} items (+${res.addedMovies}M, +${res.addedSeries}S)`);
+    }
+  } catch (e) {
+    console.warn('[MongoHydrate] warning:', e.message);
+  }
+}, 2500);
+
 
 // ============================================================
 // AUTOMATIC CDN TOKEN AUTO-REFRESH WORKER (DISABLED - ON-DEMAND AUTO-RENEW ACTIVE)

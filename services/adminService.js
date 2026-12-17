@@ -292,7 +292,7 @@ function readCustomCatalog() {
     }
     for (const s of norm.series) {
       if (!s || !s.id) continue;
-      const idx = merged.series.findIndex(x => x.id === s.id || (s.title && x.title && x.title.trim().toLowerCase() === x.title.trim().toLowerCase()));
+      const idx = merged.series.findIndex(x => x.id === s.id || (s.title && x.title && s.title.trim().toLowerCase() === x.title.trim().toLowerCase()));
       if (idx >= 0) {
         merged.series[idx] = deepMergeSeries(merged.series[idx], s);
       } else {
@@ -369,73 +369,118 @@ function writeCustomCatalog(catalog) {
 let _cachedContentData = null;
 let _cachedMtimeMs = 0;
 
-function readContent() {
-  try {
-    if (fs.existsSync(CONTENT_FILE)) {
-      const stat = fs.statSync(CONTENT_FILE);
-      if (_cachedContentData && stat.mtimeMs > 0 && stat.mtimeMs === _cachedMtimeMs) {
-        return _cachedContentData;
+function getCombinedContentDiskMtimeMs() {
+  let maxMtime = 0;
+  for (const f of [CONTENT_FILE, CONTENT_LOCAL_FILE, CUSTOM_CATALOG_FILE]) {
+    try {
+      if (fs.existsSync(f)) {
+        const m = fs.statSync(f).mtimeMs || 0;
+        if (m > maxMtime) maxMtime = m;
       }
-    }
-  } catch (e) { }
+    } catch (_) {}
+  }
+  return maxMtime;
+}
 
-  let mainData = null;
-
+function readJsonSafe(filePath) {
   try {
-    if (fs.existsSync(CONTENT_FILE)) {
-      mainData = JSON.parse(fs.readFileSync(CONTENT_FILE, 'utf8'));
+    if (fs.existsSync(filePath)) {
+      return JSON.parse(fs.readFileSync(filePath, 'utf8'));
     }
   } catch (err) {
-    console.error('Error reading content.json in adminService:', err);
+    console.error('Error reading JSON in adminService:', path.basename(filePath), err.message);
+  }
+  return null;
+}
+
+function mergeCatalogArraysInto(target, source) {
+  if (!source || typeof source !== 'object') return;
+  if (Array.isArray(source.movies) && source.movies.length > 0) {
+    const mIdMap = new Map();
+    const mTitleMap = new Map();
+    const rebuildMovieMaps = () => {
+      mIdMap.clear();
+      mTitleMap.clear();
+      target.movies.forEach((m, i) => {
+        if (m?.id) mIdMap.set(m.id, i);
+        if (m?.title) mTitleMap.set(m.title.trim().toLowerCase(), i);
+      });
+    };
+    rebuildMovieMaps();
+    for (const cm of source.movies) {
+      if (!cm || !cm.id) continue;
+      const tKey = cm.title ? cm.title.trim().toLowerCase() : '';
+      let idx = mIdMap.get(cm.id);
+      if (idx === undefined && tKey) idx = mTitleMap.get(tKey);
+      if (idx !== undefined) {
+        const cur = target.movies[idx];
+        const curTs = new Date(cur.updatedAt || cur.addedAt || cur.createdAt || 0).getTime() || 0;
+        const incTs = new Date(cm.updatedAt || cm.addedAt || cm.createdAt || 0).getTime() || 0;
+        target.movies[idx] = incTs >= curTs ? { ...cur, ...cm } : { ...cm, ...cur };
+      } else {
+        target.movies.unshift(cm);
+        rebuildMovieMaps();
+      }
+    }
+  }
+  if (Array.isArray(source.series) && source.series.length > 0) {
+    const sIdMap = new Map();
+    const sTitleMap = new Map();
+    const rebuildSeriesMaps = () => {
+      sIdMap.clear();
+      sTitleMap.clear();
+      target.series.forEach((s, i) => {
+        if (s?.id) sIdMap.set(s.id, i);
+        if (s?.title) sTitleMap.set(s.title.trim().toLowerCase(), i);
+      });
+    };
+    rebuildSeriesMaps();
+    for (const cs of source.series) {
+      if (!cs || !cs.id) continue;
+      const tKey = cs.title ? cs.title.trim().toLowerCase() : '';
+      let idx = sIdMap.get(cs.id);
+      if (idx === undefined && tKey) idx = sTitleMap.get(tKey);
+      if (idx !== undefined) {
+        target.series[idx] = deepMergeSeries(target.series[idx], cs);
+      } else {
+        target.series.unshift(cs);
+        rebuildSeriesMaps();
+      }
+    }
+  }
+}
+
+function readContent() {
+  const diskMtime = getCombinedContentDiskMtimeMs();
+  if (_cachedContentData && diskMtime > 0 && diskMtime === _cachedMtimeMs) {
+    return _cachedContentData;
   }
 
-  // Fall back to localData or backupData only if mainData is missing/empty
-  if (!mainData || (!mainData.movies?.length && !mainData.series?.length)) {
-    let localData = null;
-    if (fs.existsSync(CONTENT_LOCAL_FILE)) {
-      try {
-        localData = JSON.parse(fs.readFileSync(CONTENT_LOCAL_FILE, 'utf8'));
-      } catch (e) { }
-    }
+  const fileData = readJsonSafe(CONTENT_FILE);
+  const localData = readJsonSafe(CONTENT_LOCAL_FILE);
+  const backupData = (!fileData && !localData) ? readJsonSafe(CONTENT_BACKUP_FILE) : null;
 
-    let backupData = null;
-    if (fs.existsSync(CONTENT_BACKUP_FILE)) {
-      try {
-        backupData = JSON.parse(fs.readFileSync(CONTENT_BACKUP_FILE, 'utf8'));
-      } catch (e) { }
-    }
+  const fileCount = (fileData?.movies?.length || 0) + (fileData?.series?.length || 0);
+  const localCount = (localData?.movies?.length || 0) + (localData?.series?.length || 0);
+  let mainData = (localCount > fileCount ? localData : fileData) || fileData || localData || backupData || { featured: {}, movies: [], series: [], liveTv: [], categories: [], industries: [], upcoming: [] };
+  mainData = {
+    ...mainData,
+    movies: Array.isArray(mainData.movies) ? [...mainData.movies] : [],
+    series: Array.isArray(mainData.series) ? [...mainData.series] : [],
+    liveTv: Array.isArray(mainData.liveTv) ? [...mainData.liveTv] : [],
+    upcoming: Array.isArray(mainData.upcoming) ? [...mainData.upcoming] : []
+  };
 
-    mainData = localData || backupData || { featured: {}, movies: [], series: [], liveTv: [], categories: [], industries: [], upcoming: [] };
+  if (localCount > fileCount && fileData) {
+    mergeCatalogArraysInto(mainData, fileData);
+  } else if (localData && mainData !== localData) {
+    mergeCatalogArraysInto(mainData, localData);
   }
-
-  mainData.movies = Array.isArray(mainData.movies) ? mainData.movies : [];
-  mainData.series = Array.isArray(mainData.series) ? mainData.series : [];
-  mainData.liveTv = Array.isArray(mainData.liveTv) ? mainData.liveTv : [];
-  mainData.upcoming = Array.isArray(mainData.upcoming) ? mainData.upcoming : [];
 
   // ALWAYS merge permanent custom catalog so admin additions are 100% resilient across git pull/restart!
   try {
     const custom = readCustomCatalog();
-    if (Array.isArray(custom.movies) && custom.movies.length > 0) {
-      for (const cm of custom.movies) {
-        const idx = mainData.movies.findIndex(m => m.id === cm.id || (cm.title && m.title && m.title.trim().toLowerCase() === cm.title.trim().toLowerCase()));
-        if (idx >= 0) {
-          mainData.movies[idx] = { ...mainData.movies[idx], ...cm };
-        } else {
-          mainData.movies.unshift(cm);
-        }
-      }
-    }
-    if (Array.isArray(custom.series) && custom.series.length > 0) {
-      for (const cs of custom.series) {
-        const idx = mainData.series.findIndex(s => s.id === cs.id || (cs.title && s.title && s.title.trim().toLowerCase() === cs.title.trim().toLowerCase()));
-        if (idx >= 0) {
-          mainData.series[idx] = deepMergeSeries(mainData.series[idx], cs);
-        } else {
-          mainData.series.unshift(cs);
-        }
-      }
-    }
+    mergeCatalogArraysInto(mainData, custom);
     if (Array.isArray(custom.liveTv) && custom.liveTv.length > 0) {
       const validLiveTv = custom.liveTv.filter(t => {
         const u = t.streamUrl || (t.servers && t.servers[0]?.url) || '';
@@ -462,15 +507,8 @@ function readContent() {
     console.warn('[readContent] Merge custom catalog error:', e.message);
   }
 
-  try {
-    if (fs.existsSync(CONTENT_FILE)) {
-      _cachedMtimeMs = fs.statSync(CONTENT_FILE).mtimeMs;
-    } else {
-      _cachedMtimeMs = Date.now();
-    }
-    _cachedContentData = mainData;
-  } catch (e) { }
-
+  _cachedMtimeMs = diskMtime || Date.now();
+  _cachedContentData = mainData;
   return mainData;
 }
 
@@ -530,7 +568,7 @@ function writeContent(content) {
       });
       for (const m of content.movies) {
         const isCustom = m.isCustom ||
-          (m.id && (String(m.id).startsWith('movie_') || String(m.id).startsWith('mb-m-') || String(m.id).startsWith('custom_')));
+          (m.id && (String(m.id).startsWith('movie_') || String(m.id).startsWith('mb-m-') || String(m.id).startsWith('hdhub-') || String(m.id).startsWith('custom_')));
         if (!isCustom) continue;
         const idx = cMap.get(m.id) ?? (m.title ? cMap.get('t:' + m.title.trim().toLowerCase()) : undefined);
         if (idx !== undefined) {
@@ -555,7 +593,7 @@ function writeContent(content) {
       for (let i = 0; i < content.series.length; i++) {
         const s = content.series[i];
         const isCustom = s.isCustom ||
-          (s.id && (String(s.id).startsWith('series_') || String(s.id).startsWith('mb-s-') || String(s.id).startsWith('custom_')));
+          (s.id && (String(s.id).startsWith('series_') || String(s.id).startsWith('mb-s-') || String(s.id).startsWith('hdhub-') || String(s.id).startsWith('custom_')));
         if (!isCustom) continue;
         const idx = sMap.get(s.id) ?? (s.title ? sMap.get('t:' + s.title.trim().toLowerCase()) : undefined);
         if (idx !== undefined) {
@@ -609,10 +647,7 @@ function writeContent(content) {
 }
 
 function getContentFileMtimeMs() {
-  try {
-    if (fs.existsSync(CONTENT_FILE)) return fs.statSync(CONTENT_FILE).mtimeMs;
-  } catch (_) {}
-  return _cachedMtimeMs || 0;
+  return getCombinedContentDiskMtimeMs() || _cachedMtimeMs || 0;
 }
 
 // Shared mtime-cached JSON reader so high-frequency 15s client polls never stall on synchronous disk JSON.parse
@@ -6914,6 +6949,93 @@ class AdminService {
 
   resolveHighestQualityBadge(item = {}, media = null, fallback = '1080p FHD') {
     return resolveHighestQualityBadge(item, media, fallback);
+  }
+
+  async hydrateCatalogFromMongo() {
+    try {
+      for (let i = 0; i < 30 && (!dbService.isMongoConnected || !dbService.isMongoConnected()); i++) {
+        await new Promise(r => setTimeout(r, 300));
+      }
+      if (!dbService.isMongoConnected || !dbService.isMongoConnected()) {
+        return { ok: false, reason: 'mongo_offline' };
+      }
+      const [mongoMovies, mongoSeries] = await Promise.all([
+        dbService.getAllMoviesFromMongo().catch(() => []),
+        dbService.getAllSeriesFromMongo().catch(() => [])
+      ]);
+      const content = readContent();
+      const beforeM = (content.movies || []).length;
+      const beforeS = (content.series || []).length;
+
+      const mIdMap = new Map((content.movies || []).map((m, i) => [m?.id, i]));
+      const sIdMap = new Map((content.series || []).map((s, i) => [s?.id, i]));
+      let changed = 0;
+
+      for (const mm of (mongoMovies || [])) {
+        if (!mm || !mm.id) continue;
+        const cleanM = { ...mm };
+        delete cleanM._id;
+        delete cleanM.__v;
+        cleanM.badgeLeft = normalizeSavedBadgeLeft(cleanM, null);
+        const idx = mIdMap.get(cleanM.id);
+        if (idx === undefined) {
+          content.movies.unshift(cleanM);
+          mIdMap.clear();
+          content.movies.forEach((m, i) => { if (m?.id) mIdMap.set(m.id, i); });
+          changed++;
+        } else {
+          const cur = content.movies[idx];
+          const curTs = new Date(cur.updatedAt || cur.addedAt || cur.createdAt || 0).getTime() || 0;
+          const mmTs = new Date(cleanM.updatedAt || cleanM.addedAt || cleanM.createdAt || 0).getTime() || 0;
+          if (mmTs > curTs) {
+            content.movies[idx] = { ...cur, ...cleanM, badgeLeft: normalizeSavedBadgeLeft({ ...cur, ...cleanM }, cur) };
+            changed++;
+          }
+        }
+      }
+
+      for (const ms of (mongoSeries || [])) {
+        if (!ms || !ms.id) continue;
+        const cleanS = { ...ms };
+        delete cleanS._id;
+        delete cleanS.__v;
+        cleanS.badgeLeft = normalizeSavedBadgeLeft(cleanS, null);
+        const idx = sIdMap.get(cleanS.id);
+        if (idx === undefined) {
+          content.series.unshift(cleanS);
+          sIdMap.clear();
+          content.series.forEach((s, i) => { if (s?.id) sIdMap.set(s.id, i); });
+          changed++;
+        } else {
+          const cur = content.series[idx];
+          const curEps = Array.isArray(cur.episodes) ? cur.episodes.length : 0;
+          const msEps = Array.isArray(cleanS.episodes) ? cleanS.episodes.length : 0;
+          const curTs = new Date(cur.lastEpisodeAddedAt || cur.updatedAt || cur.addedAt || 0).getTime() || 0;
+          const msTs = new Date(cleanS.lastEpisodeAddedAt || cleanS.updatedAt || cleanS.addedAt || 0).getTime() || 0;
+          if (msTs > curTs || msEps > curEps) {
+            const merged = deepMergeSeries(cur, cleanS);
+            merged.badgeLeft = normalizeSavedBadgeLeft(merged, cur);
+            content.series[idx] = merged;
+            changed++;
+          }
+        }
+      }
+
+      if (changed > 0) {
+        writeContent(content);
+      }
+      return {
+        ok: true,
+        changed,
+        addedMovies: content.movies.length - beforeM,
+        addedSeries: content.series.length - beforeS,
+        totalMovies: content.movies.length,
+        totalSeries: content.series.length
+      };
+    } catch (err) {
+      console.warn('[adminService] hydrateCatalogFromMongo warning:', err.message);
+      return { ok: false, error: err.message };
+    }
   }
 
 }
