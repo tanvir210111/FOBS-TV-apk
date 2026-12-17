@@ -9,6 +9,7 @@ const path = require('path');
 const jwt = require('jsonwebtoken');
 const movieboxService = require('./movieboxService');
 const hdhub4uService = require('./hdhub4uService');
+const rtallyService = require('./rtallyService');
 const dbService = require('./dbService');
 
 const CONTENT_FILE = path.join(__dirname, '..', 'data', 'content.json');
@@ -6949,6 +6950,262 @@ class AdminService {
 
   resolveHighestQualityBadge(item = {}, media = null, fallback = '1080p FHD') {
     return resolveHighestQualityBadge(item, media, fallback);
+  }
+
+  // ===========================================================================
+  // RTALLY.SITE LATEST FEED, LINK EXTRACTOR & 1-CLICK IMPORTER
+  // ===========================================================================
+  _inferRtallyMeta(item = {}) {
+    const title = String(item.title || '');
+    const genre = String(item.genre || '');
+    const langJoined = Array.isArray(item.languages) ? item.languages.join(' ') : String(item.audioSummary || '');
+    const low = `${title} ${genre} ${langJoined}`.toLowerCase();
+
+    const isBangla = Boolean(item.isBangla || /bangla|bengali/i.test(low));
+    const isHindi = Boolean(item.isHindi || /hindi|dual-aud|dual audio/i.test(low));
+
+    let industry = item.industry || 'Hollywood';
+    if (/bengali|kolkata|dhaka|bangla/i.test(low) && !/bangla dubbed|dubbed/i.test(low)) industry = 'Bangla';
+    else if (/bollywood|hindi movie/i.test(low) && !/dubbed/i.test(low)) industry = 'Bollywood';
+    else if (/tamil|telugu|malayalam|kannada|south/i.test(low)) industry = 'South Indian';
+    else if (/korean|k-drama|kdrama/i.test(low)) industry = 'Korean';
+    else if (/japanese|anime|crunchyroll/i.test(low)) industry = 'Anime';
+    else if (/chinese|cdrama|c-drama/i.test(low)) industry = 'Chinese';
+    else if (/turkish|dizi/i.test(low)) industry = 'Turkish';
+
+    let category = item.category || '';
+    if (!category) {
+      if (industry === 'Anime') category = 'Anime';
+      else if (isBangla) category = 'Bangla Dubbed';
+      else if (isHindi) category = 'Hindi Dubbed';
+      else category = item.isSeries ? 'Web Series' : 'Movies';
+    }
+    return { industry, category, isBangla, isHindi };
+  }
+
+  _markRtallyImportedFlags(items = []) {
+    const content = this.readContent();
+    const allSaved = [...(content.movies || []), ...(content.series || [])];
+    const idSet = new Set();
+    const slugSet = new Set();
+    const imdbSet = new Set();
+    const titleSet = new Set();
+    allSaved.forEach(x => {
+      if (!x) return;
+      if (x.id) idSet.add(String(x.id).toLowerCase());
+      if (x.rtallySlug) slugSet.add(String(x.rtallySlug).toLowerCase());
+      if (x.imdbId) imdbSet.add(String(x.imdbId).toLowerCase());
+      if (x.title) titleSet.add(this.normalizeTitleKey(x.title));
+    });
+
+    return items.map(it => {
+      const slug = String(it.slug || '').toLowerCase();
+      const normKey = this.normalizeTitleKey(it.title || '');
+      const meta = this._inferRtallyMeta(it);
+      const alreadyImported = Boolean(
+        idSet.has(String(it.id || '').toLowerCase()) ||
+        (slug && slugSet.has(slug)) ||
+        (it.imdbId && imdbSet.has(String(it.imdbId).toLowerCase())) ||
+        (normKey && titleSet.has(normKey))
+      );
+      return { ...it, ...meta, alreadyImported };
+    });
+  }
+
+  async getRtallyFeed(opts = {}) {
+    const res = await rtallyService.fetchRtallyFeed(opts);
+    return {
+      ...res,
+      items: this._markRtallyImportedFlags(res.items || [])
+    };
+  }
+
+  async searchRtally(query = '') {
+    const q = String(query || '').trim();
+    if (/rtally\.site\/post\/|\/post\/[a-z0-9-]+/i.test(q)) {
+      const doc = await rtallyService.getRtallyPostBySlug(q, false);
+      return { success: true, items: this._markRtallyImportedFlags([doc]) };
+    }
+    const res = await rtallyService.searchRtally(q);
+    return {
+      ...res,
+      items: this._markRtallyImportedFlags(res.items || [])
+    };
+  }
+
+  async extractRtallyLink(input) {
+    const doc = await rtallyService.getRtallyPostBySlug(input, true);
+    const items = this._markRtallyImportedFlags([doc]);
+    return { success: true, item: items[0] };
+  }
+
+  async importRtallyItem(rawItem = {}) {
+    let item = rawItem;
+    if (!item || (!item.movieSources && !item.episodes && (item.slug || item.sourceUrl))) {
+      item = await rtallyService.getRtallyPostBySlug(item.slug || item.sourceUrl, true);
+    }
+    if (!item || !item.slug) throw new Error('Valid Rtally item or slug is required');
+
+    const slug = String(item.slug).trim();
+    const { industry, category, isBangla, isHindi } = this._inferRtallyMeta(item);
+    const audioLangLabel = isBangla ? 'Bangla Dubbed' : (isHindi ? 'Hindi Dubbed' : (item.audioSummary || 'Original Audio'));
+
+    const resNums = (Array.isArray(item.resolutions) && item.resolutions.length > 0)
+      ? [...item.resolutions].map(n => parseInt(n, 10)).filter(n => !isNaN(n)).sort((a, b) => a - b)
+      : [480, 720, 1080];
+    const lowestRes = resNums[0] || 480;
+    const highestRes = resNums[resNums.length - 1] || 1080;
+    const highBadge = highestRes >= 2160 ? '4K UHD' : (highestRes >= 1080 ? '1080p FHD' : `${highestRes}p HD`);
+    const qualLabels = resNums.map(r => (r >= 2160 ? '2160p' : `${r}p`));
+
+    if (item.isSeries) {
+      const srcEps = Array.isArray(item.episodes) && item.episodes.length > 0 ? item.episodes : [{ episodeNumber: 1 }];
+      const seNum = parseInt(item.seasonNumber, 10) || 1;
+      const eps = srcEps.map((ep, idx) => {
+        const epNum = parseInt(ep.episodeNumber, 10) || (idx + 1);
+        const epResList = ep.sources ? Object.keys(ep.sources).map(k => parseInt(k, 10)).filter(n => !isNaN(n)).sort((a, b) => a - b) : resNums;
+        const epLow = epResList[0] || lowestRes;
+        const primaryUrl = `/api/rtally/stream/${encodeURIComponent(slug)}?se=${seNum}&ep=${epNum}&q=${epLow}`;
+        const epQualityDetails = epResList.map(r => ({
+          label: r >= 2160 ? '2160p' : `${r}p`,
+          resolution: r,
+          url: `/api/rtally/stream/${encodeURIComponent(slug)}?se=${seNum}&ep=${epNum}&q=${r}`,
+          downloadUrl: `/api/rtally/download/${encodeURIComponent(slug)}?se=${seNum}&ep=${epNum}&q=${r}`
+        }));
+        const epServers = epResList.map((r, sIdx) => ({
+          name: `Server ${sIdx + 1} (${r >= 2160 ? '4K' : r + 'p'} ${isBangla ? 'Bangla' : (isHindi ? 'Hindi' : 'HD')})`,
+          url: `/api/rtally/stream/${encodeURIComponent(slug)}?se=${seNum}&ep=${epNum}&q=${r}`,
+          quality: r >= 2160 ? '2160p' : `${r}p`,
+          audio: audioLangLabel,
+          isDirect: true
+        }));
+        return {
+          id: `rtally-s-${slug}_s${seNum}_e${epNum}`,
+          episode: epNum,
+          episodeNumber: epNum,
+          number: String(epNum).padStart(2, '0'),
+          season: seNum,
+          seasonNumber: seNum,
+          title: `Episode ${epNum}`,
+          still: item.backdrop || item.poster || '',
+          thumbnail: item.backdrop || item.poster || '',
+          streamUrl: primaryUrl,
+          downloadUrl: `/api/rtally/download/${encodeURIComponent(slug)}?se=${seNum}&ep=${epNum}&q=${epLow}`,
+          qualities: epResList.map(r => (r >= 2160 ? '2160p' : `${r}p`)),
+          qualityDetails: epQualityDetails,
+          servers: epServers
+        };
+      });
+
+      const seasonObj = {
+        season: seNum,
+        seasonNumber: seNum,
+        title: `Season ${seNum}`,
+        episodesCount: eps.length,
+        episodes: eps
+      };
+
+      const seriesObj = {
+        id: `rtally-s-${slug}`,
+        rtallySlug: slug,
+        imdbId: item.imdbId || '',
+        source: 'rtally',
+        sourceUrl: item.sourceUrl || `https://rtally.site/post/${slug}`,
+        title: item.title,
+        cleanTitle: item.title,
+        originalTitle: item.title,
+        year: String(item.year || '2026'),
+        rating: String(item.rating || '8.5'),
+        imdbRating: String(item.rating || '8.5'),
+        poster: item.poster || '',
+        backdrop: item.backdrop || item.poster || '',
+        cover: item.backdrop || item.poster || '',
+        genre: item.genre || 'Drama, Action',
+        industry,
+        category,
+        language: isBangla ? 'Bangla' : (isHindi ? 'Hindi' : 'Original'),
+        dubLanguage: audioLangLabel,
+        isHindi,
+        hasBanglaSub: isBangla,
+        audioTracks: [audioLangLabel],
+        selectedAudio: audioLangLabel,
+        qualities: qualLabels,
+        qualityDetails: eps[0]?.qualityDetails || [],
+        badgeLeft: highBadge,
+        badgeRight: isBangla ? 'Bangla Dub' : (isHindi ? 'Hindi Dub' : 'Original'),
+        description: item.description || '',
+        seasonsCount: 1,
+        episodesCount: eps.length,
+        seasons: [seasonObj],
+        episodes: eps,
+        streamUrl: eps[0]?.streamUrl || `/api/rtally/stream/${encodeURIComponent(slug)}?se=${seNum}&ep=1&q=${lowestRes}`,
+        isCustom: true,
+        isFeatured: !!item.isFeatured,
+        type: 'series'
+      };
+
+      const saveResult = this.saveSeries(seriesObj);
+      return { success: true, item: seriesObj, saveResult };
+    }
+
+    const movieQualityDetails = resNums.map(r => ({
+      label: r >= 2160 ? '2160p' : `${r}p`,
+      resolution: r,
+      url: `/api/rtally/stream/${encodeURIComponent(slug)}?q=${r}`,
+      downloadUrl: `/api/rtally/download/${encodeURIComponent(slug)}?q=${r}`
+    }));
+    const movieServers = resNums.map((r, idx) => ({
+      name: `Server ${idx + 1} (${r >= 2160 ? '4K UHD' : r + 'p'} ${isBangla ? 'Bangla' : (isHindi ? 'Hindi' : 'HD')})`,
+      url: `/api/rtally/stream/${encodeURIComponent(slug)}?q=${r}`,
+      quality: r >= 2160 ? '2160p' : `${r}p`,
+      audio: audioLangLabel,
+      isDirect: true
+    }));
+    const primaryMovieUrl = `/api/rtally/stream/${encodeURIComponent(slug)}?q=${lowestRes}`;
+
+    const movieObj = {
+      id: `rtally-m-${slug}`,
+      rtallySlug: slug,
+      imdbId: item.imdbId || '',
+      source: 'rtally',
+      sourceUrl: item.sourceUrl || `https://rtally.site/post/${slug}`,
+      title: item.title,
+      cleanTitle: item.title,
+      originalTitle: item.title,
+      year: String(item.year || '2026'),
+      rating: String(item.rating || '8.4'),
+      imdbRating: String(item.rating || '8.4'),
+      poster: item.poster || '',
+      backdrop: item.backdrop || item.poster || '',
+      cover: item.backdrop || item.poster || '',
+      genre: item.genre || 'Action, Drama',
+      duration: item.duration || '2h 10m',
+      industry,
+      category,
+      language: isBangla ? 'Bangla' : (isHindi ? 'Hindi' : 'Original'),
+      dubLanguage: audioLangLabel,
+      isHindi,
+      hasBanglaSub: isBangla,
+      audioTracks: [audioLangLabel],
+      selectedAudio: audioLangLabel,
+      qualities: qualLabels,
+      qualityDetails: movieQualityDetails,
+      streamUrl: primaryMovieUrl,
+      directStreamUrl: primaryMovieUrl,
+      downloadUrl: `/api/rtally/download/${encodeURIComponent(slug)}?q=${lowestRes}`,
+      releaseDate: `${item.year || '2026'}-01-01`,
+      badgeLeft: highBadge,
+      badgeRight: isBangla ? 'Bangla Dub' : (isHindi ? 'Hindi Dub' : 'Original'),
+      views: 1500,
+      servers: movieServers,
+      description: item.description || '',
+      isCustom: true,
+      isFeatured: !!item.isFeatured,
+      type: 'movie'
+    };
+
+    const saveResult = this.saveMovie(movieObj);
+    return { success: true, item: movieObj, saveResult };
   }
 
   async hydrateCatalogFromMongo() {

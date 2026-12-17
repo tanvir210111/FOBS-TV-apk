@@ -145,6 +145,11 @@
           <span>HDHub4u TV Link Extractor</span>
           <span class="badge-pill live" style="background: rgba(56, 189, 248, 0.2); color: #38bdf8; border-color: rgba(56, 189, 248, 0.4); margin-left: auto;">1-Click</span>
         </a>
+        <a href="#rtally-feed" class="nav-item highlight-cyan" data-tab="rtally-feed">
+          <i class="fa-solid fa-clapperboard" style="color: #10b981;"></i>
+          <span>Rtally Latest Feed</span>
+          <span id="badge-rtally-count" class="badge-pill live" style="background: rgba(16, 185, 129, 0.2); color: #34d399; border-color: rgba(16, 185, 129, 0.45); margin-left: auto;">Auto</span>
+        </a>
 
         <div class="nav-section-label">DYNAMIC APP CONTROL</div>
         <a href="#organize" class="nav-item highlight-cyan" data-tab="organize">
@@ -1881,6 +1886,69 @@
             </button>
           </div>
           <div id="hdhub-extract-preview-container" class="extractor-preview-area" style="display:none;"></div>
+        </div>
+      </section>
+
+      <!-- TAB: RTALLY.SITE LATEST FEED & 1-CLICK IMPORTER -->
+      <section id="tab-rtally-feed" class="tab-content">
+        <div class="section-top-bar glass">
+          <div class="section-desc">
+            <h3><i class="fa-solid fa-clapperboard" style="color: #34d399;"></i> Rtally Latest Feed (Auto-Renewing HubCloud / VCloud)</h3>
+            <p>সর্বশেষ মুভি ও ওয়েব সিরিজ সরাসরি <code>rtally.site</code> থেকে ১-ক্লিকে ইম্পোর্ট করুন — টোকেন অটো-রিনিউ হবে, প্লে ও ডাউনলোড কখনো এক্সপায়ার হবে না।</p>
+          </div>
+          <div style="display:flex; align-items:center; gap:10px;">
+            <button class="btn-primary glow" onclick="loadRtallyFeed(null, true)">
+              <i class="fa-solid fa-rotate"></i> Refresh Latest
+            </button>
+          </div>
+        </div>
+
+        <div class="importer-tabs" id="rtally-source-tabs" style="margin-top: 12px;">
+          <button class="importer-tab-btn rtally-feed-tab active" onclick="loadRtallyFeed('latest', false, this)"><i class="fa-solid fa-bolt"></i> All Latest</button>
+          <button class="importer-tab-btn rtally-feed-tab" onclick="loadRtallyFeed('movies', false, this)"><i class="fa-solid fa-film"></i> Movies</button>
+          <button class="importer-tab-btn rtally-feed-tab" onclick="loadRtallyFeed('series', false, this)"><i class="fa-solid fa-tv"></i> Web Series</button>
+          <button class="importer-tab-btn rtally-feed-tab" onclick="loadRtallyFeed('hindi', false, this)"><i class="fa-solid fa-volume-high"></i> Hindi / Dual</button>
+          <button class="importer-tab-btn rtally-feed-tab" onclick="loadRtallyFeed('bangla', false, this)"><i class="fa-solid fa-language"></i> Bangla</button>
+        </div>
+
+        <div class="importer-search-wrap glass" style="margin-top: 12px;">
+          <input type="text" id="rtally-search-input"
+            placeholder="Search Rtally movies/series OR paste https://rtally.site/post/... link"
+            onkeypress="if(event.key==='Enter') searchRtallyFeed()">
+          <button class="btn-primary glow" onclick="searchRtallyFeed()">
+            <i class="fa-solid fa-magnifying-glass"></i> Search / Extract
+          </button>
+        </div>
+
+        <div class="importer-filter-panel glass" style="margin-top: 12px;">
+          <div class="importer-filter-title">
+            <div style="display:flex; align-items:center; gap:8px;">
+              <i class="fa-solid fa-sliders" style="color:var(--primary);"></i>
+              <span style="font-weight:600; font-size:13.5px;">Rtally Quick Filters</span>
+            </div>
+            <div class="importer-count-badge">
+              Showing <span id="rtally-count-shown">0</span> of <span id="rtally-count-total">0</span> items
+            </div>
+          </div>
+          <div class="importer-filter-grid">
+            <div class="importer-filter-col">
+              <label><i class="fa-solid fa-check-double"></i> Status</label>
+              <select id="rtally-filter-status" class="custom-select" onchange="applyRtallyFilters()">
+                <option value="all">All Titles</option>
+                <option value="unimported">🚀 Unimported Only</option>
+                <option value="imported">✅ Already Imported</option>
+              </select>
+            </div>
+            <div class="importer-filter-col" style="grid-column: span 2;">
+              <label><i class="fa-solid fa-filter"></i> Filter Visible List</label>
+              <input type="text" id="rtally-filter-text" class="custom-select" placeholder="Filter by title, genre, or quality..."
+                oninput="applyRtallyFilters()">
+            </div>
+          </div>
+        </div>
+
+        <div id="rtally-feed-grid" class="importer-grid" style="margin-top: 14px;">
+          <div class="empty-state">Click Rtally Latest Feed to load latest releases...</div>
         </div>
       </section>
 

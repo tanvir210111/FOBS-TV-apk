@@ -306,6 +306,9 @@ function switchAdminTab(tabName) {
     case 'hdhub4u-extractor':
       setTimeout(() => document.getElementById('hdhub-link-input')?.focus(), 80);
       break;
+    case 'rtally-feed':
+      loadRtallyFeed();
+      break;
     case 'sub-sync-logs':
       loadSubSyncLogsTab();
       break;
@@ -8887,5 +8890,164 @@ function filterSurpriseClicksTable() {
 
 window.loadSurpriseClicks = loadSurpriseClicks;
 window.filterSurpriseClicksTable = filterSurpriseClicksTable;
+
+// ===========================================================================
+// RTALLY LATEST FEED & 1-CLICK IMPORTER (ADMIN)
+// ===========================================================================
+async function loadRtallyFeed(filter = null, force = false, btnEl = null) {
+  const activeFilter = filter || state.rtallyFilter || 'latest';
+  state.rtallyFilter = activeFilter;
+
+  document.querySelectorAll('.rtally-feed-tab').forEach(b => {
+    b.classList.remove('active');
+    if (btnEl && b === btnEl) b.classList.add('active');
+  });
+  if (!btnEl) {
+    const first = document.querySelector('.rtally-feed-tab');
+    if (first && activeFilter === 'latest') first.classList.add('active');
+  }
+
+  const grid = document.getElementById('rtally-feed-grid');
+  if (grid) {
+    grid.innerHTML = '<div class="empty-state"><i class="fa-solid fa-spinner fa-spin" style="font-size:26px; color:#34d399; margin-bottom:10px; display:block;"></i>Loading latest HubCloud/VCloud feed from rtally.site...</div>';
+  }
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/rtally/feed?filter=${encodeURIComponent(activeFilter)}&limit=50${force ? '&refresh=true' : ''}`);
+    const data = await res.json();
+    if (!data || !data.success) throw new Error(data?.error || 'Failed to load Rtally feed');
+    state.rtallyRawItems = data.items || [];
+    const badge = document.getElementById('badge-rtally-count');
+    if (badge) badge.textContent = String(state.rtallyRawItems.length);
+    applyRtallyFilters();
+  } catch (err) {
+    if (grid) grid.innerHTML = `<div class="empty-state" style="color:#f87171;">Failed to load Rtally feed: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+async function searchRtallyFeed() {
+  const q = (document.getElementById('rtally-search-input')?.value || '').trim();
+  if (!q) { loadRtallyFeed(null, true); return; }
+  const grid = document.getElementById('rtally-feed-grid');
+  if (grid) {
+    grid.innerHTML = `<div class="empty-state"><i class="fa-solid fa-spinner fa-spin" style="font-size:26px; color:#34d399; margin-bottom:10px; display:block;"></i>Searching Rtally for "${escapeHtml(q)}"...</div>`;
+  }
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/rtally/search?q=${encodeURIComponent(q)}`);
+    const data = await res.json();
+    if (!data || !data.success) throw new Error(data?.error || 'Search failed');
+    state.rtallyRawItems = data.items || [];
+    applyRtallyFilters();
+  } catch (err) {
+    if (grid) grid.innerHTML = `<div class="empty-state" style="color:#f87171;">Search error: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+function applyRtallyFilters() {
+  const stFilter = document.getElementById('rtally-filter-status')?.value || 'all';
+  const kw = (document.getElementById('rtally-filter-text')?.value || '').trim().toLowerCase();
+  let list = Array.isArray(state.rtallyRawItems) ? [...state.rtallyRawItems] : [];
+
+  if (stFilter === 'unimported') list = list.filter(i => !i.alreadyImported);
+  else if (stFilter === 'imported') list = list.filter(i => !!i.alreadyImported);
+  if (kw) {
+    list = list.filter(i => `${i.title} ${i.genre} ${i.audioSummary} ${(i.qualities || []).join(' ')} ${i.imdbId || ''}`.toLowerCase().includes(kw));
+  }
+
+  state.rtallyFilteredItems = list;
+  const shownEl = document.getElementById('rtally-count-shown');
+  const totalEl = document.getElementById('rtally-count-total');
+  if (shownEl) shownEl.textContent = String(list.length);
+  if (totalEl) totalEl.textContent = String((state.rtallyRawItems || []).length);
+  renderRtallyFeedGrid(list);
+}
+
+function renderRtallyFeedGrid(items) {
+  const grid = document.getElementById('rtally-feed-grid');
+  if (!grid) return;
+  if (!items || items.length === 0) {
+    grid.innerHTML = `<div class="empty-state"><i class="fa-solid fa-film" style="font-size:28px; color:var(--text-dim); margin-bottom:10px; display:block;"></i>No matching Rtally items found.<br><button type="button" class="btn-secondary" style="margin-top:12px;" onclick="loadRtallyFeed('latest', true)"><i class="fa-solid fa-rotate"></i> Reload Latest Feed</button></div>`;
+    return;
+  }
+
+  grid.innerHTML = items.map((item, idx) => {
+    const isSeries = Boolean(item.isSeries);
+    const audioBadge = item.isBangla
+      ? `<span class="card-badge-top-left" style="background:rgba(16,185,129,0.88); color:#fff;"><i class="fa-solid fa-volume-high"></i> Bangla</span>`
+      : (item.isHindi
+        ? `<span class="card-badge-top-left badge-audio-hindi"><i class="fa-solid fa-volume-high"></i> Hindi</span>`
+        : `<span class="card-badge-top-left badge-audio-original"><i class="fa-solid fa-headphones"></i> ${escapeHtml(item.audioSummary || 'Original')}</span>`);
+    const typeBadge = `<span class="card-badge-top-right"><i class="fa-solid ${isSeries ? 'fa-tv' : 'fa-film'}"></i> ${isSeries ? `${item.episodesCount || 1} Eps` : 'Movie'}</span>`;
+    const quals = Array.isArray(item.qualities) && item.qualities.length > 0 ? item.qualities : ['720p'];
+    const topQ = quals[quals.length - 1] || '1080p';
+    const resBadge = `<span class="card-badge-rating" style="color:#34d399;"><i class="fa-solid fa-circle-play"></i> ${escapeHtml(topQ)}</span>`;
+    const subInfo = [item.year || '2026', item.industry || 'Hollywood', quals.join(' • ')].filter(Boolean).join(' • ');
+
+    const btnHtml = item.alreadyImported
+      ? `<div class="importer-card-imported-bar" style="margin-top:8px;">
+          <span class="badge-already-imported"><i class="fa-solid fa-circle-check"></i> Imported</span>
+          <button type="button" class="btn-importer-update" onclick="event.stopPropagation(); quickImportRtallyItem(${idx}, this)" title="Re-sync metadata &amp; links">
+            <i class="fa-solid fa-arrows-rotate"></i> Update
+          </button>
+        </div>`
+      : `<div style="display:flex; gap:6px; margin-top:8px;">
+          <button type="button" class="btn-primary glow importer-card-btn" style="flex:1; margin-top:0; background:linear-gradient(135deg,#10b981,#06b6d4); border:none;" onclick="event.stopPropagation(); quickImportRtallyItem(${idx}, this)">
+            <i class="fa-solid fa-bolt"></i> 1-Click Import
+          </button>
+        </div>`;
+
+    return `
+      <div class="importer-card" onclick="quickImportRtallyItem(${idx}, this.querySelector('button'))" style="position:relative; cursor:pointer;">
+        <div class="importer-card-poster-wrap">
+          <img src="${escapeHtml(item.poster || 'assets/fobs_logo.png')}" loading="lazy" decoding="async" onerror="this.src='assets/fobs_logo.png'" alt="${escapeHtml(item.title)}">
+          ${audioBadge}
+          ${typeBadge}
+          ${resBadge}
+        </div>
+        <div class="importer-card-info">
+          <div class="importer-card-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</div>
+          <div class="importer-card-sub" style="font-size:11px; color:#94a3b8;">${escapeHtml(subInfo)}</div>
+          <div style="font-size:10.5px; color:#34d399; margin-top:2px;">${escapeHtml(item.category || '')}${item.imdbId ? ' • ' + escapeHtml(item.imdbId) : ''}</div>
+          ${btnHtml}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+async function quickImportRtallyItem(idx, btnEl) {
+  const item = state.rtallyFilteredItems?.[idx];
+  if (!item) return;
+  const origHtml = btnEl ? btnEl.innerHTML : '';
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Importing...';
+  }
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/rtally/import`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(item)
+    });
+    const data = await res.json();
+    if (!data || !data.success) throw new Error(data?.error || 'Import failed');
+    item.alreadyImported = true;
+    const rawMatch = (state.rtallyRawItems || []).find(r => r.slug === item.slug || r.id === item.id);
+    if (rawMatch) rawMatch.alreadyImported = true;
+    showToast(`✅ "${data.item?.title || item.title}" Rtally থেকে সফলভাবে ইমপোর্ট হয়েছে!`, 'success', 4000);
+    renderRtallyFeedGrid(state.rtallyFilteredItems);
+  } catch (err) {
+    showToast(`❌ Import failed: ${err.message}`, 'error', 5000);
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.innerHTML = origHtml;
+    }
+  }
+}
+
+window.loadRtallyFeed = loadRtallyFeed;
+window.searchRtallyFeed = searchRtallyFeed;
+window.applyRtallyFilters = applyRtallyFilters;
+window.quickImportRtallyItem = quickImportRtallyItem;
 
 

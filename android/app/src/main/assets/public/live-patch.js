@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.5 - Live TV Search & 2-Row Grid Banners + Visible 320x50 Banners + Surprise Tracker
+// FOBS TV Live OTA Patch v3.9.6 - Rtally Stream/Download Bridge + Live TV Banners + Surprise Tracker
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.5';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.6';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -8,8 +8,8 @@
     if (typeof window.FALLBACK_BACKEND_URL === 'string' && /trycloudflare\.com/i.test(window.FALLBACK_BACKEND_URL)) {
       window.FALLBACK_BACKEND_URL = 'https://tv.mediascopeit.tech';
     }
-    if (window._fobsIsolatedPollVer === '3.9.5') return;
-    window._fobsIsolatedPollVer = '3.9.5';
+    if (window._fobsIsolatedPollVer === '3.9.6') return;
+    window._fobsIsolatedPollVer = '3.9.6';
 
     // Profile Edit Module for OTA v3.8.9 (Everyone can upload pic & change name; email stays locked)
     const resolveAvatar389 = (url) => {
@@ -1538,7 +1538,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.5';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.6';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -7042,13 +7042,13 @@
 // =============================================================================
 (function () {
   'use strict';
-  if (typeof window === 'undefined' || window._fobsTvNavPatchVer === '3.9.5') return;
+  if (typeof window === 'undefined' || window._fobsTvNavPatchVer === '3.9.6') return;
   const hadLegacyTvWithoutTeardown = Boolean(
     typeof window.fobsTvNavSyncFocus === 'function' &&
     typeof window._fobsTeardownLegacyTvNav !== 'function' &&
     !window._fobsTvNavBootSkipped
   );
-  window._fobsTvNavPatchVer = '3.9.5';
+  window._fobsTvNavPatchVer = '3.9.6';
   window._fobsTvNavEngineVer = '3.8.0';
   window._fobsTvNavEngineReplaced = true;
   if (typeof window._fobsTeardownLegacyTvNav === 'function') {
@@ -7859,7 +7859,7 @@
   window.addEventListener('keydown', handleKeyDown, true);
   window.fobsTvNavSyncFocus = syncModalFocusOnTv;
   window.fobsTvNavDebugState = () => ({
-    ver: '3.9.5',
+    ver: '3.9.6',
     isSmartTv: isSmartTvEnv(),
     topModal: getTopOpenModal()?.id || null,
     currentFocused: currentFocused ? (currentFocused.id || currentFocused.className) : null,
@@ -7867,7 +7867,7 @@
   });
 
   // Safety upgrade path for older baked v3.3.4 APKs whose tv-nav.js lacks _fobsTeardownLegacyTvNav:
-  // wait once for OTA localStorage persistence then do a single clean reload so v3.9.5 runs BEFORE tv-nav.js!
+  // wait once for OTA localStorage persistence then do a single clean reload so v3.9.6 runs BEFORE tv-nav.js!
   if (hadLegacyTvWithoutTeardown && isSmartTvEnv()) {
     let tries = 0;
     const upgradeTimer = setInterval(() => {
@@ -7878,9 +7878,9 @@
           clearInterval(upgradeTimer);
           return;
         }
-        if (localStorage.getItem('fobs_live_patch_ver') === '3.9.5' && !sessionStorage.getItem('fobs_tv_ota_reloaded_395')) {
+        if (localStorage.getItem('fobs_live_patch_ver') === '3.9.6' && !sessionStorage.getItem('fobs_tv_ota_reloaded_396')) {
           clearInterval(upgradeTimer);
-          sessionStorage.setItem('fobs_tv_ota_reloaded_395', '1');
+          sessionStorage.setItem('fobs_tv_ota_reloaded_396', '1');
           window.location.reload();
         }
       } catch (_) {
@@ -7889,16 +7889,16 @@
     }, 500);
   }
 
-  console.log('📡 Live OTA: Ultra-Fast TV Remote Engine v3.9.5 Active');
+  console.log('📡 Live OTA: Ultra-Fast TV Remote Engine v3.9.6 Active');
 })();
 
 // =============================================================================
-// Adsterra 320x50 Banner Manager + Surprise Smartlink Tracker (v3.9.5)
+// Adsterra 320x50 Banner Manager + Surprise Smartlink Tracker (v3.9.6)
 // =============================================================================
 (function () {
   'use strict';
-  if (typeof window === 'undefined' || window._fobsAdBannerMgrVer === '3.9.5') return;
-  window._fobsAdBannerMgrVer = '3.9.5';
+  if (typeof window === 'undefined' || window._fobsAdBannerMgrVer === '3.9.6') return;
+  window._fobsAdBannerMgrVer = '3.9.6';
 
   const AD_KEY = 'b166618996913bdd6d17e457e3869643';
   const AD_SRC = 'https://bancadeltempoidea.org/22/' + AD_KEY;
@@ -8316,5 +8316,118 @@
   };
   window.addEventListener('scroll', onAdScroll, { passive: true, capture: true });
   window.fobsSyncAdBanners = syncAllAdBanners;
-  console.log('📢 Live OTA: Adsterra 320x50 Banner Manager v3.9.5 Active');
+  console.log('📢 Live OTA: Adsterra 320x50 Banner Manager v3.9.6 Active');
+})();
+
+// =============================================================================
+// Rtally.site Client Player, Quality Switcher & Download Bridge (v3.9.6 OTA)
+// Ensures already-installed Mobile/TV/PC APKs also download & switch quality cleanly!
+// =============================================================================
+(function () {
+  'use strict';
+  if (typeof window === 'undefined' || window._fobsRtallyOtaVer === '3.9.6') return;
+  window._fobsRtallyOtaVer = '3.9.6';
+
+  function installRtallyOtaBridge() {
+    if (typeof window.isRtallyMedia === 'function') return; // Updated app.js already handles Rtally natively!
+
+    window.isRtallyMedia = function (media, url = '') {
+      const u = String(url || media?.streamUrl || media?.directStreamUrl || (Array.isArray(media?.servers) ? media.servers[0]?.url : '') || '');
+      return Boolean(media?.source === 'rtally' || (media?.id && String(media.id).startsWith('rtally-')) || u.includes('/api/rtally/'));
+    };
+
+    window.extractRtallyParams = function (media, ep = null, url = '') {
+      const targetUrl = String(url || ep?.streamUrl || media?.streamUrl || '');
+      let slug = media?.rtallySlug || '';
+      if (!slug && media?.id && String(media.id).startsWith('rtally-')) slug = String(media.id).replace(/^rtally-[ms]-/i, '');
+      if (!slug && targetUrl) {
+        const m = targetUrl.match(/\/api\/rtally\/(?:stream|download)\/([^/?#]+)/i);
+        if (m) slug = decodeURIComponent(m[1]);
+      }
+      const se = parseInt(ep?.seasonNumber || ep?.season || media?.seasons?.[0]?.seasonNumber || 1, 10) || 1;
+      const epNum = parseInt(ep?.episodeNumber || ep?.episode || ep?.number || 1, 10) || 1;
+      return { slug, se, ep: epNum };
+    };
+
+    window.syncRtallyMediaInfo = async function (media, ep = null, url = '') {
+      if (!media || !window.isRtallyMedia(media, url)) return null;
+      const { slug, se, ep: epNum } = window.extractRtallyParams(media, ep, url);
+      if (!slug) return null;
+      try {
+        let base = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
+        if (/fobstv\.duckdns\.org/i.test(base)) base = 'https://fobstv.mediascopeit.tech';
+        const res = await fetch(`${base}/api/rtally/info?slug=${encodeURIComponent(slug)}&se=${se}&ep=${epNum}`);
+        const data = await res.json();
+        if (data && data.success && Array.isArray(data.qualities) && data.qualities.length > 0 && window.appState) {
+          media._rtallyInfoCache = data;
+          media.qualityDetails = data.qualities.map(q => ({
+            ...q,
+            url: `/api/rtally/stream/${encodeURIComponent(slug)}?${data.isSeries ? `se=${se}&ep=${epNum}&` : ''}q=${q.resolution}`
+          }));
+          if (window.appState.currentMedia?.id === media.id) {
+            window.appState.availableQualities = media.qualityDetails;
+            if (typeof window.renderDynamicQualityButtons === 'function') {
+              window.renderDynamicQualityButtons(window.appState.availableQualities, window.appState.currentQuality);
+            }
+          }
+        }
+      } catch (_) {}
+    };
+
+    if (typeof window.openPlayer === 'function' && !window.openPlayer._fobsRtallyWrapped) {
+      const origOpen = window.openPlayer;
+      window.openPlayer = function (media) {
+        const r = origOpen.apply(this, arguments);
+        if (media && window.isRtallyMedia(media)) {
+          setTimeout(() => window.syncRtallyMediaInfo(media, window.appState?.currentEpisode), 80);
+        }
+        return r;
+      };
+      window.openPlayer._fobsRtallyWrapped = true;
+    }
+
+    if (typeof window.selectQuality === 'function' && !window.selectQuality._fobsRtallyWrapped) {
+      const origSelQ = window.selectQuality;
+      window.selectQuality = function (qualityArg) {
+        const cm = window.appState?.currentMedia;
+        const vp = document.getElementById('mainVideoPlayer');
+        const curSrc = vp?.currentSrc || vp?.src || cm?.streamUrl || '';
+        if (cm && window.isRtallyMedia(cm, curSrc) && curSrc.includes('/api/rtally/stream')) {
+          const targetRes = parseInt(String(qualityArg || '480').replace(/4k/i, '2160'), 10) || 720;
+          const clean = curSrc.replace(/([?&])q=[^&#]*/gi, '').replace(/[?&]$/, '');
+          const nextUrl = `${clean}${clean.includes('?') ? '&' : '?'}q=${targetRes}`;
+          if (typeof window.closeQualitySheet === 'function') try { window.closeQualitySheet(); } catch (_) {}
+          if (typeof window.updateQualityDisplay === 'function') try { window.updateQualityDisplay(targetRes >= 2160 ? '2160p' : `${targetRes}p`); } catch (_) {}
+          if (typeof window.playStreamUrl === 'function') window.playStreamUrl(nextUrl, null, vp?.currentTime || 0);
+          return;
+        }
+        return origSelQ.apply(this, arguments);
+      };
+      window.selectQuality._fobsRtallyWrapped = true;
+    }
+
+    // Rewrite MovieBox fallback queue URL to /api/rtally/download/... for already-baked APKs!
+    if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.enqueue === 'function' && !window.fobsDownloadQueue._fobsRtallyWrapped) {
+      const origEnqueue = window.fobsDownloadQueue.enqueue.bind(window.fobsDownloadQueue);
+      window.fobsDownloadQueue.enqueue = function (task) {
+        const cm = window.appState?.currentMedia;
+        if (task && cm && window.isRtallyMedia(cm) && (!task.url || !String(task.url).includes('/api/rtally/'))) {
+          const meta = window.extractRtallyParams(cm, { seasonNumber: task.season, episodeNumber: task.episode });
+          if (meta.slug) {
+            const qNum = parseInt(task.resolution || task.quality, 10) || 480;
+            const safeTitle = encodeURIComponent(String(task.title || cm.title || 'video').replace(/[^a-zA-Z0-9_\-\u0980-\u09FF ]/g, '_'));
+            task.url = `/api/rtally/download/${encodeURIComponent(meta.slug)}?se=${task.isSeries ? (task.season || 1) : 0}&ep=${task.isSeries ? (task.episode || 1) : 0}&q=${qNum}&title=${safeTitle}`;
+          }
+        }
+        return origEnqueue(task);
+      };
+      window.fobsDownloadQueue._fobsRtallyWrapped = true;
+    }
+  }
+
+  installRtallyOtaBridge();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', installRtallyOtaBridge, { once: true });
+  setTimeout(installRtallyOtaBridge, 600);
+  setTimeout(installRtallyOtaBridge, 1800);
+  console.log('🎬 Live OTA: Rtally Stream & Download Bridge v3.9.6 Active');
 })();

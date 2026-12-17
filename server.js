@@ -30,6 +30,7 @@ const PORT = process.env.PORT || 7000;
 
 const movieboxService = require('./services/movieboxService');
 const hdhub4uService = require('./services/hdhub4uService');
+const rtallyService = require('./services/rtallyService');
 const movieboxStreamCache = new Map(); // key -> { media, timestamp }
 const movieboxResolvingMap = new Map(); // key -> in-flight promise for deduplication
 const streamFirstChunkCache = new Map(); // cleanUrlHash -> { buffer, contentType, totalLength }
@@ -7586,6 +7587,118 @@ app.post('/api/admin/hdhub4u/extract-link', adminService.authenticate, async (re
 app.post('/api/admin/hdhub4u/import', adminService.authenticate, async (req, res) => {
   try {
     const result = await adminService.importHdhub4uItem(req.body || {});
+    if (result && result.success) {
+      _contentApiCache = { payload: null, etag: null, timestamp: 0 };
+    }
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ============================================================
+// RTALLY.SITE AUTO-RENEWING STREAM/DOWNLOAD PROXY & ADMIN FEED
+// ============================================================
+async function handleRtallyStreamOrDownload(req, res, isDownload = false) {
+  try {
+    const slug = req.params.slug || req.query.slug;
+    if (!slug) return res.status(400).send('Rtally slug required');
+    const q = parseInt(req.query.q, 10) || 480;
+    const se = parseInt(req.query.se, 10) || 1;
+    const ep = parseInt(req.query.ep, 10) || 1;
+    const rangeHeader = req.headers.range || '';
+
+    const { upRes, info } = await rtallyService.openWorkingUpstreamStream(
+      slug,
+      { q, se, ep },
+      { range: rangeHeader }
+    );
+
+    const status = upRes.statusCode || (rangeHeader ? 206 : 200);
+    const upHeaders = upRes.headers || {};
+    const outHeaders = {
+      'Accept-Ranges': 'bytes',
+      'Access-Control-Allow-Origin': '*',
+      'Cache-Control': 'no-store'
+    };
+    if (upHeaders['content-length']) outHeaders['Content-Length'] = upHeaders['content-length'];
+    if (upHeaders['content-range']) outHeaders['Content-Range'] = upHeaders['content-range'];
+
+    const rawCt = String(upHeaders['content-type'] || '').toLowerCase();
+    if (isDownload) {
+      const baseTitle = req.query.title ? String(req.query.title).replace(/[^a-zA-Z0-9._\-\u0980-\u09FF ]/g, '_') : (info.filename || slug);
+      const ext = (info.filename && /\.mkv$/i.test(info.filename)) || rawCt.includes('matroska') ? 'mkv' : 'mp4';
+      const dlName = /\.(mp4|mkv)$/i.test(baseTitle) ? baseTitle : `${baseTitle}_${info.resolution}p.${ext}`;
+      outHeaders['Content-Type'] = rawCt && !rawCt.includes('text/html') ? upHeaders['content-type'] : 'video/mp4';
+      outHeaders['Content-Disposition'] = `attachment; filename="${dlName}"`;
+    } else {
+      // Serve browser/WebView friendly video/mp4 when upstream sends octet-stream or matroska so <video> plays directly
+      outHeaders['Content-Type'] = (rawCt.includes('video/mp4') || rawCt.includes('video/webm')) ? upHeaders['content-type'] : 'video/mp4';
+    }
+
+    res.writeHead(status, outHeaders);
+    upRes.pipe(res);
+    req.on('close', () => { try { upRes.destroy(); } catch (_) {} });
+    upRes.on('error', () => { try { res.end(); } catch (_) {} });
+  } catch (err) {
+    console.error('[Rtally Proxy Error]', err.message);
+    if (!res.headersSent) res.status(502).json({ success: false, error: err.message });
+  }
+}
+
+app.get('/api/rtally/stream/:slug', (req, res) => handleRtallyStreamOrDownload(req, res, false));
+app.get('/api/rtally/download/:slug', (req, res) => handleRtallyStreamOrDownload(req, res, true));
+app.get('/api/rtally/info', async (req, res) => {
+  try {
+    const slug = req.query.slug || req.query.id;
+    if (!slug) return res.status(400).json({ success: false, error: 'slug is required' });
+    const data = await rtallyService.getRtallyMediaInfo(slug, {
+      se: req.query.se || 1,
+      ep: req.query.ep || 1
+    });
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/admin/rtally/feed', adminService.authenticate, async (req, res) => {
+  try {
+    const result = await adminService.getRtallyFeed({
+      filter: req.query.filter || 'latest',
+      limit: req.query.limit || 40,
+      offset: req.query.offset || 0,
+      force: req.query.refresh === 'true' || req.query.force === 'true'
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/admin/rtally/search', adminService.authenticate, async (req, res) => {
+  try {
+    const result = await adminService.searchRtally(req.query.q || '');
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/rtally/extract-link', adminService.authenticate, async (req, res) => {
+  try {
+    const input = req.body?.link || req.body?.url || req.body?.slug || req.query.url;
+    if (!input) return res.status(400).json({ success: false, error: 'Rtally link or slug is required' });
+    const result = await adminService.extractRtallyLink(input);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/rtally/import', adminService.authenticate, async (req, res) => {
+  try {
+    const result = await adminService.importRtallyItem(req.body || {});
     if (result && result.success) {
       _contentApiCache = { payload: null, etag: null, timestamp: 0 };
     }

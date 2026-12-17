@@ -5161,6 +5161,76 @@ function isHdhub4uMedia(media, url = '') {
 }
 window.isHdhub4uMedia = isHdhub4uMedia;
 
+function isRtallyMedia(media, url = '') {
+  const u = String(url || media?.streamUrl || media?.directStreamUrl || (Array.isArray(media?.servers) ? media.servers[0]?.url : '') || '');
+  return Boolean(
+    media?.source === 'rtally' ||
+    (media?.id && String(media.id).startsWith('rtally-')) ||
+    u.includes('/api/rtally/')
+  );
+}
+window.isRtallyMedia = isRtallyMedia;
+
+function extractRtallyParams(media, ep = null, url = '') {
+  const targetUrl = String(url || ep?.streamUrl || media?.streamUrl || '');
+  let slug = media?.rtallySlug || '';
+  if (!slug && media?.id && String(media.id).startsWith('rtally-')) {
+    slug = String(media.id).replace(/^rtally-[ms]-/i, '');
+  }
+  if (!slug && targetUrl) {
+    const m = targetUrl.match(/\/api\/rtally\/(?:stream|download)\/([^/?#]+)/i);
+    if (m) slug = decodeURIComponent(m[1]);
+  }
+  const se = parseInt(ep?.seasonNumber || ep?.season || media?.seasons?.[0]?.seasonNumber || 1, 10) || 1;
+  const epNum = parseInt(ep?.episodeNumber || ep?.episode || ep?.number || 1, 10) || 1;
+  return { slug, se, ep: epNum };
+}
+window.extractRtallyParams = extractRtallyParams;
+
+async function syncRtallyMediaInfo(media, ep = null, url = '') {
+  if (!media || !isRtallyMedia(media, url)) return null;
+  const { slug, se, ep: epNum } = extractRtallyParams(media, ep, url);
+  if (!slug) return null;
+
+  // Immediate population from saved qualityDetails while async sizes resolve
+  if (Array.isArray(media.qualityDetails) && media.qualityDetails.length > 0 && (!appState.availableQualities || appState.availableQualities.length === 0)) {
+    appState.availableQualities = media.qualityDetails.map(q => ({ ...q, url: q.url || url || media.streamUrl }));
+    if (typeof renderDynamicQualityButtons === 'function') {
+      renderDynamicQualityButtons(appState.availableQualities, appState.currentQuality);
+    }
+  }
+
+  try {
+    const base = (typeof getApiBaseUrl === 'function' ? getApiBaseUrl() : '') || (typeof API_BASE_URL !== 'undefined' ? API_BASE_URL : '');
+    const res = await fetch(`${base}/api/rtally/info?slug=${encodeURIComponent(slug)}&se=${se}&ep=${epNum}`);
+    const data = await res.json();
+    if (data && data.success && Array.isArray(data.qualities) && data.qualities.length > 0) {
+      media._rtallyInfoCache = data;
+      media.qualityDetails = data.qualities.map(q => ({
+        ...q,
+        url: `/api/rtally/stream/${encodeURIComponent(slug)}?${data.isSeries ? `se=${se}&ep=${epNum}&` : ''}q=${q.resolution}`
+      }));
+      if (appState.currentMedia?.id === media.id) {
+        appState.availableQualities = media.qualityDetails;
+        if (!appState.userExplicitQuality && media.qualityDetails[0]?.label) {
+          appState.currentQuality = media.qualityDetails[0].label;
+          if (typeof updateQualityDisplay === 'function') updateQualityDisplay(appState.currentQuality);
+        }
+        if (typeof renderDynamicQualityButtons === 'function') {
+          renderDynamicQualityButtons(appState.availableQualities, appState.currentQuality);
+        }
+      }
+      if (document.getElementById('downloadOptionsModal')?.classList.contains('open')) {
+        if (typeof renderDownloadQualityTabs === 'function') renderDownloadQualityTabs(media);
+        if (typeof renderBatchEpisodesList === 'function') renderBatchEpisodesList(se);
+      }
+      return data;
+    }
+  } catch (_) {}
+  return null;
+}
+window.syncRtallyMediaInfo = syncRtallyMediaInfo;
+
 function mapLangLabelToHdhubCode(lang = '') {
   const l = String(lang || '').toLowerCase();
   if (/hindi|\bhi\b/.test(l)) return 'hi';
@@ -5457,6 +5527,8 @@ function switchSeason(seasonNumber) {
     if (isHdhub4uMedia(appState.currentMedia, activeEpStream)) {
       loadSeriesEpisodesQualityInfo(appState.currentMedia, seasonNumber);
       syncHdhubMediaInfo(appState.currentMedia, appState.currentEpisode, activeEpStream);
+    } else if (isRtallyMedia(appState.currentMedia, activeEpStream)) {
+      syncRtallyMediaInfo(appState.currentMedia, appState.currentEpisode, activeEpStream);
     }
   }
 }
@@ -6116,8 +6188,13 @@ window.getMediaDisplayCountry = getMediaDisplayCountry;
     renderEpisodePills(activeEpisodes, targetEpIndex);
     renderServerPills(media);
     const isHdhubSeries = isHdhub4uMedia(media);
+    const isRtallySeries = isRtallyMedia(media);
     if (isHdhubSeries) {
       const initLowest = Array.isArray(media.qualityDetails) && media.qualityDetails[0]?.label ? media.qualityDetails[0].label : '360p';
+      appState.currentQuality = initLowest;
+      updateQualityDisplay(initLowest);
+    } else if (isRtallySeries) {
+      const initLowest = Array.isArray(media.qualityDetails) && media.qualityDetails[0]?.label ? media.qualityDetails[0].label : '480p';
       appState.currentQuality = initLowest;
       updateQualityDisplay(initLowest);
     } else {
@@ -6129,6 +6206,7 @@ window.getMediaDisplayCountry = getMediaDisplayCountry;
     const activeEpStream = getActiveEpisodeStream(appState.currentEpisode);
     playStreamUrl(activeEpStream, null, targetSeekTime);
     if (isHdhubSeries) syncHdhubMediaInfo(media, appState.currentEpisode, activeEpStream);
+    else if (isRtallySeries) syncRtallyMediaInfo(media, appState.currentEpisode, activeEpStream);
 
     if (targetSeekTime && targetSeekTime > 5) {
       setTimeout(() => {
@@ -6154,8 +6232,13 @@ window.getMediaDisplayCountry = getMediaDisplayCountry;
     appState.activeServerIndex = 0;
     renderServerPills(media);
     const isHdhubMovie = isHdhub4uMedia(media);
+    const isRtallyMovie = isRtallyMedia(media);
     if (isHdhubMovie) {
       const initLowest = Array.isArray(media.qualityDetails) && media.qualityDetails[0]?.label ? media.qualityDetails[0].label : '360p';
+      appState.currentQuality = initLowest;
+      updateQualityDisplay(initLowest);
+    } else if (isRtallyMovie) {
+      const initLowest = Array.isArray(media.qualityDetails) && media.qualityDetails[0]?.label ? media.qualityDetails[0].label : '480p';
       appState.currentQuality = initLowest;
       updateQualityDisplay(initLowest);
     } else {
@@ -6218,6 +6301,8 @@ window.getMediaDisplayCountry = getMediaDisplayCountry;
     playStreamUrl(initialUrl, null, targetSeekTime);
     if (isHdhub4uMedia(media, initialUrl)) {
       syncHdhubMediaInfo(media, null, initialUrl);
+    } else if (isRtallyMedia(media, initialUrl)) {
+      syncRtallyMediaInfo(media, null, initialUrl);
     }
 
     if (targetSeekTime && targetSeekTime > 5) {
@@ -13144,17 +13229,20 @@ function renderDownloadQualityTabs(media) {
   if (!container) return;
 
   const isHdhub = isHdhub4uMedia(media);
+  const isRtally = isRtallyMedia(media);
   let tabs = [];
-  if (isHdhub) {
+  if (isHdhub || isRtally) {
     const rawQuals = (window._hdhubQualitiesMediaId === media?.id && Array.isArray(appState.availableQualities) && appState.availableQualities.length > 0)
       ? appState.availableQualities
       : ((Array.isArray(media?._episodesInfo) && media._episodesInfo[0]?.qualities?.length > 0)
         ? media._episodesInfo[0].qualities
-        : (Array.isArray(media?._hdhubInfoCache?.qualities) && media._hdhubInfoCache.qualities.length > 0
-          ? media._hdhubInfoCache.qualities
-          : (Array.isArray(media?.qualityDetails) && media.qualityDetails.length > 0
-            ? media.qualityDetails
-            : (Array.isArray(media?.qualities) && media.qualities.length > 0 ? media.qualities : []))));
+        : (Array.isArray(media?._rtallyInfoCache?.qualities) && media._rtallyInfoCache.qualities.length > 0
+          ? media._rtallyInfoCache.qualities
+          : (Array.isArray(media?._hdhubInfoCache?.qualities) && media._hdhubInfoCache.qualities.length > 0
+            ? media._hdhubInfoCache.qualities
+            : (Array.isArray(media?.qualityDetails) && media.qualityDetails.length > 0
+              ? media.qualityDetails
+              : (Array.isArray(media?.qualities) && media.qualities.length > 0 ? media.qualities : [])))));
 
     const seen = new Set();
     for (const q of rawQuals) {
@@ -13308,8 +13396,13 @@ function renderBatchEpisodesList(seasonNum) {
   window.currentDownloadQuality = curQ;
   const qNum = parseInt(curQ, 10) || 480;
   const isHdhub = isHdhub4uMedia(media);
+  const isRtally = isRtallyMedia(media);
   if (!isSeries && isHdhub && (!media._episodesInfo || media._episodesInfo.length === 0) && Array.isArray(media._hdhubInfoCache?.qualities) && media._hdhubInfoCache.qualities.length > 0) {
     media._episodesInfo = [{ isMovie: true, episode: 1, qualities: media._hdhubInfoCache.qualities }];
+  } else if (!isSeries && isRtally && (!media._episodesInfo || media._episodesInfo.length === 0) && Array.isArray(media._rtallyInfoCache?.qualities) && media._rtallyInfoCache.qualities.length > 0) {
+    media._episodesInfo = [{ isMovie: true, episode: 1, qualities: media._rtallyInfoCache.qualities }];
+  } else if (!isSeries && isRtally && (!media._episodesInfo || media._episodesInfo.length === 0) && Array.isArray(media.qualityDetails) && media.qualityDetails.length > 0) {
+    media._episodesInfo = [{ isMovie: true, episode: 1, qualities: media.qualityDetails }];
   }
   const episodesInfo = (media && media._episodesInfo) || [];
 
@@ -13532,24 +13625,27 @@ function triggerDownload() {
   let activeTitle = media.title;
   let activePoster = media.poster || 'assets/fobs_logo.png';
 
-  // Default to lowest available quality (e.g. 360P for HDHub4u, 480P for MovieBox)
-  if (isHdhub4uMedia(media)) {
+  // Default to lowest available quality (e.g. 360P for HDHub4u, 480P for MovieBox/Rtally)
+  if (isHdhub4uMedia(media) || isRtallyMedia(media)) {
     if (window._hdhubQualitiesMediaId !== media.id) {
       appState.availableQualities = [];
       media._episodesInfo = null;
     }
     const availQ = Array.isArray(appState.availableQualities) && appState.availableQualities.length > 0
       ? [...appState.availableQualities].sort((a, b) => a.resolution - b.resolution)
-      : (Array.isArray(media._hdhubInfoCache?.qualities) && media._hdhubInfoCache.qualities.length > 0
-        ? [...media._hdhubInfoCache.qualities].sort((a, b) => a.resolution - b.resolution)
-        : (Array.isArray(media.qualityDetails) && media.qualityDetails.length > 0
-          ? [...media.qualityDetails].sort((a, b) => a.resolution - b.resolution)
-          : []));
+      : (Array.isArray(media._rtallyInfoCache?.qualities) && media._rtallyInfoCache.qualities.length > 0
+        ? [...media._rtallyInfoCache.qualities].sort((a, b) => a.resolution - b.resolution)
+        : (Array.isArray(media._hdhubInfoCache?.qualities) && media._hdhubInfoCache.qualities.length > 0
+          ? [...media._hdhubInfoCache.qualities].sort((a, b) => a.resolution - b.resolution)
+          : (Array.isArray(media.qualityDetails) && media.qualityDetails.length > 0
+            ? [...media.qualityDetails].sort((a, b) => a.resolution - b.resolution)
+            : [])));
     if (availQ.length > 0) {
       currentDownloadQuality = `${availQ[0].resolution}P`;
     } else {
       currentDownloadQuality = '480P';
     }
+    if (isRtallyMedia(media)) syncRtallyMediaInfo(media, appState.currentEpisode);
   } else {
     currentDownloadQuality = '480P';
   }
@@ -13702,6 +13798,8 @@ function confirmBatchDownload() {
 
     const isHdhub = isHdhub4uMedia(media);
     const hdhubMeta = isHdhub ? extractHdhubParams(media, appState.currentEpisode) : null;
+    const isRtally = isRtallyMedia(media);
+    const rtallyMeta = isRtally ? extractRtallyParams(media, appState.currentEpisode) : null;
 
     selectedIndices.forEach(idx => {
       const ep = batchState.episodes[idx];
@@ -13717,7 +13815,9 @@ function confirmBatchDownload() {
       const safeTitleParam = encodeURIComponent((epTitle || 'video').replace(/[^a-zA-Z0-9_\-\u0980-\u09FF ]/g, '_'));
       const downloadEndpointUrl = isHdhub && hdhubMeta?.imdb
         ? `/api/hdhub4u/download?imdb=${encodeURIComponent(hdhubMeta.imdb)}&se=${seNum}&ep=${epNum}&q=${epQNum}&lang=${encodeURIComponent(hdhubMeta.lang || 'hi')}&title=${safeTitleParam}`
-        : `/api/moviebox/stream?id=${encodeURIComponent(subjectId)}&path=${encodeURIComponent(detailPath)}&se=${seNum}&ep=${epNum}&q=${epQNum}`;
+        : (isRtally && rtallyMeta?.slug
+          ? `/api/rtally/download/${encodeURIComponent(rtallyMeta.slug)}?se=${seNum}&ep=${epNum}&q=${epQNum}&title=${safeTitleParam}`
+          : `/api/moviebox/stream?id=${encodeURIComponent(subjectId)}&path=${encodeURIComponent(detailPath)}&se=${seNum}&ep=${epNum}&q=${epQNum}`);
 
       fobsDownloadQueue.enqueue({
         id: taskId,
@@ -13771,10 +13871,14 @@ function confirmBatchDownload() {
   const taskId = `dl_${subjectId || media.id}_movie_${realQuality}`;
   const isHdhubMovie = isHdhub4uMedia(media);
   const hdhubMovieMeta = isHdhubMovie ? extractHdhubParams(media, null) : null;
+  const isRtallyMovie = isRtallyMedia(media);
+  const rtallyMovieMeta = isRtallyMovie ? extractRtallyParams(media, null) : null;
   const safeMovieTitleParam = encodeURIComponent((movieTitle || 'video').replace(/[^a-zA-Z0-9_\-\u0980-\u09FF ]/g, '_'));
   const downloadEndpointUrl = isHdhubMovie && hdhubMovieMeta?.imdb
     ? `/api/hdhub4u/download?imdb=${encodeURIComponent(hdhubMovieMeta.imdb)}&se=0&ep=0&q=${movieQNum}&lang=${encodeURIComponent(hdhubMovieMeta.lang || 'hi')}&title=${safeMovieTitleParam}`
-    : `/api/moviebox/stream?id=${encodeURIComponent(subjectId)}&path=${encodeURIComponent(detailPath)}&se=0&ep=0&q=${movieQNum}`;
+    : (isRtallyMovie && rtallyMovieMeta?.slug
+      ? `/api/rtally/download/${encodeURIComponent(rtallyMovieMeta.slug)}?se=0&ep=0&q=${movieQNum}&title=${safeMovieTitleParam}`
+      : `/api/moviebox/stream?id=${encodeURIComponent(subjectId)}&path=${encodeURIComponent(detailPath)}&se=0&ep=0&q=${movieQNum}`);
 
   fobsDownloadQueue.enqueue({
     id: taskId,
@@ -16551,6 +16655,15 @@ function selectVideoQuality(quality, isAuto = false) {
     const nextUrl = isTargetAuto
       ? clean
       : `${clean}${clean.includes('?') ? '&' : '?'}q=${targetResNum}&single=1`;
+    const seekPos = videoPlayer.currentTime || 0;
+    playStreamUrl(nextUrl, null, seekPos);
+    return;
+  }
+
+  if (isRtallyMedia(currentMedia, curStream) && curStream.includes('/api/rtally/stream')) {
+    const clean = curStream.replace(/([?&])q=[^&#]*/gi, '').replace(/[?&]$/, '');
+    const qToUse = targetResNum || 720;
+    const nextUrl = `${clean}${clean.includes('?') ? '&' : '?'}q=${qToUse}`;
     const seekPos = videoPlayer.currentTime || 0;
     playStreamUrl(nextUrl, null, seekPos);
     return;
