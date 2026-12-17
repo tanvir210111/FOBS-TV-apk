@@ -1597,9 +1597,17 @@ app.get('/api/content', async (req, res) => {
 
     const data = getContentData();
     const nowMs = Date.now();
+    const _upgradeResBadge = (item) => {
+      if (!item) return;
+      const b = String(item.badgeLeft || '').trim();
+      if (!b || /\b(\d{3,4})\s*p\b|4k|uhd/i.test(b)) {
+        item.badgeLeft = adminService.resolveHighestQualityBadge(item, null, b || '1080p FHD');
+      }
+    };
     if (data.movies) {
       data.movies.forEach((m, idx) => {
         m.type = 'movie';
+        _upgradeResBadge(m);
         if (!m.cover) m.cover = m.backdrop || m.poster;
         if (!m.addedAt) {
           m.addedAt = new Date(nowMs - idx * 60000).toISOString();
@@ -1619,6 +1627,7 @@ app.get('/api/content', async (req, res) => {
         if ((!s.episodes || s.episodes.length === 0) && s.seasons && s.seasons[0] && s.seasons[0].episodes) {
           s.episodes = s.seasons[0].episodes;
         }
+        _upgradeResBadge(s);
         if (!s.cover) s.cover = s.backdrop || s.poster;
         if (!s.addedAt) {
           s.addedAt = new Date(nowMs - idx * 60000).toISOString();
@@ -7368,8 +7377,9 @@ app.post('/api/admin/moviebox/quick-import', adminService.authenticate, async (r
       addedAt: new Date().toISOString(),
       createdAt: new Date().toISOString(),
       releaseDate: item.releaseDate || `${item.year || '2026'}-01-01`,
-      badgeLeft: item.resolution || '1080p FHD',
+      badgeLeft: adminService.resolveHighestQualityBadge(item, null, '1080p FHD'),
       badgeRight: item.hasBanglaSub ? 'Bangla Sub' : (item.isHindi ? 'Hindi Dub' : 'Original'),
+      qualities: Array.isArray(item.qualities) && item.qualities.length > 0 ? item.qualities : undefined,
       views: 3500,
       servers: Array.isArray(item.servers) && item.servers.length > 0 ? item.servers : [
         ...(item.directStreamUrl ? [{

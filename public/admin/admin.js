@@ -4104,7 +4104,25 @@ function renderLinkExtractPreview(item) {
     audioBadge = '<span class="card-badge-top-left badge-audio-bangla"><i class="fa-solid fa-closed-captioning"></i> Bangla Sub</span>';
   }
 
-  const resBadge = item.resolution ? `<span class="card-badge-top-left" style="top: auto; bottom: 8px; left: 8px; background: rgba(0,242,254,0.25); color: #00f2fe; border: 1px solid rgba(0,242,254,0.5);"><i class="fa-solid fa-circle-play"></i> ${escapeHtml(item.resolution)}</span>` : '<span class="card-badge-top-left" style="top: auto; bottom: 8px; left: 8px; background: rgba(0,242,254,0.25); color: #00f2fe; border: 1px solid rgba(0,242,254,0.5);"><i class="fa-solid fa-circle-play"></i> 1080p FHD</span>';
+  const getHighPreviewBadge = (it) => {
+    const nums = [];
+    const scan = (src) => {
+      if (!src) return;
+      if (typeof src === 'number') { if (src >= 144) nums.push(src); return; }
+      if (typeof src === 'string') {
+        if (/\b(2160p|4k|uhd)\b/i.test(src)) nums.push(2160);
+        for (const m of src.matchAll(/(\d{3,4})\s*p/gi)) { const n = parseInt(m[1], 10); if (n >= 144 && n <= 4320) nums.push(n); }
+        return;
+      }
+      if (Array.isArray(src)) src.forEach(x => scan(x && typeof x === 'object' ? (x.resolution || x.quality || x.label || x.name) : x));
+    };
+    scan(it.qualities); scan(it.servers); scan(it.resolution); scan(it.quality);
+    if (nums.length === 0) return it.resolution || '1080p FHD';
+    const maxR = Math.max(...nums);
+    return maxR >= 2160 ? '4K UHD' : (maxR >= 1440 ? '1440p QHD' : (maxR >= 1080 ? '1080p FHD' : (maxR >= 720 ? '720p HD' : `${maxR}p`)));
+  };
+  const highResLabel = getHighPreviewBadge(item);
+  const resBadge = `<span class="card-badge-top-left" style="top: auto; bottom: 8px; left: 8px; background: rgba(0,242,254,0.25); color: #00f2fe; border: 1px solid rgba(0,242,254,0.5);"><i class="fa-solid fa-circle-play"></i> ${escapeHtml(highResLabel)}</span>`;
 
   const subLine = [
     item.year || '2026',

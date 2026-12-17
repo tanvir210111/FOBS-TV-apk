@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.8.7 - Trending Curator Exact Order & Dual-Audio Ranking + Stability
+// FOBS TV Live OTA Patch v3.8.8 - High Quality Left Badge Display + Trending Curator & Stability
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.8.7';
+  window.FOBS_LIVE_PATCH_VERSION = '3.8.8';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -8,8 +8,87 @@
     if (typeof window.FALLBACK_BACKEND_URL === 'string' && /trycloudflare\.com/i.test(window.FALLBACK_BACKEND_URL)) {
       window.FALLBACK_BACKEND_URL = 'https://tv.mediascopeit.tech';
     }
-    if (window._fobsIsolatedPollVer === '3.8.7') return;
-    window._fobsIsolatedPollVer = '3.8.7';
+    if (window._fobsIsolatedPollVer === '3.8.8') return;
+    window._fobsIsolatedPollVer = '3.8.8';
+
+    // Always display HIGHEST available quality on card left badge (without altering fast-start playback stream)
+    const resolveHighQualityLabel388 = (item) => {
+      if (!item) return '';
+      const nums = [];
+      const scan = (src) => {
+        if (!src) return;
+        if (typeof src === 'number' && isFinite(src) && src >= 144) { nums.push(src); return; }
+        if (typeof src === 'string') {
+          if (/\b(2160p|4k|uhd)\b/i.test(src)) nums.push(2160);
+          const m = src.match(/(\d{3,4})\s*p/gi) || [];
+          for (let i = 0; i < m.length; i++) {
+            const n = parseInt(m[i], 10);
+            if (n >= 144 && n <= 4320) nums.push(n);
+          }
+          return;
+        }
+        if (Array.isArray(src)) {
+          for (let i = 0; i < src.length; i++) {
+            const el = src[i];
+            scan(el && typeof el === 'object' ? (el.resolution || el.quality || el.label || el.name) : el);
+          }
+        }
+      };
+      scan(item.qualities);
+      scan(item.qualityDetails);
+      scan(item.servers);
+      if (item.episodes && item.episodes[0]) {
+        scan(item.episodes[0].servers);
+        scan(item.episodes[0].qualities);
+      }
+      if (item.seasons && item.seasons[0] && item.seasons[0].episodes && item.seasons[0].episodes[0]) {
+        scan(item.seasons[0].episodes[0].servers);
+        scan(item.seasons[0].episodes[0].qualities);
+      }
+      scan(item.resolution);
+      scan(item.quality);
+      scan(item.badgeLeft);
+      if (nums.length === 0) return String(item.badgeLeft || '').trim();
+      const maxRes = Math.max.apply(null, nums);
+      if (maxRes >= 2160) return '4K UHD';
+      if (maxRes >= 1440) return '1440p QHD';
+      if (maxRes >= 1080) return '1080p FHD';
+      if (maxRes >= 720) return '720p HD';
+      return `${maxRes}p`;
+    };
+    window.resolveHighQualityBadgeText = resolveHighQualityLabel388;
+
+    const installHighQualityBadgeFix = () => {
+      const _origBadge = window.getCardBadgeLeft;
+      if (_origBadge && _origBadge._fobsHighBadge388) return;
+      const esc = typeof window.escapeHtml === 'function'
+        ? window.escapeHtml
+        : (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const fixedGetCardBadgeLeft = function (item) {
+        if (!item) return '';
+        const ongoingArr = Array.isArray(window.appState?.content?.ongoing) ? window.appState.content.ongoing : [];
+        const ongoingEntry = ongoingArr.find(o => o && (o.id === item.id || (item.subjectId && String(o.id) === String(item.subjectId))));
+        if (ongoingEntry) {
+          const text = ongoingEntry.badgeLeft || item.badgeLeft || 'Ongoing';
+          return `<span class="card-badge-left ongoing-badge" style="background: linear-gradient(135deg, #ff7a00 0%, #ff3d00 100%) !important; color: #ffffff !important; font-weight: 800 !important; box-shadow: 0 2px 8px rgba(255,102,0,0.55); border: 1px solid rgba(255,255,255,0.35);">${esc(text)}</span>`;
+        }
+        const rawLeft = String(item.badgeLeft || '').trim();
+        if (rawLeft && rawLeft.toLowerCase().includes('ongoing')) return '';
+        if (!rawLeft || /\b(\d{3,4})\s*p\b|4k|uhd/i.test(rawLeft)) {
+          const highText = resolveHighQualityLabel388(item);
+          return highText ? `<span class="card-badge-left">${esc(highText)}</span>` : '';
+        }
+        return `<span class="card-badge-left">${esc(rawLeft)}</span>`;
+      };
+      fixedGetCardBadgeLeft._fobsHighBadge388 = true;
+      window.getCardBadgeLeft = fixedGetCardBadgeLeft;
+      if (window.appState?.content && typeof window.renderHomeFeeds === 'function') {
+        setTimeout(() => { try { window.renderHomeFeeds(); } catch (_) {} }, 50);
+      }
+    };
+    installHighQualityBadgeFix();
+    setTimeout(installHighQualityBadgeFix, 200);
+    setTimeout(installHighQualityBadgeFix, 1000);
 
     // Exact Curated Trending order override (never drop 2nd audio variant or overwrite movie-first home rankings!)
     const installTrendingOrderFix = () => {
@@ -1076,7 +1155,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.8.7';
+  window.FOBS_LIVE_PATCH_VERSION = '3.8.8';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');

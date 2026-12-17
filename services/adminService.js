@@ -28,6 +28,85 @@ const CUSTOM_CATALOG_BACKUP = path.join(__dirname, '..', 'data', 'custom_catalog
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'fobs2026admin';
 const JWT_SECRET = process.env.JWT_SECRET || 'fobs_tv_admin_secret_key_2026';
 
+// Shared quality badge helpers: always show highest available resolution in left badge while keeping fast-start server lowest-res
+function extractResolutionNumbers(source, out = []) {
+  if (!source) return out;
+  if (typeof source === 'number' && Number.isFinite(source) && source >= 144) {
+    out.push(source);
+    return out;
+  }
+  if (typeof source === 'string') {
+    if (/\b(2160p|4k|uhd)\b/i.test(source)) out.push(2160);
+    const matches = source.matchAll(/(\d{3,4})\s*p/gi);
+    for (const m of matches) {
+      const n = parseInt(m[1], 10);
+      if (n >= 144 && n <= 4320) out.push(n);
+    }
+    if (/^\d{3,4}$/.test(source.trim())) {
+      const n = parseInt(source.trim(), 10);
+      if (n >= 144 && n <= 4320) out.push(n);
+    }
+    return out;
+  }
+  if (Array.isArray(source)) {
+    for (const entry of source) {
+      if (entry && typeof entry === 'object') {
+        extractResolutionNumbers(entry.resolution || entry.quality || entry.label || entry.name, out);
+      } else {
+        extractResolutionNumbers(entry, out);
+      }
+    }
+  }
+  return out;
+}
+
+function formatQualityBadgeLabel(maxRes) {
+  const n = parseInt(maxRes, 10) || 1080;
+  if (n >= 2160) return '4K UHD';
+  if (n >= 1440) return '1440p QHD';
+  if (n >= 1080) return '1080p FHD';
+  if (n >= 720) return '720p HD';
+  return `${n}p`;
+}
+
+function resolveHighestQualityBadge(item = {}, media = null, fallback = '1080p FHD') {
+  const candidates = [];
+  if (media) {
+    extractResolutionNumbers(media.qualities, candidates);
+    extractResolutionNumbers(media.downloads, candidates);
+    extractResolutionNumbers(media.resolution, candidates);
+  }
+  if (item && typeof item === 'object') {
+    extractResolutionNumbers(item.qualities, candidates);
+    extractResolutionNumbers(item.qualityDetails, candidates);
+    extractResolutionNumbers(item.servers, candidates);
+    extractResolutionNumbers(item.episodes?.[0]?.servers, candidates);
+    extractResolutionNumbers(item.episodes?.[0]?.qualities, candidates);
+    extractResolutionNumbers(item.seasons?.[0]?.episodes?.[0]?.servers, candidates);
+    extractResolutionNumbers(item.seasons?.[0]?.episodes?.[0]?.qualities, candidates);
+    extractResolutionNumbers(item.resolution, candidates);
+    extractResolutionNumbers(item.quality, candidates);
+    extractResolutionNumbers(item.badgeLeft, candidates);
+  }
+  if (candidates.length === 0) return fallback;
+  return formatQualityBadgeLabel(Math.max(...candidates));
+}
+
+function normalizeSavedBadgeLeft(item = {}, existingItem = null) {
+  const raw = String(item.badgeLeft || '').trim();
+  const resPattern = /\b(\d{3,4})\s*p\b|4k|uhd/i;
+  if (raw) {
+    if (/ongoing/i.test(raw)) return raw;
+    if (resPattern.test(raw)) return resolveHighestQualityBadge(item, null, raw);
+    return raw;
+  }
+  const prev = String(existingItem?.badgeLeft || '').trim();
+  if (prev && !/\b(240|360|480)\s*p\b/i.test(prev)) {
+    return resPattern.test(prev) ? resolveHighestQualityBadge({ ...existingItem, ...item }, null, prev) : prev;
+  }
+  return resolveHighestQualityBadge(item, null, '1080p FHD');
+}
+
 // High-Speed In-Memory Caches for Instant UI Response
 const tmdbLookupCache = new Map();
 const MB_FEED_CACHE_FILE = path.join(__dirname, '..', 'data', 'mb_feed_cache.local.json');
@@ -2692,6 +2771,10 @@ class AdminService {
 
       const finalTitle = isHindi && !title.toLowerCase().includes('hindi') ? `${title} [Hindi]` : title;
       const resName = mb.resolution || 1080;
+      const mbQualities = Array.isArray(mb.qualities) ? mb.qualities : [];
+      const highBadge = (payload.badgeLeft && /ongoing/i.test(payload.badgeLeft))
+        ? payload.badgeLeft
+        : resolveHighestQualityBadge({ badgeLeft: payload.badgeLeft && !/^\s*trending\s*$/i.test(payload.badgeLeft) ? payload.badgeLeft : '', quality: payload.quality }, mb, '1080p FHD');
 
       const newMovie = {
         id: `mb-m-${subjectId}`,
@@ -2719,8 +2802,9 @@ class AdminService {
         createdAt: new Date().toISOString(),
         releaseDate: year ? (year + '-10-25') : new Date().toISOString().split('T')[0],
         originalReleaseDate: year ? (year + '-01-01') : '2026-01-01',
-        badgeLeft: 'Trending',
+        badgeLeft: highBadge,
         badgeRight: isHindi ? 'Hindi' : industry,
+        qualities: mbQualities.map(q => `${q.resolution}p`),
         views: 1250,
         servers: [
           {
@@ -2737,13 +2821,15 @@ class AdminService {
             audio: isHindi ? 'Hindi dub' : 'Original Audio',
             isDirect: true
           },
-          ...(mb.qualities || []).slice(1).map((q, i) => ({
-            name: `Server ${i + 3} (${q.resolution}p SD)`,
-            url: q.url,
-            quality: `${q.resolution}p`,
-            audio: isHindi ? 'Hindi dub' : 'Original Audio',
-            isDirect: true
-          }))
+          ...mbQualities
+            .filter(q => parseInt(q.resolution, 10) !== parseInt(resName, 10))
+            .map((q, i) => ({
+              name: `Server ${i + 3} (${q.resolution}p${q.resolution >= 1080 ? ' FHD' : q.resolution >= 720 ? ' HD' : ''})`,
+              url: q.url,
+              quality: `${q.resolution}p`,
+              audio: isHindi ? 'Hindi dub' : 'Original Audio',
+              isDirect: true
+            }))
         ],
         captions: formattedCaptions,
         subtitles: formattedCaptions,
@@ -2879,6 +2965,7 @@ class AdminService {
 
           // Pre-resolve episode 1 of this season for resolution, sample duration, and subtitle tracks
           let sampleRes = 1080;
+          let sampleQualities = [];
           let sampleDuration = '45 min';
           let sampleCaptions = [];
           let directSampleUrl = '';
@@ -2889,6 +2976,7 @@ class AdminService {
             ]);
             if (sampleMb) {
               if (sampleMb.resolution) sampleRes = sampleMb.resolution;
+              if (Array.isArray(sampleMb.qualities)) sampleQualities = sampleMb.qualities;
               if (sampleMb.duration) sampleDuration = sampleMb.duration;
               if (sampleMb.streamUrl) directSampleUrl = sampleMb.streamUrl;
               if (Array.isArray(sampleMb.captions)) {
@@ -2925,6 +3013,7 @@ class AdminService {
               still: poster,
               stillPath: poster,
               streamUrl: autoRenewEpUrl,
+              qualities: sampleQualities.map(q => ({ resolution: q.resolution, label: `${q.resolution}p`, url: autoRenewEpUrl })),
               servers: [
                 {
                   name: `Server 1 (${isHindi ? 'Hindi Dub' : 'Original Audio'} - Auto-Renewing ${sampleRes}p)`,
@@ -2939,7 +3028,16 @@ class AdminService {
                   quality: `${sampleRes}p`,
                   audio: isHindi ? 'Hindi dub' : 'Original Audio',
                   isDirect: true
-                }
+                },
+                ...sampleQualities
+                  .filter(q => parseInt(q.resolution, 10) !== parseInt(sampleRes, 10))
+                  .map((q, idx) => ({
+                    name: `Server ${idx + 3} (${q.resolution}p${q.resolution >= 1080 ? ' FHD' : q.resolution >= 720 ? ' HD' : ''})`,
+                    url: autoRenewEpUrl,
+                    quality: `${q.resolution}p`,
+                    audio: isHindi ? 'Hindi dub' : 'Original Audio',
+                    isDirect: true
+                  }))
               ]
             });
           }
@@ -2994,7 +3092,9 @@ class AdminService {
         createdAt: new Date().toISOString(),
         releaseDate: year ? (year + '-10-25') : new Date().toISOString().split('T')[0],
         originalReleaseDate: year ? (year + '-01-01') : '2026-01-01',
-        badgeLeft: 'Trending',
+        badgeLeft: (payload.badgeLeft && /ongoing/i.test(payload.badgeLeft))
+          ? payload.badgeLeft
+          : resolveHighestQualityBadge({ badgeLeft: payload.badgeLeft && !/^\s*trending\s*$/i.test(payload.badgeLeft) ? payload.badgeLeft : '', quality: payload.quality, servers: firstEp.servers, qualities: firstEp.qualities }, null, '1080p FHD'),
         badgeRight: isHindi ? 'Hindi' : industry,
         views: 1250,
         seasons,
@@ -3094,11 +3194,12 @@ class AdminService {
       movie.id = `movie_${Date.now()}`;
     }
 
+    const existingMovie = (content.movies || []).find(m => m.id === movie.id);
     const now = new Date().toISOString();
-    movie.addedAt = movie.addedAt || now;
-    movie.createdAt = movie.createdAt || now;
+    movie.addedAt = movie.addedAt || existingMovie?.addedAt || now;
+    movie.createdAt = movie.createdAt || existingMovie?.createdAt || now;
     movie.releaseDate = movie.releaseDate || (movie.year ? (movie.year + '-10-25') : now.split('T')[0]);
-    movie.badgeLeft = movie.badgeLeft || 'Trending';
+    movie.badgeLeft = normalizeSavedBadgeLeft(movie, existingMovie);
     movie.views = movie.views !== undefined ? parseInt(movie.views, 10) : 1250;
     movie.isCustom = true;
     movie.type = 'movie';
@@ -3115,7 +3216,7 @@ class AdminService {
       content.featured = { ...movie };
     }
 
-    const idx = (content.movies || []).findIndex(m => m.id === movie.id);
+    const idx = existingMovie ? (content.movies || []).findIndex(m => m.id === movie.id) : -1;
     if (idx >= 0) {
       content.movies[idx] = { ...content.movies[idx], ...movie };
     } else {
@@ -3177,17 +3278,16 @@ class AdminService {
       series.id = `series_${Date.now()}`;
     }
 
+    // Check if series already exists to preserve existing multi-season episodes if not passed in payload
+    const existingSeries = (content.series || []).find(s => s.id === series.id || (series.subjectId && (s.subjectId === series.subjectId || s.id === `mb-s-${series.subjectId}`)));
     const now = new Date().toISOString();
-    series.addedAt = series.addedAt || now;
-    series.createdAt = series.createdAt || now;
+    series.addedAt = series.addedAt || existingSeries?.addedAt || now;
+    series.createdAt = series.createdAt || existingSeries?.createdAt || now;
     series.releaseDate = series.releaseDate || (series.year ? (series.year + '-10-25') : now.split('T')[0]);
-    series.badgeLeft = series.badgeLeft || 'Trending';
+    series.badgeLeft = normalizeSavedBadgeLeft(series, existingSeries);
     series.views = series.views !== undefined ? parseInt(series.views, 10) : 1250;
     series.isCustom = true;
     series.type = 'series';
-
-    // Check if series already exists to preserve existing multi-season episodes if not passed in payload
-    const existingSeries = (content.series || []).find(s => s.id === series.id || (series.subjectId && (s.subjectId === series.subjectId || s.id === `mb-s-${series.subjectId}`)));
     if (existingSeries && Array.isArray(existingSeries.seasons) && existingSeries.seasons.length > 0) {
       if (!Array.isArray(series.seasons) || series.seasons.length === 0) {
         series.seasons = existingSeries.seasons;
@@ -6294,9 +6394,12 @@ class AdminService {
     else if (mbDetail?.backdrop || mbDetail?.cover) backdrop = mbDetail.backdrop || mbDetail.cover;
     else backdrop = poster;
 
-    // Stream & Subtitle analysis
+    // Stream & Subtitle analysis (always report HIGHEST quality for left badge, even though fast-start stream uses lowest resolution)
     const hasStream = !!(media?.streamUrl);
-    const resolution = media?.resolution ? `${media.resolution}p FHD` : '1080p FHD';
+    const resolution = resolveHighestQualityBadge(null, media, '1080p FHD');
+    const qualities = Array.isArray(media?.qualities)
+      ? [...new Set(media.qualities.map(q => parseInt(q.resolution, 10)).filter(Boolean))].sort((a, b) => b - a).map(n => `${n}p`)
+      : [];
     let fileSizeStr = '';
     const sizeBytes = parseInt(media?.qualities?.[0]?.size, 10) || 0;
     if (sizeBytes > 0) {
@@ -6484,6 +6587,7 @@ class AdminService {
           : `/api/moviebox/stream?id=${subjectId}&path=${encodeURIComponent(detailPath || '')}&se=0&ep=0`,
         directStreamUrl: media?.streamUrl || '',
         resolution,
+        qualities,
         fileSize: fileSizeStr,
         hasBanglaSub,
         subtitlesCount: captions.length,
@@ -6718,7 +6822,7 @@ class AdminService {
         qualities: Array.isArray(item.qualities) && item.qualities.length > 0 ? item.qualities : ['360p', '720p', '1080p'],
         qualityDetails: Array.isArray(item.qualityDetails) ? item.qualityDetails : [],
         selectedAudio: audioLangLabel,
-        badgeLeft: item.resolution || '1080p FHD',
+        badgeLeft: resolveHighestQualityBadge(item, null, '1080p FHD'),
         badgeRight: isBangla ? 'Bangla Sub' : (isHindi ? 'Hindi Dub' : 'Original'),
         description: item.description || item.overview || '',
         seasonsCount: seasons.length,
@@ -6792,7 +6896,7 @@ class AdminService {
       streamUrl: primaryMovieUrl,
       directStreamUrl: primaryMovieUrl,
       releaseDate: item.releaseDate || `${item.year || '2026'}-01-01`,
-      badgeLeft: item.resolution || '1080p FHD',
+      badgeLeft: resolveHighestQualityBadge(item, null, '1080p FHD'),
       badgeRight: isBangla ? 'Bangla Sub' : (isHindi ? 'Hindi Dub' : 'Original'),
       views: 1500,
       servers: movieServers,
@@ -6806,6 +6910,10 @@ class AdminService {
     if (item.addToBanglaSubtitle) this.addItemToSpecialSection('banglaSubtitle', movieObj.id, 'movie');
     if (item.addToFobsSpecial) this.addItemToSpecialSection('fobsSpecial', movieObj.id, 'movie');
     return { success: true, item: movieObj, saveResult };
+  }
+
+  resolveHighestQualityBadge(item = {}, media = null, fallback = '1080p FHD') {
+    return resolveHighestQualityBadge(item, media, fallback);
   }
 
 }

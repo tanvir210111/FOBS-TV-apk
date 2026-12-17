@@ -3038,6 +3038,52 @@ function getOptimizedPoster(url, size = 'w185') {
 }
 
 // Card Badge Helpers: Dynamic left badge (Ongoing), right badge (Language/Audio), bottom right (Uploaded episodes count)
+function resolveHighQualityBadgeText(item) {
+  if (!item) return '';
+  const nums = [];
+  const scan = (src) => {
+    if (!src) return;
+    if (typeof src === 'number' && isFinite(src) && src >= 144) { nums.push(src); return; }
+    if (typeof src === 'string') {
+      if (/\b(2160p|4k|uhd)\b/i.test(src)) nums.push(2160);
+      const matches = src.match(/(\d{3,4})\s*p/gi) || [];
+      for (let i = 0; i < matches.length; i++) {
+        const n = parseInt(matches[i], 10);
+        if (n >= 144 && n <= 4320) nums.push(n);
+      }
+      return;
+    }
+    if (Array.isArray(src)) {
+      for (let i = 0; i < src.length; i++) {
+        const el = src[i];
+        scan(el && typeof el === 'object' ? (el.resolution || el.quality || el.label || el.name) : el);
+      }
+    }
+  };
+  scan(item.qualities);
+  scan(item.qualityDetails);
+  scan(item.servers);
+  if (item.episodes && item.episodes[0]) {
+    scan(item.episodes[0].servers);
+    scan(item.episodes[0].qualities);
+  }
+  if (item.seasons && item.seasons[0] && item.seasons[0].episodes && item.seasons[0].episodes[0]) {
+    scan(item.seasons[0].episodes[0].servers);
+    scan(item.seasons[0].episodes[0].qualities);
+  }
+  scan(item.resolution);
+  scan(item.quality);
+  scan(item.badgeLeft);
+  if (nums.length === 0) return String(item.badgeLeft || '').trim();
+  const maxRes = Math.max.apply(null, nums);
+  if (maxRes >= 2160) return '4K UHD';
+  if (maxRes >= 1440) return '1440p QHD';
+  if (maxRes >= 1080) return '1080p FHD';
+  if (maxRes >= 720) return '720p HD';
+  return `${maxRes}p`;
+}
+window.resolveHighQualityBadgeText = resolveHighQualityBadgeText;
+
 function getCardBadgeLeft(item) {
   if (!item) return '';
   const isOngoing = Boolean(
@@ -3050,11 +3096,15 @@ function getCardBadgeLeft(item) {
     return `<span class="card-badge-left ongoing-badge" style="background: linear-gradient(135deg, #ff7a00 0%, #ff3d00 100%) !important; color: #ffffff !important; font-weight: 800 !important; box-shadow: 0 2px 8px rgba(255,102,0,0.55); border: 1px solid rgba(255,255,255,0.35);">${escapeHtml(text)}</span>`;
   }
 
-  if (item.badgeLeft && !item.badgeLeft.toLowerCase().includes('ongoing')) {
-    return `<span class="card-badge-left">${escapeHtml(item.badgeLeft)}</span>`;
+  const rawLeft = String(item.badgeLeft || '').trim();
+  if (rawLeft && rawLeft.toLowerCase().includes('ongoing')) return '';
+  if (!rawLeft || /\b(\d{3,4})\s*p\b|4k|uhd/i.test(rawLeft)) {
+    const highText = resolveHighQualityBadgeText(item);
+    return highText ? `<span class="card-badge-left">${escapeHtml(highText)}</span>` : '';
   }
-  return '';
+  return `<span class="card-badge-left">${escapeHtml(rawLeft)}</span>`;
 }
+window.getCardBadgeLeft = getCardBadgeLeft;
 
 function getCardBadgeBottomRightHtml(item) {
   if (!item) return '';

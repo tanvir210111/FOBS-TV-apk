@@ -494,12 +494,14 @@ class AutoImportService {
                 quality: `${resName}p`,
                 isDirect: true
               },
-              ...(mb.qualities || []).slice(1).map((q, i) => ({
-                name: `Server ${i + 2} (${q.resolution}p)`,
-                url: streamProxy,
-                quality: `${q.resolution}p`,
-                isDirect: true
-              }))
+              ...(mb.qualities || [])
+                .filter(q => parseInt(q.resolution, 10) !== parseInt(resName, 10))
+                .map((q, i) => ({
+                  name: `Server ${i + 2} (${q.resolution}p${q.resolution >= 1080 ? ' FHD' : q.resolution >= 720 ? ' HD' : ''})`,
+                  url: streamProxy,
+                  quality: `${q.resolution}p`,
+                  isDirect: true
+                }))
             ]
           });
           updated = true;
