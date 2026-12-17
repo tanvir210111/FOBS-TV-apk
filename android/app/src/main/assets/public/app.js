@@ -3263,7 +3263,8 @@ function renderHomeFeeds() {
   const ongoingContainer = document.getElementById('ongoingList');
   const ongoingSection = document.getElementById('ongoingSection') || (ongoingContainer ? ongoingContainer.closest('.content-section') : null);
   if (ongoingContainer) {
-    const ongoingItems = sortByReleaseDateDesc(appState.content.ongoing || []);
+    // Strictly preserve Admin Ongoing Tracker manual Up/Down order (never re-sort by release date!)
+    const ongoingItems = Array.isArray(appState.content.ongoing) ? appState.content.ongoing : [];
     if (ongoingItems.length > 0) {
       if (ongoingSection) ongoingSection.style.display = 'block';
       ongoingContainer.innerHTML = ongoingItems.map(item => {

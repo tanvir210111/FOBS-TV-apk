@@ -1582,8 +1582,13 @@ app.get('/api/content', async (req, res) => {
       _contentApiCache._lastMtimeProbe = nowCheck;
       const cMtime = typeof adminService.getContentFileMtimeMs === 'function' ? adminService.getContentFileMtimeMs() : 0;
       const tMtime = typeof adminService.getCuratedFileMtimeMs === 'function' ? adminService.getCuratedFileMtimeMs() : 0;
-      const combinedMtime = `${cMtime}:${tMtime}`;
-      if (_contentApiCache.diskMtime && combinedMtime !== '0:0' && combinedMtime !== _contentApiCache.diskMtime) {
+      let oMtime = 0;
+      try {
+        const ogLocal = path.join(__dirname, 'data', 'ongoing.local.json');
+        if (fs.existsSync(ogLocal)) oMtime = fs.statSync(ogLocal).mtimeMs;
+      } catch (_) {}
+      const combinedMtime = `${cMtime}:${tMtime}:${oMtime}`;
+      if (_contentApiCache.diskMtime && combinedMtime !== '0:0:0' && combinedMtime !== _contentApiCache.diskMtime) {
         _contentApiCache = { payload: null, etag: null, timestamp: 0, diskMtime: combinedMtime };
       }
     }
@@ -1805,7 +1810,12 @@ app.get('/api/content', async (req, res) => {
 
     const cMtimeEnd = typeof adminService.getContentFileMtimeMs === 'function' ? adminService.getContentFileMtimeMs() : 0;
     const tMtimeEnd = typeof adminService.getCuratedFileMtimeMs === 'function' ? adminService.getCuratedFileMtimeMs() : 0;
-    const combinedEndMtime = `${cMtimeEnd}:${tMtimeEnd}`;
+    let oMtimeEnd = 0;
+    try {
+      const ogLocalEnd = path.join(__dirname, 'data', 'ongoing.local.json');
+      if (fs.existsSync(ogLocalEnd)) oMtimeEnd = fs.statSync(ogLocalEnd).mtimeMs;
+    } catch (_) {}
+    const combinedEndMtime = `${cMtimeEnd}:${tMtimeEnd}:${oMtimeEnd}`;
 
     const stripLiteItem = (item) => {
       if (!item || typeof item !== 'object') return item;

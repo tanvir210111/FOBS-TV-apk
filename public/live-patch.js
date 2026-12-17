@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.13 - Android TV Crash/OOM Fix + Admin Close on Ads Pop Up + Rtally Dynamic Quality/Seek/4K/Download Fix + Resume-Without-Intro
+// FOBS TV Live OTA Patch v3.9.14 - Exact Ongoing Manual Order + Android TV Crash/OOM Fix + Admin Close on Ads Pop Up + Rtally Dynamic Fix
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.13';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.14';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -1538,7 +1538,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.13';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.14';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -9129,5 +9129,62 @@
   setTimeout(hookExternal, 1200);
 
   checkAndApplyResume();
-  console.log('🔄 Live OTA: Seamless Recents Resume & Intro-Skip Engine v3.9.10 Active');
+  console.log('🔄 Live OTA: Seamless Recents Resume & Intro-Skip Engine v3.9.14 Active');
+})();
+
+// =============================================================================
+// Preserve Exact Admin Up/Down Order in Ongoing Section (v3.9.14 OTA)
+// Overrides legacy app.js sortByReleaseDateDesc() on #ongoingList!
+// =============================================================================
+(function () {
+  'use strict';
+  if (typeof window === 'undefined' || window._fobsOngoingOrderVer === '3.9.14') return;
+  window._fobsOngoingOrderVer = '3.9.14';
+
+  function enforceExactOngoingOrder() {
+    try {
+      const container = document.getElementById('ongoingList');
+      const list = window.appState?.content?.ongoing;
+      if (!container || !Array.isArray(list) || list.length < 2) return;
+      const cards = Array.from(container.querySelectorAll('.media-card'));
+      if (cards.length < 2) return;
+      const byId = new Map();
+      cards.forEach(c => {
+        const oc = c.getAttribute('onclick') || '';
+        const m = oc.match(/openPlayerById\(\s*['"][^'"]+['"]\s*,\s*['"]([^'"]+)['"]/);
+        if (m && m[1]) byId.set(m[1], c);
+      });
+      const frag = document.createDocumentFragment();
+      let matched = 0;
+      list.forEach(item => {
+        if (!item || !item.id) return;
+        const card = byId.get(String(item.id));
+        if (card) {
+          frag.appendChild(card);
+          byId.delete(String(item.id));
+          matched++;
+        }
+      });
+      byId.forEach(card => frag.appendChild(card));
+      if (matched > 0) container.appendChild(frag);
+    } catch (_) {}
+  }
+
+  function hookOngoingRender() {
+    if (typeof window.renderHomeFeeds === 'function' && !window.renderHomeFeeds._fobsOngoingOrdered) {
+      const orig = window.renderHomeFeeds;
+      const wrapped = function () {
+        const r = orig.apply(this, arguments);
+        enforceExactOngoingOrder();
+        return r;
+      };
+      wrapped._fobsOngoingOrdered = true;
+      window.renderHomeFeeds = wrapped;
+    }
+    enforceExactOngoingOrder();
+  }
+
+  hookOngoingRender();
+  setTimeout(hookOngoingRender, 1000);
+  setTimeout(hookOngoingRender, 2800);
 })();
