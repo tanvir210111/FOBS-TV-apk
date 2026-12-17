@@ -5551,12 +5551,18 @@ class AdminService {
    * Ongoing Series & Movies Ranking System
    */
   getOngoingRankings() {
-    const ongoingFile = path.join(__dirname, '..', 'data', 'ongoing.json');
-    if (fs.existsSync(ongoingFile)) {
+    // Always prioritize git-immune ongoing.local.json so deploys NEVER wipe your curated Ongoing list & order!
+    const candidates = [
+      path.join(__dirname, '..', 'data', 'ongoing.local.json'),
+      path.join(__dirname, '..', 'data', 'ongoing.backup.json'),
+      path.join(__dirname, '..', 'data', 'ongoing.json')
+    ];
+    for (const file of candidates) {
+      if (!fs.existsSync(file)) continue;
       try {
-        const raw = fs.readFileSync(ongoingFile, 'utf8');
+        const raw = fs.readFileSync(file, 'utf8');
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
+        if (Array.isArray(parsed) && parsed.length > 0) {
           return parsed.map(item => {
             if (!item) return null;
             if (typeof item === 'string') {
@@ -5700,21 +5706,7 @@ class AdminService {
       }
     });
 
-    // Also automatically include any series in catalog with isOngoing or Ongoing badge that isn't yet in rawItems
-    all.forEach(item => {
-      const isOg = item.isOngoing === true ||
-        (item.badgeLeft && item.badgeLeft.toLowerCase().includes('ongoing')) ||
-        (item.status && item.status.toLowerCase().includes('ongoing'));
-      if (isOg && item.id && !seen.has(item.id)) {
-        seen.add(item.id);
-        const clone = { ...item, isOngoing: true };
-        clone.badgeLeft = clone.badgeLeft || 'Ongoing';
-        clone.badgeRight = clone.badgeRight || (clone.isHindi ? 'Hindi' : (clone.dubLanguage || 'Original Audio'));
-        const epsCount = clone.episodes ? `${clone.episodes.length} Episodes` : (clone.duration || 'Full Series');
-        clone.badgeBottom = clone.badgeBottom || epsCount;
-        result.push(clone);
-      }
-    });
+    // Strictly return ONLY the admin-curated Ongoing list in exact Up/Down order (never auto-dump random catalog shows!)
     return result;
   }
 
