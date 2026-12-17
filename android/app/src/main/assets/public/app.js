@@ -2119,14 +2119,35 @@ function setupAppVisibilityListeners() {
   });
 }
 
+function isTvLiteEnv() {
+  try {
+    if (document.documentElement.classList.contains('fobs-tv-mode')) return true;
+    if (window.AndroidApp && typeof window.AndroidApp.isTvDevice === 'function' && window.AndroidApp.isTvDevice()) return true;
+  } catch (_) {}
+  return /Android TV|GoogleTV|Leanback|SmartTV|2KTV|GOOGLE TV|Tizen|Web0S|BRAVIA|AFT|AppleTV|MiBOX|TX10/i.test(navigator.userAgent || '');
+}
+
 // Render All Tabs & Feeds
 function renderAllViews() {
   renderHeroBanner();
   renderHomeFeeds();
-  renderAllMovies();
-  renderAllSeries();
-  renderAllAnime();
-  renderLiveTv();
+  const deferHeavyTabs = () => {
+    try {
+      if (appState.activeTab === 'movie') renderAllMovies();
+      else setTimeout(() => { if (!appState._moviesRendered) { renderAllMovies(); appState._moviesRendered = true; } }, 350);
+      if (appState.activeTab === 'series') renderAllSeries();
+      else setTimeout(() => { if (!appState._seriesRendered) { renderAllSeries(); appState._seriesRendered = true; } }, 650);
+      if (appState.activeTab === 'anime') renderAllAnime();
+      if (appState.activeTab === 'livetv') renderLiveTv();
+    } catch (_) {}
+  };
+  appState._moviesRendered = false;
+  appState._seriesRendered = false;
+  if (typeof requestIdleCallback === 'function') {
+    requestIdleCallback(deferHeavyTabs, { timeout: 600 });
+  } else {
+    setTimeout(deferHeavyTabs, 120);
+  }
 }
 
 // Hero Slider State (Infinite loop and gesture support)
@@ -2254,9 +2275,11 @@ function handleActiveHeroClick(tab) {
 function startHeroAutoSlide() {
   if (heroSliderInterval) clearInterval(heroSliderInterval);
   if (heroItems.length <= 1) return;
+  const intervalMs = isTvLiteEnv() ? 9000 : 4000;
   heroSliderInterval = setInterval(() => {
+    if (appState.activeTab !== 'home' || document.body.classList.contains('player-open')) return;
     nextHeroSlide();
-  }, 4000);
+  }, intervalMs);
 }
 
 function nextHeroSlide() {
@@ -3192,9 +3215,12 @@ function renderHomeFeeds() {
   const series = sortByReleaseDateDesc(appState.content.series || []);
   const liveTv = appState.content.liveTv || [];
 
+  const tvLite = isTvLiteEnv();
+  const rowCap = tvLite ? 16 : 24;
+
   // Trending Movies & Series with Rank Numbers (1, 2, 3) (Curated Top 30 Rankings)
   const trendingContainer = document.getElementById('trendingList');
-  const combinedTrending = getCuratedItems('home', 30);
+  const combinedTrending = getCuratedItems('home', tvLite ? 20 : 30);
   trendingContainer.innerHTML = combinedTrending.map((item, idx) => {
     const isSeries = !!item.episodes || item.type === 'series';
     return `
@@ -3204,9 +3230,7 @@ function renderHomeFeeds() {
           ${getCardBadgeLeft(item)}
           ${getCardBadgeRightHtml(item, isSeries ? 'Series' : 'Movie')}
           ${idx < 3 ? `<div class="card-rank-number">${idx + 1}</div>` : ''}
-          <div class="card-play-hover">
-            <div class="card-play-circle"><i class="fa-solid fa-play"></i></div>
-          </div>
+          ${tvLite ? '' : '<div class="card-play-hover"><div class="card-play-circle"><i class="fa-solid fa-play"></i></div></div>'}
         </div>
         <div class="card-title">${item.title}</div>
         <div class="card-meta">⭐ ${item.imdbRating || item.rating || '8.1'} • ${isSeries ? (item.isOngoing ? (item.episodes ? item.episodes.length + ' Eps (Ongoing)' : 'Ongoing') : (item.seasonsCount ? item.seasonsCount + ' Seasons' : 'Series')) : (item.year || '2023')}</div>
@@ -3217,7 +3241,7 @@ function renderHomeFeeds() {
   // 1. Latest Movies & Series (Strictly by upload order - recently added items first)
   const latestContainer = document.getElementById('latestList');
   if (latestContainer) {
-    const latestItems = getRecentlyAddedItems(36);
+    const latestItems = getRecentlyAddedItems(tvLite ? 18 : 36);
     latestContainer.innerHTML = latestItems.map((item, idx) => {
       const isSeries = !!item.episodes || item.type === 'series' || item._mediaType === 'series';
       return `
@@ -3226,9 +3250,7 @@ function renderHomeFeeds() {
             <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" ${idx < 6 ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
             ${getCardBadgeLeft(item)}
             ${getCardBadgeRightHtml(item, isSeries ? 'Series' : 'Movie')}
-            <div class="card-play-hover">
-              <div class="card-play-circle"><i class="fa-solid fa-play"></i></div>
-            </div>
+            ${tvLite ? '' : '<div class="card-play-hover"><div class="card-play-circle"><i class="fa-solid fa-play"></i></div></div>'}
           </div>
           <div class="card-title">${item.title}</div>
           <div class="card-meta">⭐ ${item.imdbRating || item.rating || '8.1'} • ${item.isOngoing ? (item.episodes ? item.episodes.length + ' Eps (Ongoing)' : 'Ongoing') : (item.year || '2023')}</div>
@@ -3332,15 +3354,13 @@ function renderHomeFeeds() {
   // 3. Movies
   const homeMoviesContainer = document.getElementById('homeMoviesList');
   if (homeMoviesContainer) {
-    homeMoviesContainer.innerHTML = movies.slice(0, 24).map(item => `
+    homeMoviesContainer.innerHTML = movies.slice(0, rowCap).map(item => `
       <div class="media-card" onclick='openPlayerById("movie", "${item.id}")'>
         <div class="card-poster-wrap">
-          <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
+          <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
           ${getCardBadgeLeft(item)}
           ${getCardBadgeRightHtml(item, 'Movie')}
-          <div class="card-play-hover">
-            <div class="card-play-circle"><i class="fa-solid fa-play"></i></div>
-          </div>
+          ${tvLite ? '' : '<div class="card-play-hover"><div class="card-play-circle"><i class="fa-solid fa-play"></i></div></div>'}
         </div>
         <div class="card-title">${item.title}</div>
         <div class="card-meta">⭐ ${item.imdbRating || item.rating || '8.1'} • ${item.genre ? item.genre.split(',')[0] : 'Drama'}</div>
@@ -3353,15 +3373,13 @@ function renderHomeFeeds() {
   if (homeSeriesContainer) {
     const ongoingIds = new Set((appState.content.ongoing || []).map(o => String(o.id)));
     const regularSeries = series.filter(s => !ongoingIds.has(String(s.id)) && !s.isOngoing);
-    homeSeriesContainer.innerHTML = regularSeries.slice(0, 24).map(item => `
+    homeSeriesContainer.innerHTML = regularSeries.slice(0, rowCap).map(item => `
       <div class="media-card" onclick='openPlayerById("series", "${item.id}")'>
         <div class="card-poster-wrap">
-          <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
+          <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
           ${getCardBadgeLeft(item)}
           ${getCardBadgeRightHtml(item, 'Series')}
-          <div class="card-play-hover">
-            <div class="card-play-circle"><i class="fa-solid fa-play"></i></div>
-          </div>
+          ${tvLite ? '' : '<div class="card-play-hover"><div class="card-play-circle"><i class="fa-solid fa-play"></i></div></div>'}
         </div>
         <div class="card-title">${item.title}</div>
         <div class="card-meta">⭐ ${item.imdbRating || item.rating || '8.2'} • ${item.isOngoing ? (item.episodes ? item.episodes.length + ' Eps (Ongoing)' : 'Ongoing') : ((item.seasonsCount || 1) + ' Seasons')}</div>
@@ -3375,17 +3393,15 @@ function renderHomeFeeds() {
     const allTurkish = [...movies, ...series].filter(isTurkishMedia);
     const sortedTurkish = sortByReleaseDateDesc(allTurkish);
     if (sortedTurkish.length > 0) {
-      homeTurkishContainer.innerHTML = sortedTurkish.slice(0, 24).map(item => {
+      homeTurkishContainer.innerHTML = sortedTurkish.slice(0, rowCap).map(item => {
         const isSeries = !!item.episodes || item.type === 'series';
         return `
           <div class="media-card" onclick='openPlayerById("${isSeries ? 'series' : 'movie'}", "${item.id}")'>
             <div class="card-poster-wrap">
-              <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy">
+              <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy" decoding="async">
               ${getCardBadgeLeft(item)}
               ${getCardBadgeRightHtml(item, isSeries ? 'Series' : 'Movie')}
-              <div class="card-play-hover">
-                <div class="card-play-circle"><i class="fa-solid fa-play"></i></div>
-              </div>
+              ${tvLite ? '' : '<div class="card-play-hover"><div class="card-play-circle"><i class="fa-solid fa-play"></i></div></div>'}
             </div>
             <div class="card-title">${item.title}</div>
             <div class="card-meta">⭐ ${item.imdbRating || item.rating || '8.4'} • ${isSeries ? (item.isOngoing ? (item.episodes ? item.episodes.length + ' Eps (Ongoing)' : 'Ongoing') : ((item.seasonsCount || 1) + ' Seasons')) : (item.year || '2023')}</div>
@@ -3403,15 +3419,13 @@ function renderHomeFeeds() {
     const allAnime = [...movies, ...series].filter(isAnimeMedia);
     const sortedAnime = sortByReleaseDateDesc(allAnime.length > 0 ? allAnime : movies.filter(m => m.country === 'Japan'));
     if (sortedAnime.length > 0) {
-      homeAnimeContainer.innerHTML = sortedAnime.slice(0, 24).map(item => `
+      homeAnimeContainer.innerHTML = sortedAnime.slice(0, rowCap).map(item => `
         <div class="media-card" onclick='openPlayerById("${item.type || (item.episodes ? 'series' : 'movie')}", "${item.id}")'>
           <div class="card-poster-wrap">
-            <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy">
+            <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy" decoding="async">
             ${getCardBadgeLeft(item)}
             ${getCardBadgeRightHtml(item, 'Anime')}
-            <div class="card-play-hover">
-              <div class="card-play-circle"><i class="fa-solid fa-play"></i></div>
-            </div>
+            ${tvLite ? '' : '<div class="card-play-hover"><div class="card-play-circle"><i class="fa-solid fa-play"></i></div></div>'}
           </div>
           <div class="card-title">${item.title}</div>
           <div class="card-meta">⭐ ${item.imdbRating || item.rating || '8.2'} • ${item.genre ? item.genre.split(',')[0] : 'Anime'}</div>
@@ -3426,8 +3440,8 @@ function renderHomeFeeds() {
   const homeLiveTvContainer = document.getElementById('homeLiveTvList');
   if (homeLiveTvContainer) {
     if (liveTv.length > 0) {
-      const featuredHomeLive = liveTv.filter(c => c.category === 'Bangladesh' || c.category === 'Sports').slice(0, 30);
-      const listToShow = featuredHomeLive.length > 0 ? featuredHomeLive : liveTv.slice(0, 30);
+      const featuredHomeLive = liveTv.filter(c => c.category === 'Bangladesh' || c.category === 'Sports').slice(0, tvLite ? 18 : 30);
+      const listToShow = featuredHomeLive.length > 0 ? featuredHomeLive : liveTv.slice(0, tvLite ? 18 : 30);
       homeLiveTvContainer.innerHTML = listToShow.map(item => `
         <div class="media-card" onclick='openLiveTvPlayer("${item.id}")'>
           <div class="card-poster-wrap" style="height: 120px; display: flex; align-items: center; justify-content: center; background: #1c1d27;">
@@ -4056,7 +4070,9 @@ function renderCategoryList(containerId, items, isRanked = false, isSeries = fal
     });
   }
   if (items && items.length > 0) {
-    container.innerHTML = items.map((item, idx) =>
+    const rowLimit = isTvLiteEnv() ? 16 : 24;
+    const cappedItems = items.slice(0, rowLimit);
+    container.innerHTML = cappedItems.map((item, idx) =>
       isSeries ? renderSeriesCardItem(item, isRanked && idx < 5 ? idx + 1 : null) : renderMovieCardItem(item, isRanked && idx < 5 ? idx + 1 : null)
     ).join('');
   } else {
@@ -4329,10 +4345,33 @@ function openSectionDetail(sectionKey, title) {
         loadAllBookingsRealtime();
       }
     } else {
-      gridEl.innerHTML = items.map((item, idx) => {
+      const pageSize = isTvLiteEnv() ? 48 : 84;
+      const initialSlice = items.slice(0, pageSize);
+      gridEl.innerHTML = initialSlice.map((item, idx) => {
         const isItemSeries = isOnlySeries || !!item.episodes || item.type === 'series';
         return isItemSeries ? renderSeriesCardItem(item) : renderMovieCardItem(item);
       }).join('');
+      if (items.length > pageSize) {
+        let renderedCount = pageSize;
+        const moreWrap = document.createElement('div');
+        moreWrap.style.cssText = 'grid-column: 1 / -1; display: flex; justify-content: center; padding: 14px 0 28px;';
+        const moreBtn = document.createElement('button');
+        moreBtn.className = 'btn-secondary tv-focusable';
+        moreBtn.style.cssText = 'padding: 10px 24px; border-radius: 12px; font-weight: 700; cursor: pointer;';
+        moreBtn.textContent = `Load More (${items.length - renderedCount} remaining)`;
+        moreBtn.onclick = () => {
+          const nextBatch = items.slice(renderedCount, renderedCount + pageSize);
+          renderedCount += nextBatch.length;
+          moreWrap.insertAdjacentHTML('beforebegin', nextBatch.map(item => {
+            const isItemSeries = isOnlySeries || !!item.episodes || item.type === 'series';
+            return isItemSeries ? renderSeriesCardItem(item) : renderMovieCardItem(item);
+          }).join(''));
+          if (renderedCount >= items.length) moreWrap.remove();
+          else moreBtn.textContent = `Load More (${items.length - renderedCount} remaining)`;
+        };
+        moreWrap.appendChild(moreBtn);
+        gridEl.appendChild(moreWrap);
+      }
     }
   } else {
     gridEl.innerHTML = `
@@ -4808,7 +4847,7 @@ function switchMainTab(tabName) {
     } catch (e) {}
   }
 
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  window.scrollTo({ top: 0, behavior: isTvLiteEnv() ? 'auto' : 'smooth' });
 }
 
 // Real-Time Views Manager for FOBS TV
@@ -16906,7 +16945,7 @@ function handleSearch(customQuery = null) {
         <div style="font-size: 13px;">No movies, series, or channels found matching "${query}". Try another title.</div>
       </div>
     `;
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: isTvLiteEnv() ? 'auto' : 'smooth' });
     return;
   }
 
@@ -16949,7 +16988,7 @@ function handleSearch(customQuery = null) {
     `;
   }).join('');
 
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  window.scrollTo({ top: 0, behavior: isTvLiteEnv() ? 'auto' : 'smooth' });
 }
 
 // Add Media Modal Handlers

@@ -231,11 +231,32 @@
       html.fobs-tv-mode .mb-fullscreen-page {
         scroll-behavior: auto !important;
       }
-      html.fobs-tv-mode .horizontal-scroll .media-card,
-      html.fobs-tv-mode .grid-3-col .media-card {
-        content-visibility: visible !important;
-        contain: layout style !important;
+      html.fobs-tv-mode *, html.fobs-tv-mode *::before, html.fobs-tv-mode *::after {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+      }
+      html.fobs-tv-mode .media-card,
+      html.fobs-tv-mode .media-card:hover {
+        contain: layout style paint !important;
         will-change: auto !important;
+        box-shadow: none !important;
+        transition: none !important;
+        transform: none !important;
+      }
+      html.fobs-tv-mode .card-play-hover,
+      html.fobs-tv-mode .hero-ambient-glow,
+      html.fobs-tv-mode .glow-orb {
+        display: none !important;
+      }
+      html.fobs-tv-mode .status-pulse-dot,
+      html.fobs-tv-mode .update-pulse-badge,
+      html.fobs-tv-mode .rn-dot {
+        animation: none !important;
+      }
+      html.fobs-tv-mode .tv-focused {
+        outline: 3px solid #00f2fe !important;
+        outline-offset: 2px !important;
+        box-shadow: none !important;
       }
       .tv-focused,
       .brand-logo.tv-focused,
@@ -249,7 +270,6 @@
       .fobs-dl-action-btn.tv-focused {
         outline: 3px solid #00f2fe !important;
         outline-offset: 2px !important;
-        box-shadow: 0 0 0 4px rgba(0, 242, 254, 0.28), 0 0 22px rgba(0, 242, 254, 0.78) !important;
       }
     `;
     (document.head || document.documentElement).appendChild(st);
@@ -609,6 +629,7 @@
   }
 
   function handleKeyDown(e) {
+    if (window._fobsTvNavEngineReplaced) return;
     if (!e || e.ctrlKey || e.altKey || e.metaKey) return;
 
     const key = e.key || '';
@@ -837,6 +858,9 @@
 
   // Capture-phase keydown on window ensures old listeners and WebView native spatial nav NEVER hijack or queue D-pad keys!
   window.addEventListener('keydown', handleKeyDown, true);
+  window._fobsTeardownLegacyTvNav = function () {
+    try { window.removeEventListener('keydown', handleKeyDown, true); } catch (_) {}
+  };
   window.fobsTvNavSyncFocus = syncModalFocusOnTv;
 
   console.log('🎮 FOBS TV Remote & Keyboard D-Pad Navigation Engine v3.8.0 Active');

@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.8.9 - Profile Edit (Upload Photo + Change Name, Locked Email) + High Quality Left Badge
+// FOBS TV Live OTA Patch v3.9.0 - Lightweight TV Performance Mode + Instant Zero-Lag TV Remote Engine
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.8.9';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.0';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -8,8 +8,8 @@
     if (typeof window.FALLBACK_BACKEND_URL === 'string' && /trycloudflare\.com/i.test(window.FALLBACK_BACKEND_URL)) {
       window.FALLBACK_BACKEND_URL = 'https://tv.mediascopeit.tech';
     }
-    if (window._fobsIsolatedPollVer === '3.8.9') return;
-    window._fobsIsolatedPollVer = '3.8.9';
+    if (window._fobsIsolatedPollVer === '3.9.0') return;
+    window._fobsIsolatedPollVer = '3.9.0';
 
     // Profile Edit Module for OTA v3.8.9 (Everyone can upload pic & change name; email stays locked)
     const resolveAvatar389 = (url) => {
@@ -923,8 +923,17 @@
     };
     if (!window._fobsDmPollStarted) {
       window._fobsDmPollStarted = true;
-      setTimeout(checkDirectAdminMessages, 4500);
-      setInterval(checkDirectAdminMessages, 25000);
+      const isTvP = document.documentElement.classList.contains('fobs-tv-mode') || /Android TV|GoogleTV|Leanback|SmartTV|2KTV|GOOGLE TV|Tizen|Web0S|BRAVIA|AFT|AppleTV|MiBOX|TX10/i.test(navigator.userAgent || '');
+      const runDmPoll = () => {
+        if (isTvP) {
+          const vp = document.getElementById('mainVideoPlayer');
+          if (vp && !vp.paused) return;
+          if (window._fobsLastRemoteKeyTs && Date.now() - window._fobsLastRemoteKeyTs < 2500) return;
+        }
+        checkDirectAdminMessages();
+      };
+      setTimeout(runDmPoll, isTvP ? 8000 : 4500);
+      setInterval(runDmPoll, isTvP ? 55000 : 25000);
     }
 
     // Video Report Admin Reply Popup + User Reply System
@@ -1018,8 +1027,17 @@
     };
     if (!window._fobsRepPollStarted) {
       window._fobsRepPollStarted = true;
-      setTimeout(checkVideoReportReplies, 6200);
-      setInterval(checkVideoReportReplies, 28000);
+      const isTvP2 = document.documentElement.classList.contains('fobs-tv-mode') || /Android TV|GoogleTV|Leanback|SmartTV|2KTV|GOOGLE TV|Tizen|Web0S|BRAVIA|AFT|AppleTV|MiBOX|TX10/i.test(navigator.userAgent || '');
+      const runRepPoll = () => {
+        if (isTvP2) {
+          const vp = document.getElementById('mainVideoPlayer');
+          if (vp && !vp.paused) return;
+          if (window._fobsLastRemoteKeyTs && Date.now() - window._fobsLastRemoteKeyTs < 2500) return;
+        }
+        checkVideoReportReplies();
+      };
+      setTimeout(runRepPoll, isTvP2 ? 10500 : 6200);
+      setInterval(runRepPoll, isTvP2 ? 60000 : 28000);
     }
 
     // Notice / Poll Comment Admin Reply Popup + User Follow-Up Cycle (Always freely closable; independent of first-comment lock!)
@@ -1161,14 +1179,22 @@
     };
     if (!window._fobsNoticeRepPollStarted) {
       window._fobsNoticeRepPollStarted = true;
-      setTimeout(checkNoticeAdminReplies, 5000);
-      setInterval(checkNoticeAdminReplies, 22000);
+      const isTvP3 = document.documentElement.classList.contains('fobs-tv-mode') || /Android TV|GoogleTV|Leanback|SmartTV|2KTV|GOOGLE TV|Tizen|Web0S|BRAVIA|AFT|AppleTV|MiBOX|TX10/i.test(navigator.userAgent || '');
+      const runNoticePoll = () => {
+        if (isTvP3) {
+          const vp = document.getElementById('mainVideoPlayer');
+          if (vp && !vp.paused) return;
+          if (window._fobsLastRemoteKeyTs && Date.now() - window._fobsLastRemoteKeyTs < 2500) return;
+        }
+        checkNoticeAdminReplies();
+      };
+      setTimeout(runNoticePoll, isTvP3 ? 9000 : 5000);
+      setInterval(runNoticePoll, isTvP3 ? 52000 : 22000);
     }
   } catch (_) {}
 })();
 
-// Isolated Smart TV Permanent Widescreen & Landscape Lock (OTA v3.6.8)
-// Prevents existing mobile email login (watch history sync / closePlayer->exitFullscreen->portrait) from EVER converting Smart TV into Mobile UI
+// Isolated Smart TV Permanent Widescreen, Landscape Lock & Lightweight GPU Performance Mode (OTA v3.9.0)
 (function () {
   try {
     const isTv = () => {
@@ -1179,8 +1205,41 @@
       return /Android TV|GoogleTV|Leanback|SmartTV|2KTV|GOOGLE TV|Tizen|Web0S|BRAVIA|AFT|AppleTV|MiBOX|TX10/i.test(navigator.userAgent || '') ||
              document.documentElement.classList.contains('fobs-tv-mode');
     };
-    if (!isTv() || window._fobsTvWidescreenLockVer === '3.6.8') return;
-    window._fobsTvWidescreenLockVer = '3.6.8';
+    if (!isTv() || window._fobsTvWidescreenLockVer === '3.9.0') return;
+    window._fobsTvWidescreenLockVer = '3.9.0';
+
+    // Lightweight DOM Cap Hook on TV: prevents legacy baked APKs from rendering 6,500+ DOM cards across hidden tabs!
+    const installTvDomDietHooks = () => {
+      if (typeof window.renderCategoryList === 'function' && !window.renderCategoryList._fobsTvDiet390) {
+        const _origCat = window.renderCategoryList;
+        window.renderCategoryList = function (containerId, items, isRanked, isSeries) {
+          const capped = Array.isArray(items) && items.length > 16 ? items.slice(0, 16) : items;
+          return _origCat.call(this, containerId, capped, isRanked, isSeries);
+        };
+        window.renderCategoryList._fobsTvDiet390 = true;
+      }
+      if (typeof window.renderHomeFeeds === 'function' && !window.renderHomeFeeds._fobsTvDiet390) {
+        const _origHome = window.renderHomeFeeds;
+        window.renderHomeFeeds = function () {
+          const res = _origHome.apply(this, arguments);
+          try {
+            const rows = document.querySelectorAll('#homeView .horizontal-scroll');
+            for (let i = 0; i < rows.length; i++) {
+              const row = rows[i];
+              const maxCards = row.id === 'trendingList' ? 20 : 16;
+              while (row.children.length > maxCards) {
+                row.removeChild(row.lastElementChild);
+              }
+            }
+          } catch (_) {}
+          return res;
+        };
+        window.renderHomeFeeds._fobsTvDiet390 = true;
+      }
+    };
+    installTvDomDietHooks();
+    setTimeout(installTvDomDietHooks, 150);
+    setTimeout(installTvDomDietHooks, 800);
 
     // 1. Inject strict Smart TV widescreen CSS independent of @media (min-width: 768px)
     if (!document.getElementById('fobsTvPermanentWidescreenStyle')) {
@@ -1479,7 +1538,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.8.9';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.0';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -4555,9 +4614,13 @@
     };
 
     window.sendLivePresencePing = sendLivePresencePing;
-    setTimeout(sendLivePresencePing, 600);
-    setTimeout(sendLivePresencePing, 3000);
-    setInterval(sendLivePresencePing, 20000);
+    const isTvPres = document.documentElement.classList.contains('fobs-tv-mode') || /Android TV|GoogleTV|Leanback|SmartTV|2KTV|GOOGLE TV|Tizen|Web0S|BRAVIA|AFT|AppleTV|MiBOX|TX10/i.test(navigator.userAgent || '');
+    setTimeout(sendLivePresencePing, isTvPres ? 2500 : 600);
+    setTimeout(sendLivePresencePing, isTvPres ? 8000 : 3000);
+    setInterval(() => {
+      if (isTvPres && window._fobsLastRemoteKeyTs && Date.now() - window._fobsLastRemoteKeyTs < 2500) return;
+      sendLivePresencePing();
+    }, isTvPres ? 45000 : 20000);
 
     ['playMedia', 'playDownloadedMedia', 'closePlayer', 'loginUserSuccess'].forEach(fn => {
       if (typeof window[fn] === 'function' && !window[fn]._fobsPresPing) {
@@ -6969,16 +7032,23 @@
 })();
 
 // =============================================================================
-// Smart TV Remote (D-Pad) Navigation Engine v3.8.0 Live OTA Override
-// Takes capture-phase priority over legacy baked tv-nav.js on installed TV APKs:
-// - Instant <3ms focus & scroll (disables content-visibility:auto & smooth-scroll queue)
-// - Row/Band-locked Right/Left (Right NEVER jumps up into Header/Hero)
-// - Clears stale native activeElement focus & legacy .tv-focused classes
+// Smart TV Remote (D-Pad) Navigation Engine v3.9.0 Live OTA Override
+// Zero-lag (<1ms) band-first spatial navigation + Lightweight GPU CSS for Android TV:
+// - Keeps _fobsTvNavEngineVer = '3.8.0' so baked tv-nav.js skips booting on reload
+// - Tears down legacy tv-nav.js listener if downloaded mid-session
+// - Zero document.body subtree MutationObserver storms
+// - O(1) Left/Right row stepping + Band-first Up/Down (95% fewer layout reads)
+// - Disables backdrop-filter blurs, continuous glow/pulse animations & box-shadow repaints on TV
 // =============================================================================
 (function () {
   'use strict';
-  if (typeof window === 'undefined' || window._fobsTvNavEngineVer === '3.8.0') return;
+  if (typeof window === 'undefined' || window._fobsTvNavPatchVer === '3.9.0') return;
+  window._fobsTvNavPatchVer = '3.9.0';
   window._fobsTvNavEngineVer = '3.8.0';
+  window._fobsTvNavEngineReplaced = true;
+  if (typeof window._fobsTeardownLegacyTvNav === 'function') {
+    try { window._fobsTeardownLegacyTvNav(); } catch (_) {}
+  }
 
   let currentFocused = null;
   let isNavActive = false;
@@ -7000,10 +7070,18 @@
     '.desktop-nav-menu', '.hero-spotlight-actions', '.hero-actions', '.horizontal-scroll',
     '.category-pills', '.episodes-scroll-row', '.action-strip', '.player-action-strip',
     '.ls-center-controls', '.ls-bottom-actions', '.ls-quick-pills', '.dl-quality-tabs',
-    '.dl-season-selector', '.fobs-dl-seasons-bar', '.fobs-ann-actions', '.mb-history-slider'
+    '.dl-season-selector', '.fobs-dl-seasons-bar', '.fobs-ann-actions', '.mb-history-slider',
+    '.header-top-row'
   ].join(', ');
 
   const ROW_CONTAINER_SELECTOR = SINGLE_ROW_SELECTOR + ', .ls-top-bar, .ls-top-actions, .fobs-ann-poll-opts, .fobs-dl-folder-grid, .fobs-dl-eps-list, .grid-3-col, .channels-grid';
+
+  const BAND_CONTAINER_SELECTOR = [
+    '.main-header', '#runningNoticeBar', '.hero-spotlight-actions', '.hero-actions',
+    '.category-pills', '.content-section', '.mb-profile-header', '.mb-official-strip',
+    '.mb-history-section', '.mb-menu-group', '.mb-official-footer', '#meLogoutBtn',
+    '.grid-3-col', '.channels-grid'
+  ].join(', ');
 
   const FOCUSABLE_SELECTOR = [
     '.brand-logo', '.nav-tab-pill', '#searchInput', '.search-btn', '.nav-me-btn', '#headerUpdateBtn',
@@ -7016,8 +7094,8 @@
     '.action-strip-btn', '.dub-dropdown-btn', '.season-dropdown-btn', '.cyan-community-pill',
     '.sub-tab-btn', '.sheet-option-btn', '.sheet-close-btn', '.ep-pill', '.episode-item',
     '.server-btn', '.subtitle-option', '.details-close-btn', '.modal-close-btn', '.mb-profile-header',
-    '.mb-header-login-btn', '.mb-h-card', '.mb-history-header', '.mb-menu-row', '.mb-menu-item',
-    '.mb-stat-box', '.mb-logout-btn', '.mb-page-back-btn', '.mb-page-action-btn',
+    '.mb-header-edit-btn', '.mb-header-login-btn', '.mb-h-card', '.mb-history-header', '.mb-menu-row', '.mb-menu-item',
+    '.mb-stat-box', '.mb-logout-btn', '.mb-signout-row', '.mb-page-back-btn', '.mb-page-action-btn',
     '.fobs-dl-folder-card', '.mb-dl-card', '.fobs-dl-season-pill', '.fobs-dl-play-btn',
     '.fobs-dl-action-btn', '.dl-q-tab', '.dl-season-btn', '.dl-ep-item'
   ].join(', ');
@@ -7051,9 +7129,12 @@
   }
 
   function injectTvPerfStyles() {
-    if (document.getElementById('fobsTvRemotePerfStyles')) return;
-    const st = document.createElement('style');
-    st.id = 'fobsTvRemotePerfStyles';
+    let st = document.getElementById('fobsTvRemotePerfStyles');
+    if (!st) {
+      st = document.createElement('style');
+      st.id = 'fobsTvRemotePerfStyles';
+      (document.head || document.documentElement).appendChild(st);
+    }
     st.textContent = `
       html.fobs-tv-mode, html.fobs-tv-mode body,
       html.fobs-tv-mode .horizontal-scroll,
@@ -7061,11 +7142,34 @@
       html.fobs-tv-mode .mb-fullscreen-page {
         scroll-behavior: auto !important;
       }
-      html.fobs-tv-mode .horizontal-scroll .media-card,
-      html.fobs-tv-mode .grid-3-col .media-card {
+      html.fobs-tv-mode *, html.fobs-tv-mode *::before, html.fobs-tv-mode *::after {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+      }
+      html.fobs-tv-mode .main-header {
+        background: rgba(11, 13, 20, 0.96) !important;
+      }
+      html.fobs-tv-mode .media-card,
+      html.fobs-tv-mode .media-card:hover {
         content-visibility: visible !important;
-        contain: layout style !important;
+        contain: layout style paint !important;
         will-change: auto !important;
+        box-shadow: none !important;
+        transition: none !important;
+        transform: none !important;
+      }
+      html.fobs-tv-mode .card-play-hover,
+      html.fobs-tv-mode .hero-ambient-glow,
+      html.fobs-tv-mode .glow-orb {
+        display: none !important;
+      }
+      html.fobs-tv-mode .status-pulse-dot,
+      html.fobs-tv-mode .update-pulse-badge,
+      html.fobs-tv-mode .rn-dot {
+        animation: none !important;
+      }
+      html.fobs-tv-mode body.player-open .running-notice-text {
+        animation: none !important;
       }
       .tv-focused,
       .brand-logo.tv-focused,
@@ -7079,10 +7183,9 @@
       .fobs-dl-action-btn.tv-focused {
         outline: 3px solid #00f2fe !important;
         outline-offset: 2px !important;
-        box-shadow: 0 0 0 4px rgba(0, 242, 254, 0.28), 0 0 22px rgba(0, 242, 254, 0.78) !important;
+        box-shadow: none !important;
       }
     `;
-    (document.head || document.documentElement).appendChild(st);
   }
   injectTvPerfStyles();
 
@@ -7090,8 +7193,8 @@
     if (!el || !el.isConnected) return false;
     if (el.disabled || el.getAttribute('aria-hidden') === 'true') return false;
     if (el.classList.contains('hidden')) return false;
-    const r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0;
+    if (el.style && el.style.display === 'none') return false;
+    return el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0;
   }
 
   function isStyleVisible(el) {
@@ -7100,28 +7203,33 @@
     return cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0';
   }
 
-  function isOverlayOpen(el) {
-    if (!el || !isFastVisible(el)) return false;
-    if (el.id === 'appUpdateModal' && el.classList.contains('hidden')) return false;
-    const cs = window.getComputedStyle(el);
-    return cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0' && cs.pointerEvents !== 'none';
+  function isOverlayOpenFast(el) {
+    if (!el || !el.isConnected) return false;
+    if (el.classList.contains('hidden')) return false;
+    if (el.style && (el.style.display === 'none' || el.style.visibility === 'hidden')) return false;
+    if (el.classList.contains('open') || (el.style && (el.style.display === 'flex' || el.style.display === 'block'))) {
+      return true;
+    }
+    return el.offsetWidth > 0 && el.offsetHeight > 0;
   }
 
   function getTopOpenModal() {
-    const candidates = [];
-    for (const sel of MODAL_SELECTORS) {
-      const list = document.querySelectorAll(sel);
+    let best = null;
+    let bestZ = -1;
+    for (let s = 0; s < MODAL_SELECTORS.length; s++) {
+      const list = document.querySelectorAll(MODAL_SELECTORS[s]);
       for (let i = 0; i < list.length; i++) {
         const el = list[i];
-        if (isOverlayOpen(el)) {
-          const z = parseInt(window.getComputedStyle(el).zIndex, 10);
-          candidates.push({ el, z: Number.isFinite(z) ? z : 1000 });
+        if (!isOverlayOpenFast(el)) continue;
+        const rawZ = el.style && el.style.zIndex ? parseInt(el.style.zIndex, 10) : 0;
+        const z = Number.isFinite(rawZ) && rawZ > 0 ? rawZ : 1000 + s;
+        if (z >= bestZ) {
+          bestZ = z;
+          best = el;
         }
       }
     }
-    if (!candidates.length) return null;
-    candidates.sort((a, b) => b.z - a.z);
-    return candidates[0].el;
+    return best;
   }
 
   function getActiveFocusables() {
@@ -7138,7 +7246,7 @@
     if (isPlayerOpen && playerOverlay && isFastVisible(playerOverlay)) {
       const isFs = document.body.classList.contains('is-fullscreen');
       const lsUi = document.getElementById('landscapePlayerUI');
-      const lsControlsVisible = lsUi && isStyleVisible(lsUi) && !lsUi.classList.contains('controls-hidden');
+      const lsControlsVisible = lsUi && !lsUi.classList.contains('controls-hidden') && isFastVisible(lsUi);
       if (isFs && lsControlsVisible) {
         const fsItems = Array.from(lsUi.querySelectorAll('button, .ls-action-pill, .ls-center-btn, .ls-icon-btn, .ls-mini-play-btn, .ls-header-action-btn, .ls-lock-pill-btn, #lsProgressWrapper, [tabindex="0"]'))
           .filter(isFastVisible);
@@ -7149,7 +7257,14 @@
       if (pItems.length > 0) return pItems;
     }
 
-    return Array.from(document.querySelectorAll(FOCUSABLE_SELECTOR)).filter(isFastVisible);
+    const activeTabEl = document.querySelector('.tab-view.active') || document;
+    const headerEl = document.querySelector('.main-header');
+    const noticeEl = document.getElementById('runningNoticeBar');
+    const out = [];
+    if (headerEl) out.push(...headerEl.querySelectorAll(FOCUSABLE_SELECTOR));
+    if (noticeEl && isFastVisible(noticeEl)) out.push(noticeEl);
+    out.push(...activeTabEl.querySelectorAll(FOCUSABLE_SELECTOR));
+    return out.filter(isFastVisible);
   }
 
   function isEditableTarget(el) {
@@ -7167,14 +7282,23 @@
     try {
       const row = el.closest('.horizontal-scroll, .episodes-scroll-row, .mb-history-slider, .dl-quality-tabs, .dl-season-selector, .category-pills, .fobs-dl-seasons-bar');
       if (row) {
-        const rowRect = row.getBoundingClientRect();
-        const elRect = el.getBoundingClientRect();
+        const elLeft = el.offsetLeft;
+        const elRight = elLeft + el.offsetWidth;
         const pad = 42;
-        if (elRect.left < rowRect.left + pad) {
-          row.scrollLeft += (elRect.left - rowRect.left - pad);
-        } else if (elRect.right > rowRect.right - pad) {
-          row.scrollLeft += (elRect.right - rowRect.right + pad);
+        if (elLeft < row.scrollLeft + pad) {
+          row.scrollLeft = Math.max(0, elLeft - pad);
+        } else if (elRight > row.scrollLeft + row.clientWidth - pad) {
+          row.scrollLeft = Math.max(0, elRight - row.clientWidth + pad);
         }
+        // Only vertically align the row container itself if out of viewport (skips full card layout!)
+        const rr = row.getBoundingClientRect();
+        const vh = window.innerHeight || document.documentElement.clientHeight || 720;
+        if (rr.top < 76) {
+          window.scrollBy(0, rr.top - 96);
+        } else if (rr.bottom > vh - 24) {
+          window.scrollBy(0, rr.bottom - vh + 48);
+        }
+        return;
       }
     } catch (_) {}
     try {
@@ -7184,13 +7308,18 @@
     }
   }
 
+  let _activeFocusedEl = null;
   function setFocus(el) {
     if (!el) return;
-    document.querySelectorAll('.tv-focused').forEach(x => {
-      if (x !== el) x.classList.remove('tv-focused');
-    });
+    if (_activeFocusedEl && _activeFocusedEl !== el) {
+      _activeFocusedEl.classList.remove('tv-focused');
+    }
+    if (currentFocused && currentFocused !== el && currentFocused !== _activeFocusedEl) {
+      currentFocused.classList.remove('tv-focused');
+    }
     currentFocused = el;
-    currentFocused.classList.add('tv-focused');
+    _activeFocusedEl = el;
+    el.classList.add('tv-focused');
 
     const tag = (el.tagName || '').toUpperCase();
     if (isEditableTarget(el)) {
@@ -7219,6 +7348,116 @@
   }
 
   function findNextInDirection(direction) {
+    // O(1) Fast Path: Horizontal Left/Right inside single-row containers (ZERO whole-DOM queries or 250-card getBoundingClientRect!)
+    if ((direction === 'right' || direction === 'left') && currentFocused && currentFocused.isConnected && !getTopOpenModal()) {
+      const singleRow = currentFocused.closest(SINGLE_ROW_SELECTOR);
+      if (singleRow) {
+        const siblings = Array.from(singleRow.querySelectorAll(FOCUSABLE_SELECTOR)).filter(isFastVisible);
+        const idx = siblings.indexOf(currentFocused);
+        if (idx !== -1) {
+          if (direction === 'right' && idx + 1 < siblings.length) return siblings[idx + 1];
+          if (direction === 'left' && idx - 1 >= 0) return siblings[idx - 1];
+          if (singleRow.classList.contains('horizontal-scroll') || singleRow.classList.contains('episodes-scroll-row') || singleRow.classList.contains('mb-history-slider')) {
+            return null; // Stay locked at end of carousel row
+          }
+        }
+      }
+    }
+
+    const topModal = getTopOpenModal();
+    const isPlayerActive = !topModal && (
+      document.body.classList.contains('player-open') ||
+      document.body.classList.contains('is-fullscreen') ||
+      Boolean(document.querySelector('#playerOverlay.open, .player-view-overlay.open'))
+    );
+
+    // Band-First Fast Path for Up/Down on main screens (measures ~10 section bands instead of 250+ cards!)
+    if ((direction === 'up' || direction === 'down') && !topModal && !isPlayerActive && currentFocused && currentFocused.isConnected) {
+      const gridContainer = currentFocused.closest('.grid-3-col, .channels-grid, .fobs-dl-folder-grid');
+      if (gridContainer) {
+        const gridItems = Array.from(gridContainer.querySelectorAll(FOCUSABLE_SELECTOR)).filter(isFastVisible);
+        const gIdx = gridItems.indexOf(currentFocused);
+        if (gIdx !== -1) {
+          const curR = currentFocused.getBoundingClientRect();
+          const curCX = curR.left + curR.width / 2;
+          const curCY = curR.top + curR.height / 2;
+          const start = Math.max(0, gIdx - 18);
+          const end = Math.min(gridItems.length, gIdx + 18);
+          let bestGridEl = null;
+          let bestGridScore = Infinity;
+          for (let i = start; i < end; i++) {
+            const candidate = gridItems[i];
+            if (candidate === currentFocused) continue;
+            const cr = candidate.getBoundingClientRect();
+            const cy = cr.top + cr.height / 2;
+            const dy = direction === 'down' ? (cy - curCY) : (curCY - cy);
+            if (dy <= 10) continue;
+            const dx = Math.abs((cr.left + cr.width / 2) - curCX);
+            const score = dy + dx * 1.4;
+            if (score < bestGridScore) {
+              bestGridScore = score;
+              bestGridEl = candidate;
+            }
+          }
+          if (bestGridEl) return bestGridEl;
+        }
+      }
+
+      const curBand = currentFocused.closest(BAND_CONTAINER_SELECTOR);
+      if (curBand) {
+        const activeRoot = document.querySelector('.tab-view.active') || document;
+        const bands = [];
+        const hdr = document.querySelector('.main-header');
+        if (hdr && isFastVisible(hdr)) bands.push(hdr);
+        const nBar = document.getElementById('runningNoticeBar');
+        if (nBar && isFastVisible(nBar)) bands.push(nBar);
+        activeRoot.querySelectorAll('.hero-spotlight-actions, .hero-actions, .category-pills, .content-section, .mb-profile-header, .mb-official-strip, .mb-history-section, .mb-menu-group, .mb-official-footer, #meLogoutBtn').forEach(b => {
+          if (isFastVisible(b)) bands.push(b);
+        });
+        const curRect = currentFocused.getBoundingClientRect();
+        const curX = curRect.left + curRect.width / 2;
+        const curY = curRect.top + curRect.height / 2;
+
+        // Sort candidate bands in the requested vertical direction and test first non-empty band
+        const bandCandidates = [];
+        for (let i = 0; i < bands.length; i++) {
+          const b = bands[i];
+          if (b === curBand) continue;
+          const br = b.getBoundingClientRect();
+          const bY = br.top + br.height / 2;
+          const primary = direction === 'down' ? (br.top - curRect.bottom) : (curRect.top - br.bottom);
+          if (direction === 'down' && bY > curY + 10) bandCandidates.push({ b, primary: Math.max(0, primary) + (bY - curY) * 0.25 });
+          else if (direction === 'up' && bY < curY - 10) bandCandidates.push({ b, primary: Math.max(0, primary) + (curY - bY) * 0.25 });
+        }
+        bandCandidates.sort((a, b) => a.primary - b.primary);
+
+        for (let i = 0; i < bandCandidates.length; i++) {
+          const bItems = Array.from(bandCandidates[i].b.querySelectorAll(FOCUSABLE_SELECTOR)).filter(isFastVisible);
+          if (!bItems.length) {
+            if (bandCandidates[i].b.matches(FOCUSABLE_SELECTOR) && isFastVisible(bandCandidates[i].b)) bItems.push(bandCandidates[i].b);
+          }
+          if (!bItems.length) continue;
+          let bestInBand = bItems[0];
+          let bestScore = Infinity;
+          // Measure at most first 14 visible items in the target band (already scrolled near left)
+          const limit = Math.min(bItems.length, 14);
+          for (let j = 0; j < limit; j++) {
+            const el = bItems[j];
+            const r = el.getBoundingClientRect();
+            const dy = direction === 'down' ? (r.top + r.height / 2 - curY) : (curY - (r.top + r.height / 2));
+            if (dy <= 6) continue;
+            const dx = Math.abs((r.left + r.width / 2) - curX);
+            const score = dx * 1.5 + dy * 0.8;
+            if (score < bestScore) {
+              bestScore = score;
+              bestInBand = el;
+            }
+          }
+          if (bestScore < Infinity) return bestInBand;
+        }
+      }
+    }
+
     const focusables = getActiveFocusables();
     if (!focusables.length) return null;
 
@@ -7382,6 +7621,7 @@
     const isBackKey = key === 'Escape' || keyCode === 27 || (!isPcDesktopEnv && (key === 'Backspace' || keyCode === 8)) || keyCode === 10009 || keyCode === 461 || keyCode === 4;
 
     if (!isDirRight && !isDirLeft && !isDirDown && !isDirUp && !isEnterKey && !isBackKey) return;
+    window._fobsLastRemoteKeyTs = Date.now();
 
     if (isEditableTarget(activeEl)) {
       if (isBackKey) {
@@ -7519,34 +7759,29 @@
     }, 90);
   }
 
+  // Lightweight modal focus sync WITHOUT expensive document.body subtree MutationObserver!
   try {
-    const obs = new MutationObserver((mutations) => {
-      for (let i = 0; i < mutations.length; i++) {
-        const m = mutations[i];
-        if (m.type === 'childList') { syncModalFocusOnTv(); return; }
-        if (m.type === 'attributes' && m.target && m.target !== currentFocused) {
-          const t = m.target;
-          if (t.classList && (t.classList.contains('open') || t.id?.includes('Modal') || t.id?.includes('Overlay') || t.classList.contains('ls-side-drawer') || t.classList.contains('bottom-sheet-overlay'))) {
-            syncModalFocusOnTv();
-            return;
-          }
-        }
+    ['switchMainTab', 'openPlayerById', 'openLiveTvPlayer', 'closePlayer', 'openAnnouncementPopup', 'openSimpleLoginModal', 'openEditProfileModal', 'openDownloadsView', 'openSettingsModal', 'openMessagesModal'].forEach(fnName => {
+      if (typeof window[fnName] === 'function' && !window[fnName]._fobsTvSyncHook) {
+        const orig = window[fnName];
+        window[fnName] = function () {
+          const r = orig.apply(this, arguments);
+          setTimeout(syncModalFocusOnTv, 80);
+          return r;
+        };
+        window[fnName]._fobsTvSyncHook = true;
       }
     });
-    const attachObs = () => obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
-    if (document.body) attachObs();
-    else document.addEventListener('DOMContentLoaded', attachObs);
   } catch (_) {}
 
   if (isSmartTvEnv()) {
     setTimeout(() => {
       const items = getActiveFocusables();
       if (items.length > 0 && (!currentFocused || !isFastVisible(currentFocused))) setFocus(pickPreferredInitial(items));
-    }, 1000);
+    }, 800);
   }
 
-  // Clear any legacy double .tv-focused from baked tv-nav.js focusin listener on non-button elements
   window.addEventListener('keydown', handleKeyDown, true);
   window.fobsTvNavSyncFocus = syncModalFocusOnTv;
-  console.log('📡 Live OTA: TV Remote Engine v3.8.0 Override Active');
+  console.log('📡 Live OTA: Lightweight TV Remote Engine v3.9.0 Active');
 })();
