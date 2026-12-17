@@ -14,6 +14,8 @@ android {
         }
         tv {
             dimension "platform"
+            versionCode 28
+            versionName "3.4.0"
             buildConfigField "boolean", "IS_TV_EDITION", "true"
         }
     }

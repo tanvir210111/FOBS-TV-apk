@@ -1090,6 +1090,9 @@ public class MainActivity extends BridgeActivity {
                 settings.setLoadWithOverviewMode(false);
                 settings.setSupportZoom(false);
                 settings.setBuiltInZoomControls(false);
+                webView.setFocusable(true);
+                webView.setFocusableInTouchMode(true);
+                webView.requestFocus();
             }
 
             try {
@@ -1102,7 +1105,7 @@ public class MainActivity extends BridgeActivity {
             if (defaultUa != null) {
                 String cleanUa = defaultUa.replace("; wv", "").replace("Version/4.0 ", "");
                 if (isTvEnvironment() && !cleanUa.contains("Android TV")) {
-                    cleanUa = cleanUa + " Android TV Leanback SmartTV FOBS-TV-App/3.3.4";
+                    cleanUa = cleanUa + " Android TV Leanback SmartTV FOBS-TV-App/" + BuildConfig.VERSION_NAME;
                 }
                 settings.setUserAgentString(cleanUa);
             }
