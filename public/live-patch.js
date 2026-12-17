@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.8 - Back-Exit Guard + Click-to-Close Ads Pop Up + Rtally + Banners + Fast TV Remote
+// FOBS TV Live OTA Patch v3.9.9 - Ultra-Light Rendering (No Blank Cards) + Back-Exit Guard + Ads Pop Up + Rtally + Banners + Fast TV Remote
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.8';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.9';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -1538,7 +1538,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.8';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.9';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -8738,5 +8738,96 @@
       evaluateAndShowAdsPopup();
     }
   });
-  console.log('💎 Live OTA: Mandatory Click-to-Close Ads Pop Up + Back-Exit Guard v3.9.8 Active');
+  console.log('💎 Live OTA: Mandatory Click-to-Close Ads Pop Up + Back-Exit Guard v3.9.9 Active');
+})();
+
+// =============================================================================
+// Ultra-Lightweight Mobile & WebView Rendering Engine (v3.9.9 OTA)
+// - Eliminates Android WebView GPU tile eviction (blank posters & missing titles)
+//   caused by triple-nested translateZ(0) + contain: content + will-change on 400+ cards
+// - Removes expensive per-card box-shadows and mobile backdrop-filter blur repaints
+// =============================================================================
+(function () {
+  'use strict';
+  if (typeof window === 'undefined' || window._fobsUltraLightVer === '3.9.9') return;
+  window._fobsUltraLightVer = '3.9.9';
+
+  function injectUltraLightCss() {
+    if (document.getElementById('fobsUltraLightEngineCss')) return;
+    const st = document.createElement('style');
+    st.id = 'fobsUltraLightEngineCss';
+    st.textContent = `
+      /* Prevent GPU layer VRAM overflow & blank card tiles on Android WebView */
+      .horizontal-scroll,
+      .media-card,
+      .card-poster-wrap,
+      .card-poster-img,
+      .movie-grid,
+      .live-channel-card,
+      .feed-section,
+      .category-section,
+      .dynamic-section,
+      .tab-view {
+        -webkit-transform: none !important;
+        transform: none !important;
+        -webkit-backface-visibility: visible !important;
+        backface-visibility: visible !important;
+        contain: none !important;
+        content-visibility: visible !important;
+        will-change: auto !important;
+      }
+      .media-card {
+        transition: opacity 0.12s ease !important;
+      }
+      .media-card:active {
+        transform: none !important;
+        opacity: 0.82 !important;
+      }
+      .card-poster-wrap {
+        box-shadow: none !important;
+        border: 1px solid rgba(255, 255, 255, 0.06) !important;
+        background-color: #171b26 !important;
+      }
+      .card-poster-img {
+        transition: none !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+      }
+      .card-title,
+      .media-card-title,
+      .card-meta,
+      .card-subtitle {
+        opacity: 1 !important;
+        visibility: visible !important;
+        transform: none !important;
+      }
+      /* Cut expensive GPU blur repaints during scroll on Android */
+      .app-header,
+      .bottom-nav,
+      .category-pill,
+      .pill-btn,
+      .search-bar-wrap,
+      .hero-badge,
+      .live-channel-card {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+      }
+      .app-header {
+        background: rgba(10, 14, 24, 0.95) !important;
+      }
+      .bottom-nav {
+        background: rgba(10, 14, 24, 0.97) !important;
+      }
+      .live-channel-card {
+        box-shadow: none !important;
+      }
+    `;
+    (document.head || document.documentElement).appendChild(st);
+  }
+
+  injectUltraLightCss();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', injectUltraLightCss, { once: true });
+  }
+  console.log('⚡ Live OTA: Ultra-Lightweight Rendering Engine (Zero Blank Cards) v3.9.9 Active');
 })();
