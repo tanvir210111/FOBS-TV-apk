@@ -877,6 +877,9 @@ let _contentApiCache = {
 
 function invalidateContentApiCache() {
   _contentApiCache = { payload: null, etag: null, timestamp: 0 };
+  if (typeof _adminContentCache === 'object' && _adminContentCache) {
+    _adminContentCache = { mtime: 0, payload: null, gzipBuffer: null, ts: 0 };
+  }
 }
 
 function getContentData() {

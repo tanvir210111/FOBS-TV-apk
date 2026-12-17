@@ -513,25 +513,33 @@ function readContent() {
   return mainData;
 }
 
-function writeContent(content) {
+function writeContent(content, options = {}) {
   if (!content || (!content.movies && !content.series)) {
     console.error('[writeContent] Refusing to write empty or invalid content');
     return false;
   }
 
+  const deletedIdSet = new Set(Array.isArray(options.deletedIds) ? options.deletedIds.map(String) : []);
+  if (deletedIdSet.size > 0) {
+    if (!global._fobsPendingDeletedIds) global._fobsPendingDeletedIds = new Set();
+    deletedIdSet.forEach(dId => global._fobsPendingDeletedIds.add(dId));
+  }
+
   // Safety latch: prevent accidental downgrade of catalog
   try {
     const current = _cachedContentData || readContent();
-    if (current.movies?.length > 20 && content.movies?.length < current.movies.length - 10) {
+    if (deletedIdSet.size === 0 && current.movies?.length > 20 && content.movies?.length < current.movies.length - 10) {
       console.warn(`[writeContent] Blocked suspicious reduction in movies: from ${current.movies.length} down to ${content.movies.length}`);
       return false;
     }
-    // Deep-merge all series from current on-disk catalog into content so NO series can EVER lose episodes!
+    // Deep-merge all series from current on-disk catalog into content so NO series can EVER lose episodes
+    // (Skip any series explicitly deleted via deleteSeries!)
     if (Array.isArray(current.series) && Array.isArray(content.series)) {
       const curById = new Map();
       const curByTitle = new Map();
       for (const cur of current.series) {
         if (!cur) continue;
+        if (cur.id && deletedIdSet.has(String(cur.id))) continue;
         if (cur.id) curById.set(cur.id, cur);
         if (cur.title) curByTitle.set(cur.title.trim().toLowerCase(), cur);
       }
@@ -547,6 +555,7 @@ function writeContent(content) {
         if (content.series[i].title) presentTitles.add(content.series[i].title.trim().toLowerCase());
       }
       for (const cur of current.series) {
+        if (cur.id && deletedIdSet.has(String(cur.id))) continue;
         const has = (cur.id && presentIds.has(cur.id)) || (cur.title && presentTitles.has(cur.title.trim().toLowerCase()));
         if (!has) content.series.unshift(cur);
       }
@@ -569,12 +578,22 @@ function writeContent(content) {
       if (!snap) return;
       try {
         // Auto-sync custom/newly added movies and series to custom_catalog.local.json in background
+        const pendingDelIds = global._fobsPendingDeletedIds ? new Set(global._fobsPendingDeletedIds) : new Set();
+        global._fobsPendingDeletedIds = new Set();
         let customSnap = null;
         try {
           const custom = readCustomCatalog();
           if (!Array.isArray(custom.movies)) custom.movies = [];
           if (!Array.isArray(custom.series)) custom.series = [];
           let customChanged = false;
+
+          if (pendingDelIds.size > 0) {
+            const bm = custom.movies.length;
+            const bs = custom.series.length;
+            custom.movies = custom.movies.filter(m => !(m && pendingDelIds.has(String(m.id))));
+            custom.series = custom.series.filter(s => !(s && pendingDelIds.has(String(s.id))));
+            if (custom.movies.length !== bm || custom.series.length !== bs) customChanged = true;
+          }
 
           if (Array.isArray(snap.movies)) {
             const cMap = new Map();
@@ -3347,23 +3366,17 @@ class AdminService {
    * Delete Movie
    */
   deleteMovie(id) {
+    const targetId = String(id || '').trim();
     const content = readContent();
-    content.movies = (content.movies || []).filter(m => m.id !== id);
-    try {
-      const custom = readCustomCatalog();
-      if (Array.isArray(custom.movies)) {
-        custom.movies = custom.movies.filter(m => m.id !== id);
-        writeCustomCatalog(custom);
-      }
-    } catch (e) { }
+    content.movies = (content.movies || []).filter(m => m && String(m.id) !== targetId);
 
     try {
       if (typeof dbService.deleteMovie === 'function') {
-        dbService.deleteMovie(id).catch(e => console.warn('[adminService] Mongo deleteMovie error:', e.message));
+        dbService.deleteMovie(targetId).catch(e => console.warn('[adminService] Mongo deleteMovie error:', e.message));
       }
     } catch (e) { }
 
-    writeContent(content);
+    writeContent(content, { deletedIds: [targetId] });
     return { success: true };
   }
 
@@ -3473,23 +3486,17 @@ class AdminService {
    * Delete Series
    */
   deleteSeries(id) {
+    const targetId = String(id || '').trim();
     const content = readContent();
-    content.series = (content.series || []).filter(s => s.id !== id);
-    try {
-      const custom = readCustomCatalog();
-      if (Array.isArray(custom.series)) {
-        custom.series = custom.series.filter(s => s.id !== id);
-        writeCustomCatalog(custom);
-      }
-    } catch (e) { }
+    content.series = (content.series || []).filter(s => s && String(s.id) !== targetId);
 
     try {
       if (typeof dbService.deleteSeries === 'function') {
-        dbService.deleteSeries(id).catch(e => console.warn('[adminService] Mongo deleteSeries error:', e.message));
+        dbService.deleteSeries(targetId).catch(e => console.warn('[adminService] Mongo deleteSeries error:', e.message));
       }
     } catch (e) { }
 
-    writeContent(content);
+    writeContent(content, { deletedIds: [targetId] });
     return { success: true };
   }
 
