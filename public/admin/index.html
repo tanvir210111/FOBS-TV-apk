@@ -176,6 +176,12 @@
           <span id="badge-ongoing-count" class="badge-pill live"
             style="background: rgba(0, 242, 254, 0.2); color: #00f2fe; border-color: rgba(0, 242, 254, 0.4); margin-left: auto;">0</span>
         </a>
+        <a href="#upcoming" class="nav-item" data-tab="upcoming">
+          <i class="fa-solid fa-calendar-star" style="color: #f472b6;"></i>
+          <span>Coming Soon</span>
+          <span id="badge-upcoming-count" class="badge-pill live"
+            style="background: rgba(244, 114, 182, 0.2); color: #f472b6; border-color: rgba(244, 114, 182, 0.4); margin-left: auto;">0</span>
+        </a>
         <a href="#bangla-subtitle" class="nav-item" data-tab="bangla-subtitle">
           <i class="fa-solid fa-closed-captioning" style="color: #22c55e;"></i>
           <span>Bangla Subtitle</span>
@@ -946,6 +952,81 @@
               </tbody>
             </table>
           </div>
+        </div>
+      </section>
+
+      <!-- TAB: COMING SOON MANAGER -->
+      <section id="tab-upcoming" class="tab-content">
+        <div class="section-top-bar glass">
+          <div class="section-desc">
+            <h3><i class="fa-solid fa-calendar-days" style="color: #f472b6;"></i> Coming Soon Manager</h3>
+            <p>অ্যাপের Coming Soon সেকশনে নতুন মুভি বা সিরিজ অ্যাড, এডিট এবং ডিলিট করুন।</p>
+          </div>
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <button class="btn-primary glow" onclick="openUpcomingForm()">
+              <i class="fa-solid fa-plus"></i> Add Coming Soon
+            </button>
+            <button class="btn-secondary" onclick="loadUpcomingTab()">
+              <i class="fa-solid fa-rotate"></i> Refresh
+            </button>
+          </div>
+        </div>
+
+        <div id="upcoming-form-card" class="glass" style="display:none; margin-top:16px; padding:20px; border-radius:16px; border:1px solid rgba(244,114,182,0.35);">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+            <h4 id="upcoming-form-heading" style="margin:0; color:#fff;"><i class="fa-solid fa-wand-magic-sparkles" style="color:#f472b6;"></i> Add New Coming Soon</h4>
+            <button type="button" class="btn-secondary" onclick="closeUpcomingForm()" style="padding:6px 12px;"><i class="fa-solid fa-xmark"></i> Close</button>
+          </div>
+          <form id="upcoming-crud-form" onsubmit="saveUpcomingForm(event)" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:12px;">
+            <input type="hidden" id="up-id">
+            <div>
+              <label style="display:block; font-size:12px; color:#94a3b8; margin-bottom:5px;">Title *</label>
+              <input type="text" id="up-title" class="custom-select" required placeholder="e.g. Spider-Man: Brand New Day">
+            </div>
+            <div>
+              <label style="display:block; font-size:12px; color:#94a3b8; margin-bottom:5px;">Type</label>
+              <select id="up-type" class="custom-select">
+                <option value="movie">Movie</option>
+                <option value="series">Series</option>
+              </select>
+            </div>
+            <div>
+              <label style="display:block; font-size:12px; color:#94a3b8; margin-bottom:5px;">Release Date / Text</label>
+              <input type="text" id="up-release-date" class="custom-select" placeholder="e.g. 2026-08-15 or Coming Soon">
+            </div>
+            <div>
+              <label style="display:block; font-size:12px; color:#94a3b8; margin-bottom:5px;">Genre</label>
+              <input type="text" id="up-genre" class="custom-select" placeholder="e.g. Action, Sci-Fi">
+            </div>
+            <div>
+              <label style="display:block; font-size:12px; color:#94a3b8; margin-bottom:5px;">Language / Audio</label>
+              <input type="text" id="up-language" class="custom-select" placeholder="e.g. Hindi Dubbed / Korean">
+            </div>
+            <div>
+              <label style="display:block; font-size:12px; color:#94a3b8; margin-bottom:5px;">Year</label>
+              <input type="text" id="up-year" class="custom-select" placeholder="2026" value="2026">
+            </div>
+            <div style="grid-column: 1 / -1;">
+              <label style="display:block; font-size:12px; color:#94a3b8; margin-bottom:5px;">Poster / Cover URL *</label>
+              <input type="url" id="up-poster" class="custom-select" required placeholder="https://...">
+            </div>
+            <div style="grid-column: 1 / -1;">
+              <label style="display:block; font-size:12px; color:#94a3b8; margin-bottom:5px;">Trailer URL (Optional)</label>
+              <input type="text" id="up-trailer" class="custom-select" placeholder="https://youtube.com/... or direct mp4">
+            </div>
+            <div style="grid-column: 1 / -1;">
+              <label style="display:block; font-size:12px; color:#94a3b8; margin-bottom:5px;">Description / Overview</label>
+              <textarea id="up-description" class="custom-select" rows="3" placeholder="Short description..."></textarea>
+            </div>
+            <div style="grid-column: 1 / -1; display:flex; gap:10px; justify-content:flex-end; margin-top:4px;">
+              <button type="button" class="btn-secondary" onclick="closeUpcomingForm()">Cancel</button>
+              <button type="submit" class="btn-primary glow"><i class="fa-solid fa-floppy-disk"></i> Save Coming Soon</button>
+            </div>
+          </form>
+        </div>
+
+        <div id="upcoming-admin-grid" class="importer-grid" style="margin-top:18px;">
+          <div style="grid-column:1/-1; text-align:center; padding:50px; color:#94a3b8;">Loading Coming Soon list...</div>
         </div>
       </section>
 

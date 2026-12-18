@@ -12683,7 +12683,7 @@ function closePlayer() {
   }
 }
 
-// Open "More details" Sheet Modal (Screenshot 2 Match with TMDB Data)
+// Open "More details" Sheet Modal (Fixes 2nd-click display:none bug & loads real full info/cast)
 function openDetailsSheet(customMedia = null) {
   const media = customMedia || appState.currentMedia;
   if (!media) return;
@@ -12692,79 +12692,109 @@ function openDetailsSheet(customMedia = null) {
   const content = document.getElementById('detailsSheetContent');
   if (!overlay || !content) return;
 
-  const defaultCast = [
-    { name: "Hwang Jung-min", character: "Jeon Doo-gwang", photo: "https://image.tmdb.org/t/p/w185/hKF1uh0iEfuZlBE79CXPw415qyn.jpg" },
-    { name: "Jung Woo-sung", character: "Lee Tae-shin", photo: "https://image.tmdb.org/t/p/w185/tI0ANQSwcOBfQUeHgfcwn7VmHRO.jpg" },
-    { name: "Lee Sung-min", character: "Jung Sang-ho", photo: "https://image.tmdb.org/t/p/w185/6CjxjYvZBuvbAQTcuoPb8EeVrUI.jpg" },
-    { name: "Park Hae-joon", character: "Roh Tae-geon", photo: "https://image.tmdb.org/t/p/w185/v8N9oQpC115G7kEa3nIq6v0o5U6.jpg" },
-    { name: "Kim Sung-kyun", character: "Kim Jun-yeop", photo: "https://image.tmdb.org/t/p/w185/hKF1uh0iEfuZlBE79CXPw415qyn.jpg" }
-  ];
+  // CRITICAL: clear inline display:none !important set by closeDetailsSheet so 2nd+ clicks ALWAYS open!
+  overlay.style.removeProperty('display');
+  overlay.style.display = 'flex';
+  overlay.classList.add('open');
 
-  let cast = [];
-  if (Array.isArray(media.cast) && media.cast.length > 0) {
-    cast = media.cast;
-  } else if (typeof media.cast === 'string' && media.cast.trim()) {
-    cast = media.cast.split(',').map(name => ({
-      name: name.trim(),
-      character: 'Cast',
-      photo: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80'
-    }));
-  } else {
-    cast = defaultCast;
+  const safeText = (v) => String(v ?? '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const getGenreStr = (m) => {
+    if (Array.isArray(m.genres) && m.genres.length) return m.genres.join(', ');
+    if (typeof m.genre === 'string' && m.genre.trim()) return m.genre.trim();
+    if (typeof m.genres === 'string' && m.genres.trim()) return m.genres.trim();
+    return m.category || 'Drama';
+  };
+  const renderSheetBody = (m) => {
+    const rating = m.imdbRating || m.rating || '8.0';
+    const genre = getGenreStr(m);
+    const country = m.country || m.countryName || m.industry || '';
+    const year = m.year || '2026';
+    const lang = m.dubLanguage || m.language || m.selectedAudio || '';
+    const isSer = m.type === 'series' || Array.isArray(m.seasons) || String(m.id || '').startsWith('mb-s-') || String(m.id || '').startsWith('rtally-s-');
+    const epMeta = isSer
+      ? `${m.seasonsCount || (Array.isArray(m.seasons) ? m.seasons.length : 1)} Season${(m.seasonsCount || 1) > 1 ? 's' : ''}${m.episodesCount || m.totalEpisodes ? ` • ${m.episodesCount || m.totalEpisodes} Episodes` : ''}`
+      : (m.duration || '');
+    const descriptionText = (m.description || m.overview || '').trim() || 'No synopsis available for this title yet.';
+    const posterUrl = typeof getOptimizedPoster === 'function'
+      ? getOptimizedPoster(m.poster || m.cover || m.backdrop || '')
+      : (m.poster || m.cover || 'assets/fobs_logo.png');
+
+    let cast = [];
+    if (Array.isArray(m.cast) && m.cast.length > 0) {
+      cast = m.cast;
+    } else if (typeof m.cast === 'string' && m.cast.trim()) {
+      cast = m.cast.split(',').map(name => ({ name: name.trim(), character: 'Cast', photo: '' })).filter(x => x.name);
+    }
+
+    content.innerHTML = `
+      <div class="details-media-head">
+        <div class="details-poster-wrap">
+          <img src="${posterUrl}" alt="${safeText(m.title)}" class="details-media-poster" onerror="this.onerror=null;this.src='assets/fobs_logo.png';">
+          <div class="poster-zoom-btn"><i class="fa-solid fa-magnifying-glass-plus"></i></div>
+        </div>
+        <div class="details-media-meta-wrap">
+          <div class="details-media-title">${safeText(m.title || 'Untitled')}</div>
+          <div class="details-meta-line">
+            <i class="fa-solid fa-film"></i>
+            <span class="star-rating"><i class="fa-solid fa-star"></i> ${safeText(rating)}</span>
+            <span>${safeText(year)}</span>
+            ${country ? `<span>${safeText(country)}</span>` : ''}
+            <span>${safeText(genre.split(',')[0].trim())}</span>
+          </div>
+          ${(lang || epMeta) ? `<div style="font-size:12px; color:#94a3b8; margin-top:6px;">${[lang, epMeta].filter(Boolean).map(safeText).join(' • ')}</div>` : ''}
+          <div style="display: flex; gap: 8px; align-items: center; margin-top: 10px;">
+            <button class="details-sheet-play-btn" style="flex: 1;" onclick="closeDetailsSheet(); openPlayer(appState.currentMedia);"><i class="fa-solid fa-play"></i> Watch Now</button>
+            <button class="details-sheet-watchlist-btn" id="detailsWatchlistBtn" onclick="toggleCurrentMediaWatchlist()" title="Add to Watchlist" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 12px; color: #fff; padding: 10px 14px; cursor: pointer; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; transition: all 0.2s;">
+              <i class="${(typeof isMediaInWatchlist === 'function' && isMediaInWatchlist(m.id)) ? 'fa-solid fa-bookmark' : 'fa-regular fa-bookmark'}" style="color: ${(typeof isMediaInWatchlist === 'function' && isMediaInWatchlist(m.id)) ? '#ff3366' : '#fff'};"></i>
+              <span>${(typeof isMediaInWatchlist === 'function' && isMediaInWatchlist(m.id)) ? 'Saved' : 'Watchlist'}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="details-section-label">Info</div>
+      <div class="details-overview-text" id="detailsOverviewText">${safeText(descriptionText)}</div>
+      ${genre ? `<div style="font-size:12.5px; color:#94a3b8; margin-top:8px;"><strong style="color:#e2e8f0;">Genres:</strong> ${safeText(genre)}</div>` : ''}
+
+      ${cast.length > 0 ? `
+        <div class="details-section-label">Starring (${cast.length})</div>
+        <div class="starring-scroll-row">
+          ${cast.map(c => `
+            <div class="cast-card">
+              <div class="cast-photo-wrap">
+                <img src="${c.photo || 'assets/fobs_logo.png'}" alt="${safeText(c.name)}" class="cast-photo-img" onerror="this.onerror=null;this.src='assets/fobs_logo.png';">
+              </div>
+              <div class="cast-actor-name">${safeText(c.name)}</div>
+              <div class="cast-character-name">${safeText(c.character || 'Cast')}</div>
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
+    `;
+  };
+
+  renderSheetBody(media);
+
+  // Fetch full non-truncated description & real cast from backend if missing or truncated
+  const needsRichInfo = !media._richInfoLoaded && (!media.description || media.description.endsWith('…') || !(Array.isArray(media.cast) && media.cast.length > 0));
+  if (needsRichInfo && media.id) {
+    const mType = (media.type === 'series' || Array.isArray(media.seasons) || String(media.id).startsWith('mb-s-') || String(media.id).startsWith('rtally-s-')) ? 'series' : 'movie';
+    const base = (typeof getApiBaseUrl === 'function' ? getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
+    fetch(`${base}/api/media-info/${mType}/${encodeURIComponent(media.id)}`)
+      .then(r => (r && r.ok ? r.json() : null))
+      .then(info => {
+        if (info && info.ok) {
+          if (info.description) media.description = info.description;
+          if (info.cast && info.cast.length) media.cast = info.cast;
+          if (info.genre && !media.genre) media.genre = info.genre;
+          if (info.country && !media.country) media.country = info.country;
+          media._richInfoLoaded = true;
+          if (overlay.classList.contains('open')) renderSheetBody(media);
+        }
+      })
+      .catch(() => {});
   }
 
-  const rating = media.imdbRating || media.rating || '8.1';
-  const genre = media.genre ? media.genre.split(',')[0].trim() : (media.genres ? media.genres.split(',')[0].trim() : 'Drama');
-  const country = media.country || 'United States';
-  const year = media.year || '2026';
-  const descriptionText = media.description || media.overview || 'Full movie & TV series details fetched from TMDB database.';
-  const displayTitle = (media.title || '').includes('[Hindi]') ? media.title : `${media.title || 'Untitled'} [Hindi]`;
-
-  content.innerHTML = `
-    <div class="details-media-head">
-      <div class="details-poster-wrap">
-        <img src="${media.poster}" alt="${media.title}" class="details-media-poster">
-        <div class="poster-zoom-btn"><i class="fa-solid fa-magnifying-glass-plus"></i></div>
-      </div>
-      <div class="details-media-meta-wrap">
-        <div class="details-media-title">${displayTitle}</div>
-        <div class="details-meta-line">
-          <i class="fa-solid fa-film"></i>
-          <span class="star-rating"><i class="fa-solid fa-star"></i> ${rating}</span>
-          <span>${year}</span>
-          <span>${country}</span>
-          <span>${genre}</span>
-        </div>
-        <div style="display: flex; gap: 8px; align-items: center; margin-top: 10px;">
-          <button class="details-sheet-play-btn" style="flex: 1;" onclick="closeDetailsSheet(); openPlayer(appState.currentMedia);"><i class="fa-solid fa-play"></i> Watch Now</button>
-          <button class="details-sheet-watchlist-btn" id="detailsWatchlistBtn" onclick="toggleCurrentMediaWatchlist()" title="Add to Watchlist" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 12px; color: #fff; padding: 10px 14px; cursor: pointer; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; transition: all 0.2s;">
-            <i class="${(typeof isMediaInWatchlist === 'function' && isMediaInWatchlist(media.id)) ? 'fa-solid fa-bookmark' : 'fa-regular fa-bookmark'}" style="color: ${(typeof isMediaInWatchlist === 'function' && isMediaInWatchlist(media.id)) ? '#ff3366' : '#fff'};"></i>
-            <span>${(typeof isMediaInWatchlist === 'function' && isMediaInWatchlist(media.id)) ? 'Saved' : 'Watchlist'}</span>
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <div class="details-section-label">Info</div>
-    <div class="details-overview-text">
-      ${descriptionText}
-    </div>
-
-    <div class="details-section-label">Starring (${cast.length})</div>
-    <div class="starring-scroll-row">
-      ${cast.map(c => `
-        <div class="cast-card">
-          <div class="cast-photo-wrap">
-            <img src="${c.photo}" alt="${c.name}" class="cast-photo-img" onerror="this.src='https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80'">
-          </div>
-          <div class="cast-actor-name">${c.name}</div>
-          <div class="cast-character-name">${c.character || 'Cast'}</div>
-        </div>
-      `).join('')}
-    </div>
-  `;
-
-  overlay.classList.add('open');
   try {
     history.pushState({ screen: 'details' }, '');
   } catch (e) {}
@@ -12777,7 +12807,7 @@ function closeDetailsSheet(e) {
   const overlay = document.getElementById('moreDetailsOverlay');
   if (overlay) {
     overlay.classList.remove('open');
-    overlay.style.setProperty('display', 'none', 'important');
+    overlay.style.display = 'none';
   }
 }
 
@@ -19338,6 +19368,24 @@ function closeHistoryModal() {
 }
 window.closeHistoryModal = closeHistoryModal;
 
+function resolveWatchHistoryPoster(h) {
+  if (!h) return 'assets/fobs_logo.png';
+  let raw = h.poster || h.cover || h.backdrop || h.image || '';
+  try {
+    const id = String(h.id || h.mediaId || '').trim();
+    const c = window.appState?.content;
+    if (id && c) {
+      const all = [...(c.movies || []), ...(c.series || [])];
+      const hit = all.find(x => x && (String(x.id) === id || String(x.subjectId) === id));
+      if (hit && (hit.poster || hit.cover || hit.backdrop)) {
+        raw = hit.poster || hit.cover || hit.backdrop;
+      }
+    }
+  } catch (_) {}
+  if (!raw) return 'assets/fobs_logo.png';
+  return typeof getOptimizedPoster === 'function' ? getOptimizedPoster(raw) : raw;
+}
+
 function renderFullWatchHistory() {
   const container = document.getElementById('historyItemsContainer');
   if (!container) return;
@@ -19363,10 +19411,11 @@ function renderFullWatchHistory() {
     <div style="display: flex; flex-direction: column; gap: 12px; padding: 12px 0;">
       ${list.map(h => {
         const pct = h.duration ? Math.min(100, Math.round((h.currentTime / h.duration) * 100)) : 10;
+        const posterUrl = resolveWatchHistoryPoster(h);
         return `
           <div style="display: flex; align-items: center; gap: 14px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 12px 14px; cursor: pointer; transition: background 0.2s;" onclick="closeHistoryModal(); resumeHistoryPlayback('${h.id || h.mediaId}', '${h.type || 'movie'}', ${h.currentTime || 0}, ${h.episodeIndex || 0})">
-            <div style="position: relative; width: 68px; height: 96px; border-radius: 8px; overflow: hidden; flex-shrink: 0;">
-              <img src="${h.poster || h.cover || 'assets/fobs_logo.png'}" style="width: 100%; height: 100%; object-fit: cover;" alt="${h.title || ''}">
+            <div style="position: relative; width: 68px; height: 96px; border-radius: 8px; overflow: hidden; flex-shrink: 0; background:#171b26;">
+              <img src="${posterUrl}" style="width: 100%; height: 100%; object-fit: cover;" alt="${h.title || ''}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='assets/fobs_logo.png';">
               <div style="position: absolute; bottom: 0; left: 0; right: 0; height: 4px; background: rgba(0,0,0,0.6);">
                 <div style="height: 100%; width: ${pct}%; background: #00d26a;"></div>
               </div>
@@ -19446,10 +19495,11 @@ function renderMeWatchHistorySlider() {
 
   slider.innerHTML = list.slice(0, 10).map(h => {
     const pct = h.duration ? Math.min(100, Math.round((h.currentTime / h.duration) * 100)) : 10;
+    const posterUrl = resolveWatchHistoryPoster(h);
     return `
       <div class="mb-h-card" onclick="resumeHistoryPlayback('${h.id || h.mediaId}', '${h.type || 'movie'}', ${h.currentTime || 0}, ${h.episodeIndex || 0})">
-        <div class="mb-h-thumb-wrap">
-          <img src="${h.poster || h.cover || 'assets/fobs_logo.png'}" class="mb-h-thumb" alt="${h.title || ''}" loading="lazy">
+        <div class="mb-h-thumb-wrap" style="background:#171b26;">
+          <img src="${posterUrl}" class="mb-h-thumb" alt="${h.title || ''}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='assets/fobs_logo.png';">
           <div class="mb-h-play-badge"><i class="fa-solid fa-play"></i></div>
           <div class="mb-h-progress-bar">
             <div class="mb-h-progress-fill" style="width: ${pct}%;"></div>

@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.19 - Turbo Lazy-Tab Rendering + 2x Lighter Lite Catalog + Deferred Ads + Zero-Blink
+// FOBS TV Live OTA Patch v3.9.20 - Info Modal 2nd-Click & Rich Info Fix + Watch History Cover Fix + Turbo Lazy-Tab
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.19';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.20';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -1539,7 +1539,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.19';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.20';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -9576,4 +9576,197 @@
   setTimeout(installTurboHooks, 500);
   setTimeout(installTurboHooks, 1800);
   console.log('🚀 Live OTA: Turbo On-Demand Tab & Lean Row Engine v3.9.19 Active');
+})();
+
+// =============================================================================
+// Info Sheet 2nd-Click Fix + Rich Media Info + Watch History Live Poster Fix (v3.9.20 OTA)
+// =============================================================================
+(function () {
+  'use strict';
+  if (typeof window === 'undefined' || window._fobsInfoAndHistFixVer === '3.9.20') return;
+  window._fobsInfoAndHistFixVer = '3.9.20';
+
+  function getApiBaseSafe() {
+    let b = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
+    if (/fobstv\.duckdns\.org/i.test(b)) b = 'https://fobstv.mediascopeit.tech';
+    return b;
+  }
+
+  function resolveLivePoster(h) {
+    if (!h) return 'assets/fobs_logo.png';
+    let raw = h.poster || h.cover || h.backdrop || h.image || '';
+    try {
+      const id = String(h.id || h.mediaId || '').trim();
+      const c = window.appState?.content;
+      if (id && c) {
+        const hit = (c.movies || []).find(x => x && (String(x.id) === id || String(x.subjectId) === id))
+          || (c.series || []).find(x => x && (String(x.id) === id || String(x.subjectId) === id));
+        if (hit && (hit.poster || hit.cover || hit.backdrop)) {
+          raw = hit.poster || hit.cover || hit.backdrop;
+        }
+      }
+    } catch (_) {}
+    if (!raw) return 'assets/fobs_logo.png';
+    return typeof window.getOptimizedPoster === 'function' ? window.getOptimizedPoster(raw) : raw;
+  }
+
+  function patchDetailsSheetAndHistory() {
+    // 1. Fix closeDetailsSheet & openDetailsSheet so 2nd+ clicks ALWAYS open & show real full info
+    if (!window._fobsDetailsSheetPatched3920) {
+      window._fobsDetailsSheetPatched3920 = true;
+
+      window.closeDetailsSheet = function (e) {
+        if (e && e.target !== document.getElementById('moreDetailsOverlay') && !e.target.closest('.sheet-close-btn')) {
+          return;
+        }
+        const overlay = document.getElementById('moreDetailsOverlay');
+        if (overlay) {
+          overlay.classList.remove('open');
+          overlay.style.display = 'none';
+        }
+      };
+
+      window.openDetailsSheet = function (customMedia = null) {
+        const media = customMedia || window.appState?.currentMedia;
+        if (!media) return;
+        const overlay = document.getElementById('moreDetailsOverlay');
+        const content = document.getElementById('detailsSheetContent');
+        if (!overlay || !content) return;
+
+        overlay.style.removeProperty('display');
+        overlay.style.display = 'flex';
+        overlay.classList.add('open');
+
+        const safeText = (v) => String(v ?? '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const getGenreStr = (m) => {
+          if (Array.isArray(m.genres) && m.genres.length) return m.genres.join(', ');
+          if (typeof m.genre === 'string' && m.genre.trim()) return m.genre.trim();
+          if (typeof m.genres === 'string' && m.genres.trim()) return m.genres.trim();
+          return m.category || 'Drama';
+        };
+        const renderBody = (m) => {
+          const rating = m.imdbRating || m.rating || '8.0';
+          const genre = getGenreStr(m);
+          const country = m.country || m.countryName || m.industry || '';
+          const year = m.year || '2026';
+          const lang = m.dubLanguage || m.language || m.selectedAudio || '';
+          const isSer = m.type === 'series' || Array.isArray(m.seasons) || String(m.id || '').startsWith('mb-s-') || String(m.id || '').startsWith('rtally-s-');
+          const epMeta = isSer
+            ? `${m.seasonsCount || (Array.isArray(m.seasons) ? m.seasons.length : 1)} Season${(m.seasonsCount || 1) > 1 ? 's' : ''}${m.episodesCount || m.totalEpisodes ? ` • ${m.episodesCount || m.totalEpisodes} Episodes` : ''}`
+            : (m.duration || '');
+          const desc = (m.description || m.overview || '').trim() || 'No synopsis available for this title yet.';
+          const posterUrl = resolveLivePoster(m);
+          let cast = [];
+          if (Array.isArray(m.cast) && m.cast.length > 0) cast = m.cast;
+          else if (typeof m.cast === 'string' && m.cast.trim()) {
+            cast = m.cast.split(',').map(name => ({ name: name.trim(), character: 'Cast', photo: '' })).filter(x => x.name);
+          }
+
+          content.innerHTML = `
+            <div class="details-media-head">
+              <div class="details-poster-wrap">
+                <img src="${posterUrl}" alt="${safeText(m.title)}" class="details-media-poster" onerror="this.onerror=null;this.src='assets/fobs_logo.png';">
+                <div class="poster-zoom-btn"><i class="fa-solid fa-magnifying-glass-plus"></i></div>
+              </div>
+              <div class="details-media-meta-wrap">
+                <div class="details-media-title">${safeText(m.title || 'Untitled')}</div>
+                <div class="details-meta-line">
+                  <i class="fa-solid fa-film"></i>
+                  <span class="star-rating"><i class="fa-solid fa-star"></i> ${safeText(rating)}</span>
+                  <span>${safeText(year)}</span>
+                  ${country ? `<span>${safeText(country)}</span>` : ''}
+                  <span>${safeText(genre.split(',')[0].trim())}</span>
+                </div>
+                ${(lang || epMeta) ? `<div style="font-size:12px; color:#94a3b8; margin-top:6px;">${[lang, epMeta].filter(Boolean).map(safeText).join(' • ')}</div>` : ''}
+                <div style="display: flex; gap: 8px; align-items: center; margin-top: 10px;">
+                  <button class="details-sheet-play-btn" style="flex: 1;" onclick="closeDetailsSheet(); openPlayer(appState.currentMedia);"><i class="fa-solid fa-play"></i> Watch Now</button>
+                  <button class="details-sheet-watchlist-btn" id="detailsWatchlistBtn" onclick="toggleCurrentMediaWatchlist()" title="Add to Watchlist" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 12px; color: #fff; padding: 10px 14px; cursor: pointer; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600;">
+                    <i class="${(typeof window.isMediaInWatchlist === 'function' && window.isMediaInWatchlist(m.id)) ? 'fa-solid fa-bookmark' : 'fa-regular fa-bookmark'}" style="color: ${(typeof window.isMediaInWatchlist === 'function' && window.isMediaInWatchlist(m.id)) ? '#ff3366' : '#fff'};"></i>
+                    <span>${(typeof window.isMediaInWatchlist === 'function' && window.isMediaInWatchlist(m.id)) ? 'Saved' : 'Watchlist'}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div class="details-section-label">Info</div>
+            <div class="details-overview-text">${safeText(desc)}</div>
+            ${genre ? `<div style="font-size:12.5px; color:#94a3b8; margin-top:8px;"><strong style="color:#e2e8f0;">Genres:</strong> ${safeText(genre)}</div>` : ''}
+            ${cast.length > 0 ? `
+              <div class="details-section-label">Starring (${cast.length})</div>
+              <div class="starring-scroll-row">
+                ${cast.map(c => `
+                  <div class="cast-card">
+                    <div class="cast-photo-wrap">
+                      <img src="${c.photo || 'assets/fobs_logo.png'}" alt="${safeText(c.name)}" class="cast-photo-img" onerror="this.onerror=null;this.src='assets/fobs_logo.png';">
+                    </div>
+                    <div class="cast-actor-name">${safeText(c.name)}</div>
+                    <div class="cast-character-name">${safeText(c.character || 'Cast')}</div>
+                  </div>
+                `).join('')}
+              </div>
+            ` : ''}
+          `;
+        };
+
+        renderBody(media);
+        const needsRich = !media._richInfoLoaded && (!media.description || String(media.description).endsWith('…') || !(Array.isArray(media.cast) && media.cast.length > 0));
+        if (needsRich && media.id) {
+          const mType = (media.type === 'series' || Array.isArray(media.seasons) || String(media.id).startsWith('mb-s-') || String(media.id).startsWith('rtally-s-')) ? 'series' : 'movie';
+          fetch(`${getApiBaseSafe()}/api/media-info/${mType}/${encodeURIComponent(media.id)}`)
+            .then(r => (r && r.ok ? r.json() : null))
+            .then(info => {
+              if (info && info.ok) {
+                if (info.description) media.description = info.description;
+                if (info.cast && info.cast.length) media.cast = info.cast;
+                if (info.genre && !media.genre) media.genre = info.genre;
+                if (info.country && !media.country) media.country = info.country;
+                media._richInfoLoaded = true;
+                if (overlay.classList.contains('open')) renderBody(media);
+              }
+            })
+            .catch(() => {});
+        }
+        try { history.pushState({ screen: 'details' }, ''); } catch (_) {}
+      };
+    }
+
+    // 2. Patch Watch History slider & full modal so every card resolves live optimized poster
+    const fixHistoryImagesIn = (containerId) => {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+      let rawHist = [];
+      try { rawHist = JSON.parse(localStorage.getItem('fobs_watch_history') || '[]'); } catch (_) {}
+      const list = (Array.isArray(window.userHistory) && window.userHistory.length > 0) ? window.userHistory : rawHist;
+      const imgs = el.querySelectorAll('img');
+      imgs.forEach((img, idx) => {
+        const h = list[idx];
+        if (!h) return;
+        const resolved = resolveLivePoster(h);
+        if (resolved && img.getAttribute('src') !== resolved) {
+          img.setAttribute('src', resolved);
+        }
+        img.onerror = function () { this.onerror = null; this.src = 'assets/fobs_logo.png'; };
+      });
+    };
+
+    ['renderMeWatchHistorySlider', 'renderFullWatchHistory'].forEach(fnName => {
+      const fn = window[fnName];
+      if (typeof fn === 'function' && !fn._fobsHistPoster3920) {
+        const wrapped = function () {
+          const r = fn.apply(this, arguments);
+          fixHistoryImagesIn(fnName === 'renderFullWatchHistory' ? 'historyItemsContainer' : 'mbHistorySlider');
+          return r;
+        };
+        wrapped._fobsHistPoster3920 = true;
+        window[fnName] = wrapped;
+        if (fnName === 'renderMeWatchHistorySlider') window.renderMeHistorySlider = wrapped;
+      }
+    });
+    fixHistoryImagesIn('mbHistorySlider');
+  }
+
+  patchDetailsSheetAndHistory();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', patchDetailsSheetAndHistory, { once: true });
+  setTimeout(patchDetailsSheetAndHistory, 800);
+  setTimeout(patchDetailsSheetAndHistory, 2500);
+  console.log('ℹ️ Live OTA: Info Sheet 2nd-Click + Watch History Cover Fix v3.9.20 Active');
 })();

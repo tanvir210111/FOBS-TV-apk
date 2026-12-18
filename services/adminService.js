@@ -663,6 +663,7 @@ function readContent() {
     if (delSet.size > 0) {
       mainData.movies = (mainData.movies || []).filter(m => m && !delSet.has(String(m.id)));
       mainData.series = (mainData.series || []).filter(s => s && !delSet.has(String(s.id)));
+      mainData.upcoming = (mainData.upcoming || []).filter(u => u && !delSet.has(String(u.id)));
     }
   } catch (_) {}
 
@@ -5437,8 +5438,12 @@ class AdminService {
     if (!item.id) {
       item.id = `up_${Date.now()}`;
     }
-    item.type = 'upcoming';
-    const idx = content.upcoming.findIndex(u => u.id === item.id);
+    removeDeletedId(item.id);
+    item.mediaType = item.mediaType || (item.type && item.type !== 'upcoming' ? item.type : 'movie');
+    item.type = item.mediaType;
+    item.cover = item.cover || item.poster || '';
+    item.backdrop = item.backdrop || item.poster || '';
+    const idx = content.upcoming.findIndex(u => String(u.id) === String(item.id));
     if (idx >= 0) {
       content.upcoming[idx] = { ...content.upcoming[idx], ...item };
     } else {
@@ -5449,9 +5454,11 @@ class AdminService {
   }
 
   deleteUpcoming(id) {
+    const targetId = String(id || '').trim();
+    addDeletedId(targetId);
     const content = readContent();
-    content.upcoming = (content.upcoming || []).filter(u => u.id !== id);
-    writeContent(content);
+    content.upcoming = (content.upcoming || []).filter(u => u && String(u.id) !== targetId);
+    writeContent(content, { deletedIds: [targetId] });
     return { success: true };
   }
 

@@ -112,7 +112,7 @@ function showApp() {
     'overview', 'movies', 'series', 'livetv', 'reports', 'announcements',
     'running-notices', 'comments', 'users', 'requests', 'importer',
     'appcontrol', 'latest-mb', 'mb-home-feed', 'sub-sync-logs', 'organize', 'curator',
-    'ongoing', 'bangla-subtitle', 'fobs-special',
+    'ongoing', 'upcoming', 'bangla-subtitle', 'fobs-special',
     'hdhub4u-feed', 'hdhub4u-extractor',
     'rtally-feed', 'surprise-clicks', 'ads-popup'
   ];
@@ -287,6 +287,7 @@ function switchAdminTab(tabName) {
     curator: { title: 'Top 30 Trending & Ranking Curator', sub: 'Manually sort and rank Top 30 Movies, Series, Anime & Home Screen in FOBS TV' },
     organize: { title: 'App Layout & Categories', sub: 'Dynamically control, reorder and customize homepage sections and categories' },
     ongoing: { title: 'Ongoing Series & Movies Manager', sub: 'Curate, rank, and organize the official Ongoing section on the FOBS TV homepage' },
+    upcoming: { title: 'Coming Soon Manager', sub: 'Add, edit, and delete Upcoming / Coming Soon movies and series in FOBS TV' },
     'bangla-subtitle': { title: 'Bangla Subtitle Studio', sub: 'Curate and upload official Bangla subtitles across movies and series' },
     'fobs-special': { title: 'FOBS Team Special', sub: 'Manage exclusive FOBS Team Special curated & translated releases' },
     appcontrol: { title: 'v3.3.4 App Control & Remote Config', sub: 'Configure target version, mandatory updates, and server maintenance' }
@@ -307,6 +308,9 @@ function switchAdminTab(tabName) {
       break;
     case 'mb-home-feed':
       loadMovieBoxHomeFeed();
+      break;
+    case 'upcoming':
+      loadUpcomingTab();
       break;
     case 'hdhub4u-feed':
       loadHdhub4uFeed();
@@ -9445,6 +9449,139 @@ window.loadMovieBoxHomeFeed = loadMovieBoxHomeFeed;
 window.selectMbHomeSection = selectMbHomeSection;
 window.applyMbHomeFeedFilters = applyMbHomeFeedFilters;
 window.openMbHomeImportModalById = openMbHomeImportModalById;
+
+// =========================================================================
+// COMING SOON CRUD MANAGER
+// =========================================================================
+let _adminUpcomingList = [];
+
+async function loadUpcomingTab() {
+  const grid = document.getElementById('upcoming-admin-grid');
+  if (!grid) return;
+  grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:50px; color:#94a3b8;"><i class="fa-solid fa-spinner fa-spin" style="font-size:26px; color:#f472b6;"></i><div style="margin-top:10px;">Loading Coming Soon items...</div></div>`;
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/upcoming?_t=${Date.now()}`);
+    const data = await res.json();
+    _adminUpcomingList = Array.isArray(data.upcoming) ? data.upcoming : [];
+    const badge = document.getElementById('badge-upcoming-count');
+    if (badge) badge.innerText = _adminUpcomingList.length;
+
+    if (_adminUpcomingList.length === 0) {
+      grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:50px; color:#94a3b8;">No Coming Soon items yet. Click <strong>+ Add Coming Soon</strong> to add one!</div>`;
+      return;
+    }
+
+    grid.innerHTML = _adminUpcomingList.map(u => `
+      <div class="importer-card" style="position:relative;">
+        <div class="importer-card-poster-wrap">
+          <img src="${getOptimizedImageUrl(u.poster || u.cover || '')}" loading="lazy" decoding="async" onerror="this.src='assets/fobs_logo.png'" alt="${escapeHtml(u.title || '')}">
+          <span class="latest-badge-tag" style="background:rgba(244,114,182,0.92); color:#0f172a; font-weight:800;">
+            ${escapeHtml(u.releaseDate || u.appointmentDate || 'Coming Soon')}
+          </span>
+          <span class="latest-audio-pill-tag" style="color:${u.type === 'series' ? '#c084fc' : '#38bdf8'};">
+            ${escapeHtml((u.mediaType || u.type || 'movie').toUpperCase())}
+          </span>
+        </div>
+        <div class="importer-card-info">
+          <div class="importer-card-title" title="${escapeHtml(u.title || '')}">${escapeHtml(u.title || 'Untitled')}</div>
+          <div class="importer-card-sub" style="display:flex; justify-content:space-between; font-size:11.5px;">
+            <span>${escapeHtml(u.genre || 'Upcoming')}</span>
+            <span>${escapeHtml(u.year || '2026')}</span>
+          </div>
+          <div style="display:flex; gap:8px; margin-top:10px;">
+            <button type="button" class="btn-secondary" style="flex:1; padding:8px; font-size:12px;" onclick="openUpcomingForm('${escapeHtml(u.id)}')">
+              <i class="fa-solid fa-pen-to-square"></i> Edit
+            </button>
+            <button type="button" class="btn-danger" style="flex:1; padding:8px; font-size:12px; background:rgba(239,68,68,0.18); color:#f87171; border:1px solid rgba(239,68,68,0.4); border-radius:10px; cursor:pointer;" onclick="deleteUpcomingItem('${escapeHtml(u.id)}', '${escapeHtml((u.title || '').replace(/'/g, ''))}')">
+              <i class="fa-solid fa-trash"></i> Delete
+            </button>
+          </div>
+        </div>
+      </div>
+    `).join('');
+  } catch (err) {
+    grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:40px; color:#ef4444;">Failed to load Coming Soon: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+function openUpcomingForm(id = '') {
+  const card = document.getElementById('upcoming-form-card');
+  const heading = document.getElementById('upcoming-form-heading');
+  if (!card) return;
+  const item = id ? _adminUpcomingList.find(x => String(x.id) === String(id)) : null;
+  document.getElementById('up-id').value = item ? item.id : '';
+  document.getElementById('up-title').value = item ? (item.title || '') : '';
+  document.getElementById('up-type').value = item ? (item.mediaType || (item.type === 'series' ? 'series' : 'movie')) : 'movie';
+  document.getElementById('up-release-date').value = item ? (item.releaseDate || item.appointmentDate || '') : '';
+  document.getElementById('up-genre').value = item ? (item.genre || '') : '';
+  document.getElementById('up-language').value = item ? (item.language || item.dubLanguage || '') : '';
+  document.getElementById('up-year').value = item ? (item.year || '2026') : '2026';
+  document.getElementById('up-poster').value = item ? (item.poster || item.cover || '') : '';
+  document.getElementById('up-trailer').value = item ? (item.trailerUrl || (typeof item.trailer === 'string' ? item.trailer : '') || '') : '';
+  document.getElementById('up-description').value = item ? (item.description || item.overview || '') : '';
+  if (heading) {
+    heading.innerHTML = item
+      ? `<i class="fa-solid fa-pen-to-square" style="color:#f472b6;"></i> Edit Coming Soon: ${escapeHtml(item.title)}`
+      : `<i class="fa-solid fa-wand-magic-sparkles" style="color:#f472b6;"></i> Add New Coming Soon`;
+  }
+  card.style.display = 'block';
+  card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function closeUpcomingForm() {
+  const card = document.getElementById('upcoming-form-card');
+  if (card) card.style.display = 'none';
+}
+
+async function saveUpcomingForm(e) {
+  if (e) e.preventDefault();
+  const payload = {
+    id: document.getElementById('up-id').value.trim() || undefined,
+    title: document.getElementById('up-title').value.trim(),
+    mediaType: document.getElementById('up-type').value,
+    type: document.getElementById('up-type').value,
+    releaseDate: document.getElementById('up-release-date').value.trim() || 'Coming Soon',
+    genre: document.getElementById('up-genre').value.trim() || 'Action, Drama',
+    language: document.getElementById('up-language').value.trim() || 'Hindi Dubbed',
+    year: document.getElementById('up-year').value.trim() || '2026',
+    poster: document.getElementById('up-poster').value.trim(),
+    trailerUrl: document.getElementById('up-trailer').value.trim(),
+    description: document.getElementById('up-description').value.trim()
+  };
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/upcoming`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!data || !data.success) throw new Error(data?.error || 'Save failed');
+    showToast(payload.id ? 'Coming Soon updated!' : 'Coming Soon added!', 'success');
+    closeUpcomingForm();
+    loadUpcomingTab();
+  } catch (err) {
+    showToast(`Error: ${err.message}`, 'error');
+  }
+}
+
+async function deleteUpcomingItem(id, title) {
+  if (!confirm(`Delete "${title || id}" from Coming Soon?`)) return;
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/upcoming/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (!data || !data.success) throw new Error(data?.error || 'Delete failed');
+    showToast('Deleted from Coming Soon!', 'success');
+    loadUpcomingTab();
+  } catch (err) {
+    showToast(`Delete failed: ${err.message}`, 'error');
+  }
+}
+
+window.loadUpcomingTab = loadUpcomingTab;
+window.openUpcomingForm = openUpcomingForm;
+window.closeUpcomingForm = closeUpcomingForm;
+window.saveUpcomingForm = saveUpcomingForm;
+window.deleteUpcomingItem = deleteUpcomingItem;
 
 
 

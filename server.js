@@ -8598,6 +8598,42 @@ app.get('/api/admin/upcoming', adminService.authenticate, (req, res) => {
   }
 });
 
+// Public Full Media Info Endpoint (used by Player Info Sheet for full synopsis & cast)
+app.get('/api/media-info/:type/:id', (req, res) => {
+  try {
+    const type = String(req.params.type || '').toLowerCase();
+    const id = String(req.params.id || '').trim();
+    const data = adminService.getMergedContent();
+    const list = type === 'series' ? (data.series || []) : (data.movies || []);
+    let item = list.find(x => x && (String(x.id) === id || String(x.subjectId) === id));
+    if (!item) {
+      const other = type === 'series' ? (data.movies || []) : (data.series || []);
+      item = other.find(x => x && (String(x.id) === id || String(x.subjectId) === id));
+    }
+    if (!item) return res.status(404).json({ ok: false, error: 'Not found' });
+    res.json({
+      ok: true,
+      id: item.id,
+      title: item.title,
+      type: item.type || type,
+      year: item.year || '',
+      rating: item.imdbRating || item.rating || '',
+      country: item.country || item.countryName || item.industry || '',
+      genre: Array.isArray(item.genres) ? item.genres.join(', ') : (item.genre || item.genres || ''),
+      language: item.dubLanguage || item.language || '',
+      duration: item.duration || '',
+      seasonsCount: item.seasonsCount || (Array.isArray(item.seasons) ? item.seasons.length : 0),
+      episodesCount: item.episodesCount || item.totalEpisodes || (Array.isArray(item.episodes) ? item.episodes.length : 0),
+      poster: item.poster || item.cover || '',
+      backdrop: item.backdrop || item.poster || '',
+      description: item.description || item.overview || '',
+      cast: item.cast || []
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
 app.post('/api/admin/upcoming', adminService.authenticate, (req, res) => {
   try {
     const data = adminService.saveUpcoming(req.body);
