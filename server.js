@@ -7428,7 +7428,7 @@ app.get('/api/admin/ads-popup', adminService.authenticate, async (req, res) => {
   try {
     const [config, stats] = await Promise.all([
       dbService.getAdsPopupConfig(),
-      dbService.getAdsPopupStats(200)
+      dbService.getAdsPopupStats(5000)
     ]);
     res.json({ success: true, config, stats });
   } catch (err) {
