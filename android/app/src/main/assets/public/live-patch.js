@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.15 - No Intro Video (Mobile/PC/TV) + Zero Ads/Popups on TV + Rangdhonu Live Sports + Exact Ongoing Order
+// FOBS TV Live OTA Patch v3.9.16 - Safe Instant Launch (No Intro, Zero Blank Screen) + Zero Ads/Popups on TV + Rangdhonu Live Sports
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.15';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.16';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -1538,7 +1538,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.15';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.16';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -9195,17 +9195,21 @@
 })();
 
 // =============================================================================
-// Global Intro Video Removal (Mobile, PC & TV) + Zero Ads/Popups on Smart TV (v3.9.15 OTA)
+// Global Intro Video Removal (Mobile, PC & TV) + Zero Ads/Popups on Smart TV (v3.9.16 OTA)
+// Ensures app NEVER goes blank when intro is skipped on any APK or Web!
 // =============================================================================
 (function () {
   'use strict';
-  if (typeof window === 'undefined' || window._fobsNoIntroTvCleanVer === '3.9.15') return;
-  window._fobsNoIntroTvCleanVer = '3.9.15';
+  if (typeof window === 'undefined' || window._fobsNoIntroTvCleanVer === '3.9.16') return;
+  window._fobsNoIntroTvCleanVer = '3.9.16';
 
   function injectNoIntroAndTvCleanCss() {
-    if (document.getElementById('fobsNoIntroTvCleanCss')) return;
-    const st = document.createElement('style');
-    st.id = 'fobsNoIntroTvCleanCss';
+    let st = document.getElementById('fobsNoIntroTvCleanCss');
+    if (!st) {
+      st = document.createElement('style');
+      st.id = 'fobsNoIntroTvCleanCss';
+      (document.head || document.documentElement).appendChild(st);
+    }
     st.textContent = `
       /* Permanently hide startup intro video across Mobile, PC & Smart TV */
       #appIntroOverlay,
@@ -9215,6 +9219,19 @@
         opacity: 0 !important;
         visibility: hidden !important;
         pointer-events: none !important;
+      }
+      /* Guarantee app UI is NEVER hidden behind intro-active rules */
+      body.intro-active .app-container,
+      body.intro-active #app,
+      body.intro-active .main-content,
+      body.intro-active .app-header,
+      body.intro-active .bottom-nav {
+        opacity: 1 !important;
+        visibility: visible !important;
+        display: flex !important;
+      }
+      body.intro-active .main-content {
+        display: block !important;
       }
       /* Zero Ads & Zero Popups on Smart TV */
       html.fobs-tv-mode .fobs-ad-banner-slot,
@@ -9231,16 +9248,15 @@
         pointer-events: none !important;
       }
     `;
-    (document.head || document.documentElement).appendChild(st);
   }
 
-  function killIntroNow() {
+  function ensureAppVisibleAndRendered() {
     try {
       const vid = document.getElementById('appIntroVideo');
       if (vid) {
         try { vid.pause(); } catch (_) {}
         try { vid.muted = true; } catch (_) {}
-        try { vid.removeAttribute('src'); } catch (_) {}
+        try { vid.dispatchEvent(new Event('ended')); } catch (_) {}
       }
       const ov = document.getElementById('appIntroOverlay');
       if (ov) {
@@ -9251,15 +9267,48 @@
       if (typeof window.finishIntroAndShowApp === 'function') {
         try { window.finishIntroAndShowApp(); } catch (_) {}
       }
+      // Guarantee cached content is loaded and rendered so screen is NEVER blank
+      const hasData = Boolean(window.appState?.content?.movies?.length || window.appState?.content?.series?.length);
+      if (!hasData && typeof window.loadCachedContent === 'function') {
+        try { window.loadCachedContent(); } catch (_) {}
+      }
+      const trending = document.getElementById('trendingList') || document.getElementById('homeFeeds');
+      const hasRenderedCards = Boolean(trending && trending.querySelector('.media-card'));
+      if (!hasRenderedCards && typeof window.renderAllViews === 'function') {
+        if (window.appState?.content?.movies?.length || window.appState?.content?.series?.length) {
+          try { window.renderAllViews(); } catch (_) {}
+        }
+      }
     } catch (_) {}
   }
 
-  injectNoIntroAndTvCleanCss();
-  killIntroNow();
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => { injectNoIntroAndTvCleanCss(); killIntroNow(); }, { once: true });
+  // Override playAppIntroAndSync if already defined so it boots cleanly without intro
+  function hookIntroBypass() {
+    if (typeof window.playAppIntroAndSync === 'function' && !window.playAppIntroAndSync._fobsNoIntroV316) {
+      window.playAppIntroAndSync = function () {
+        ensureAppVisibleAndRendered();
+        if (typeof window.syncContentWithBackend === 'function') {
+          window.syncContentWithBackend({ isBackground: false, force: true })
+            .then(() => ensureAppVisibleAndRendered())
+            .catch(() => ensureAppVisibleAndRendered());
+        }
+      };
+      window.playAppIntroAndSync._fobsNoIntroV316 = true;
+    }
   }
-  setTimeout(killIntroNow, 80);
-  setTimeout(killIntroNow, 350);
-  console.log('🚀 Live OTA: Intro Video Removed (All Platforms) + Zero Ads/Popups on Smart TV v3.9.15 Active');
+
+  injectNoIntroAndTvCleanCss();
+  hookIntroBypass();
+  ensureAppVisibleAndRendered();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => {
+      injectNoIntroAndTvCleanCss();
+      hookIntroBypass();
+      ensureAppVisibleAndRendered();
+    }, { once: true });
+  }
+  setTimeout(() => { hookIntroBypass(); ensureAppVisibleAndRendered(); }, 150);
+  setTimeout(() => { ensureAppVisibleAndRendered(); }, 800);
+  setTimeout(() => { ensureAppVisibleAndRendered(); }, 2200);
+  console.log('🚀 Live OTA: Safe Instant Launch (No Intro, Zero Blank Screen) + TV Clean v3.9.16 Active');
 })();

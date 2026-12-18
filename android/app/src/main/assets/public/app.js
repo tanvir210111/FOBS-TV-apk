@@ -893,7 +893,9 @@ function playAppIntroAndSync() {
     loadSeedContent().catch(() => {});
   }
   finishIntroAndShowApp();
-  fetchAppContent(true).catch(() => {});
+  if (typeof syncContentWithBackend === 'function') {
+    syncContentWithBackend({ isBackground: false, force: true }).catch(() => {});
+  }
   return;
 }
 
