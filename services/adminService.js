@@ -223,15 +223,33 @@ function deepMergeSeries(existing, incoming) {
   const merged = { ...existing, ...incoming };
   const targetSeriesId = merged.id || existing.id || incoming.id || '';
 
+  const isMbSeries = /^mb-s-\d+$/.test(String(targetSeriesId || ''));
+  const hasMbStreamUrl = (obj) => {
+    const checkArr = (arr) => Array.isArray(arr) && arr.some(e => /\/api\/moviebox\/stream/i.test(String(e?.streamUrl || e?.url || '')));
+    if (checkArr(obj?.episodes)) return true;
+    return Array.isArray(obj?.seasons) && obj.seasons.some(sea => checkArr(sea?.episodes));
+  };
+  const rejectLegacyBcdn = isMbSeries && (hasMbStreamUrl(existing) || hasMbStreamUrl(incoming));
+  const isBadSeriesEp = (ep, expectedSeasonNum) => {
+    if (isForeignSeriesEpisode(targetSeriesId, ep)) return true;
+    const u = String(ep?.streamUrl || ep?.url || '');
+    if (rejectLegacyBcdn && /bcdnxw\.hakunaymatata\.com/i.test(u)) return true;
+    if (isMbSeries && expectedSeasonNum) {
+      const seM = u.match(/[?&]se=(\d+)/i);
+      if (seM && parseInt(seM[1], 10) !== expectedSeasonNum) return true;
+    }
+    return false;
+  };
+
   const existingSeasons = Array.isArray(existing.seasons) ? existing.seasons : [];
   const incomingSeasons = Array.isArray(incoming.seasons) ? incoming.seasons : [];
 
   const seasonMap = new Map();
 
-  // 1. Index existing seasons (strictly stripping any foreign cross-contaminated episodes)
+  // 1. Index existing seasons (strictly stripping any foreign, legacy bcdnxw, or wrong-season episodes)
   for (const s of existingSeasons) {
     const sNum = parseInt(s.seasonNumber || s.season || 1, 10);
-    const cleanEps = (Array.isArray(s.episodes) ? s.episodes : []).filter(ep => !isForeignSeriesEpisode(targetSeriesId, ep));
+    const cleanEps = (Array.isArray(s.episodes) ? s.episodes : []).filter(ep => !isBadSeriesEp(ep, sNum));
     if (cleanEps.length === 0) continue;
     seasonMap.set(sNum, {
       ...s,
@@ -244,7 +262,7 @@ function deepMergeSeries(existing, incoming) {
   // 2. Merge incoming seasons & individual episodes
   for (const s of incomingSeasons) {
     const sNum = parseInt(s.seasonNumber || s.season || 1, 10);
-    const cleanInEps = (Array.isArray(s.episodes) ? s.episodes : []).filter(ep => !isForeignSeriesEpisode(targetSeriesId, ep));
+    const cleanInEps = (Array.isArray(s.episodes) ? s.episodes : []).filter(ep => !isBadSeriesEp(ep, sNum));
     if (cleanInEps.length === 0) continue;
     if (!seasonMap.has(sNum)) {
       seasonMap.set(sNum, {
@@ -282,11 +300,11 @@ function deepMergeSeries(existing, incoming) {
     }
   }
 
-  // Also harvest any loose flat episodes from incoming or existing (rejecting foreign episodes!)
+  // Also harvest any loose flat episodes from incoming or existing (rejecting foreign/legacy/wrong-season episodes!)
   const looseEps = [...(Array.isArray(existing.episodes) ? existing.episodes : []), ...(Array.isArray(incoming.episodes) ? incoming.episodes : [])];
   for (const lep of looseEps) {
-    if (isForeignSeriesEpisode(targetSeriesId, lep)) continue;
     const sNum = parseInt(lep.seasonNumber || lep.season || 1, 10);
+    if (isBadSeriesEp(lep, sNum)) continue;
     const epNum = parseInt(lep.episode || lep.episodeNumber || lep.number, 10);
     if (epNum) {
       if (!seasonMap.has(sNum)) {
