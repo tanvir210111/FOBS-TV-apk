@@ -7553,6 +7553,16 @@ app.get('/api/admin/moviebox/latest-additions', adminService.authenticate, async
   }
 });
 
+// MovieBox App/Web Home Page Latest Feed
+app.get('/api/admin/moviebox/homepage-feed', adminService.authenticate, async (req, res) => {
+  try {
+    const result = await adminService.getMovieBoxHomePageFeed(req.query);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // MovieBox Recent & Trending Live Feed & Importer
 app.get('/api/admin/moviebox/recent', adminService.authenticate, async (req, res) => {
   try {

@@ -111,7 +111,7 @@ function showApp() {
   const validTabs = [
     'overview', 'movies', 'series', 'livetv', 'reports', 'announcements',
     'running-notices', 'comments', 'users', 'requests', 'importer',
-    'appcontrol', 'latest-mb', 'sub-sync-logs', 'organize', 'curator',
+    'appcontrol', 'latest-mb', 'mb-home-feed', 'sub-sync-logs', 'organize', 'curator',
     'ongoing', 'bangla-subtitle', 'fobs-special',
     'hdhub4u-feed', 'hdhub4u-extractor',
     'rtally-feed', 'surprise-clicks', 'ads-popup'
@@ -276,6 +276,7 @@ function switchAdminTab(tabName) {
     users: { title: 'v3.3.4 Verified Audience', sub: 'Active devices and registered members running FOBS TV v3.3.4' },
     requests: { title: 'User Requests & Pre-Bookings', sub: 'Viewer submitted requests for movies and series' },
     'latest-mb': { title: 'Latest MovieBox Add', sub: 'Real-time monitor of latest titles, new ongoing episodes & new dubbing on MovieBox' },
+    'mb-home-feed': { title: 'MovieBox Home Page Latest Feed', sub: 'Live releases directly from the MovieBox App Home Page (1-Click Import)' },
     'hdhub4u-feed': { title: 'Latest HDHub4u TV Feed', sub: 'Auto-synced Bollywood, Hollywood, South & Web Series from HDHub4u TV (1-Click Import)' },
     'hdhub4u-extractor': { title: 'HDHub4u TV Link Extractor', sub: 'Paste any hdplay4u.tv movie/series link or IMDb ID for instant 1-Click Import' },
     'rtally-feed': { title: 'Rtally Latest Feed', sub: 'Auto-renewing HubCloud / VCloud movies & series from rtally.site (1-Click Import)' },
@@ -303,6 +304,9 @@ function switchAdminTab(tabName) {
       break;
     case 'latest-mb':
       loadLatestMovieBoxAdd();
+      break;
+    case 'mb-home-feed':
+      loadMovieBoxHomeFeed();
       break;
     case 'hdhub4u-feed':
       loadHdhub4uFeed();
@@ -9304,5 +9308,143 @@ window.loadAdsPopupTab = loadAdsPopupTab;
 window.saveAdsPopupConfig = saveAdsPopupConfig;
 window.useDefaultAdsterraLink = useDefaultAdsterraLink;
 window.toggleAdsPopupUserDropdown = toggleAdsPopupUserDropdown;
+
+// =========================================================================
+// MOVIEBOX HOME PAGE LATEST FEED
+// =========================================================================
+let _mbHomeFeedItems = [];
+let _mbHomeFeedSections = [];
+let _mbHomeSelectedSection = 'all';
+
+async function loadMovieBoxHomeFeed(force = false) {
+  const grid = document.getElementById('mb-home-feed-grid');
+  const pillsWrap = document.getElementById('mb-home-section-pills');
+  if (!grid) return;
+
+  grid.innerHTML = `
+    <div style="grid-column: 1/-1; text-align: center; padding: 60px 20px;">
+      <i class="fa-solid fa-spinner fa-spin" style="font-size: 30px; color: #f59e0b; margin-bottom: 12px;"></i>
+      <div style="font-size: 15px; font-weight: 600; color: #fff;">Loading MovieBox App Home Page live releases...</div>
+      <div style="font-size: 12.5px; color: #94a3b8; margin-top: 4px;">Fetching trending &amp; newly released movies and series directly from MovieBox Home</div>
+    </div>
+  `;
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/moviebox/homepage-feed${force ? '?refresh=true' : ''}`);
+    const data = await res.json();
+    if (!data || !data.success) {
+      grid.innerHTML = `<div style="grid-column: 1/-1; text-align: center; padding: 40px; color: #ef4444;">Failed to load MovieBox Home Page feed: ${escapeHtml(data?.error || 'Unknown error')}</div>`;
+      return;
+    }
+
+    _mbHomeFeedItems = Array.isArray(data.items) ? data.items : [];
+    _mbHomeFeedSections = Array.isArray(data.sections) ? data.sections : [];
+    _mbHomeSelectedSection = 'all';
+
+    const badge = document.getElementById('badge-mb-home-feed-count');
+    if (badge && data.counts) badge.innerText = `${data.counts.unimported || _mbHomeFeedItems.length}`;
+
+    if (pillsWrap) {
+      const allBtn = `<button type="button" class="latest-audio-tab active" onclick="selectMbHomeSection('all', this)">All Home (${_mbHomeFeedItems.length})</button>`;
+      const secBtns = _mbHomeFeedSections.map(s =>
+        `<button type="button" class="latest-audio-tab" onclick="selectMbHomeSection(${JSON.stringify(s.title).replace(/"/g, '&quot;')}, this)">${escapeHtml(s.title)} (${s.count})</button>`
+      ).join('');
+      pillsWrap.innerHTML = allBtn + secBtns;
+    }
+
+    applyMbHomeFeedFilters();
+  } catch (err) {
+    grid.innerHTML = `<div style="grid-column: 1/-1; text-align: center; padding: 40px; color: #ef4444;">Network error: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+function selectMbHomeSection(sec, btn) {
+  _mbHomeSelectedSection = sec || 'all';
+  document.querySelectorAll('#mb-home-section-pills .latest-audio-tab').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  applyMbHomeFeedFilters();
+}
+
+function applyMbHomeFeedFilters() {
+  const grid = document.getElementById('mb-home-feed-grid');
+  if (!grid) return;
+
+  const type = document.getElementById('mb-home-filter-type')?.value || 'all';
+  const status = document.getElementById('mb-home-filter-status')?.value || 'all';
+  const search = (document.getElementById('mb-home-filter-search')?.value || '').trim().toLowerCase();
+
+  let list = _mbHomeFeedItems.slice();
+  if (_mbHomeSelectedSection && _mbHomeSelectedSection !== 'all') {
+    list = list.filter(it => it.sectionTitle === _mbHomeSelectedSection);
+  }
+  if (type !== 'all') {
+    list = list.filter(it => it.type === type);
+  }
+  if (status === 'unimported') {
+    list = list.filter(it => !it.alreadyImported);
+  } else if (status === 'imported') {
+    list = list.filter(it => it.alreadyImported);
+  }
+  if (search) {
+    list = list.filter(it =>
+      (it.title || '').toLowerCase().includes(search) ||
+      (it.sectionTitle || '').toLowerCase().includes(search) ||
+      (it.countryName || '').toLowerCase().includes(search)
+    );
+  }
+
+  if (list.length === 0) {
+    grid.innerHTML = `<div style="grid-column: 1/-1; text-align: center; padding: 50px; color: #94a3b8;">No matching titles on MovieBox Home Page.</div>`;
+    return;
+  }
+
+  grid.innerHTML = list.map(it => {
+    const actionBtn = it.alreadyImported
+      ? `<button type="button" class="btn-secondary importer-card-btn" onclick="event.stopPropagation(); openExistingItemInStudio('${escapeHtml(it.fobsId || '')}', '${escapeHtml(it.type || 'movie')}')"><i class="fa-solid fa-check"></i> In FOBS TV</button>`
+      : `<button type="button" class="btn-primary glow importer-card-btn" onclick="event.stopPropagation(); openMbHomeImportModalById('${escapeHtml(it.id)}')"><i class="fa-solid fa-wand-magic-sparkles"></i> 1-Click Import</button>`;
+
+    return `
+      <div class="importer-card" onclick="openMbHomeImportModalById('${escapeHtml(it.id)}')" style="cursor: pointer; position: relative;">
+        <div class="importer-card-poster-wrap">
+          <img src="${getOptimizedImageUrl(it.poster)}" loading="lazy" decoding="async" onerror="this.src='assets/fobs_logo.png'" alt="${escapeHtml(it.title)}">
+          <span class="latest-badge-tag" style="background: rgba(245, 158, 11, 0.92); color: #0f172a; font-weight: 800;">
+            ${escapeHtml(it.sectionTitle || 'Home')}
+          </span>
+          <span class="latest-audio-pill-tag" style="color: ${it.type === 'series' ? '#c084fc' : '#38bdf8'};">
+            ${it.type === 'series' ? 'Series' : 'Movie'}
+          </span>
+        </div>
+        <div class="importer-card-info">
+          <div class="importer-card-title" title="${escapeHtml(it.title)}">${escapeHtml(it.title)}</div>
+          <div class="importer-card-sub" style="display:flex; justify-content:space-between; align-items:center; font-size:11.5px;">
+            <span>⭐ ${escapeHtml(it.rating || '7.8')}</span>
+            <span>${escapeHtml(it.countryName || it.genre || '')}</span>
+            <span>${escapeHtml(it.year || '2026')}</span>
+          </div>
+          <div style="margin-top: 8px;">
+            ${actionBtn}
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function openMbHomeImportModalById(id) {
+  const it = _mbHomeFeedItems.find(x => String(x.id) === String(id));
+  if (!it) return;
+  if (it.alreadyImported && it.fobsId) {
+    openExistingItemInStudio(it.fobsId, it.type);
+    return;
+  }
+  state.lastMovieBoxItems = _mbHomeFeedItems;
+  openImportModal(it);
+}
+
+window.loadMovieBoxHomeFeed = loadMovieBoxHomeFeed;
+window.selectMbHomeSection = selectMbHomeSection;
+window.applyMbHomeFeedFilters = applyMbHomeFeedFilters;
+window.openMbHomeImportModalById = openMbHomeImportModalById;
+
 
 

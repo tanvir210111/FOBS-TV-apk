@@ -128,6 +128,11 @@
           <span>MovieBox Latest Feed</span>
           <span id="badge-latest-mb-count" class="badge-pill live" style="margin-left:auto; display:none;">New</span>
         </a>
+        <a href="#mb-home-feed" class="nav-item highlight-cyan" data-tab="mb-home-feed">
+          <i class="fa-solid fa-house-signal" style="color: #f59e0b;"></i>
+          <span>MovieBox Home Page Latest Feed</span>
+          <span id="badge-mb-home-feed-count" class="badge-pill live" style="margin-left:auto; background: rgba(245, 158, 11, 0.22); color: #fbbf24;">HOME</span>
+        </a>
         <a href="#sub-sync-logs" class="nav-item" data-tab="sub-sync-logs">
           <i class="fa-solid fa-sliders" style="color: #00f2fe;"></i>
           <span>Auto &amp; Manual Sync</span>
@@ -1846,6 +1851,52 @@
         <!-- LATEST MEDIA GRID -->
         <div class="importer-grid" id="latest-mb-grid" style="margin-top: 18px;">
           <!-- Rendered via JS -->
+        </div>
+      </section>
+
+      <!-- TAB: MOVIEBOX HOME PAGE LATEST FEED -->
+      <section id="tab-mb-home-feed" class="tab-content">
+        <div class="section-top-bar glass">
+          <div class="section-desc">
+            <h3><i class="fa-solid fa-house-signal" style="color: #f59e0b;"></i> MovieBox Home Page Latest Feed</h3>
+            <p>MovieBox অ্যাপের হোম পেজে যে নতুন মুভি ও সিরিজ রিলিজ/অ্যাড হচ্ছে সেগুলো সরাসরি এখানে দেখুন এবং ১-ক্লিকে ইমপোর্ট করুন।</p>
+          </div>
+          <div style="display:flex; align-items:center; gap:10px;">
+            <button class="btn-primary glow" onclick="loadMovieBoxHomeFeed(true)">
+              <i class="fa-solid fa-rotate"></i> Refresh Home Page
+            </button>
+          </div>
+        </div>
+
+        <div id="mb-home-section-pills" style="display:flex; flex-wrap:wrap; gap:8px; margin-top:14px;"></div>
+
+        <div class="importer-filter-panel glass" style="margin-top: 14px;">
+          <div class="importer-filter-grid" style="grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));">
+            <div class="importer-filter-col">
+              <label><i class="fa-solid fa-clapperboard"></i> Type</label>
+              <select id="mb-home-filter-type" class="custom-select" onchange="applyMbHomeFeedFilters()">
+                <option value="all">All (Movies &amp; Series)</option>
+                <option value="movie">Movies Only</option>
+                <option value="series">Web Series Only</option>
+              </select>
+            </div>
+            <div class="importer-filter-col">
+              <label><i class="fa-solid fa-circle-check"></i> Status</label>
+              <select id="mb-home-filter-status" class="custom-select" onchange="applyMbHomeFeedFilters()">
+                <option value="all">All Titles</option>
+                <option value="unimported">Not Imported Yet</option>
+                <option value="imported">Already In FOBS TV</option>
+              </select>
+            </div>
+            <div class="importer-filter-col" style="grid-column: span 2;">
+              <label><i class="fa-solid fa-magnifying-glass"></i> Search Home Page</label>
+              <input type="text" id="mb-home-filter-search" class="custom-select" placeholder="Filter by title, country, or section..." oninput="applyMbHomeFeedFilters()">
+            </div>
+          </div>
+        </div>
+
+        <div class="importer-grid" id="mb-home-feed-grid" style="margin-top: 16px;">
+          <div style="grid-column: 1/-1; text-align: center; padding: 50px; color: #94a3b8;">Click MovieBox Home Page Latest Feed to load live homepage releases...</div>
         </div>
       </section>
 

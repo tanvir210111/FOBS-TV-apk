@@ -7600,6 +7600,92 @@ class AdminService {
     }
   }
 
+  /**
+   * Live MovieBox App/Web Home Page Latest Feed (direct operatingList sections)
+   */
+  async getMovieBoxHomePageFeed(query = {}) {
+    const forceRefresh = query.refresh === 'true' || query.refresh === '1';
+    const now = Date.now();
+    if (!forceRefresh && this._mbHomeFeedCache && (now - this._mbHomeFeedCache.ts) < 120000) {
+      return this._mbHomeFeedCache.data;
+    }
+
+    const rawSections = await movieboxService.getHomepage();
+    const content = readContent();
+    const movieMap = new Map();
+    const seriesMap = new Map();
+    for (const m of (content.movies || [])) {
+      if (m?.id) movieMap.set(String(m.id), m);
+      if (m?.subjectId) movieMap.set(String(m.subjectId), m);
+    }
+    for (const s of (content.series || [])) {
+      if (s?.id) seriesMap.set(String(s.id), s);
+      if (s?.subjectId) seriesMap.set(String(s.subjectId), s);
+    }
+
+    const sections = [];
+    const flatItems = [];
+    const seenIds = new Set();
+
+    for (const sec of (rawSections || [])) {
+      const secTitle = String(sec.title || 'Home').trim();
+      const secItems = [];
+      for (const it of (sec.items || [])) {
+        const sid = String(it.subjectId || it.id || '').trim();
+        if (!sid) continue;
+        const isSer = it.type === 'series' || it.subjectType === 2;
+        const fobsMatch = isSer
+          ? (seriesMap.get(`mb-s-${sid}`) || seriesMap.get(sid))
+          : (movieMap.get(`mb-m-${sid}`) || movieMap.get(sid));
+
+        const formatted = {
+          id: sid,
+          subjectId: sid,
+          title: it.title || 'Untitled',
+          type: isSer ? 'series' : 'movie',
+          subjectType: isSer ? 2 : 1,
+          year: it.year || (it.releaseDate ? String(it.releaseDate).slice(0, 4) : '2026'),
+          releaseDate: it.releaseDate || '',
+          rating: String(it.rating || '7.8'),
+          countryName: it.countryName || '',
+          genre: it.genre || '',
+          poster: it.poster || (it.cover?.url || ''),
+          detailPath: it.detailPath || '',
+          corner: it.corner || '',
+          dubs: Array.isArray(it.dubs) ? it.dubs : [],
+          sectionTitle: secTitle,
+          alreadyImported: Boolean(fobsMatch),
+          fobsId: fobsMatch ? fobsMatch.id : '',
+          fobsEpisodesCount: fobsMatch && isSer ? (fobsMatch.episodesCount || fobsMatch.totalEpisodes || (fobsMatch.episodes?.length || 0)) : 0
+        };
+        secItems.push(formatted);
+        if (!seenIds.has(sid)) {
+          seenIds.add(sid);
+          flatItems.push(formatted);
+        }
+      }
+      if (secItems.length > 0) {
+        sections.push({ title: secTitle, count: secItems.length });
+      }
+    }
+
+    const importedCount = flatItems.filter(x => x.alreadyImported).length;
+    const payload = {
+      success: true,
+      sections,
+      items: flatItems,
+      counts: {
+        all: flatItems.length,
+        movies: flatItems.filter(x => x.type === 'movie').length,
+        series: flatItems.filter(x => x.type === 'series').length,
+        imported: importedCount,
+        unimported: flatItems.length - importedCount
+      }
+    };
+    this._mbHomeFeedCache = { ts: now, data: payload };
+    return payload;
+  }
+
 }
 
 module.exports = new AdminService();
