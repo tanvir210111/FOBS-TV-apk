@@ -7719,7 +7719,7 @@ class AdminService {
     const seenSecTitles = new Set();
     try {
       const https = require('https');
-      const agent = new https.Agent({ keepAlive: true, rejectUnauthorized: false });
+      const agent = new https.Agent({ keepAlive: true, rejectUnauthorized: false, family: 4 });
       for (const host of ['https://h5.aoneroom.com', 'https://moviebox.ng']) {
         try {
           const resp = await axios.get(`${host}/wefeed-h5-bff/web/home`, {
@@ -7729,7 +7729,8 @@ class AdminService {
               'x-client-info': JSON.stringify({ timezone: 'Asia/Dhaka' })
             },
             httpsAgent: agent,
-            timeout: 7000
+            family: 4,
+            timeout: 12000
           });
           const opList = resp.data?.data?.operatingList || [];
           for (const g of opList) {
