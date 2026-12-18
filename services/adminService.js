@@ -7714,72 +7714,84 @@ class AdminService {
       return this._mbHomeFeedCache.data;
     }
 
-    // Fetch exact live Bangladesh/Dhaka MovieBox App Home Page (Home Banner + Trending Movies + Trending Drama + Recently Added)
+    // Fetch BOTH Bangladesh Home Page (BD Banner, Trending Now, Bollywood, South, Bangla)
+    // AND Global/English Home Page (Home Banner: Avengers Doomsday, Dune Part Three, Trending Movies, Recently Added) in parallel!
     const rawSections = [];
     const seenSecTitles = new Set();
     try {
       const https = require('https');
-      const agent = new https.Agent({ keepAlive: true, rejectUnauthorized: false, family: 4 });
-      for (const host of ['https://h5.aoneroom.com', 'https://moviebox.ng']) {
+      const agentV4 = new https.Agent({ keepAlive: true, rejectUnauthorized: false, family: 4 });
+      const agentDefault = new https.Agent({ keepAlive: true, rejectUnauthorized: false });
+      const fetchHomeOp = async (headers, httpsAgent, extra = {}) => {
         try {
-          const resp = await axios.get(`${host}/wefeed-h5-bff/web/home`, {
-            headers: {
-              'User-Agent': 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Chrome/125.0.0.0 Mobile Safari/537.36',
-              'Accept': 'application/json',
-              'Accept-Language': 'en-BD,en-US;q=0.9,bn-BD;q=0.8',
-              'X-Forwarded-For': '103.106.238.12',
-              'X-Real-IP': '103.106.238.12',
-              'CF-IPCountry': 'BD',
-              'X-Country-Code': 'BD',
-              'x-client-info': JSON.stringify({ timezone: 'Asia/Dhaka' })
-            },
-            httpsAgent: agent,
-            family: 4,
-            timeout: 12000
+          const resp = await axios.get('https://h5.aoneroom.com/wefeed-h5-bff/web/home', {
+            headers,
+            httpsAgent,
+            timeout: 8000,
+            ...extra
           });
-          const opList = resp.data?.data?.operatingList || [];
-          for (const g of opList) {
-            const rawTitle = String(g.title || (g.type === 'BANNER' ? 'Home Banner' : '')).trim();
-            if (!rawTitle || /update required|join us|update now|hot short tv|short tv|nollywood|africa|songs|football live|categories/i.test(rawTitle)) continue;
-            const srcArr = (Array.isArray(g.subjects) && g.subjects.length > 0)
-              ? g.subjects
-              : (Array.isArray(g.banner?.items) ? g.banner.items : []);
-            if (srcArr.length === 0) continue;
+          return resp.data?.data?.operatingList || [];
+        } catch (_) { return []; }
+      };
 
-            const parsedItems = srcArr.map(rawIt => {
-              const it = (rawIt && rawIt.subject && typeof rawIt.subject === 'object') ? { ...rawIt.subject, image: rawIt.image || rawIt.subject.cover } : rawIt;
-              if (!it) return null;
-              const sid = String(it.subjectId || rawIt?.subjectId || it.id || '').trim();
-              if (!sid || sid === '0') return null;
-              const isSeries = it.subjectType === 2;
-              const poster = it.cover?.url || it.image?.url || rawIt?.image?.url || '';
-              const title = String(it.title || rawIt?.title || '').trim();
-              if (!title) return null;
-              return {
-                id: sid,
-                subjectId: sid,
-                title,
-                type: isSeries ? 'series' : 'movie',
-                subjectType: isSeries ? 2 : 1,
-                releaseDate: it.releaseDate || '',
-                countryName: it.countryName || '',
-                genre: it.genre || '',
-                year: it.releaseDate ? String(it.releaseDate).slice(0, 4) : '2026',
-                rating: String(it.imdbRatingValue || '7.8'),
-                poster,
-                detailPath: it.detailPath || rawIt?.detailPath || '',
-                corner: it.corner || '',
-                dubs: Array.isArray(it.dubs) ? it.dubs : []
-              };
-            }).filter(Boolean);
+      const [bdOp, globalOp] = await Promise.all([
+        fetchHomeOp({
+          'User-Agent': 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Chrome/125.0.0.0 Mobile Safari/537.36',
+          'Accept': 'application/json',
+          'Accept-Language': 'en-BD,en-US;q=0.9,bn-BD;q=0.8',
+          'X-Forwarded-For': '103.106.238.12',
+          'X-Real-IP': '103.106.238.12',
+          'CF-IPCountry': 'BD',
+          'X-Country-Code': 'BD',
+          'x-client-info': JSON.stringify({ timezone: 'Asia/Dhaka' })
+        }, agentV4, { family: 4 }),
+        fetchHomeOp({
+          'User-Agent': 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Chrome/125.0.0.0 Mobile Safari/537.36',
+          'Accept': 'application/json',
+          'x-client-info': JSON.stringify({ timezone: 'Asia/Dhaka' })
+        }, agentDefault)
+      ]);
 
-            if (parsedItems.length > 0 && !seenSecTitles.has(rawTitle.toLowerCase())) {
-              seenSecTitles.add(rawTitle.toLowerCase());
-              rawSections.push({ title: rawTitle, items: parsedItems });
-            }
-          }
-          if (rawSections.length > 0) break;
-        } catch (_) {}
+      const combinedOp = [...globalOp, ...bdOp];
+      for (const g of combinedOp) {
+        const rawTitle = String(g.title || (g.type === 'BANNER' ? 'Home Banner' : '')).trim();
+        if (!rawTitle || /update required|join us|update now|hot short tv|short tv|nollywood|africa|songs|football live|categories/i.test(rawTitle)) continue;
+        const srcArr = (Array.isArray(g.subjects) && g.subjects.length > 0)
+          ? g.subjects
+          : (Array.isArray(g.banner?.items) ? g.banner.items : []);
+        if (srcArr.length === 0) continue;
+
+        const parsedItems = srcArr.map(rawIt => {
+          const it = (rawIt && rawIt.subject && typeof rawIt.subject === 'object') ? { ...rawIt.subject, image: rawIt.image || rawIt.subject.cover } : rawIt;
+          if (!it) return null;
+          const sid = String(it.subjectId || rawIt?.subjectId || it.id || '').trim();
+          if (!sid || sid === '0') return null;
+          const isSeries = it.subjectType === 2;
+          const poster = it.cover?.url || it.image?.url || rawIt?.image?.url || '';
+          const title = String(it.title || rawIt?.title || '').trim();
+          if (!title) return null;
+          return {
+            id: sid,
+            subjectId: sid,
+            title,
+            type: isSeries ? 'series' : 'movie',
+            subjectType: isSeries ? 2 : 1,
+            releaseDate: it.releaseDate || '',
+            countryName: it.countryName || '',
+            genre: it.genre || '',
+            year: it.releaseDate ? String(it.releaseDate).slice(0, 4) : '2026',
+            rating: String(it.imdbRatingValue || '7.8'),
+            poster,
+            detailPath: it.detailPath || rawIt?.detailPath || '',
+            corner: it.corner || '',
+            dubs: Array.isArray(it.dubs) ? it.dubs : []
+          };
+        }).filter(Boolean);
+
+        if (parsedItems.length > 0 && !seenSecTitles.has(rawTitle.toLowerCase())) {
+          seenSecTitles.add(rawTitle.toLowerCase());
+          rawSections.push({ title: rawTitle, items: parsedItems });
+        }
       }
     } catch (_) {}
 
