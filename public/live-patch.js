@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.21 - Coming Soon Custom Left/Right Badges + Info 2nd-Click Fix + Watch History Covers
+// FOBS TV Live OTA Patch v3.9.22 - Watch History Live Cover Photo Fix + Coming Soon Custom Badges + Info 2nd-Click Fix
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.21';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.22';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -1539,7 +1539,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.21';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.22';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -3094,13 +3094,36 @@
               window.renderMeWatchHistorySlider();
             }
           } else {
+            const resolveHistImg = (h) => {
+              let raw = h.poster || h.cover || h.backdrop || h.thumbnail || h.image || '';
+              if (!raw || raw.includes('fobs_logo.png')) {
+                try {
+                  const id = String(h.id || h.mediaId || '').trim();
+                  const tKey = String(h.title || '').trim().toLowerCase();
+                  const c = window.appState && window.appState.content;
+                  if (c) {
+                    const all = [...(c.movies || []), ...(c.series || [])];
+                    const hit = all.find(x => x && (
+                      (id && (String(x.id) === id || String(x.subjectId) === id)) ||
+                      (tKey && String(x.title || '').trim().toLowerCase() === tKey)
+                    ));
+                    if (hit && (hit.poster || hit.cover || hit.backdrop)) {
+                      raw = hit.poster || hit.cover || hit.backdrop;
+                    }
+                  }
+                } catch (_) {}
+              }
+              if (!raw) return 'assets/fobs_logo.png';
+              return typeof window.getOptimizedPoster === 'function' ? window.getOptimizedPoster(raw, 'w342') : raw;
+            };
             slider.innerHTML = effectiveHist.slice(0, 12).map(h => {
               const pct = h.duration ? Math.min(100, Math.round((h.currentTime / h.duration) * 100)) : 12;
               const safeTitle = String(h.title || 'Untitled Video').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+              const thumbUrl = resolveHistImg(h);
               return `
                 <div class="mb-h-card" onclick="resumeHistoryPlayback('${h.id || h.mediaId}', '${h.type || 'movie'}', ${h.currentTime || 0}, ${h.episodeIndex || 0})">
-                  <div class="mb-h-thumb-wrap">
-                    <img src="${h.poster || h.cover || 'assets/fobs_logo.png'}" class="mb-h-thumb" alt="${safeTitle}" loading="lazy">
+                  <div class="mb-h-thumb-wrap" style="background:#171b26;">
+                    <img src="${thumbUrl}" class="mb-h-thumb" style="width:100%;height:100%;object-fit:cover;display:block;opacity:1;visibility:visible;" alt="${safeTitle}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='assets/fobs_logo.png';">
                     <div class="mb-h-play-badge"><i class="fa-solid fa-play"></i></div>
                     <div class="mb-h-progress-bar">
                       <div class="mb-h-progress-fill" style="width: ${pct}%;"></div>
@@ -9597,10 +9620,14 @@
     let raw = h.poster || h.cover || h.backdrop || h.image || '';
     try {
       const id = String(h.id || h.mediaId || '').trim();
+      const tKey = String(h.title || '').trim().toLowerCase();
       const c = window.appState?.content;
-      if (id && c) {
-        const hit = (c.movies || []).find(x => x && (String(x.id) === id || String(x.subjectId) === id))
-          || (c.series || []).find(x => x && (String(x.id) === id || String(x.subjectId) === id));
+      if (c) {
+        const all = [...(c.movies || []), ...(c.series || [])];
+        const hit = all.find(x => x && (
+          (id && (String(x.id) === id || String(x.subjectId) === id)) ||
+          (tKey && String(x.title || '').trim().toLowerCase() === tKey)
+        ));
         if (hit && (hit.poster || hit.cover || hit.backdrop)) {
           raw = hit.poster || hit.cover || hit.backdrop;
         }
