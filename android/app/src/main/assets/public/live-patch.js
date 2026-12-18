@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.24 - Instant Admin-Add Sync + Watch History Portrait Cover Fix + Coming Soon Badges
+// FOBS TV Live OTA Patch v3.9.25 - Instant Post-Video Ads Pop Up (7m) + Instant Admin Sync + Watch History Covers
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.24';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.25';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -1539,7 +1539,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.24';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.25';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -8881,11 +8881,30 @@
   window.fobsEvaluateAdsPopup = evaluateAndShowAdsPopup;
   window.fobsFetchAdsPopup = fetchAdsPopupConfig;
 
+  // Trigger popup IMMEDIATELY upon closing video player if cooldown (7m) has elapsed!
+  function hookClosePlayerForAdsPopup() {
+    if (typeof window.closePlayer === 'function' && !window.closePlayer._fobsAdsCloseHook3925) {
+      const origClosePlayer = window.closePlayer;
+      const wrappedClosePlayer = function () {
+        const res = origClosePlayer.apply(this, arguments);
+        setTimeout(() => {
+          try { evaluateAndShowAdsPopup(); } catch (_) {}
+        }, 250);
+        return res;
+      };
+      wrappedClosePlayer._fobsAdsCloseHook3925 = true;
+      window.closePlayer = wrappedClosePlayer;
+    }
+  }
+  hookClosePlayerForAdsPopup();
+  setTimeout(hookClosePlayerForAdsPopup, 800);
+  setTimeout(hookClosePlayerForAdsPopup, 2500);
+
   installBackGuard();
   setTimeout(installBackGuard, 1200);
   setTimeout(fetchAdsPopupConfig, 1400);
   setTimeout(evaluateAndShowAdsPopup, 3200);
-  // Check 20-minute boundary every 15s + re-fetch latest admin config every 5 minutes
+  // Check 7-minute boundary every 15s + re-fetch latest admin config every 5 minutes
   setInterval(evaluateAndShowAdsPopup, 15000);
   setInterval(fetchAdsPopupConfig, 5 * 60 * 1000);
   let _wasHiddenForExternal = false;
