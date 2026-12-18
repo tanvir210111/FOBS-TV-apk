@@ -7726,6 +7726,11 @@ class AdminService {
             headers: {
               'User-Agent': 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Chrome/125.0.0.0 Mobile Safari/537.36',
               'Accept': 'application/json',
+              'Accept-Language': 'en-BD,en-US;q=0.9,bn-BD;q=0.8',
+              'X-Forwarded-For': '103.106.238.12',
+              'X-Real-IP': '103.106.238.12',
+              'CF-IPCountry': 'BD',
+              'X-Country-Code': 'BD',
               'x-client-info': JSON.stringify({ timezone: 'Asia/Dhaka' })
             },
             httpsAgent: agent,
