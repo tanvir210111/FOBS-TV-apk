@@ -1832,20 +1832,26 @@ app.get('/api/content', async (req, res) => {
       if (!item || typeof item !== 'object') return item;
       const isSeriesItem = item.type === 'series' || Array.isArray(item.seasons) || Array.isArray(item.episodes);
       if (!isSeriesItem) {
-        const { subtitles, captions, cast, credits, raw, ...rest } = item;
+        const { subtitles, captions, cast, credits, raw, servers, ...rest } = item;
+        if (rest.description && rest.description.length > 180) rest.description = rest.description.slice(0, 180) + '…';
+        if (rest.overview && rest.overview.length > 180) rest.overview = rest.overview.slice(0, 180) + '…';
         return rest;
       }
-      const { episodes, subtitles, captions, cast, credits, raw, ...rest } = item;
+      const { episodes, subtitles, captions, cast, credits, raw, servers, ...rest } = item;
+      if (rest.description && rest.description.length > 180) rest.description = rest.description.slice(0, 180) + '…';
+      if (rest.overview && rest.overview.length > 180) rest.overview = rest.overview.slice(0, 180) + '…';
       const liteSeasons = Array.isArray(item.seasons)
-        ? item.seasons.map(sea => {
-          const { episodes: _se, ...sRest } = sea || {};
-          return { ...sRest, episodesCount: sea?.episodesCount || (Array.isArray(sea?.episodes) ? sea.episodes.length : 0) };
-        })
+        ? item.seasons.map(sea => ({
+          seasonNumber: sea?.seasonNumber || sea?.season || 1,
+          title: sea?.title || sea?.name || `Season ${sea?.seasonNumber || 1}`,
+          episodesCount: sea?.episodesCount || (Array.isArray(sea?.episodes) ? sea.episodes.length : 0)
+        }))
         : [];
       return {
         ...rest,
         _isLite: true,
         seasons: liteSeasons,
+        seasonsCount: liteSeasons.length || item.seasonsCount || 1,
         totalEpisodes: item.totalEpisodes || item.episodesCount || (Array.isArray(item.episodes) ? item.episodes.length : 0)
       };
     };

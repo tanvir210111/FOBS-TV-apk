@@ -1745,7 +1745,7 @@ async function syncContentWithBackend({ force = false, isBackground = false, isI
   }
 
   try {
-    const data = await fetchApiWithRetry(`/api/content?_t=${Date.now()}`, {}, {
+    const data = await fetchApiWithRetry(`/api/content?lite=1&_t=${Date.now()}`, {}, {
       timeout: 45000,
       maxRetries: 2,
       delay: 3000
