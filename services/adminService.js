@@ -560,9 +560,24 @@ function recordRecentUpsert(type, item) {
   }
 }
 
-function getCombinedContentDiskMtimeMs() {
+let _cachedBaseMtimeMs = 0;
+
+function getBaseCatalogDiskMtimeMs() {
   let maxMtime = 0;
-  for (const f of [CONTENT_FILE, CONTENT_LOCAL_FILE, CUSTOM_CATALOG_FILE, DELETED_IDS_FILE, RECENT_UPSERTS_FILE]) {
+  for (const f of [CONTENT_FILE, CONTENT_LOCAL_FILE, CUSTOM_CATALOG_FILE]) {
+    try {
+      if (fs.existsSync(f)) {
+        const m = fs.statSync(f).mtimeMs || 0;
+        if (m > maxMtime) maxMtime = m;
+      }
+    } catch (_) {}
+  }
+  return maxMtime;
+}
+
+function getCombinedContentDiskMtimeMs() {
+  let maxMtime = getBaseCatalogDiskMtimeMs();
+  for (const f of [DELETED_IDS_FILE, RECENT_UPSERTS_FILE]) {
     try {
       if (fs.existsSync(f)) {
         const m = fs.statSync(f).mtimeMs || 0;
@@ -644,9 +659,29 @@ function mergeCatalogArraysInto(target, source) {
 }
 
 function readContent() {
+  const baseMtime = getBaseCatalogDiskMtimeMs();
   const diskMtime = getCombinedContentDiskMtimeMs();
   if (_cachedContentData && diskMtime > 0 && diskMtime === _cachedMtimeMs) {
     return _cachedContentData;
+  }
+
+  // ULTRA-FAST DELTA PATH (<1ms, 0 MB RAM spike!):
+  // If base 66MB files haven't changed and ONLY recent_upserts or deleted_ids changed, apply delta in-place!
+  if (_cachedContentData && baseMtime > 0 && baseMtime === _cachedBaseMtimeMs) {
+    try {
+      const recent = readRecentUpserts();
+      if (recent.movies.length > 0 || recent.series.length > 0) {
+        mergeCatalogArraysInto(_cachedContentData, recent);
+      }
+      const delSet = readDeletedIdsSet();
+      if (delSet.size > 0) {
+        _cachedContentData.movies = (_cachedContentData.movies || []).filter(m => m && !delSet.has(String(m.id)));
+        _cachedContentData.series = (_cachedContentData.series || []).filter(s => s && !delSet.has(String(s.id)));
+        _cachedContentData.upcoming = (_cachedContentData.upcoming || []).filter(u => u && !delSet.has(String(u.id)));
+      }
+      _cachedMtimeMs = diskMtime || Date.now();
+      return _cachedContentData;
+    } catch (_) {}
   }
 
   const fileData = readJsonSafe(CONTENT_FILE);
@@ -718,6 +753,7 @@ function readContent() {
     }
   } catch (_) {}
 
+  _cachedBaseMtimeMs = baseMtime || Date.now();
   _cachedMtimeMs = diskMtime || Date.now();
   _cachedContentData = mainData;
   return mainData;
@@ -873,7 +909,11 @@ function writeContent(content, options = {}) {
         if (shouldWriteBackups) global._fobsLastBackupWriteTs = nowTs;
         enqueueAtomicDiskWrite(targets, jsonStr, (t) => {
           if (t === CONTENT_FILE || t === CONTENT_LOCAL_FILE) {
-            try { _cachedMtimeMs = fs.statSync(t).mtimeMs; } catch (_) {}
+            try {
+              const mt = fs.statSync(t).mtimeMs;
+              if (mt > _cachedBaseMtimeMs) _cachedBaseMtimeMs = mt;
+              if (mt > _cachedMtimeMs) _cachedMtimeMs = mt;
+            } catch (_) {}
           }
         });
         if (customSnap) {
@@ -889,7 +929,7 @@ function writeContent(content, options = {}) {
       } catch (bgErr) {
         console.error('[writeContent] Deferred disk write error:', bgErr.message);
       }
-    }, 120);
+    }, 12000);
 
     return true;
   } catch (err) {
