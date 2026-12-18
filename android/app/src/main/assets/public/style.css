@@ -6864,7 +6864,7 @@ body.is-fullscreen .ls-bottom-bar {
 }
 
 .mb-h-card {
-  width: 120px;
+  width: 104px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -6875,16 +6875,19 @@ body.is-fullscreen .ls-bottom-bar {
 .mb-h-thumb-wrap {
   position: relative;
   width: 100%;
-  height: 68px;
-  border-radius: 8px;
+  height: 148px;
+  border-radius: 10px;
   overflow: hidden;
   background: #1e2230;
 }
 
+.mb-h-thumb,
 .mb-h-thumb-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  object-position: center top !important;
+  display: block !important;
 }
 
 .mb-h-tag-badge {

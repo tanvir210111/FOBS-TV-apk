@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.22 - Watch History Live Cover Photo Fix + Coming Soon Custom Badges + Info 2nd-Click Fix
+// FOBS TV Live OTA Patch v3.9.23 - Watch History Portrait Cover Photo CSS Fix + Coming Soon Custom Badges + Info 2nd-Click Fix
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.22';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.23';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -1539,7 +1539,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.22';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.23';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -9454,6 +9454,28 @@
       }
       #runningNoticeBar {
         contain: layout style !important;
+      }
+      /* Fix Watch History slider thumbnails (class .mb-h-thumb was missing width/height/object-fit in style.css!) */
+      html:not(.fobs-tv-mode) .mb-h-card {
+        width: 104px !important;
+        flex: 0 0 104px !important;
+      }
+      html:not(.fobs-tv-mode) .mb-h-thumb-wrap {
+        width: 100% !important;
+        height: 148px !important;
+        border-radius: 10px !important;
+        overflow: hidden !important;
+        background: #171b26 !important;
+      }
+      .mb-h-thumb,
+      .mb-h-thumb-img {
+        width: 100% !important;
+        height: 100% !important;
+        object-fit: cover !important;
+        object-position: center top !important;
+        display: block !important;
+        opacity: 1 !important;
+        visibility: visible !important;
       }
       .hero-slider-track,
       .hero-slide {
