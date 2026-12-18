@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.14 - Exact Ongoing Manual Order + Android TV Crash/OOM Fix + Admin Close on Ads Pop Up + Rtally Dynamic Fix
+// FOBS TV Live OTA Patch v3.9.15 - No Intro Video (Mobile/PC/TV) + Zero Ads/Popups on TV + Rangdhonu Live Sports + Exact Ongoing Order
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.14';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.15';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -1538,7 +1538,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.14';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.15';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -8272,6 +8272,11 @@
   };
 
   function ensureSurpriseButton() {
+    if (isSmartTvBox()) {
+      const oldBtn = document.getElementById('btnClickForSurprise');
+      if (oldBtn) oldBtn.remove();
+      return;
+    }
     const manualBtn = document.getElementById('btnSubManualSync');
     if (!manualBtn || !manualBtn.parentNode) return;
     let btn = document.getElementById('btnClickForSurprise');
@@ -9187,4 +9192,74 @@
   hookOngoingRender();
   setTimeout(hookOngoingRender, 1000);
   setTimeout(hookOngoingRender, 2800);
+})();
+
+// =============================================================================
+// Global Intro Video Removal (Mobile, PC & TV) + Zero Ads/Popups on Smart TV (v3.9.15 OTA)
+// =============================================================================
+(function () {
+  'use strict';
+  if (typeof window === 'undefined' || window._fobsNoIntroTvCleanVer === '3.9.15') return;
+  window._fobsNoIntroTvCleanVer = '3.9.15';
+
+  function injectNoIntroAndTvCleanCss() {
+    if (document.getElementById('fobsNoIntroTvCleanCss')) return;
+    const st = document.createElement('style');
+    st.id = 'fobsNoIntroTvCleanCss';
+    st.textContent = `
+      /* Permanently hide startup intro video across Mobile, PC & Smart TV */
+      #appIntroOverlay,
+      #appIntroVideo,
+      .app-intro-overlay {
+        display: none !important;
+        opacity: 0 !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
+      }
+      /* Zero Ads & Zero Popups on Smart TV */
+      html.fobs-tv-mode .fobs-ad-banner-slot,
+      html.fobs-tv-mode .fobs-banner-frame,
+      html.fobs-tv-mode #btnClickForSurprise,
+      html.fobs-tv-mode .fobs-surprise-btn,
+      html.fobs-tv-mode #fobsAdsPopupOverlay,
+      html.fobs-tv-mode .fobs-adspop-card,
+      html.fobs-tv-mode #fobsNotificationPopup,
+      html.fobs-tv-mode #fobsAdminNoticeModal,
+      html.fobs-tv-mode .fobs-popup-overlay {
+        display: none !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
+      }
+    `;
+    (document.head || document.documentElement).appendChild(st);
+  }
+
+  function killIntroNow() {
+    try {
+      const vid = document.getElementById('appIntroVideo');
+      if (vid) {
+        try { vid.pause(); } catch (_) {}
+        try { vid.muted = true; } catch (_) {}
+        try { vid.removeAttribute('src'); } catch (_) {}
+      }
+      const ov = document.getElementById('appIntroOverlay');
+      if (ov) {
+        ov.style.display = 'none';
+        ov.classList.add('hidden');
+      }
+      if (document.body) document.body.classList.remove('intro-active');
+      if (typeof window.finishIntroAndShowApp === 'function') {
+        try { window.finishIntroAndShowApp(); } catch (_) {}
+      }
+    } catch (_) {}
+  }
+
+  injectNoIntroAndTvCleanCss();
+  killIntroNow();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => { injectNoIntroAndTvCleanCss(); killIntroNow(); }, { once: true });
+  }
+  setTimeout(killIntroNow, 80);
+  setTimeout(killIntroNow, 350);
+  console.log('🚀 Live OTA: Intro Video Removed (All Platforms) + Zero Ads/Popups on Smart TV v3.9.15 Active');
 })();

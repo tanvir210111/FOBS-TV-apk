@@ -1684,6 +1684,17 @@ app.get('/api/content', async (req, res) => {
       } catch (e) { }
     }
     if (data.liveTv) data.liveTv.forEach(t => t.type = 'liveTv');
+    // Merge live auto-updating Sports channels from Rangdhonu feeds (Tapmad / SonyLIV / FanCode) at top of Live TV
+    try {
+      const rangdhonuSports = await Promise.race([
+        liveTvService.getRangdhonuLiveSports(),
+        new Promise(r => setTimeout(() => r([]), 2500))
+      ]);
+      if (Array.isArray(rangdhonuSports) && rangdhonuSports.length > 0) {
+        const baseLive = Array.isArray(data.liveTv) ? data.liveTv.filter(ch => !String(ch?.id || '').startsWith('rangdhonu-')) : [];
+        data.liveTv = [...rangdhonuSports, ...baseLive];
+      }
+    } catch (_) {}
 
     // Guarantee: The Remarried Empress (Korean Original Audio, 5 Episodes) is ALWAYS #1 in series and featured
     if (Array.isArray(data.series)) {

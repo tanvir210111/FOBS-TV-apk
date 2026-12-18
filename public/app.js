@@ -878,6 +878,28 @@ window.isMainPlayerActive = function() {
 function playAppIntroAndSync() {
   const overlay = document.getElementById('appIntroOverlay');
   const video = document.getElementById('appIntroVideo');
+  if (video) {
+    try { video.pause(); video.removeAttribute('src'); video.load(); } catch (_) {}
+  }
+  if (overlay) {
+    overlay.style.display = 'none';
+    overlay.classList.add('hidden');
+  }
+  document.body.classList.remove('intro-active');
+
+  // Pre-load local cached or seed content immediately & sync fresh catalog in background
+  const hasCache = loadCachedContent();
+  if (!hasCache) {
+    loadSeedContent().catch(() => {});
+  }
+  finishIntroAndShowApp();
+  fetchAppContent(true).catch(() => {});
+  return;
+}
+
+function _legacyPlayAppIntroDisabled() {
+  const overlay = document.getElementById('appIntroOverlay');
+  const video = document.getElementById('appIntroVideo');
   const progressFill = document.getElementById('introProgressFill');
   const statusText = document.getElementById('introStatusText');
 
