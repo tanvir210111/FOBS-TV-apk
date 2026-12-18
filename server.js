@@ -1837,7 +1837,7 @@ app.get('/api/content', async (req, res) => {
         if (rest.overview && rest.overview.length > 180) rest.overview = rest.overview.slice(0, 180) + '…';
         return rest;
       }
-      const { episodes, subtitles, captions, cast, credits, raw, servers, ...rest } = item;
+      const { episodes, subtitles, captions, cast, credits, raw, servers, qualityDetails, ...rest } = item;
       if (rest.description && rest.description.length > 180) rest.description = rest.description.slice(0, 180) + '…';
       if (rest.overview && rest.overview.length > 180) rest.overview = rest.overview.slice(0, 180) + '…';
       const liteSeasons = Array.isArray(item.seasons)
@@ -1860,6 +1860,7 @@ app.get('/api/content', async (req, res) => {
       if (!grp || typeof grp !== 'object') return grp;
       if (Array.isArray(grp)) return grp.map(stripLiteItem);
       const out = { ...grp };
+      if (Array.isArray(out.home)) out.home = out.home.map(stripLiteItem);
       if (Array.isArray(out.movies)) out.movies = out.movies.map(stripLiteItem);
       if (Array.isArray(out.series)) out.series = out.series.map(stripLiteItem);
       if (Array.isArray(out.items)) out.items = out.items.map(stripLiteItem);
