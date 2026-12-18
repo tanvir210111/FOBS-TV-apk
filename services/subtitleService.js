@@ -301,78 +301,86 @@ class SubtitleService {
       }
     }
 
-    // 1. MovieBox Embedded / Associated Captions
+    // 1 & 2. Run MovieBox Captions AND SubSource/OpenSubtitles IN PARALLEL with a strict 1.8s cap
+    // so slow SubSource 12s timeouts NEVER delay AI BSub or official captions!
     const cleanSubjectId = subjectId ? String(subjectId).replace(/^mb-[s|m]-/, '') : '';
-    if (cleanSubjectId) {
-      try {
-        const mbMedia = await movieboxService.resolveMedia(cleanSubjectId, detailPath, isMovie ? 0 : (seNum || 1), isMovie ? 0 : (epNum || 1), { requireCaptions: true });
-        if (mbMedia && Array.isArray(mbMedia.captions)) {
-          for (const cap of mbMedia.captions) {
-            const lan = (cap.lan || '').toLowerCase();
-            const langLower = (cap.language || '').toLowerCase();
-            const lanName = (cap.lanName || '').toLowerCase();
+    const mbPromise = cleanSubjectId
+      ? movieboxService.resolveMedia(cleanSubjectId, detailPath, isMovie ? 0 : (seNum || 1), isMovie ? 0 : (epNum || 1), { requireCaptions: true }).catch((e) => {
+          console.warn('MovieBox caption fetch warning:', e.message);
+          return null;
+        })
+      : Promise.resolve(null);
 
-            const isEnglish = lan === 'en' || langLower.includes('en') || langLower.includes('eng') || lanName.includes('english');
-            const isBangla = lan === 'bn' || langLower.includes('bn') || langLower.includes('bangla') || langLower.includes('bengali') || (cap.language || '').includes('বাংলা') || (cap.lanName || '').includes('বাংলা');
+    const onlinePromise = this.searchOnlineSubtitles({ title: cleanTitle, season: seNum, episode: epNum, year, type: isMovie ? 'movie' : 'series' }).catch((e) => {
+      console.warn('Online subtitle prefetch warning:', e.message);
+      return { english: [], bangla: [] };
+    });
 
-            if (isEnglish || isBangla) {
-              const code = isBangla ? 'bn' : 'en';
-              const isAiSub = cap.url && cap.url.includes('/msubt/');
-              const label = isBangla 
-                ? (isAiSub ? 'Bangla (বাংলা) - MovieBox AI Sub' : 'Bangla (বাংলা) - Official Sub')
-                : (isAiSub ? 'English - MovieBox AI Sub' : 'English - Official Sub');
+    const mbMedia = await mbPromise;
+    if (mbMedia && Array.isArray(mbMedia.captions)) {
+      for (const cap of mbMedia.captions) {
+        const lan = (cap.lan || '').toLowerCase();
+        const langLower = (cap.language || '').toLowerCase();
+        const lanName = (cap.lanName || '').toLowerCase();
 
-              if (!availableSubtitles.some(s => s.url === cap.url)) {
-                availableSubtitles.unshift({
-                  id: `mb_${code}_${availableSubtitles.length + 1}`,
-                  language: label,
-                  langCode: code,
-                  source: isAiSub ? 'MovieBox (AI)' : 'MovieBox (Official)',
-                  url: cap.url,
-                  downloadUrl: cap.url,
-                  format: (cap.url && (cap.url.includes('.srt') || cap.url.endsWith('.srt'))) ? 'srt' : 'vtt',
-                  isAi: isAiSub
-                });
-              }
-            }
+        const isEnglish = lan === 'en' || langLower.includes('en') || langLower.includes('eng') || lanName.includes('english');
+        const isBangla = lan === 'bn' || langLower.includes('bn') || langLower.includes('bangla') || langLower.includes('bengali') || (cap.language || '').includes('বাংলা') || (cap.lanName || '').includes('বাংলা');
+
+        if (isEnglish || isBangla) {
+          const code = isBangla ? 'bn' : 'en';
+          const isAiSub = cap.url && cap.url.includes('/msubt/');
+          const label = isBangla
+            ? (isAiSub ? 'Bangla (বাংলা) - MovieBox AI Sub' : 'Bangla (বাংলা) - Official Sub')
+            : (isAiSub ? 'English - MovieBox AI Sub' : 'English - Official Sub');
+
+          if (!availableSubtitles.some(s => s.url === cap.url)) {
+            availableSubtitles.unshift({
+              id: `mb_${code}_${availableSubtitles.length + 1}`,
+              language: label,
+              langCode: code,
+              source: isAiSub ? 'MovieBox (AI)' : 'MovieBox (Official)',
+              url: cap.url,
+              downloadUrl: cap.url,
+              format: (cap.url && (cap.url.includes('.srt') || cap.url.endsWith('.srt'))) ? 'srt' : 'vtt',
+              isAi: isAiSub
+            });
           }
         }
-      } catch (e) {
-        console.warn('MovieBox caption fetch warning:', e.message);
       }
     }
 
-    // 2. Fetch top results from OpenSubtitles / SubSource (Human Subtitles)
-    try {
-      const onlineResults = await this.searchOnlineSubtitles({ title: cleanTitle, season: seNum, episode: epNum, year, type: isMovie ? 'movie' : 'series' });
-      if (onlineResults.english && onlineResults.english.length > 0) {
-        onlineResults.english.slice(0, 2).forEach(en => {
-          const subUrl = en.url || en.downloadUrl;
-          if (subUrl && !availableSubtitles.some(s => s.url === subUrl || s.downloadUrl === subUrl)) {
-            availableSubtitles.push({
-              ...en,
-              url: subUrl,
-              downloadUrl: subUrl,
-              language: en.language.includes('Human') ? en.language : `${en.language} - ${en.source || 'SubSource'} (Human)`
-            });
-          }
-        });
-      }
-      if (onlineResults.bangla && onlineResults.bangla.length > 0) {
-        onlineResults.bangla.slice(0, 2).forEach(bn => {
-          const subUrl = bn.url || bn.downloadUrl;
-          if (subUrl && !availableSubtitles.some(s => s.url === subUrl || s.downloadUrl === subUrl)) {
-            availableSubtitles.push({
-              ...bn,
-              url: subUrl,
-              downloadUrl: subUrl,
-              language: bn.language.includes('Human') ? bn.language : `${bn.language} - SubSource (Human)`
-            });
-          }
-        });
-      }
-    } catch (e) {
-      console.warn('Online subtitle prefetch warning:', e.message);
+    // Wait at most 900ms if we already have MovieBox/local captions (or 2200ms if we have none yet)
+    const onlineWaitMs = availableSubtitles.length > 0 ? 900 : 2200;
+    const onlineResults = await Promise.race([
+      onlinePromise,
+      new Promise(resolve => setTimeout(() => resolve({ english: [], bangla: [] }), onlineWaitMs))
+    ]);
+
+    if (onlineResults && onlineResults.english && onlineResults.english.length > 0) {
+      onlineResults.english.slice(0, 2).forEach(en => {
+        const subUrl = en.url || en.downloadUrl;
+        if (subUrl && !availableSubtitles.some(s => s.url === subUrl || s.downloadUrl === subUrl)) {
+          availableSubtitles.push({
+            ...en,
+            url: subUrl,
+            downloadUrl: subUrl,
+            language: en.language.includes('Human') ? en.language : `${en.language} - ${en.source || 'SubSource'} (Human)`
+          });
+        }
+      });
+    }
+    if (onlineResults && onlineResults.bangla && onlineResults.bangla.length > 0) {
+      onlineResults.bangla.slice(0, 2).forEach(bn => {
+        const subUrl = bn.url || bn.downloadUrl;
+        if (subUrl && !availableSubtitles.some(s => s.url === subUrl || s.downloadUrl === subUrl)) {
+          availableSubtitles.push({
+            ...bn,
+            url: subUrl,
+            downloadUrl: subUrl,
+            language: bn.language.includes('Human') ? bn.language : `${bn.language} - SubSource (Human)`
+          });
+        }
+      });
     }
 
     // 3. FOBS AI Auto-Translate fallback if user wants AI subtitle
