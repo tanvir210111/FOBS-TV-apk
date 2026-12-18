@@ -1831,35 +1831,15 @@ app.get('/api/content', async (req, res) => {
     const stripLiteItem = (item) => {
       if (!item || typeof item !== 'object') return item;
       const isSeriesItem = item.type === 'series' || Array.isArray(item.seasons) || Array.isArray(item.episodes);
-      const isMbMovie = !isSeriesItem && /^mb-m-\d+$/.test(String(item.id || ''));
-      const trimCommon = (obj) => {
-        if (obj.description && obj.description.length > 140) obj.description = obj.description.slice(0, 140) + '…';
-        if (obj.description && obj.overview) delete obj.overview;
-        else if (obj.overview && obj.overview.length > 140) obj.overview = obj.overview.slice(0, 140) + '…';
-        if (obj.cover && obj.poster && obj.cover === obj.poster) delete obj.cover;
-        if (obj.backdrop && obj.poster && obj.backdrop === obj.poster) delete obj.backdrop;
-        return obj;
-      };
       if (!isSeriesItem) {
-        const {
-          subtitles, captions, cast, credits, raw, servers,
-          autoImportedAt, sourceUrl, votes, director, nativeTitle, originalTitle,
-          ...rest
-        } = item;
-        if (isMbMovie) {
-          delete rest.qualityDetails;
-          delete rest.qualities;
-          delete rest.downloadUrl;
-          delete rest.videoUrl;
-        }
-        return trimCommon(rest);
+        const { subtitles, captions, cast, credits, raw, servers, ...rest } = item;
+        if (rest.description && rest.description.length > 180) rest.description = rest.description.slice(0, 180) + '…';
+        if (rest.overview && rest.overview.length > 180) rest.overview = rest.overview.slice(0, 180) + '…';
+        return rest;
       }
-      const {
-        episodes, subtitles, captions, cast, credits, raw, servers, qualityDetails,
-        autoImportedAt, sourceUrl, votes, director, nativeTitle, originalTitle,
-        ...rest
-      } = item;
-      trimCommon(rest);
+      const { episodes, subtitles, captions, cast, credits, raw, servers, qualityDetails, ...rest } = item;
+      if (rest.description && rest.description.length > 180) rest.description = rest.description.slice(0, 180) + '…';
+      if (rest.overview && rest.overview.length > 180) rest.overview = rest.overview.slice(0, 180) + '…';
       const liteSeasons = Array.isArray(item.seasons)
         ? item.seasons.map(sea => ({
           seasonNumber: sea?.seasonNumber || sea?.season || 1,

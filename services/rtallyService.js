@@ -471,11 +471,17 @@ async function resolvePlayableStreams(slug, { q = 480, se = 1, ep = 1, force = f
     throw new Error(`No active CDN streams resolved for ${cleanSlug} (${matchedRes}p ep ${epNum})`);
   }
 
+  // Filter out .zip/.rar/.7z archive packs which cannot be played by HTML5 <video>
+  const playableCandidates = deduped.filter(u => !/\.(zip|rar|7z)(\?|$)/i.test(u));
+  if (playableCandidates.length === 0 || (metaFilename && /\.(zip|rar|7z)$/i.test(metaFilename.trim()))) {
+    throw new Error(`Resolved source for ${cleanSlug} (${matchedRes}p ep ${epNum}) is a ZIP archive, not a video stream`);
+  }
+
   const result = {
     slug: cleanSlug,
     title: doc.title,
     resolution: matchedRes,
-    candidates: deduped,
+    candidates: playableCandidates,
     sizeText: metaSizeText,
     sizeBytes: metaSizeBytes,
     filename: metaFilename || `${doc.title.replace(/[^a-zA-Z0-9._-]+/g, '_')}_${matchedRes}p.mp4`,

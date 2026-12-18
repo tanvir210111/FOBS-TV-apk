@@ -196,15 +196,31 @@ function normalizeCatalog(raw) {
  */
 function isForeignSeriesEpisode(seriesId, ep) {
   if (!ep || typeof ep !== 'object') return true;
-  const m = String(seriesId || '').match(/^mb-s-(\d+)$/);
+  const sidStr = String(seriesId || '');
+  const u = String(ep.streamUrl || ep.directStreamUrl || ep.url || '');
+  const eid = String(ep.id || '');
+
+  // Protect Rtally series from MovieBox / HDHub4u cross-contamination
+  if (sidStr.startsWith('rtally-s-')) {
+    if (u && !/\/api\/rtally\//i.test(u)) return true;
+    if (/mb-s-|hdhub-s-/i.test(eid)) return true;
+    return false;
+  }
+  // Protect HDHub4u series from MovieBox / Rtally cross-contamination
+  if (sidStr.startsWith('hdhub-s-')) {
+    if (/\/api\/moviebox\/|bcdnxw\.hakunaymatata\.com|\/api\/rtally\//i.test(u)) return true;
+    if (/mb-s-|rtally-s-/i.test(eid)) return true;
+    return false;
+  }
+
+  const m = sidStr.match(/^mb-s-(\d+)$/);
   if (!m) return false;
   const ownSid = m[1];
-  const u = String(ep.streamUrl || ep.directStreamUrl || '');
   const idM = u.match(/[?&]id=(\d+)/);
   if (idM && idM[1] && idM[1] !== ownSid) return true;
-  const eid = String(ep.id || '');
   const eidM = eid.match(/mb-s-(\d+)_s/);
   if (eidM && eidM[1] && eidM[1] !== ownSid) return true;
+  if (/\/api\/rtally\//i.test(u)) return true;
   return false;
 }
 
@@ -213,9 +229,15 @@ function deepMergeSeries(existing, incoming) {
   if (!existing) return { ...incoming };
   if (!incoming) return { ...existing };
 
-  // Never cross-merge two different MovieBox series IDs
-  const exM = String(existing.id || '').match(/^mb-s-(\d+)$/);
-  const inM = String(incoming.id || '').match(/^mb-s-(\d+)$/);
+  // Never cross-merge two different MovieBox series IDs or different providers (rtally vs mb vs hdhub)
+  const exId = String(existing.id || '');
+  const inId = String(incoming.id || '');
+  const getProv = (id) => id.startsWith('rtally-s-') ? 'rtally' : (id.startsWith('hdhub-s-') ? 'hdhub' : (id.startsWith('mb-s-') ? 'mb' : 'other'));
+  if (exId && inId && getProv(exId) !== getProv(inId)) {
+    return { ...existing };
+  }
+  const exM = exId.match(/^mb-s-(\d+)$/);
+  const inM = inId.match(/^mb-s-(\d+)$/);
   if (exM && inM && exM[1] !== inM[1]) {
     return { ...existing };
   }
