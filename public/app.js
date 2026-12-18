@@ -2174,26 +2174,31 @@ function isTvLiteEnv() {
   return /Android TV|GoogleTV|Leanback|SmartTV|2KTV|GOOGLE TV|Tizen|Web0S|BRAVIA|AFT|AppleTV|MiBOX|TX10/i.test(navigator.userAgent || '');
 }
 
-// Render All Tabs & Feeds
+// Render All Tabs & Feeds (True On-Demand Tab Rendering — never freeze Home by rendering hidden tabs!)
 function renderAllViews() {
-  renderHeroBanner();
-  renderHomeFeeds();
-  const deferHeavyTabs = () => {
-    try {
-      if (appState.activeTab === 'movie') renderAllMovies();
-      else setTimeout(() => { if (!appState._moviesRendered) { renderAllMovies(); appState._moviesRendered = true; } }, 350);
-      if (appState.activeTab === 'series') renderAllSeries();
-      else setTimeout(() => { if (!appState._seriesRendered) { renderAllSeries(); appState._seriesRendered = true; } }, 650);
-      if (appState.activeTab === 'anime') renderAllAnime();
-      if (appState.activeTab === 'livetv') renderLiveTv();
-    } catch (_) {}
-  };
+  appState._fobsSpecialIdSet = null;
   appState._moviesRendered = false;
   appState._seriesRendered = false;
-  if (typeof requestIdleCallback === 'function') {
-    requestIdleCallback(deferHeavyTabs, { timeout: 600 });
+  appState._animeRendered = false;
+
+  const tab = appState.activeTab || 'home';
+  if (tab === 'home') {
+    renderHeroBanner();
+    renderHomeFeeds();
+  } else if (tab === 'movie') {
+    renderAllMovies();
+    appState._moviesRendered = true;
+  } else if (tab === 'series') {
+    renderAllSeries();
+    appState._seriesRendered = true;
+  } else if (tab === 'anime') {
+    renderAllAnime();
+    appState._animeRendered = true;
+  } else if (tab === 'livetv') {
+    renderLiveTv();
   } else {
-    setTimeout(deferHeavyTabs, 120);
+    renderHeroBanner();
+    renderHomeFeeds();
   }
 }
 
@@ -3595,7 +3600,7 @@ function renderMovieCardItem(item, rank = null) {
   return `
     <div class="media-card" onclick='openPlayerById("movie", "${item.id}")'>
       <div class="card-poster-wrap">
-        <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
+        <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
         ${getCardBadgeLeft(item)}
         ${getCardBadgeRightHtml(item, 'Movie')}
         ${getCardBadgeBottomRightHtml(item)}
@@ -4099,13 +4104,17 @@ function renderCategoryList(containerId, items, isRanked = false, isSeries = fal
     const isFobsTarget = containerId === 'homeFobsSpecialList' || containerId === 'movieFobsSpecialList' || containerId === 'seriesFobsSpecialList';
     let fobsSet = null;
     if (!isFobsTarget && appState?.content?.fobsSpecial) {
-      fobsSet = new Set();
-      const sp = appState.content.fobsSpecial;
-      const list = Array.isArray(sp) ? sp : [...(sp.home || []), ...(sp.movies || []), ...(sp.series || [])];
-      list.forEach(it => {
-        if (it && it.id) fobsSet.add(String(it.id));
-        if (it && it.subjectId) fobsSet.add(String(it.subjectId));
-      });
+      if (!appState._fobsSpecialIdSet) {
+        const s = new Set();
+        const sp = appState.content.fobsSpecial;
+        const list = Array.isArray(sp) ? sp : [...(sp.home || []), ...(sp.movies || []), ...(sp.series || [])];
+        list.forEach(it => {
+          if (it && it.id) s.add(String(it.id));
+          if (it && it.subjectId) s.add(String(it.subjectId));
+        });
+        appState._fobsSpecialIdSet = s;
+      }
+      fobsSet = appState._fobsSpecialIdSet;
     }
     const seen = new Set();
     items = items.filter(it => {
@@ -4118,7 +4127,7 @@ function renderCategoryList(containerId, items, isRanked = false, isSeries = fal
     });
   }
   if (items && items.length > 0) {
-    const rowLimit = isTvLiteEnv() ? 16 : 24;
+    const rowLimit = isTvLiteEnv() ? 12 : 14;
     const cappedItems = items.slice(0, rowLimit);
     container.innerHTML = cappedItems.map((item, idx) =>
       isSeries ? renderSeriesCardItem(item, isRanked && idx < 5 ? idx + 1 : null) : renderMovieCardItem(item, isRanked && idx < 5 ? idx + 1 : null)
@@ -4133,7 +4142,7 @@ function renderSeriesCardItem(item, rank = null) {
   return `
     <div class="media-card" onclick='openPlayerById("series", "${item.id}")'>
       <div class="card-poster-wrap">
-        <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
+        <img src="${getOptimizedPoster(item.poster)}" alt="${item.title}" class="card-poster-img" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
         ${getCardBadgeLeft(item)}
         ${getCardBadgeRightHtml(item, 'Series')}
         ${getCardBadgeBottomRightHtml(item)}
@@ -4864,23 +4873,39 @@ function switchMainTab(tabName) {
   if (animeHeroSliderInterval) clearInterval(animeHeroSliderInterval);
 
   if (tabName === 'movie') {
+    if (!appState._moviesRendered && appState.content?.movies?.length) {
+      renderAllMovies();
+      appState._moviesRendered = true;
+    }
     setTimeout(() => {
       applyMovieHeroSlide(currentMovieHeroIndex, false);
       startMovieHeroAutoSlide();
     }, 50);
   } else if (tabName === 'home') {
+    const homeHasCards = Boolean(document.querySelector('#homeView .media-card'));
+    if (!homeHasCards && (appState.content?.movies?.length || appState.content?.series?.length)) {
+      renderHeroBanner();
+      renderHomeFeeds();
+    }
     setTimeout(() => {
       applyHeroSlide(currentHeroIndex, false);
       startHeroAutoSlide();
     }, 50);
   } else if (tabName === 'series') {
+    if (!appState._seriesRendered && appState.content?.series?.length) {
+      renderAllSeries();
+      appState._seriesRendered = true;
+    }
     setTimeout(() => {
       applySeriesHeroSlide(currentSeriesHeroIndex, false);
       startSeriesHeroAutoSlide();
     }, 50);
   } else if (tabName === 'anime') {
-    setTimeout(() => {
+    if (!appState._animeRendered && (appState.content?.movies?.length || appState.content?.series?.length)) {
       renderAllAnime();
+      appState._animeRendered = true;
+    }
+    setTimeout(() => {
       applyAnimeHeroSlide(currentAnimeHeroIndex, false);
       startAnimeHeroAutoSlide();
     }, 50);

@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.18 - Zero-Blink Smooth Rendering + Ultra-Fast Lite Catalog + Lazy Series Episodes
+// FOBS TV Live OTA Patch v3.9.19 - Turbo Lazy-Tab Rendering + 2x Lighter Lite Catalog + Deferred Ads + Zero-Blink
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.18';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.19';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -1539,7 +1539,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.18';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.19';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -8021,13 +8021,13 @@
               mountIframe(entry.target);
             }
           }
-        }, { rootMargin: '900px 0px' });
+        }, { rootMargin: '120px 0px' });
       }
       io.observe(slot);
       try {
         const r = slot.getBoundingClientRect();
         const vh = window.innerHeight || document.documentElement.clientHeight || 720;
-        if (r.height >= 0 && r.top <= vh + 900 && r.bottom >= -900) {
+        if (r.height >= 0 && r.top <= vh + 120 && r.bottom >= -120) {
           mountIframe(slot);
         }
       } catch (_) {}
@@ -8312,13 +8312,13 @@
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
       installAdHooks();
-      scheduleAdSync(250);
+      scheduleAdSync(1200);
     }, { once: true });
   } else {
-    scheduleAdSync(250);
+    scheduleAdSync(1200);
   }
-  setTimeout(() => { installAdHooks(); syncAllAdBanners(); }, 1000);
-  setTimeout(() => { installAdHooks(); syncAllAdBanners(); }, 2600);
+  setTimeout(() => { installAdHooks(); syncAllAdBanners(); }, 1800);
+  setTimeout(() => { installAdHooks(); syncAllAdBanners(); }, 3400);
   let adScrollTick = false;
   const onAdScroll = () => {
     if (adScrollTick) return;
@@ -9484,4 +9484,96 @@
   setTimeout(installAntiBlinkHooks, 600);
   setTimeout(installAntiBlinkHooks, 2000);
   console.log('✨ Live OTA: Zero-Blink Smooth Rendering Shield v3.9.18 Active');
+})();
+
+// =============================================================================
+// Turbo On-Demand Tab Rendering + Lean Row Cap (v3.9.19 OTA)
+// Stops older APKs from freezing Home by rendering hidden Movie/Series tabs on startup,
+// and caps horizontal rows to 14 cards (12 on TV) for 60 FPS scrolling!
+// =============================================================================
+(function () {
+  'use strict';
+  if (typeof window === 'undefined' || window._fobsTurboRenderVer === '3.9.19') return;
+  window._fobsTurboRenderVer = '3.9.19';
+
+  function isTvEnvSafe() {
+    try {
+      if (document.documentElement.classList.contains('fobs-tv-mode')) return true;
+      return /Android TV|GoogleTV|Leanback|SmartTV|MiBOX|AFT[A-Z0-9]|BRAVIA|Tizen|Web0S/i.test(navigator.userAgent || '');
+    } catch (_) { return false; }
+  }
+
+  function installTurboHooks() {
+    // 1. Cap renderCategoryList rows to 14 (12 on TV) for already-installed APKs
+    if (typeof window.renderCategoryList === 'function' && !window.renderCategoryList._fobsTurbo3919) {
+      const origCat = window.renderCategoryList;
+      const wrappedCat = function (containerId, items, isRanked, isSeries) {
+        const cap = isTvEnvSafe() ? 12 : 14;
+        const slimItems = Array.isArray(items) && items.length > cap ? items.slice(0, cap) : items;
+        return origCat.call(this, containerId, slimItems, isRanked, isSeries);
+      };
+      wrappedCat._fobsTurbo3919 = true;
+      window.renderCategoryList = wrappedCat;
+    }
+
+    // 2. Make renderAllViews render ONLY the active tab (never freeze Home with background Movie/Series renders!)
+    if (typeof window.renderAllViews === 'function' && !window.renderAllViews._fobsTurbo3919) {
+      const wrappedRenderAll = function () {
+        const st = window.appState || {};
+        st._fobsSpecialIdSet = null;
+        st._moviesRendered = false;
+        st._seriesRendered = false;
+        st._animeRendered = false;
+        const tab = st.activeTab || 'home';
+        try {
+          if (tab === 'movie' && typeof window.renderAllMovies === 'function') {
+            window.renderAllMovies();
+            st._moviesRendered = true;
+          } else if (tab === 'series' && typeof window.renderAllSeries === 'function') {
+            window.renderAllSeries();
+            st._seriesRendered = true;
+          } else if (tab === 'anime' && typeof window.renderAllAnime === 'function') {
+            window.renderAllAnime();
+            st._animeRendered = true;
+          } else if (tab === 'livetv' && typeof window.renderLiveTv === 'function') {
+            window.renderLiveTv();
+          } else {
+            if (typeof window.renderHeroBanner === 'function') window.renderHeroBanner();
+            if (typeof window.renderHomeFeeds === 'function') window.renderHomeFeeds();
+          }
+        } catch (_) {}
+      };
+      wrappedRenderAll._fobsTurbo3919 = true;
+      window.renderAllViews = wrappedRenderAll;
+    }
+
+    // 3. Render Movie / Series / Anime tabs lazily on first tap in switchMainTab
+    if (typeof window.switchMainTab === 'function' && !window.switchMainTab._fobsTurbo3919) {
+      const origSwitch = window.switchMainTab;
+      const wrappedSwitch = function (tabName) {
+        const st = window.appState || {};
+        try {
+          if (tabName === 'movie' && !st._moviesRendered && st.content?.movies?.length && typeof window.renderAllMovies === 'function') {
+            window.renderAllMovies();
+            st._moviesRendered = true;
+          } else if (tabName === 'series' && !st._seriesRendered && st.content?.series?.length && typeof window.renderAllSeries === 'function') {
+            window.renderAllSeries();
+            st._seriesRendered = true;
+          } else if (tabName === 'anime' && !st._animeRendered && (st.content?.movies?.length || st.content?.series?.length) && typeof window.renderAllAnime === 'function') {
+            window.renderAllAnime();
+            st._animeRendered = true;
+          }
+        } catch (_) {}
+        return origSwitch.apply(this, arguments);
+      };
+      wrappedSwitch._fobsTurbo3919 = true;
+      window.switchMainTab = wrappedSwitch;
+    }
+  }
+
+  installTurboHooks();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', installTurboHooks, { once: true });
+  setTimeout(installTurboHooks, 500);
+  setTimeout(installTurboHooks, 1800);
+  console.log('🚀 Live OTA: Turbo On-Demand Tab & Lean Row Engine v3.9.19 Active');
 })();
