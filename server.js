@@ -8603,7 +8603,7 @@ app.get('/api/media-info/:type/:id', (req, res) => {
   try {
     const type = String(req.params.type || '').toLowerCase();
     const id = String(req.params.id || '').trim();
-    const data = adminService.getMergedContent();
+    const data = adminService.getContent ? adminService.getContent() : (typeof getMergedContent === 'function' ? getMergedContent() : { movies: [], series: [] });
     const list = type === 'series' ? (data.series || []) : (data.movies || []);
     let item = list.find(x => x && (String(x.id) === id || String(x.subjectId) === id));
     if (!item) {
