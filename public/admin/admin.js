@@ -9471,37 +9471,100 @@ async function loadUpcomingTab() {
       return;
     }
 
-    grid.innerHTML = _adminUpcomingList.map(u => `
-      <div class="importer-card" style="position:relative;">
+    grid.innerHTML = _adminUpcomingList.map(u => {
+      const leftB = u.badgeLeft || u.releaseDate || u.appointmentDate || 'Coming Soon';
+      const rightB = u.badgeRight || u.year || 'Upcoming';
+      const bCount = u.bookingsCount || 0;
+      const safeTitleAttr = escapeHtml((u.title || '').replace(/'/g, ''));
+      return `
+      <div class="importer-card" onclick="openUpcomingBookings('${escapeHtml(u.id)}', '${safeTitleAttr}')" style="position:relative; cursor:pointer;">
         <div class="importer-card-poster-wrap">
           <img src="${getOptimizedImageUrl(u.poster || u.cover || '')}" loading="lazy" decoding="async" onerror="this.src='assets/fobs_logo.png'" alt="${escapeHtml(u.title || '')}">
           <span class="latest-badge-tag" style="background:rgba(244,114,182,0.92); color:#0f172a; font-weight:800;">
-            ${escapeHtml(u.releaseDate || u.appointmentDate || 'Coming Soon')}
+            ${escapeHtml(leftB)}
           </span>
-          <span class="latest-audio-pill-tag" style="color:${u.type === 'series' ? '#c084fc' : '#38bdf8'};">
-            ${escapeHtml((u.mediaType || u.type || 'movie').toUpperCase())}
+          <span class="latest-audio-pill-tag" style="color:#38bdf8;">
+            ${escapeHtml(rightB)}
           </span>
         </div>
         <div class="importer-card-info">
           <div class="importer-card-title" title="${escapeHtml(u.title || '')}">${escapeHtml(u.title || 'Untitled')}</div>
           <div class="importer-card-sub" style="display:flex; justify-content:space-between; font-size:11.5px;">
             <span>${escapeHtml(u.genre || 'Upcoming')}</span>
-            <span>${escapeHtml(u.year || '2026')}</span>
+            <span style="color:#38bdf8; font-weight:700;"><i class="fa-solid fa-ticket"></i> ${bCount} Booked</span>
           </div>
-          <div style="display:flex; gap:8px; margin-top:10px;">
-            <button type="button" class="btn-secondary" style="flex:1; padding:8px; font-size:12px;" onclick="openUpcomingForm('${escapeHtml(u.id)}')">
+          <div style="display:flex; gap:6px; margin-top:10px;">
+            <button type="button" class="btn-secondary" style="flex:1; padding:7px; font-size:11.5px; color:#38bdf8; border-color:rgba(56,189,248,0.4);" onclick="event.stopPropagation(); openUpcomingBookings('${escapeHtml(u.id)}', '${safeTitleAttr}')">
+              <i class="fa-solid fa-users"></i> Bookings (${bCount})
+            </button>
+            <button type="button" class="btn-secondary" style="padding:7px 10px; font-size:11.5px;" onclick="event.stopPropagation(); openUpcomingForm('${escapeHtml(u.id)}')">
               <i class="fa-solid fa-pen-to-square"></i> Edit
             </button>
-            <button type="button" class="btn-danger" style="flex:1; padding:8px; font-size:12px; background:rgba(239,68,68,0.18); color:#f87171; border:1px solid rgba(239,68,68,0.4); border-radius:10px; cursor:pointer;" onclick="deleteUpcomingItem('${escapeHtml(u.id)}', '${escapeHtml((u.title || '').replace(/'/g, ''))}')">
-              <i class="fa-solid fa-trash"></i> Delete
+            <button type="button" class="btn-danger" style="padding:7px 10px; font-size:11.5px; background:rgba(239,68,68,0.18); color:#f87171; border:1px solid rgba(239,68,68,0.4); border-radius:10px; cursor:pointer;" onclick="event.stopPropagation(); deleteUpcomingItem('${escapeHtml(u.id)}', '${safeTitleAttr}')">
+              <i class="fa-solid fa-trash"></i>
             </button>
           </div>
         </div>
       </div>
-    `).join('');
+    `;
+    }).join('');
   } catch (err) {
     grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:40px; color:#ef4444;">Failed to load Coming Soon: ${escapeHtml(err.message)}</div>`;
   }
+}
+
+async function openUpcomingBookings(id, title) {
+  const panel = document.getElementById('upcoming-bookings-panel');
+  const titleEl = document.getElementById('upcoming-bookings-title');
+  const bodyEl = document.getElementById('upcoming-bookings-body');
+  if (!panel || !bodyEl) return;
+  panel.style.display = 'block';
+  if (titleEl) titleEl.innerHTML = `<i class="fa-solid fa-ticket" style="color:#38bdf8;"></i> Pre-Bookings: ${escapeHtml(title || id)}`;
+  bodyEl.innerHTML = `<div style="text-align:center; padding:24px; color:#94a3b8;"><i class="fa-solid fa-spinner fa-spin"></i> Loading who booked...</div>`;
+  panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/upcoming/${encodeURIComponent(id)}/bookings?_t=${Date.now()}`);
+    const data = await res.json();
+    if (!data || !data.success) throw new Error(data?.error || 'Failed to load bookings');
+    const records = Array.isArray(data.records) ? data.records : [];
+    if (titleEl) {
+      titleEl.innerHTML = `<i class="fa-solid fa-ticket" style="color:#38bdf8;"></i> Pre-Bookings: ${escapeHtml(title || id)} <span style="font-size:12px; background:rgba(56,189,248,0.18); color:#38bdf8; padding:3px 10px; border-radius:999px; margin-left:6px;">Total: ${data.totalCount || records.length}</span>`;
+    }
+    if (records.length === 0) {
+      bodyEl.innerHTML = `<div style="text-align:center; padding:24px; color:#94a3b8;">${data.totalCount > 0 ? `Total ${data.totalCount} anonymous/local bookings recorded (no individual user accounts logged yet).` : 'এখনো কেউ বুকিং করেনি।'}</div>`;
+      return;
+    }
+    bodyEl.innerHTML = `
+      <table style="width:100%; border-collapse:collapse; font-size:13px;">
+        <thead>
+          <tr style="text-align:left; color:#94a3b8; border-bottom:1px solid rgba(255,255,255,0.08);">
+            <th style="padding:8px;">#</th>
+            <th style="padding:8px;">User Name</th>
+            <th style="padding:8px;">Email / ID</th>
+            <th style="padding:8px;">Booked At</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${records.map((r, i) => `
+            <tr style="border-bottom:1px solid rgba(255,255,255,0.05);">
+              <td style="padding:8px; color:#64748b;">${i + 1}</td>
+              <td style="padding:8px; color:#fff; font-weight:600;">${escapeHtml(r.name || 'Viewer')}</td>
+              <td style="padding:8px; color:#38bdf8;">${escapeHtml(r.email || r.userId || 'Guest')}</td>
+              <td style="padding:8px; color:#94a3b8;">${r.bookedAt ? new Date(r.bookedAt).toLocaleString() : '-'}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    `;
+  } catch (err) {
+    bodyEl.innerHTML = `<div style="text-align:center; padding:20px; color:#ef4444;">Error: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+function closeUpcomingBookingsPanel() {
+  const panel = document.getElementById('upcoming-bookings-panel');
+  if (panel) panel.style.display = 'none';
 }
 
 function openUpcomingForm(id = '') {
@@ -9516,6 +9579,8 @@ function openUpcomingForm(id = '') {
   document.getElementById('up-genre').value = item ? (item.genre || '') : '';
   document.getElementById('up-language').value = item ? (item.language || item.dubLanguage || '') : '';
   document.getElementById('up-year').value = item ? (item.year || '2026') : '2026';
+  document.getElementById('up-badge-left').value = item ? (item.badgeLeft || '') : '';
+  document.getElementById('up-badge-right').value = item ? (item.badgeRight || '') : '';
   document.getElementById('up-poster').value = item ? (item.poster || item.cover || '') : '';
   document.getElementById('up-trailer').value = item ? (item.trailerUrl || (typeof item.trailer === 'string' ? item.trailer : '') || '') : '';
   document.getElementById('up-description').value = item ? (item.description || item.overview || '') : '';
@@ -9544,6 +9609,8 @@ async function saveUpcomingForm(e) {
     genre: document.getElementById('up-genre').value.trim() || 'Action, Drama',
     language: document.getElementById('up-language').value.trim() || 'Hindi Dubbed',
     year: document.getElementById('up-year').value.trim() || '2026',
+    badgeLeft: document.getElementById('up-badge-left').value.trim(),
+    badgeRight: document.getElementById('up-badge-right').value.trim(),
     poster: document.getElementById('up-poster').value.trim(),
     trailerUrl: document.getElementById('up-trailer').value.trim(),
     description: document.getElementById('up-description').value.trim()
@@ -9582,6 +9649,8 @@ window.openUpcomingForm = openUpcomingForm;
 window.closeUpcomingForm = closeUpcomingForm;
 window.saveUpcomingForm = saveUpcomingForm;
 window.deleteUpcomingItem = deleteUpcomingItem;
+window.openUpcomingBookings = openUpcomingBookings;
+window.closeUpcomingBookingsPanel = closeUpcomingBookingsPanel;
 
 
 

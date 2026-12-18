@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.20 - Info Modal 2nd-Click & Rich Info Fix + Watch History Cover Fix + Turbo Lazy-Tab
+// FOBS TV Live OTA Patch v3.9.21 - Coming Soon Custom Left/Right Badges + Info 2nd-Click Fix + Watch History Covers
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.20';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.21';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -1539,7 +1539,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.20';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.21';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -9769,4 +9769,62 @@
   setTimeout(patchDetailsSheetAndHistory, 800);
   setTimeout(patchDetailsSheetAndHistory, 2500);
   console.log('ℹ️ Live OTA: Info Sheet 2nd-Click + Watch History Cover Fix v3.9.20 Active');
+})();
+
+// =============================================================================
+// Coming Soon Custom Left & Right Poster Badges (v3.9.21 OTA)
+// =============================================================================
+(function () {
+  'use strict';
+  if (typeof window === 'undefined' || window._fobsComingBadgeVer === '3.9.21') return;
+  window._fobsComingBadgeVer = '3.9.21';
+
+  function applyComingSoonCustomBadges() {
+    try {
+      const upcoming = window.appState?.content?.upcoming;
+      const listEl = document.getElementById('upcomingList');
+      if (!listEl || !Array.isArray(upcoming) || upcoming.length === 0) return;
+      const cards = listEl.querySelectorAll('.coming-card');
+      cards.forEach((card, idx) => {
+        const item = upcoming[idx];
+        if (!item) return;
+        const wrap = card.querySelector('.coming-poster-wrap');
+        if (!wrap) return;
+        if (item.badgeRight) {
+          const rBadge = wrap.querySelector('.card-badge-right');
+          if (rBadge) rBadge.textContent = item.badgeRight;
+        }
+        if (item.badgeLeft) {
+          const oldDate = wrap.querySelector('.coming-date-badge');
+          if (oldDate) oldDate.style.display = 'none';
+          let lBadge = wrap.querySelector('.card-badge-left');
+          if (!lBadge) {
+            lBadge = document.createElement('span');
+            lBadge.className = 'card-badge-left';
+            wrap.appendChild(lBadge);
+          }
+          lBadge.textContent = item.badgeLeft;
+        }
+      });
+    } catch (_) {}
+  }
+
+  function hookComingBadges() {
+    if (typeof window.renderHomeFeeds === 'function' && !window.renderHomeFeeds._fobsComingBadge3921) {
+      const orig = window.renderHomeFeeds;
+      const wrapped = function () {
+        const r = orig.apply(this, arguments);
+        applyComingSoonCustomBadges();
+        return r;
+      };
+      wrapped._fobsComingBadge3921 = true;
+      window.renderHomeFeeds = wrapped;
+    }
+    applyComingSoonCustomBadges();
+  }
+
+  hookComingBadges();
+  setTimeout(hookComingBadges, 800);
+  setTimeout(hookComingBadges, 2400);
+  console.log('🎟️ Live OTA: Coming Soon Custom Left/Right Badges v3.9.21 Active');
 })();

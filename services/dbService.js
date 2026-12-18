@@ -2105,6 +2105,43 @@ async function getMediaBookings(mediaId) {
   return count;
 }
 
+async function getMediaBookingsDetailed(mediaId) {
+  const cleanId = String(mediaId || '').trim();
+  if (!cleanId) return { totalCount: 0, records: [] };
+  const totalCount = await getMediaBookings(cleanId);
+  const records = [];
+
+  if (isMongoConnected && Booking) {
+    try {
+      const docs = await Booking.find({ mediaId: cleanId }).sort({ createdAt: -1 }).limit(300).lean();
+      const userIds = [...new Set(docs.map(d => d.userId).filter(u => u && u !== 'anonymous'))];
+      const userEmailMap = new Map();
+      if (userIds.length > 0 && User) {
+        const uDocs = await User.find({ $or: [{ googleId: { $in: userIds } }, { email: { $in: userIds } }] })
+          .select('googleId name email')
+          .lean();
+        for (const u of uDocs) {
+          if (u.googleId) userEmailMap.set(String(u.googleId), { name: u.name || '', email: u.email || '' });
+          if (u.email) userEmailMap.set(String(u.email), { name: u.name || '', email: u.email || '' });
+        }
+      }
+      for (const d of docs) {
+        const uInfo = userEmailMap.get(String(d.userId || '')) || {};
+        records.push({
+          userId: d.userId || 'anonymous',
+          name: d.name || uInfo.name || 'Viewer',
+          email: uInfo.email || (String(d.userId || '').includes('@') ? d.userId : ''),
+          bookedAt: d.createdAt || null
+        });
+      }
+    } catch (err) {
+      console.warn('MongoDB detailed bookings error:', err.message);
+    }
+  }
+
+  return { totalCount: Math.max(totalCount, records.length), records };
+}
+
 async function recordMediaBooking(mediaId, { userId = 'anonymous', name = 'Viewer', title = '' } = {}) {
   if (!mediaId) return 0;
   const cleanId = String(mediaId).trim();
@@ -3163,6 +3200,7 @@ module.exports = {
   getMediaViews,
   getAllBookings,
   getMediaBookings,
+  getMediaBookingsDetailed,
   recordMediaBooking,
   getMediaComments,
   getAllMediaComments,

@@ -3383,9 +3383,9 @@ function renderHomeFeeds() {
         return `
           <div class="coming-card" onclick='openUpcomingBookingModal("${item.id}")'>
             <div class="coming-poster-wrap">
-              <img src="${getOptimizedPoster(item.poster, 'w342')}" alt="${item.title}" class="coming-poster-img" loading="lazy">
-              <span class="card-badge-right">${item.year || 'Upcoming'}</span>
-              <div class="coming-date-badge">${month}<span>${day}</span></div>
+              <img src="${getOptimizedPoster(item.poster, 'w342')}" alt="${item.title}" class="coming-poster-img" loading="lazy" decoding="async">
+              <span class="card-badge-right">${item.badgeRight || item.year || 'Upcoming'}</span>
+              ${item.badgeLeft ? `<span class="card-badge-left">${item.badgeLeft}</span>` : `<div class="coming-date-badge">${month}<span>${day}</span></div>`}
               <div class="coming-booked-tag"><span id="bookedBadge_${item.id}">${booked}</span> booked</div>
             </div>
             <div class="coming-info-box">

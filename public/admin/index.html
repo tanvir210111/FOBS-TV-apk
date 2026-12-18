@@ -1006,6 +1006,14 @@
               <label style="display:block; font-size:12px; color:#94a3b8; margin-bottom:5px;">Year</label>
               <input type="text" id="up-year" class="custom-select" placeholder="2026" value="2026">
             </div>
+            <div>
+              <label style="display:block; font-size:12px; color:#94a3b8; margin-bottom:5px;">Left Badge (পোস্টার বাম ব্যাজ)</label>
+              <input type="text" id="up-badge-left" class="custom-select" placeholder="e.g. Coming Soon / 4K / Nov 04">
+            </div>
+            <div>
+              <label style="display:block; font-size:12px; color:#94a3b8; margin-bottom:5px;">Right Badge (পোস্টার ডান ব্যাজ)</label>
+              <input type="text" id="up-badge-right" class="custom-select" placeholder="e.g. Hindi / 2026 / Original">
+            </div>
             <div style="grid-column: 1 / -1;">
               <label style="display:block; font-size:12px; color:#94a3b8; margin-bottom:5px;">Poster / Cover URL *</label>
               <input type="url" id="up-poster" class="custom-select" required placeholder="https://...">
@@ -1023,6 +1031,14 @@
               <button type="submit" class="btn-primary glow"><i class="fa-solid fa-floppy-disk"></i> Save Coming Soon</button>
             </div>
           </form>
+        </div>
+
+        <div id="upcoming-bookings-panel" class="glass" style="display:none; margin-top:16px; padding:18px; border-radius:16px; border:1px solid rgba(56,189,248,0.4);">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
+            <h4 id="upcoming-bookings-title" style="margin:0; color:#fff;"><i class="fa-solid fa-ticket" style="color:#38bdf8;"></i> Pre-Bookings List</h4>
+            <button type="button" class="btn-secondary" onclick="closeUpcomingBookingsPanel()" style="padding:6px 12px;"><i class="fa-solid fa-xmark"></i> Close</button>
+          </div>
+          <div id="upcoming-bookings-body" style="max-height:360px; overflow-y:auto;"></div>
         </div>
 
         <div id="upcoming-admin-grid" class="importer-grid" style="margin-top:18px;">

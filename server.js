@@ -8589,10 +8589,26 @@ app.post('/api/admin/series/:id/sync-new-episodes', adminService.authenticate, a
 });
 
 // Admin Upcoming Releases CRUD
-app.get('/api/admin/upcoming', adminService.authenticate, (req, res) => {
+app.get('/api/admin/upcoming', adminService.authenticate, async (req, res) => {
   try {
     const data = adminService.getUpcoming();
-    res.json({ success: true, upcoming: data });
+    let bookingsMap = {};
+    try { bookingsMap = await dbService.getAllBookings(); } catch (_) {}
+    const enriched = (data || []).map(u => ({
+      ...u,
+      bookingsCount: bookingsMap[u.id] || 0
+    }));
+    res.json({ success: true, upcoming: enriched });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Admin Upcoming Pre-Bookings User Tracker
+app.get('/api/admin/upcoming/:id/bookings', adminService.authenticate, async (req, res) => {
+  try {
+    const detail = await dbService.getMediaBookingsDetailed(req.params.id);
+    res.json({ success: true, id: req.params.id, ...detail });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
