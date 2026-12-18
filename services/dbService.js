@@ -1237,7 +1237,7 @@ async function getAdsPopupConfig(force = false) {
       imageUrl: '',
       buttonText: 'Click & Continue',
       adUrl: '',
-      cooldownMinutes: 20,
+      cooldownMinutes: 7,
       showOnEveryLaunch: true,
       updatedAt: null
     };
@@ -1255,7 +1255,7 @@ async function saveAdsPopupConfig(input = {}) {
     imageUrl: String(input.imageUrl || '').trim().slice(0, 600),
     buttonText: String(input.buttonText || 'Click & Continue').trim().slice(0, 80),
     adUrl: String(input.adUrl || '').trim().slice(0, 800),
-    cooldownMinutes: Math.min(Math.max(parseInt(input.cooldownMinutes, 10) || 20, 1), 1440),
+    cooldownMinutes: Math.min(Math.max(parseInt(input.cooldownMinutes, 10) || 7, 1), 1440),
     showOnEveryLaunch: input.showOnEveryLaunch !== false,
     updatedAt: new Date().toISOString()
   };

@@ -8710,7 +8710,7 @@
     const ov = document.getElementById('fobsAdsPopupOverlay');
     if (ov && (ov.classList.contains('open') || ov.style.display === 'flex')) return false;
 
-    const cooldownMs = Math.max(1, Number(cfg.cooldownMinutes) || 20) * 60 * 1000;
+    const cooldownMs = Math.max(1, Number(cfg.cooldownMinutes) || 7) * 60 * 1000;
     const popId = cfg.id || 'adpop_default';
     let sessTs = 0;
     let locTs = 0;
