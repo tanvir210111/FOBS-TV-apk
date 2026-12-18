@@ -25,6 +25,7 @@ const REQUESTS_LOCAL_FILE = path.join(__dirname, '..', 'data', 'requests.local.j
 const VIEWS_LOCAL_FILE = path.join(__dirname, '..', 'data', 'views.local.json');
 const CUSTOM_CATALOG_FILE = path.join(__dirname, '..', 'data', 'custom_catalog.local.json');
 const CUSTOM_CATALOG_BACKUP = path.join(__dirname, '..', 'data', 'custom_catalog.backup.json');
+const DELETED_IDS_FILE = path.join(__dirname, '..', 'data', 'deleted_ids.local.json');
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'fobs2026admin';
 const JWT_SECRET = process.env.JWT_SECRET || 'fobs_tv_admin_secret_key_2026';
@@ -468,9 +469,57 @@ function writeCustomCatalog(catalog) {
 let _cachedContentData = null;
 let _cachedMtimeMs = 0;
 
+let _cachedDeletedIdsMtime = 0;
+let _cachedDeletedIdsSet = new Set();
+
+function readDeletedIdsSet() {
+  try {
+    if (!fs.existsSync(DELETED_IDS_FILE)) return new Set();
+    const mtime = fs.statSync(DELETED_IDS_FILE).mtimeMs || 0;
+    if (mtime > 0 && mtime === _cachedDeletedIdsMtime) return _cachedDeletedIdsSet;
+    const raw = JSON.parse(fs.readFileSync(DELETED_IDS_FILE, 'utf8'));
+    _cachedDeletedIdsSet = new Set(Array.isArray(raw) ? raw.map(String) : []);
+    _cachedDeletedIdsMtime = mtime;
+    return _cachedDeletedIdsSet;
+  } catch (_) {
+    return new Set();
+  }
+}
+
+function addDeletedId(id) {
+  const s = String(id || '').trim();
+  if (!s) return;
+  try {
+    const set = new Set(readDeletedIdsSet());
+    set.add(s);
+    const tmp = `${DELETED_IDS_FILE}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify([...set]));
+    fs.renameSync(tmp, DELETED_IDS_FILE);
+    _cachedDeletedIdsSet = set;
+    _cachedDeletedIdsMtime = fs.statSync(DELETED_IDS_FILE).mtimeMs || Date.now();
+  } catch (e) {
+    console.warn('[deletedIds] Failed to persist deleted ID:', e.message);
+  }
+}
+
+function removeDeletedId(id) {
+  const s = String(id || '').trim();
+  if (!s) return;
+  try {
+    const set = new Set(readDeletedIdsSet());
+    if (!set.has(s)) return;
+    set.delete(s);
+    const tmp = `${DELETED_IDS_FILE}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify([...set]));
+    fs.renameSync(tmp, DELETED_IDS_FILE);
+    _cachedDeletedIdsSet = set;
+    _cachedDeletedIdsMtime = fs.statSync(DELETED_IDS_FILE).mtimeMs || Date.now();
+  } catch (_) {}
+}
+
 function getCombinedContentDiskMtimeMs() {
   let maxMtime = 0;
-  for (const f of [CONTENT_FILE, CONTENT_LOCAL_FILE, CUSTOM_CATALOG_FILE]) {
+  for (const f of [CONTENT_FILE, CONTENT_LOCAL_FILE, CUSTOM_CATALOG_FILE, DELETED_IDS_FILE]) {
     try {
       if (fs.existsSync(f)) {
         const m = fs.statSync(f).mtimeMs || 0;
@@ -607,6 +656,15 @@ function readContent() {
   } catch (e) {
     console.warn('[readContent] Merge custom catalog error:', e.message);
   }
+
+  // Permanently filter out all admin-deleted IDs so static content.json / custom_catalog / Mongo can NEVER resurrect them!
+  try {
+    const delSet = readDeletedIdsSet();
+    if (delSet.size > 0) {
+      mainData.movies = (mainData.movies || []).filter(m => m && !delSet.has(String(m.id)));
+      mainData.series = (mainData.series || []).filter(s => s && !delSet.has(String(s.id)));
+    }
+  } catch (_) {}
 
   _cachedMtimeMs = diskMtime || Date.now();
   _cachedContentData = mainData;
@@ -3419,6 +3477,7 @@ class AdminService {
     if (!movie.id) {
       movie.id = `movie_${Date.now()}`;
     }
+    removeDeletedId(movie.id);
 
     const existingMovie = (content.movies || []).find(m => m.id === movie.id);
     const now = new Date().toISOString();
@@ -3467,6 +3526,7 @@ class AdminService {
    */
   deleteMovie(id) {
     const targetId = String(id || '').trim();
+    addDeletedId(targetId);
     const content = readContent();
     content.movies = (content.movies || []).filter(m => m && String(m.id) !== targetId);
 
@@ -3489,6 +3549,7 @@ class AdminService {
     if (!series.id) {
       series.id = `series_${Date.now()}`;
     }
+    removeDeletedId(series.id);
 
     // Check if series already exists to preserve existing multi-season episodes if not passed in payload
     const existingSeries = (content.series || []).find(s => s.id === series.id || (series.subjectId && (s.subjectId === series.subjectId || s.id === `mb-s-${series.subjectId}`)));
@@ -3587,6 +3648,7 @@ class AdminService {
    */
   deleteSeries(id) {
     const targetId = String(id || '').trim();
+    addDeletedId(targetId);
     const content = readContent();
     content.series = (content.series || []).filter(s => s && String(s.id) !== targetId);
 
