@@ -7645,6 +7645,26 @@ class AdminService {
           ? (seriesMap.get(`mb-s-${sid}`) || seriesMap.get(sid))
           : (movieMap.get(`mb-m-${sid}`) || movieMap.get(sid));
 
+        const dubNames = Array.isArray(it.dubs)
+          ? it.dubs.map(d => String(typeof d === 'string' ? d : (d?.lanName || d?.language || d?.name || '')).trim()).filter(Boolean)
+          : [];
+        const combinedMeta = `${it.title || ''} ${dubNames.join(' ')} ${secTitle} ${it.countryName || ''} ${it.corner || ''}`;
+        const hasBangla = /\b(bangla|bengali)\b/i.test(combinedMeta);
+        const hasHindi = /\b(hindi|bollywood)\b|\[hindi\]|\(hindi\)/i.test(`${it.title || ''} ${dubNames.join(' ')} ${secTitle}`);
+        const isIndianOrigin = /\b(india|indian|bollywood|tollywood|kollywood)\b/i.test(`${it.countryName || ''} ${secTitle}`);
+        let audioCategory = 'original';
+        let audioTag = 'Original Audio';
+        if (hasBangla) {
+          audioCategory = 'bangla';
+          audioTag = 'Bangla Dub';
+        } else if (hasHindi) {
+          audioCategory = 'hindi';
+          audioTag = /dub/i.test(`${it.title || ''} ${secTitle}`) || dubNames.some(n => /hindi/i.test(n)) ? 'Hindi Dub' : 'Hindi';
+        } else if (isIndianOrigin && /bollywood/i.test(secTitle)) {
+          audioCategory = 'hindi';
+          audioTag = 'Hindi';
+        }
+
         const formatted = {
           id: sid,
           subjectId: sid,
@@ -7660,6 +7680,8 @@ class AdminService {
           detailPath: it.detailPath || '',
           corner: it.corner || '',
           dubs: Array.isArray(it.dubs) ? it.dubs : [],
+          audioCategory,
+          audioTag,
           sectionTitle: secTitle,
           alreadyImported: Boolean(fobsMatch),
           fobsId: fobsMatch ? fobsMatch.id : '',

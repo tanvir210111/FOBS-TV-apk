@@ -9374,6 +9374,7 @@ function applyMbHomeFeedFilters() {
   if (!grid) return;
 
   const type = document.getElementById('mb-home-filter-type')?.value || 'all';
+  const audio = document.getElementById('mb-home-filter-audio')?.value || 'all';
   const status = document.getElementById('mb-home-filter-status')?.value || 'all';
   const search = (document.getElementById('mb-home-filter-search')?.value || '').trim().toLowerCase();
 
@@ -9384,6 +9385,9 @@ function applyMbHomeFeedFilters() {
   if (type !== 'all') {
     list = list.filter(it => it.type === type);
   }
+  if (audio !== 'all') {
+    list = list.filter(it => (it.audioCategory || 'original') === audio);
+  }
   if (status === 'unimported') {
     list = list.filter(it => !it.alreadyImported);
   } else if (status === 'imported') {
@@ -9393,7 +9397,8 @@ function applyMbHomeFeedFilters() {
     list = list.filter(it =>
       (it.title || '').toLowerCase().includes(search) ||
       (it.sectionTitle || '').toLowerCase().includes(search) ||
-      (it.countryName || '').toLowerCase().includes(search)
+      (it.countryName || '').toLowerCase().includes(search) ||
+      (it.audioTag || '').toLowerCase().includes(search)
     );
   }
 
@@ -9407,22 +9412,29 @@ function applyMbHomeFeedFilters() {
       ? `<button type="button" class="btn-secondary importer-card-btn" onclick="event.stopPropagation(); openExistingItemInStudio('${escapeHtml(it.fobsId || '')}', '${escapeHtml(it.type || 'movie')}')"><i class="fa-solid fa-check"></i> In FOBS TV</button>`
       : `<button type="button" class="btn-primary glow importer-card-btn" onclick="event.stopPropagation(); openMbHomeImportModalById('${escapeHtml(it.id)}')"><i class="fa-solid fa-wand-magic-sparkles"></i> 1-Click Import</button>`;
 
+    const audioCat = it.audioCategory || 'original';
+    const audioLabel = it.audioTag || 'Original Audio';
+    const audioStyle = audioCat === 'hindi'
+      ? 'background:rgba(249,115,22,0.92); color:#fff; font-weight:800;'
+      : (audioCat === 'bangla'
+        ? 'background:rgba(34,197,94,0.92); color:#052e16; font-weight:800;'
+        : 'background:rgba(56,189,248,0.9); color:#0f172a; font-weight:800;');
+
     return `
       <div class="importer-card" onclick="openMbHomeImportModalById('${escapeHtml(it.id)}')" style="cursor: pointer; position: relative;">
         <div class="importer-card-poster-wrap">
           <img src="${getOptimizedImageUrl(it.poster)}" loading="lazy" decoding="async" onerror="this.src='assets/fobs_logo.png'" alt="${escapeHtml(it.title)}">
-          <span class="latest-badge-tag" style="background: rgba(245, 158, 11, 0.92); color: #0f172a; font-weight: 800;">
+          <span class="latest-badge-tag" style="background: rgba(15, 23, 42, 0.88); color: #fbbf24; font-weight: 700; border: 1px solid rgba(251,191,36,0.4);">
             ${escapeHtml(it.sectionTitle || 'Home')}
           </span>
-          <span class="latest-audio-pill-tag" style="color: ${it.type === 'series' ? '#c084fc' : '#38bdf8'};">
-            ${it.type === 'series' ? 'Series' : 'Movie'}
+          <span class="latest-audio-pill-tag" style="${audioStyle}">
+            ${escapeHtml(audioLabel)}
           </span>
         </div>
         <div class="importer-card-info">
           <div class="importer-card-title" title="${escapeHtml(it.title)}">${escapeHtml(it.title)}</div>
           <div class="importer-card-sub" style="display:flex; justify-content:space-between; align-items:center; font-size:11.5px;">
-            <span>⭐ ${escapeHtml(it.rating || '7.8')}</span>
-            <span>${escapeHtml(it.countryName || it.genre || '')}</span>
+            <span>⭐ ${escapeHtml(it.rating || '7.8')} • ${it.type === 'series' ? 'Series' : 'Movie'}</span>
             <span>${escapeHtml(it.year || '2026')}</span>
           </div>
           <div style="margin-top: 8px;">
