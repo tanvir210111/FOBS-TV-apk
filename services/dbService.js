@@ -1297,29 +1297,45 @@ async function recordAdsPopupClick(entry = {}) {
   return doc;
 }
 
-async function getAdsPopupStats(limit = 200) {
+async function getAdsPopupStats(limit = 5000) {
   let clicks = [];
+  let totalClicks = 0;
+  let todayClicks = 0;
+  // Bangladesh local start of day (UTC+6)
+  const nowMs = Date.now();
+  const bdOffsetMs = 6 * 60 * 60 * 1000;
+  const bdDayStartUtcMs = Math.floor((nowMs + bdOffsetMs) / 86400000) * 86400000 - bdOffsetMs;
+  const startOfDayDate = new Date(bdDayStartUtcMs);
+
   if (isMongoConnected) {
     try {
       if (!AdsPopupClick) AdsPopupClick = mongoose.models.AdsPopupClick || mongoose.model('AdsPopupClick', AdsPopupClickSchema);
-      clicks = await AdsPopupClick.find({}, { _id: 0 }).sort({ clickedAt: -1 }).limit(limit).lean();
+      const [allCnt, todayCnt, docs] = await Promise.all([
+        AdsPopupClick.countDocuments({}),
+        AdsPopupClick.countDocuments({ clickedAt: { $gte: startOfDayDate } }),
+        AdsPopupClick.find({}, { _id: 0 }).sort({ clickedAt: -1 }).limit(limit).lean()
+      ]);
+      totalClicks = allCnt;
+      todayClicks = todayCnt;
+      clicks = docs || [];
     } catch (_) {}
   }
   if (!clicks || clicks.length === 0) {
     try {
       if (fs.existsSync(ADS_POPUP_CLICKS_FILE)) {
         const raw = JSON.parse(fs.readFileSync(ADS_POPUP_CLICKS_FILE, 'utf8') || '[]');
-        if (Array.isArray(raw)) clicks = raw.slice(0, limit);
+        if (Array.isArray(raw)) {
+          totalClicks = raw.length;
+          clicks = raw.slice(0, limit);
+          todayClicks = raw.filter(c => {
+            const t = new Date(c.clickedAt).getTime();
+            return Number.isFinite(t) && t >= bdDayStartUtcMs;
+          }).length;
+        }
       }
     } catch (_) {}
   }
-  const startOfDay = new Date().setHours(0, 0, 0, 0);
-  let todayClicks = 0;
-  for (const c of clicks) {
-    const t = new Date(c.clickedAt).getTime();
-    if (Number.isFinite(t) && t >= startOfDay) todayClicks++;
-  }
-  return { totalClicks: clicks.length, todayClicks, clicks };
+  return { totalClicks: Math.max(totalClicks, clicks.length), todayClicks, clicks };
 }
 
 async function hydrateAppConfigsFromMongo() {
