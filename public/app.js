@@ -1299,15 +1299,16 @@ async function loadActiveRunningNotice() {
 
     if (data && data.success && data.notice && data.notice.isActive) {
       window.activeRunningNoticeData = data.notice;
-      if (tickerTextEl) {
-        tickerTextEl.innerText = data.notice.tickerText || data.notice.title || '';
+      const nextText = data.notice.tickerText || data.notice.title || '';
+      if (tickerTextEl && tickerTextEl.innerText !== nextText) {
+        tickerTextEl.innerText = nextText;
       }
-      if (noticeBar) {
+      if (noticeBar && noticeBar.style.display !== 'flex') {
         noticeBar.style.setProperty('display', 'flex', 'important');
       }
     } else {
       window.activeRunningNoticeData = null;
-      if (noticeBar) {
+      if (noticeBar && noticeBar.style.display !== 'none') {
         noticeBar.style.setProperty('display', 'none', 'important');
       }
     }
@@ -1754,6 +1755,19 @@ async function syncContentWithBackend({ force = false, isBackground = false, isI
     if (slowWarningTimer) clearTimeout(slowWarningTimer);
 
     normalizeContentData(data);
+    const buildCatalogSig = (c) => {
+      if (!c) return '';
+      const m = c.movies || [];
+      const s = c.series || [];
+      const l = c.liveTv || [];
+      const og = c.ongoing || [];
+      const tr = (c.curatedTrending && c.curatedTrending.home) || [];
+      return `${m.length}:${s.length}:${l.length}:${og.length}|${m.slice(0, 5).map(x => x?.id).join(',')}|${s.slice(0, 5).map(x => x?.id).join(',')}|${tr.slice(0, 10).join(',')}|${og.slice(0, 10).map(x => x?.id).join(',')}`;
+    };
+    const nextSig = buildCatalogSig(data);
+    const alreadyRendered = Boolean(document.querySelector('#homeView .media-card, #trendingList .media-card'));
+    const sigUnchanged = Boolean(alreadyRendered && window._fobsLastRenderedCatalogSig && window._fobsLastRenderedCatalogSig === nextSig);
+
     appState.content = data;
     window._cachedSearchCatalog = null;
     saveContentToCache(data);
@@ -1761,7 +1775,12 @@ async function syncContentWithBackend({ force = false, isBackground = false, isI
     try {
       // If intro video is currently playing, avoid CPU spike so intro video plays smoothly at 60 FPS
       if (_introFinished) {
-        renderAllViews();
+        if (!sigUnchanged || !isBackground) {
+          if (!sigUnchanged) {
+            window._fobsLastRenderedCatalogSig = nextSig;
+            renderAllViews();
+          }
+        }
         checkAppUpdate(data);
       }
     } catch (renderErr) {
@@ -2134,8 +2153,12 @@ function setupAppVisibilityListeners() {
   });
 
   window.addEventListener('online', () => {
-    updateServerStatus('Reconnecting...', 'waking');
-    syncContentWithBackend({ force: true });
+    if (!appState.content?.movies?.length) {
+      updateServerStatus('Reconnecting...', 'waking');
+      syncContentWithBackend({ force: true });
+    } else {
+      syncContentWithBackend({ isBackground: true });
+    }
   });
 
   window.addEventListener('offline', () => {

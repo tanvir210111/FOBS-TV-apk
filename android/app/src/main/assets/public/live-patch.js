@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.17 - Ultra-Fast Lite Catalog (~350KB vs 63MB) + Lazy Series Episodes + Safe No-Intro Launch + TV Clean
+// FOBS TV Live OTA Patch v3.9.18 - Zero-Blink Smooth Rendering + Ultra-Fast Lite Catalog + Lazy Series Episodes
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.17';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.18';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -406,9 +406,6 @@
       };
       fixedGetCardBadgeLeft._fobsHighBadge388 = true;
       window.getCardBadgeLeft = fixedGetCardBadgeLeft;
-      if (window.appState?.content && typeof window.renderHomeFeeds === 'function') {
-        setTimeout(() => { try { window.renderHomeFeeds(); } catch (_) {} }, 50);
-      }
     };
     installHighQualityBadgeFix();
     setTimeout(installHighQualityBadgeFix, 200);
@@ -476,11 +473,15 @@
           .then(r => (r && r.ok ? r.json() : null))
           .then(d => {
             if (d && d.success && d.data && window.appState?.content) {
-              window.appState.content.curatedTrending = d.data;
-              if (typeof window.renderHomeFeeds === 'function') window.renderHomeFeeds();
-              if (typeof window.renderAllMovies === 'function') window.renderAllMovies();
-              if (typeof window.renderAllSeries === 'function') window.renderAllSeries();
-              if (typeof window.renderAllAnime === 'function') window.renderAllAnime();
+              const prevTr = JSON.stringify(window.appState.content.curatedTrending || {});
+              const nextTr = JSON.stringify(d.data || {});
+              if (prevTr !== nextTr) {
+                window.appState.content.curatedTrending = d.data;
+                if (typeof window.renderHomeFeeds === 'function') window.renderHomeFeeds();
+                if (typeof window.renderAllMovies === 'function') window.renderAllMovies();
+                if (typeof window.renderAllSeries === 'function') window.renderAllSeries();
+                if (typeof window.renderAllAnime === 'function') window.renderAllAnime();
+              }
             }
           })
           .catch(() => {});
@@ -1538,7 +1539,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.17';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.18';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -2283,13 +2284,6 @@
         return (b.id || '').localeCompare(a.id || '');
       });
     };
-    setTimeout(() => {
-      try {
-        if (window.appState?.content?.movies?.length && typeof window.renderHomeFeeds === 'function') {
-          window.renderHomeFeeds();
-        }
-      } catch (_) {}
-    }, 900);
   }
 
   // 1g. Fix Subtitle Multi-Track Infinite Ping-Pong Loop + Live TV 4-Button Row CSS
@@ -4255,13 +4249,6 @@
         return (b.id || '').localeCompare(a.id || '');
       });
     };
-    setTimeout(() => {
-      try {
-        if (window.appState?.content?.movies?.length && typeof window.renderHomeFeeds === 'function') {
-          window.renderHomeFeeds();
-        }
-      } catch (_) {}
-    }, 900);
   }
 
   // 1g. Fix Subtitle Multi-Track Infinite Ping-Pong Loop + Live TV 4-Button Row CSS
@@ -9411,4 +9398,90 @@
   setTimeout(hookLitePlayerOpeners, 500);
   setTimeout(hookLitePlayerOpeners, 1800);
   console.log('⚡ Live OTA: Ultra-Fast Lite Catalog + Lazy Episodes Engine v3.9.17 Active');
+})();
+
+// =============================================================================
+// Zero-Blink Smooth Rendering & Ad-Slot Layout Isolation Shield (v3.9.18 OTA)
+// Eliminates screen flashes caused by duplicate re-renders, 45s notice reflows,
+// and WebView ad-iframe compositing jumps on Mobile, PC & TV!
+// =============================================================================
+(function () {
+  'use strict';
+  if (typeof window === 'undefined' || window._fobsAntiBlinkVer === '3.9.18') return;
+  window._fobsAntiBlinkVer = '3.9.18';
+
+  // 1. Isolate ad banner slot layout & paint so mounting an iframe never blinks the viewport
+  function injectAntiBlinkCss() {
+    let st = document.getElementById('fobsAntiBlinkCss3918');
+    if (!st) {
+      st = document.createElement('style');
+      st.id = 'fobsAntiBlinkCss3918';
+      (document.head || document.documentElement).appendChild(st);
+    }
+    st.textContent = `
+      .fobs-ad-banner-slot {
+        min-height: 54px !important;
+        overflow: hidden !important;
+        contain: layout style paint !important;
+      }
+      .fobs-ad-banner-slot iframe {
+        display: block !important;
+        border: 0 !important;
+        background: transparent !important;
+      }
+      #runningNoticeBar {
+        contain: layout style !important;
+      }
+      .hero-slider-track,
+      .hero-slide {
+        -webkit-backface-visibility: hidden !important;
+        backface-visibility: hidden !important;
+      }
+    `;
+  }
+
+  // 2. Skip redundant renderAllViews when catalog signature has not changed & home cards already exist
+  function getCatalogFingerprint() {
+    try {
+      const c = window.appState?.content;
+      if (!c) return '';
+      const m = c.movies || [];
+      const s = c.series || [];
+      const l = c.liveTv || [];
+      const og = c.ongoing || [];
+      const tr = (c.curatedTrending && c.curatedTrending.home) || [];
+      return `${m.length}:${s.length}:${l.length}:${og.length}|${m.slice(0, 5).map(x => x?.id).join(',')}|${s.slice(0, 5).map(x => x?.id).join(',')}|${tr.slice(0, 10).join(',')}|${og.slice(0, 10).join(',')}`;
+    } catch (_) { return ''; }
+  }
+
+  function installAntiBlinkHooks() {
+    if (typeof window.renderAllViews === 'function' && !window.renderAllViews._fobsAntiBlink3918) {
+      const origRenderAll = window.renderAllViews;
+      const wrappedRenderAll = function () {
+        const sig = getCatalogFingerprint();
+        const hasCards = Boolean(document.querySelector('#homeView .media-card, #trendingList .media-card'));
+        const now = Date.now();
+        if (hasCards && sig && window._fobsLastRenderAllSig === sig && (now - (window._fobsLastRenderAllTs || 0)) < 15000) {
+          return;
+        }
+        window._fobsLastRenderAllSig = sig;
+        window._fobsLastRenderAllTs = now;
+        return origRenderAll.apply(this, arguments);
+      };
+      wrappedRenderAll._fobsAntiBlink3918 = true;
+      window.renderAllViews = wrappedRenderAll;
+    }
+  }
+
+  injectAntiBlinkCss();
+  installAntiBlinkHooks();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => {
+      injectAntiBlinkCss();
+      installAntiBlinkHooks();
+    }, { once: true });
+  }
+  setTimeout(installAntiBlinkHooks, 600);
+  setTimeout(installAntiBlinkHooks, 2000);
+  console.log('✨ Live OTA: Zero-Blink Smooth Rendering Shield v3.9.18 Active');
 })();
