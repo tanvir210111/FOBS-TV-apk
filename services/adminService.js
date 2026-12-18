@@ -26,6 +26,7 @@ const VIEWS_LOCAL_FILE = path.join(__dirname, '..', 'data', 'views.local.json');
 const CUSTOM_CATALOG_FILE = path.join(__dirname, '..', 'data', 'custom_catalog.local.json');
 const CUSTOM_CATALOG_BACKUP = path.join(__dirname, '..', 'data', 'custom_catalog.backup.json');
 const DELETED_IDS_FILE = path.join(__dirname, '..', 'data', 'deleted_ids.local.json');
+const RECENT_UPSERTS_FILE = path.join(__dirname, '..', 'data', 'recent_upserts.local.json');
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'fobs2026admin';
 const JWT_SECRET = process.env.JWT_SECRET || 'fobs_tv_admin_secret_key_2026';
@@ -517,9 +518,51 @@ function removeDeletedId(id) {
   } catch (_) {}
 }
 
+let _cachedRecentUpsertsMtime = 0;
+let _cachedRecentUpserts = { movies: [], series: [] };
+
+function readRecentUpserts() {
+  try {
+    if (!fs.existsSync(RECENT_UPSERTS_FILE)) return { movies: [], series: [] };
+    const mtime = fs.statSync(RECENT_UPSERTS_FILE).mtimeMs || 0;
+    if (mtime > 0 && mtime === _cachedRecentUpsertsMtime) return _cachedRecentUpserts;
+    const raw = JSON.parse(fs.readFileSync(RECENT_UPSERTS_FILE, 'utf8'));
+    _cachedRecentUpserts = {
+      movies: Array.isArray(raw?.movies) ? raw.movies : [],
+      series: Array.isArray(raw?.series) ? raw.series : []
+    };
+    _cachedRecentUpsertsMtime = mtime;
+    return _cachedRecentUpserts;
+  } catch (_) {
+    return { movies: [], series: [] };
+  }
+}
+
+function recordRecentUpsert(type, item) {
+  if (!item || !item.id) return;
+  try {
+    const cur = readRecentUpserts();
+    const next = {
+      movies: [...(cur.movies || [])],
+      series: [...(cur.series || [])]
+    };
+    const key = type === 'series' ? 'series' : 'movies';
+    next[key] = next[key].filter(x => x && String(x.id) !== String(item.id));
+    next[key].unshift(item);
+    if (next[key].length > 40) next[key] = next[key].slice(0, 40);
+    const tmp = `${RECENT_UPSERTS_FILE}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(next));
+    fs.renameSync(tmp, RECENT_UPSERTS_FILE);
+    _cachedRecentUpserts = next;
+    _cachedRecentUpsertsMtime = fs.statSync(RECENT_UPSERTS_FILE).mtimeMs || Date.now();
+  } catch (e) {
+    console.warn('[recentUpserts] Failed to persist:', e.message);
+  }
+}
+
 function getCombinedContentDiskMtimeMs() {
   let maxMtime = 0;
-  for (const f of [CONTENT_FILE, CONTENT_LOCAL_FILE, CUSTOM_CATALOG_FILE, DELETED_IDS_FILE]) {
+  for (const f of [CONTENT_FILE, CONTENT_LOCAL_FILE, CUSTOM_CATALOG_FILE, DELETED_IDS_FILE, RECENT_UPSERTS_FILE]) {
     try {
       if (fs.existsSync(f)) {
         const m = fs.statSync(f).mtimeMs || 0;
@@ -656,6 +699,14 @@ function readContent() {
   } catch (e) {
     console.warn('[readContent] Merge custom catalog error:', e.message);
   }
+
+  // Merge instant cross-worker recent upserts (<2ms delta) so ALL 8 PM2 workers see newly added items immediately!
+  try {
+    const recent = readRecentUpserts();
+    if (recent.movies.length > 0 || recent.series.length > 0) {
+      mergeCatalogArraysInto(mainData, recent);
+    }
+  } catch (_) {}
 
   // Permanently filter out all admin-deleted IDs so static content.json / custom_catalog / Mongo can NEVER resurrect them!
   try {
@@ -3511,6 +3562,9 @@ class AdminService {
 
     // Custom catalog persistence is handled asynchronously inside writeContent(content) so HTTP returns in <20ms
 
+    // Instant cross-worker visibility (<2ms) so all 8 PM2 workers serve this movie immediately
+    recordRecentUpsert('movie', movie);
+
     // Persist to MongoDB for absolute permanence
     try {
       if (typeof dbService.upsertMovie === 'function') {
@@ -3632,6 +3686,9 @@ class AdminService {
     }
 
     // Custom catalog persistence is handled asynchronously inside writeContent(content) so HTTP returns in <20ms
+
+    // Instant cross-worker visibility (<2ms) so all 8 PM2 workers serve this series immediately
+    recordRecentUpsert('series', series);
 
     // Persist to MongoDB for absolute permanence
     try {

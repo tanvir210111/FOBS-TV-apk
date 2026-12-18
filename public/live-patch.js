@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.23 - Watch History Portrait Cover Photo CSS Fix + Coming Soon Custom Badges + Info 2nd-Click Fix
+// FOBS TV Live OTA Patch v3.9.24 - Instant Admin-Add Sync + Watch History Portrait Cover Fix + Coming Soon Badges
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.23';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.24';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -1539,7 +1539,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.23';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.24';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -9876,4 +9876,26 @@
   setTimeout(hookComingBadges, 800);
   setTimeout(hookComingBadges, 2400);
   console.log('🎟️ Live OTA: Coming Soon Custom Left/Right Badges v3.9.21 Active');
+})();
+
+// =============================================================================
+// Instant Catalog Sync on App Return (v3.9.24 OTA)
+// Ensures newly added admin items appear within seconds when returning to the app!
+// =============================================================================
+(function () {
+  'use strict';
+  if (typeof window === 'undefined' || window._fobsFastReturnSyncVer === '3.9.24') return;
+  window._fobsFastReturnSyncVer = '3.9.24';
+
+  let lastReturnSyncTs = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    if (document.body && document.body.classList.contains('player-open')) return;
+    const now = Date.now();
+    if (now - lastReturnSyncTs < 20000) return;
+    lastReturnSyncTs = now;
+    if (typeof window.syncContentWithBackend === 'function') {
+      try { window.syncContentWithBackend({ isBackground: true, force: true }); } catch (_) {}
+    }
+  });
 })();

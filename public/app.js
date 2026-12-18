@@ -2140,14 +2140,14 @@ function triggerManualSync() {
   syncContentWithBackend({ force: true });
 }
 
-// App Visibility & Network Change Listeners (Avoid unnecessary reload loops)
+// App Visibility & Network Change Listeners (Instant sync for newly added movies/series with zero blink)
 function setupAppVisibilityListeners() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       const lastSync = parseInt(localStorage.getItem(SYNC_KEY) || '0', 10);
-      // Only refresh if more than 10 minutes have elapsed since last sync
-      if (Date.now() - lastSync > 10 * 60 * 1000) {
-        syncContentWithBackend({ isBackground: true });
+      // Fast 20s cooldown so newly added admin items appear immediately on return (anti-blink skips re-render if unchanged)
+      if (Date.now() - lastSync > 20 * 1000) {
+        syncContentWithBackend({ isBackground: true, force: true });
       }
     }
   });
