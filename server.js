@@ -8610,6 +8610,26 @@ app.get('/api/admin/upcoming', adminService.authenticate, async (req, res) => {
   }
 });
 
+// Admin Auto-Sync Coming Soon dynamically from MovieBox
+app.post('/api/admin/upcoming/sync-moviebox', adminService.authenticate, async (req, res) => {
+  try {
+    const result = await adminService.syncComingSoonFromMovieBox();
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Background auto-sync MovieBox Coming Soon every 6 hours (worker 0 only so cluster workers never race)
+if (!process.env.NODE_APP_INSTANCE || process.env.NODE_APP_INSTANCE === '0') {
+  setTimeout(() => {
+    adminService.syncComingSoonFromMovieBox().catch(() => {});
+  }, 45000);
+  setInterval(() => {
+    adminService.syncComingSoonFromMovieBox().catch(() => {});
+  }, 6 * 60 * 60 * 1000);
+}
+
 // Admin Upcoming Pre-Bookings User Tracker
 app.get('/api/admin/upcoming/:id/bookings', adminService.authenticate, async (req, res) => {
   try {

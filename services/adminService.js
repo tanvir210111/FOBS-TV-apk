@@ -7949,6 +7949,99 @@ class AdminService {
     return payload;
   }
 
+  /**
+   * Dynamically auto-sync Coming Soon items from MovieBox (Global + BD Home Page) into local catalog.
+   * Respects deleted_ids.local.json (never resurrects deleted/released items) & preserves admin-edited badges!
+   */
+  async syncComingSoonFromMovieBox() {
+    const feed = await this.getMovieBoxHomePageFeed({ refresh: 'true' });
+    const allItems = Array.isArray(feed?.items) ? feed.items : [];
+    const comingItems = allItems.filter(it => /coming soon/i.test(String(it.sectionTitle || '')));
+    if (comingItems.length === 0) {
+      return { success: true, added: 0, total: (readContent().upcoming || []).length, message: 'No new Coming Soon items found on MovieBox.' };
+    }
+
+    const delSet = readDeletedIdsSet();
+    const content = readContent();
+    if (!Array.isArray(content.upcoming)) content.upcoming = [];
+
+    const existingById = new Map();
+    const existingByTitle = new Map();
+    for (const u of content.upcoming) {
+      if (!u) continue;
+      if (u.id) existingById.set(String(u.id), u);
+      if (u.subjectId) existingById.set(String(u.subjectId), u);
+      if (u.title) existingByTitle.set(String(u.title).trim().toLowerCase(), u);
+    }
+
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    let added = 0;
+
+    for (const it of comingItems) {
+      const sid = String(it.subjectId || it.id || '').trim();
+      if (!sid) continue;
+      const upId = `up_mb_${sid}`;
+      if (delSet.has(upId) || delSet.has(sid)) continue;
+
+      const tKey = String(it.title || '').trim().toLowerCase();
+      if (existingById.has(upId) || existingById.has(sid) || (tKey && existingByTitle.has(tKey))) {
+        continue; // Already exists (preserve any admin edits to badges/dates!)
+      }
+
+      const rel = String(it.releaseDate || '').trim();
+      let releaseMonth = 'Soon';
+      let releaseDay = '';
+      if (/^\d{4}-\d{2}-\d{2}/.test(rel)) {
+        const dt = new Date(rel);
+        if (!isNaN(dt.getTime())) {
+          releaseMonth = months[dt.getMonth()] || 'Soon';
+          releaseDay = String(dt.getDate()).padStart(2, '0');
+        }
+      }
+
+      const newUp = {
+        id: upId,
+        subjectId: sid,
+        detailPath: it.detailPath || '',
+        title: it.title,
+        mediaType: it.type === 'series' ? 'series' : 'movie',
+        type: it.type === 'series' ? 'series' : 'movie',
+        year: it.year || '2026',
+        releaseDate: rel || 'Coming Soon',
+        releaseMonth,
+        releaseDay,
+        rating: String(it.rating || '8.0'),
+        genre: it.genre || 'Action, Drama',
+        language: it.audioTag || 'Original Audio',
+        badgeLeft: releaseDay ? `${releaseMonth} ${releaseDay}` : 'Coming Soon',
+        badgeRight: it.audioCategory === 'hindi' ? 'Hindi' : (it.audioCategory === 'bangla' ? 'Bangla' : (it.year || '2026')),
+        poster: it.poster || '',
+        cover: it.poster || '',
+        backdrop: it.poster || '',
+        description: `${it.title} — Coming soon on FOBS TV.`,
+        source: 'moviebox',
+        addedAt: new Date().toISOString()
+      };
+
+      content.upcoming.unshift(newUp);
+      existingById.set(upId, newUp);
+      if (tKey) existingByTitle.set(tKey, newUp);
+      added++;
+    }
+
+    if (added > 0) {
+      writeContent(content);
+    }
+    return {
+      success: true,
+      added,
+      total: content.upcoming.length,
+      message: added > 0
+        ? `🎉 ${added}টি নতুন Coming Soon আইটেম MovieBox থেকে অটো-অ্যাড করা হয়েছে!`
+        : 'সব MovieBox Coming Soon আইটেম ইতিমধ্যেই অ্যাড করা আছে।'
+    };
+  }
+
 }
 
 module.exports = new AdminService();

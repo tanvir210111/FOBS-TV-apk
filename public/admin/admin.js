@@ -276,7 +276,7 @@ function switchAdminTab(tabName) {
     users: { title: 'v3.3.4 Verified Audience', sub: 'Active devices and registered members running FOBS TV v3.3.4' },
     requests: { title: 'User Requests & Pre-Bookings', sub: 'Viewer submitted requests for movies and series' },
     'latest-mb': { title: 'Latest MovieBox Add', sub: 'Real-time monitor of latest titles, new ongoing episodes & new dubbing on MovieBox' },
-    'mb-home-feed': { title: 'MovieBox Home Page Latest Feed', sub: 'Live releases directly from the MovieBox App Home Page (1-Click Import)' },
+    'mb-home-feed': { title: 'MovieBox Latest Feed', sub: 'Live Official MovieBox Home Banner, Trending, Recently Added & BD Releases (1-Click Import)' },
     'hdhub4u-feed': { title: 'Latest HDHub4u TV Feed', sub: 'Auto-synced Bollywood, Hollywood, South & Web Series from HDHub4u TV (1-Click Import)' },
     'hdhub4u-extractor': { title: 'HDHub4u TV Link Extractor', sub: 'Paste any hdplay4u.tv movie/series link or IMDb ID for instant 1-Click Import' },
     'rtally-feed': { title: 'Rtally Latest Feed', sub: 'Auto-renewing HubCloud / VCloud movies & series from rtally.site (1-Click Import)' },
@@ -9681,6 +9681,19 @@ async function markUpcomingReleased(id, title, bCount = 0) {
   }
 }
 
+async function syncUpcomingFromMovieBox() {
+  try {
+    showToast('MovieBox থেকে নতুন Coming Soon সিঙ্ক করা হচ্ছে...', 'info', 2500);
+    const res = await authFetch(`${API_BASE}/api/admin/upcoming/sync-moviebox`, { method: 'POST' });
+    const data = await res.json();
+    if (!data || !data.success) throw new Error(data?.error || 'Sync failed');
+    showToast(data.message || `Synced! Added ${data.added || 0} new items.`, 'success', 4500);
+    loadUpcomingTab();
+  } catch (err) {
+    showToast(`Sync error: ${err.message}`, 'error');
+  }
+}
+
 window.loadUpcomingTab = loadUpcomingTab;
 window.openUpcomingForm = openUpcomingForm;
 window.closeUpcomingForm = closeUpcomingForm;
@@ -9689,6 +9702,7 @@ window.deleteUpcomingItem = deleteUpcomingItem;
 window.openUpcomingBookings = openUpcomingBookings;
 window.closeUpcomingBookingsPanel = closeUpcomingBookingsPanel;
 window.markUpcomingReleased = markUpcomingReleased;
+window.syncUpcomingFromMovieBox = syncUpcomingFromMovieBox;
 
 
 

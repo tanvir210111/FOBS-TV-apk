@@ -123,15 +123,10 @@
           <span>Live TV Hub</span>
           <span id="badge-channels-count" class="badge-count">0</span>
         </a>
-        <a href="#latest-mb" class="nav-item highlight-cyan" data-tab="latest-mb">
+        <a href="#mb-home-feed" class="nav-item highlight-cyan" data-tab="mb-home-feed">
           <i class="fa-solid fa-cloud-arrow-down" style="color: #06b6d4;"></i>
           <span>MovieBox Latest Feed</span>
-          <span id="badge-latest-mb-count" class="badge-pill live" style="margin-left:auto; display:none;">New</span>
-        </a>
-        <a href="#mb-home-feed" class="nav-item highlight-cyan" data-tab="mb-home-feed">
-          <i class="fa-solid fa-house-signal" style="color: #f59e0b;"></i>
-          <span>MovieBox Home Page Latest Feed</span>
-          <span id="badge-mb-home-feed-count" class="badge-pill live" style="margin-left:auto; background: rgba(245, 158, 11, 0.22); color: #fbbf24;">HOME</span>
+          <span id="badge-mb-home-feed-count" class="badge-pill live" style="margin-left:auto; background: rgba(6, 182, 212, 0.22); color: #22d3ee;">LIVE</span>
         </a>
         <a href="#sub-sync-logs" class="nav-item" data-tab="sub-sync-logs">
           <i class="fa-solid fa-sliders" style="color: #00f2fe;"></i>
@@ -963,6 +958,9 @@
             <p>অ্যাপের Coming Soon সেকশনে নতুন মুভি বা সিরিজ অ্যাড, এডিট এবং ডিলিট করুন।</p>
           </div>
           <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <button class="btn-primary glow" onclick="syncUpcomingFromMovieBox()" style="background:linear-gradient(135deg,#06b6d4,#3b82f6);">
+              <i class="fa-solid fa-cloud-arrow-down"></i> Auto-Sync MovieBox Coming Soon
+            </button>
             <button class="btn-primary glow" onclick="openUpcomingForm()">
               <i class="fa-solid fa-plus"></i> Add Coming Soon
             </button>
