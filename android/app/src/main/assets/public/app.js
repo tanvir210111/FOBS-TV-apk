@@ -1757,14 +1757,16 @@ async function syncContentWithBackend({ force = false, isBackground = false, isI
     normalizeContentData(data);
     const buildCatalogSig = (c) => {
       if (!c) return '';
+      if (c._catalogVersion) return `v:${c._catalogVersion}`;
       const m = c.movies || [];
       const s = c.series || [];
       const l = c.liveTv || [];
       const og = c.ongoing || [];
       const tr = (c.curatedTrending && c.curatedTrending.home) || [];
-      return `${m.length}:${s.length}:${l.length}:${og.length}|${m.slice(0, 5).map(x => x?.id).join(',')}|${s.slice(0, 5).map(x => x?.id).join(',')}|${tr.slice(0, 10).join(',')}|${og.slice(0, 10).map(x => x?.id).join(',')}`;
+      return `${m.length}:${s.length}:${l.length}:${og.length}|${m.slice(0, 5).map(x => x?.id).join(',')}|${s.slice(0, 5).map(x => x?.id).join(',')}|${tr.slice(0, 10).join(',')}|${og.slice(0, 20).map(x => `${x?.id}:${x?.badgeBottom || ''}`).join(',')}`;
     };
     const nextSig = buildCatalogSig(data);
+    if (data._catalogVersion) window._fobsClientCatalogVer = String(data._catalogVersion);
     const alreadyRendered = Boolean(document.querySelector('#homeView .media-card, #trendingList .media-card'));
     const sigUnchanged = Boolean(alreadyRendered && window._fobsLastRenderedCatalogSig && window._fobsLastRenderedCatalogSig === nextSig);
 

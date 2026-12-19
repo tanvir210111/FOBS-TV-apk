@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.25 - Instant Post-Video Ads Pop Up (7m) + Instant Admin Sync + Watch History Covers
+// FOBS TV Live OTA Patch v3.9.26 - Instant Live Admin Sync (8s Version Poller) + Post-Video Ads Pop Up + Watch History Covers
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.25';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.26';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -1539,7 +1539,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.25';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.26';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -9509,12 +9509,13 @@
     try {
       const c = window.appState?.content;
       if (!c) return '';
+      if (c._catalogVersion) return `v:${c._catalogVersion}`;
       const m = c.movies || [];
       const s = c.series || [];
       const l = c.liveTv || [];
       const og = c.ongoing || [];
       const tr = (c.curatedTrending && c.curatedTrending.home) || [];
-      return `${m.length}:${s.length}:${l.length}:${og.length}|${m.slice(0, 5).map(x => x?.id).join(',')}|${s.slice(0, 5).map(x => x?.id).join(',')}|${tr.slice(0, 10).join(',')}|${og.slice(0, 10).join(',')}`;
+      return `${m.length}:${s.length}:${l.length}:${og.length}|${m.slice(0, 5).map(x => x?.id).join(',')}|${s.slice(0, 5).map(x => x?.id).join(',')}|${tr.slice(0, 10).join(',')}|${og.slice(0, 20).map(x => `${x?.id}:${x?.badgeBottom || ''}`).join(',')}`;
     } catch (_) { return ''; }
   }
 
@@ -9898,23 +9899,57 @@
 })();
 
 // =============================================================================
-// Instant Catalog Sync on App Return (v3.9.24 OTA)
-// Ensures newly added admin items appear within seconds when returning to the app!
+// Instant Live Catalog Version Poller (v3.9.26 OTA)
+// Checks 30-byte /api/catalog-version every 8s & immediately on app return.
+// Zero bandwidth/blink when unchanged; INSTANT live update on ANY admin add/edit/ongoing change!
 // =============================================================================
 (function () {
   'use strict';
-  if (typeof window === 'undefined' || window._fobsFastReturnSyncVer === '3.9.24') return;
-  window._fobsFastReturnSyncVer = '3.9.24';
+  if (typeof window === 'undefined' || window._fobsFastReturnSyncVer === '3.9.26') return;
+  window._fobsFastReturnSyncVer = '3.9.26';
 
-  let lastReturnSyncTs = 0;
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible') return;
+  function getApiBaseSafe() {
+    let b = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
+    if (/fobstv\.duckdns\.org/i.test(b)) b = 'https://fobstv.mediascopeit.tech';
+    return b;
+  }
+
+  let checkingVer = false;
+  async function checkLiveCatalogVersion(forceTrigger = false) {
+    if (checkingVer) return;
+    if (document.visibilityState === 'hidden') return;
     if (document.body && document.body.classList.contains('player-open')) return;
-    const now = Date.now();
-    if (now - lastReturnSyncTs < 20000) return;
-    lastReturnSyncTs = now;
-    if (typeof window.syncContentWithBackend === 'function') {
-      try { window.syncContentWithBackend({ isBackground: true, force: true }); } catch (_) {}
+    checkingVer = true;
+    try {
+      const res = await fetch(`${getApiBaseSafe()}/api/catalog-version?_t=${Date.now()}`, { cache: 'no-store' });
+      if (!res || !res.ok) return;
+      const data = await res.json();
+      const serverVer = data && data.v ? String(data.v) : '';
+      if (!serverVer) return;
+      const curVer = String(window._fobsClientCatalogVer || window.appState?.content?._catalogVersion || '');
+      if (!curVer) {
+        window._fobsClientCatalogVer = serverVer;
+        if (!forceTrigger) return;
+      }
+      if (serverVer !== curVer || forceTrigger) {
+        window._fobsClientCatalogVer = serverVer;
+        window._fobsLastRenderAllSig = '';
+        window._fobsLastRenderedCatalogSig = '';
+        if (typeof window.syncContentWithBackend === 'function') {
+          await window.syncContentWithBackend({ isBackground: true, force: true });
+        }
+      }
+    } catch (_) {} finally {
+      checkingVer = false;
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      checkLiveCatalogVersion(false);
     }
   });
+  setTimeout(() => checkLiveCatalogVersion(false), 3000);
+  setInterval(() => checkLiveCatalogVersion(false), 8000);
+  console.log('⚡ Live OTA: Instant 8s Catalog Version Sync Engine v3.9.26 Active');
 })();

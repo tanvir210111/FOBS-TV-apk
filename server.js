@@ -1572,28 +1572,25 @@ app.get('/api/content', async (req, res) => {
       }
     } catch (e) { }
 
-    res.setHeader('Cache-Control', 'public, max-age=10, stale-while-revalidate=20');
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
 
     const isLite = req.query.lite === '1' || req.query.lite === 'true';
 
-    // Lightning-fast RAM cache check (60s TTL, synced across PM2 workers by content + curated_trending file mtime every 1.5s)
-    const nowCheck = Date.now();
-    if (!_contentApiCache._lastMtimeProbe || (nowCheck - _contentApiCache._lastMtimeProbe > 1500)) {
-      _contentApiCache._lastMtimeProbe = nowCheck;
-      const cMtime = typeof adminService.getContentFileMtimeMs === 'function' ? adminService.getContentFileMtimeMs() : 0;
-      const tMtime = typeof adminService.getCuratedFileMtimeMs === 'function' ? adminService.getCuratedFileMtimeMs() : 0;
-      let oMtime = 0;
-      try {
-        const ogLocal = path.join(__dirname, 'data', 'ongoing.local.json');
-        if (fs.existsSync(ogLocal)) oMtime = fs.statSync(ogLocal).mtimeMs;
-      } catch (_) {}
-      const combinedMtime = `${cMtime}:${tMtime}:${oMtime}`;
-      if (_contentApiCache.diskMtime && combinedMtime !== '0:0:0' && combinedMtime !== _contentApiCache.diskMtime) {
-        _contentApiCache = { payload: null, etag: null, timestamp: 0, diskMtime: combinedMtime };
-      }
+    // Instant cross-worker cache invalidation via catalog_version.txt (<0.05ms stat check on every request!)
+    const curCatalogVer = typeof adminService.getCatalogVersion === 'function' ? adminService.getCatalogVersion() : '';
+    const cMtime = typeof adminService.getContentFileMtimeMs === 'function' ? adminService.getContentFileMtimeMs() : 0;
+    const tMtime = typeof adminService.getCuratedFileMtimeMs === 'function' ? adminService.getCuratedFileMtimeMs() : 0;
+    let oMtime = 0;
+    try {
+      const ogLocal = path.join(__dirname, 'data', 'ongoing.local.json');
+      if (fs.existsSync(ogLocal)) oMtime = fs.statSync(ogLocal).mtimeMs;
+    } catch (_) {}
+    const combinedMtime = `${curCatalogVer}:${cMtime}:${tMtime}:${oMtime}`;
+    if (_contentApiCache.diskMtime && combinedMtime !== _contentApiCache.diskMtime) {
+      _contentApiCache = { payload: null, etag: null, timestamp: 0, diskMtime: combinedMtime, lite: null };
     }
     const activeCache = isLite ? (_contentApiCache.lite || {}) : _contentApiCache;
-    if (activeCache.payload && activeCache.etag && (Date.now() - activeCache.timestamp < 20000)) {
+    if (activeCache.payload && activeCache.etag && _contentApiCache.diskMtime === combinedMtime && (Date.now() - activeCache.timestamp < 60000)) {
       const clientEtag = req.headers['if-none-match'];
       if (clientEtag && clientEtag === activeCache.etag) {
         return res.status(304).end();
@@ -1819,6 +1816,7 @@ app.get('/api/content', async (req, res) => {
       data.fobsSpecial = special.fobsSpecial;
     } catch (_) { }
 
+    const verEnd = typeof adminService.getCatalogVersion === 'function' ? adminService.getCatalogVersion() : '';
     const cMtimeEnd = typeof adminService.getContentFileMtimeMs === 'function' ? adminService.getContentFileMtimeMs() : 0;
     const tMtimeEnd = typeof adminService.getCuratedFileMtimeMs === 'function' ? adminService.getCuratedFileMtimeMs() : 0;
     let oMtimeEnd = 0;
@@ -1826,7 +1824,8 @@ app.get('/api/content', async (req, res) => {
       const ogLocalEnd = path.join(__dirname, 'data', 'ongoing.local.json');
       if (fs.existsSync(ogLocalEnd)) oMtimeEnd = fs.statSync(ogLocalEnd).mtimeMs;
     } catch (_) {}
-    const combinedEndMtime = `${cMtimeEnd}:${tMtimeEnd}:${oMtimeEnd}`;
+    const combinedEndMtime = `${verEnd}:${cMtimeEnd}:${tMtimeEnd}:${oMtimeEnd}`;
+    data._catalogVersion = verEnd;
 
     const stripLiteItem = (item) => {
       if (!item || typeof item !== 'object') return item;
@@ -8586,6 +8585,13 @@ app.post('/api/admin/series/:id/sync-new-episodes', adminService.authenticate, a
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
+});
+
+// Ultra-lightweight (<1ms, 30 bytes) Catalog Version endpoint for instant live app sync
+app.get('/api/catalog-version', (req, res) => {
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  const v = typeof adminService.getCatalogVersion === 'function' ? adminService.getCatalogVersion() : String(Date.now());
+  res.json({ v });
 });
 
 // Admin Upcoming Releases CRUD

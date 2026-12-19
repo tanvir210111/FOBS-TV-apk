@@ -27,6 +27,43 @@ const CUSTOM_CATALOG_FILE = path.join(__dirname, '..', 'data', 'custom_catalog.l
 const CUSTOM_CATALOG_BACKUP = path.join(__dirname, '..', 'data', 'custom_catalog.backup.json');
 const DELETED_IDS_FILE = path.join(__dirname, '..', 'data', 'deleted_ids.local.json');
 const RECENT_UPSERTS_FILE = path.join(__dirname, '..', 'data', 'recent_upserts.local.json');
+const CATALOG_VERSION_FILE = path.join(__dirname, '..', 'data', 'catalog_version.txt');
+
+let _cachedCatalogVersion = '';
+let _cachedCatalogVerMtime = 0;
+
+function bumpCatalogVersion() {
+  const v = String(Date.now());
+  try {
+    const tmp = `${CATALOG_VERSION_FILE}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, v, 'utf8');
+    fs.renameSync(tmp, CATALOG_VERSION_FILE);
+    _cachedCatalogVersion = v;
+    _cachedCatalogVerMtime = fs.statSync(CATALOG_VERSION_FILE).mtimeMs || Date.now();
+  } catch (_) {
+    _cachedCatalogVersion = v;
+  }
+  return v;
+}
+
+function getCatalogVersion() {
+  try {
+    if (fs.existsSync(CATALOG_VERSION_FILE)) {
+      const mt = fs.statSync(CATALOG_VERSION_FILE).mtimeMs || 0;
+      if (_cachedCatalogVersion && mt > 0 && mt === _cachedCatalogVerMtime) {
+        return _cachedCatalogVersion;
+      }
+      const txt = fs.readFileSync(CATALOG_VERSION_FILE, 'utf8').trim();
+      if (txt) {
+        _cachedCatalogVersion = txt;
+        _cachedCatalogVerMtime = mt;
+        return txt;
+      }
+    }
+  } catch (_) {}
+  if (!_cachedCatalogVersion) _cachedCatalogVersion = String(Date.now());
+  return _cachedCatalogVersion;
+}
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'fobs2026admin';
 const JWT_SECRET = process.env.JWT_SECRET || 'fobs_tv_admin_secret_key_2026';
@@ -498,6 +535,7 @@ function addDeletedId(id) {
     fs.renameSync(tmp, DELETED_IDS_FILE);
     _cachedDeletedIdsSet = set;
     _cachedDeletedIdsMtime = fs.statSync(DELETED_IDS_FILE).mtimeMs || Date.now();
+    bumpCatalogVersion();
   } catch (e) {
     console.warn('[deletedIds] Failed to persist deleted ID:', e.message);
   }
@@ -515,6 +553,7 @@ function removeDeletedId(id) {
     fs.renameSync(tmp, DELETED_IDS_FILE);
     _cachedDeletedIdsSet = set;
     _cachedDeletedIdsMtime = fs.statSync(DELETED_IDS_FILE).mtimeMs || Date.now();
+    bumpCatalogVersion();
   } catch (_) {}
 }
 
@@ -555,6 +594,7 @@ function recordRecentUpsert(type, item) {
     fs.renameSync(tmp, RECENT_UPSERTS_FILE);
     _cachedRecentUpserts = next;
     _cachedRecentUpsertsMtime = fs.statSync(RECENT_UPSERTS_FILE).mtimeMs || Date.now();
+    bumpCatalogVersion();
   } catch (e) {
     console.warn('[recentUpserts] Failed to persist:', e.message);
   }
@@ -814,6 +854,7 @@ function writeContent(content, options = {}) {
     _cachedContentData = content;
     _cachedMtimeMs = Date.now();
     global._fobsAdminStatsCache = null;
+    bumpCatalogVersion();
 
     // Defer heavy custom_catalog sync + JSON.stringify + atomic disk write off the HTTP request path so 1-click imports return in <50ms
     if (global._fobsWriteContentTimer) clearTimeout(global._fobsWriteContentTimer);
@@ -1080,6 +1121,12 @@ class AdminService {
   }
   getContentFileMtimeMs() {
     return getContentFileMtimeMs();
+  }
+  getCatalogVersion() {
+    return getCatalogVersion();
+  }
+  bumpCatalogVersion() {
+    return bumpCatalogVersion();
   }
   /**
    * Verify password & issue JWT
@@ -5760,6 +5807,7 @@ class AdminService {
     try { atomicWriteFile(localCuratorFile, jsonStr); } catch (_) { }
     fs.writeFileSync(curatorFile, jsonStr, 'utf8');
     if (typeof dbService.saveAppConfigMongo === 'function') dbService.saveAppConfigMongo('curated_trending', sanitized).catch(() => {});
+    bumpCatalogVersion();
     return { success: true, rankings: sanitized, message: '🎉 Top 30 Trending rankings successfully saved!' };
   }
 
@@ -5874,6 +5922,7 @@ class AdminService {
     fs.writeFileSync(ongoingFile, JSON.stringify(sanitized, null, 2), 'utf8');
     try { fs.writeFileSync(ongoingBackup, JSON.stringify(sanitized, null, 2), 'utf8'); } catch (_) { }
     try { atomicWriteFile(ongoingLocal, JSON.stringify(sanitized, null, 2)); } catch (_) { }
+    bumpCatalogVersion();
     if (typeof dbService.saveAppConfigMongo === 'function') dbService.saveAppConfigMongo('ongoing', sanitized).catch(() => {});
 
     // Also mark isOngoing = true / false and update badges on content items & custom catalog
@@ -6238,6 +6287,7 @@ class AdminService {
       updatedAt: new Date().toISOString()
     };
     atomicWriteFile(specialFile, JSON.stringify(next, null, 2));
+    bumpCatalogVersion();
     try {
       if (typeof dbService.saveSpecialSectionsMongo === 'function') {
         dbService.saveSpecialSectionsMongo(next).catch(e => console.warn('[adminService] Mongo saveSpecialSections error:', e.message));
