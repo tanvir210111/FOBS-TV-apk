@@ -1693,6 +1693,18 @@ app.get('/api/content', async (req, res) => {
       }
     } catch (_) {}
 
+    // Merge auto-updating IPTV-ORG channels (BD, India, Sports, Kids, News) — same channels become Server 2 / Server 3!
+    try {
+      const iptvDynamic = await Promise.race([
+        liveTvService.getDynamicIptvOrgChannels(),
+        new Promise(r => setTimeout(() => r([]), 2500))
+      ]);
+      if (Array.isArray(iptvDynamic) && iptvDynamic.length > 0) {
+        const baseLive = Array.isArray(data.liveTv) ? data.liveTv.filter(ch => !String(ch?.id || '').startsWith('iptv-')) : [];
+        data.liveTv = liveTvService.mergeLiveTvChannelsWithServers(baseLive, iptvDynamic);
+      }
+    } catch (_) {}
+
     // Guarantee: The Remarried Empress (Korean Original Audio, 5 Episodes) is ALWAYS #1 in series and featured
     if (Array.isArray(data.series)) {
       // Filter out any Hindi duplicate of Remarried Empress

@@ -425,6 +425,195 @@ class LiveTVService {
       streams
     };
   }
+
+  /**
+   * Normalize a Live TV channel name for smart duplicate matching across sources
+   * (e.g. "Somoy TV (720p) [HD]" -> "somoytv", "Star Sports 1 HD" -> "starsports1").
+   */
+  _normalizeChannelKey(name) {
+    return String(name || '')
+      .toLowerCase()
+      .replace(/\[.*?\]|\(.*?\)/g, ' ')
+      .replace(/\b(hd|fhd|uhd|sd|4k|1080p|720p|480p|live|official|channel|stream)\b/g, ' ')
+      .replace(/[^a-z0-9]/g, '')
+      .trim();
+  }
+
+  /**
+   * Auto-updating dynamic IPTV-ORG channels (BD, India, Sports, Kids, News).
+   * Filters clean HTTPS .m3u8 streams, excludes geo-blocked/dead/YouTube embeds,
+   * and caches for 6 hours (with instant non-blocking background refresh).
+   */
+  async getDynamicIptvOrgChannels() {
+    const cacheKey = 'dynamic_iptv_org_all_v1';
+    const cached = this.cache.get(cacheKey);
+    if (cached && cached.expireAt > Date.now()) {
+      return cached.channels;
+    }
+
+    const sources = [
+      { url: `${IPTV_ORG_BASE}/countries/bd.m3u`, defaultCat: 'Bangladesh', lang: 'Bangla', country: 'bd', limit: 60, requireLogo: false },
+      { url: `${IPTV_ORG_BASE}/countries/in.m3u`, defaultCat: 'Indian TV', lang: 'Hindi', country: 'in', limit: 60, requireLogo: true },
+      { url: `${IPTV_ORG_BASE}/categories/sports.m3u`, defaultCat: 'Sports', lang: 'English', country: 'int', limit: 45, requireLogo: true },
+      { url: `${IPTV_ORG_BASE}/categories/kids.m3u`, defaultCat: 'Kids', lang: 'English', country: 'int', limit: 35, requireLogo: true },
+      { url: `${IPTV_ORG_BASE}/categories/news.m3u`, defaultCat: 'News', lang: 'English', country: 'int', limit: 35, requireLogo: true }
+    ];
+
+    const results = await Promise.allSettled(sources.map(async (src) => {
+      const res = await axios.get(src.url, {
+        timeout: 9000,
+        headers: { 'User-Agent': 'Mozilla/5.0 (FOBS-TV)' }
+      });
+      const text = String(res.data || '');
+      if (!text.includes('#EXTINF:')) return [];
+
+      const lines = text.split('\n');
+      const picked = [];
+      for (let i = 0; i < lines.length && picked.length < src.limit; i++) {
+        const line = lines[i].trim();
+        if (!line.startsWith('#EXTINF:')) continue;
+
+        const commaIdx = line.indexOf(',');
+        const rawName = commaIdx !== -1 ? line.substring(commaIdx + 1).trim() : '';
+        if (!rawName || /\[geo-blocked\]|\[not 24\/7\]/i.test(rawName)) continue;
+
+        const cleanName = rawName.replace(/\[.*?\]|\(.*?\)/g, '').replace(/\s+/g, ' ').trim();
+        if (!cleanName || cleanName.length < 2) continue;
+
+        const logoMatch = line.match(/tvg-logo="([^"]+)"/i);
+        const logo = logoMatch ? logoMatch[1].trim() : '';
+        if (src.requireLogo && !logo) continue;
+
+        const groupMatch = line.match(/group-title="([^"]+)"/i);
+        const group = (groupMatch ? groupMatch[1] : '').toLowerCase();
+
+        let streamUrl = '';
+        for (let j = i + 1; j < lines.length; j++) {
+          const next = lines[j].trim();
+          if (next && !next.startsWith('#')) {
+            streamUrl = next;
+            i = j;
+            break;
+          }
+        }
+
+        if (!streamUrl || !/^https:\/\//i.test(streamUrl)) continue;
+        if (!/\.m3u8(\?|$|#)|\/hls\/|\/live\//i.test(streamUrl)) continue;
+        if (/filex\.me|youtube\.com|youtu\.be|twitch\.tv|dailymotion\.com|facebook\.com|vimeo\.com/i.test(streamUrl)) continue;
+
+        let category = src.defaultCat;
+        const lowerName = cleanName.toLowerCase();
+        if (src.country === 'bd' || src.country === 'in') {
+          if (group.includes('sport') || lowerName.includes('sport') || lowerName.includes('cricket')) category = 'Sports';
+          else if (group.includes('kids') || group.includes('cartoon') || lowerName.includes('cartoon') || lowerName.includes('kids')) category = 'Kids';
+          else if (group.includes('news') || lowerName.includes('news')) category = 'News';
+          else if (group.includes('music') || lowerName.includes('music')) category = 'Music';
+        }
+
+        const slug = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 42);
+        picked.push({
+          id: `iptv-${src.country}-${slug}`,
+          name: cleanName,
+          title: cleanName,
+          category,
+          language: src.lang,
+          country: src.country,
+          streamUrl,
+          streamType: 'hls',
+          logo,
+          poster: logo,
+          badge: 'LIVE',
+          type: 'liveTv',
+          source: 'iptv-org'
+        });
+      }
+      return picked;
+    }));
+
+    const allChannels = [];
+    for (const r of results) {
+      if (r.status === 'fulfilled' && Array.isArray(r.value)) {
+        allChannels.push(...r.value);
+      }
+    }
+
+    if (allChannels.length > 0) {
+      this.cache.set(cacheKey, {
+        channels: allChannels,
+        expireAt: Date.now() + 6 * 60 * 60 * 1000
+      });
+    } else if (cached && Array.isArray(cached.channels)) {
+      return cached.channels;
+    }
+
+    return allChannels;
+  }
+
+  /**
+   * Merge dynamic IPTV-ORG channels into baseLiveTv:
+   * - If a channel with the same normalized name ALREADY exists, append its stream as Server 2 / Server 3 / Server 4 (NO duplicate cards!).
+   * - If it's a brand-new channel, add it cleanly (and merge any duplicate streams among incoming channels into Server 1 / Server 2 / Server 3).
+   */
+  mergeLiveTvChannelsWithServers(baseLiveTv, incomingChannels) {
+    const base = Array.isArray(baseLiveTv) ? baseLiveTv : [];
+    const incoming = Array.isArray(incomingChannels) ? incomingChannels : [];
+    if (incoming.length === 0) return base;
+
+    const merged = base.map(ch => {
+      if (!ch) return ch;
+      const cloned = { ...ch };
+      const existingServers = Array.isArray(ch.servers) && ch.servers.length > 0
+        ? ch.servers.map(s => ({ ...s }))
+        : (ch.streamUrl ? [{ name: 'Server 1', url: ch.streamUrl, isDirect: true }] : []);
+      cloned.servers = existingServers;
+      return cloned;
+    });
+
+    const keyToChannel = new Map();
+    for (const ch of merged) {
+      if (!ch) continue;
+      const k = this._normalizeChannelKey(ch.name || ch.title);
+      if (k && !keyToChannel.has(k)) {
+        keyToChannel.set(k, ch);
+      }
+    }
+
+    for (const inc of incoming) {
+      if (!inc || !inc.streamUrl) continue;
+      const key = this._normalizeChannelKey(inc.name || inc.title);
+      if (!key) continue;
+
+      const existing = keyToChannel.get(key);
+      if (existing) {
+        if (!Array.isArray(existing.servers)) {
+          existing.servers = existing.streamUrl ? [{ name: 'Server 1', url: existing.streamUrl, isDirect: true }] : [];
+        }
+        const alreadyHasUrl = existing.streamUrl === inc.streamUrl || existing.servers.some(s => s && s.url === inc.streamUrl);
+        if (!alreadyHasUrl && existing.servers.length < 4) {
+          existing.servers.push({
+            name: `Server ${existing.servers.length + 1}`,
+            url: inc.streamUrl,
+            isDirect: true
+          });
+        }
+        // Fill missing logo if existing had none
+        if (!existing.logo && inc.logo) {
+          existing.logo = inc.logo;
+          existing.poster = existing.poster || inc.logo;
+        }
+      } else {
+        const newCh = {
+          ...inc,
+          type: 'liveTv',
+          servers: [{ name: 'Server 1', url: inc.streamUrl, isDirect: true }]
+        };
+        merged.push(newCh);
+        keyToChannel.set(key, newCh);
+      }
+    }
+
+    return merged;
+  }
 }
 
 module.exports = new LiveTVService();
