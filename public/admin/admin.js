@@ -229,6 +229,7 @@ function filterAdminSidebarMenu(query) {
 window.filterAdminSidebarMenu = filterAdminSidebarMenu;
 
 function switchAdminTab(tabName) {
+  if (tabName === 'mb-home-feed') tabName = 'latest-mb';
   state.activeTab = tabName;
   if (window.location.hash !== `#${tabName}`) {
     history.replaceState(null, '', `#${tabName}`);

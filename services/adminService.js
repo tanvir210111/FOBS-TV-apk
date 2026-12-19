@@ -2153,7 +2153,8 @@ class AdminService {
         return isPendingA - isPendingB; // Playable released items first, Coming Soon at the bottom
       }
 
-      // 2. Strict newest release/upload date FIRST!
+      // 2. Strict newest release/upload date FIRST, with MovieBox Home Banner / Trending headliners
+      // from the last 3 days boosted right alongside today's releases (so Avengers: Doomsday, Dune: Part Three, Ramayana appear on Page 1!)
       const relA = (a.releaseDate && /^\d{4}-\d{2}-\d{2}/.test(a.releaseDate) && a.releaseDate.substring(0, 10) <= todayDateStr)
         ? new Date(`${a.releaseDate.substring(0, 10)}T12:00:00Z`).getTime()
         : 0;
@@ -2162,6 +2163,13 @@ class AdminService {
         : 0;
       const effA = Math.max(a.uploadTimestamp || 0, relA);
       const effB = Math.max(b.uploadTimestamp || 0, relB);
+
+      const threeDaysAgoMs = Date.now() - 3 * 24 * 60 * 60 * 1000;
+      const isRecentHeadliner = (it, effTs) => effTs >= threeDaysAgoMs && /banner|trending movies|🔥cinema|trending india|recently added/i.test(String(it.section || ''));
+      const headA = isRecentHeadliner(a, effA) ? 1 : 0;
+      const headB = isRecentHeadliner(b, effB) ? 1 : 0;
+      if (headB !== headA) return headB - headA;
+
       if (effB !== effA) {
         return effB - effA;
       }
