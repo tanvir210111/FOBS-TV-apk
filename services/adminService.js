@@ -8217,17 +8217,36 @@ class AdminService {
       return cached.data;
     }
 
-    // Build fast O(1) lookup of already-imported movies & series in FOBS TV
+    // Build fast O(1) lookup of already-imported movies & series in FOBS TV (by ID, subjectId, AND normalized title+audio!)
     const content = readContent();
     const movieMap = new Map();
     const seriesMap = new Map();
+    const movieTitleMap = new Map();
+    const seriesTitleMap = new Map();
+    const normTitleKey = (t) => String(t || '').toLowerCase().replace(/\[.*?\]|\(.*?\)/g, '').replace(/[^a-z0-9]/g, '');
+    const detectItemAudio = (item) => {
+      const raw = `${item?.title || ''} ${item?.dubLanguage || ''} ${item?.audio || ''}`;
+      if (item?.isBangla || /bangla|bengali/i.test(raw)) return 'bangla';
+      if (item?.isHindi || /hindi/i.test(raw)) return 'hindi';
+      return 'original';
+    };
     for (const m of (content.movies || [])) {
       if (m?.id) movieMap.set(String(m.id), m);
       if (m?.subjectId) movieMap.set(String(m.subjectId), m);
+      const tk = normTitleKey(m?.title);
+      if (tk) {
+        movieTitleMap.set(`${tk}_${detectItemAudio(m)}`, m);
+        if (!movieTitleMap.has(tk)) movieTitleMap.set(tk, m);
+      }
     }
     for (const s of (content.series || [])) {
       if (s?.id) seriesMap.set(String(s.id), s);
       if (s?.subjectId) seriesMap.set(String(s.subjectId), s);
+      const tk = normTitleKey(s?.title);
+      if (tk) {
+        seriesTitleMap.set(`${tk}_${detectItemAudio(s)}`, s);
+        if (!seriesTitleMap.has(tk)) seriesTitleMap.set(tk, s);
+      }
     }
 
     const formatOfficialItem = (it, sectionTitle = '') => {
@@ -8236,9 +8255,6 @@ class AdminService {
       const title = String(it.title || '').trim();
       if (!sid || !title) return null;
       const isSer = it.type === 'series' || Number(it.subjectType) === 2;
-      const fobsMatch = isSer
-        ? (seriesMap.get(`mb-s-${sid}`) || seriesMap.get(sid))
-        : (movieMap.get(`mb-m-${sid}`) || movieMap.get(sid));
 
       const titleAndCorner = `${title} ${it.corner || ''}`;
       const dubNames = Array.isArray(it.dubs)
@@ -8248,6 +8264,11 @@ class AdminService {
       const isHindi = !isBangla && (/\[hindi\]|\(hindi\)|\bhindi\b/i.test(titleAndCorner) || dubNames.some(n => /hindi/i.test(n)));
       const audioCategory = isBangla ? 'bangla' : (isHindi ? 'hindi' : 'original');
       const audioTag = isBangla ? 'Bangla' : (isHindi ? 'Hindi' : 'Original Audio');
+
+      const tk = normTitleKey(title);
+      const fobsMatch = isSer
+        ? (seriesMap.get(`mb-s-${sid}`) || seriesMap.get(sid) || (tk && seriesTitleMap.get(`${tk}_${audioCategory}`)))
+        : (movieMap.get(`mb-m-${sid}`) || movieMap.get(sid) || (tk && movieTitleMap.get(`${tk}_${audioCategory}`)));
       const rel = String(it.releaseDate || '').trim();
       const year = it.year || (rel ? rel.slice(0, 4) : '2026');
       const poster = it.poster || it.cover?.url || it.image?.url || '';
