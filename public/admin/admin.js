@@ -9852,7 +9852,7 @@ async function loadOfficialMovieBoxBrowser(page = 1, append = false, forceRefres
         ` : '';
 
       window._ombAllHomeSections = Array.isArray(data.sections) ? data.sections : [];
-      window._ombShownSectionsCount = 8;
+      window._ombShownSectionsCount = 20;
 
       const renderSectionsChunk = (slice) => slice.map(sec => `
         <div class="omb-section-block">

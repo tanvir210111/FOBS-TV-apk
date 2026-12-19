@@ -8233,10 +8233,14 @@ class AdminService {
         ? (seriesMap.get(`mb-s-${sid}`) || seriesMap.get(sid))
         : (movieMap.get(`mb-m-${sid}`) || movieMap.get(sid));
 
-      const isBangla = /\b(bangla|bengali)\b|\[bangla\]|\[bengali\]/i.test(`${title} ${sectionTitle}`);
-      const isHindi = /\b(hindi|bollywood)\b|\[hindi\]|\(hindi\)/i.test(`${title} ${sectionTitle}`);
+      const titleAndCorner = `${title} ${it.corner || ''}`;
+      const dubNames = Array.isArray(it.dubs)
+        ? it.dubs.map(d => String(typeof d === 'string' ? d : (d?.lanName || d?.language || d?.name || '')).trim()).filter(Boolean)
+        : [];
+      const isBangla = /\[bangla\]|\[bengali\]|\(bangla\)|\(bengali\)|\bbengali\b|\bbangla\b/i.test(titleAndCorner) || dubNames.some(n => /bangla|bengali/i.test(n));
+      const isHindi = !isBangla && (/\[hindi\]|\(hindi\)|\bhindi\b/i.test(titleAndCorner) || dubNames.some(n => /hindi/i.test(n)));
       const audioCategory = isBangla ? 'bangla' : (isHindi ? 'hindi' : 'original');
-      const audioTag = isBangla ? 'Bangla' : (isHindi ? 'Hindi' : 'Original');
+      const audioTag = isBangla ? 'Bangla' : (isHindi ? 'Hindi' : 'Original Audio');
       const rel = String(it.releaseDate || '').trim();
       const year = it.year || (rel ? rel.slice(0, 4) : '2026');
       const poster = it.poster || it.cover?.url || it.image?.url || '';
@@ -8264,33 +8268,81 @@ class AdminService {
       };
     };
 
-    // 1. HOME mode: Hero Spotlight Banners + All Horizontal Sections from Official MovieBox (Global + BD)
+    // 1. HOME mode: Exact 1-to-1 officialmoviebox.com/wefeed-h5api-bff/home (NO extra/removed sections!)
     if (mode === 'home') {
-      const hp = await this.getMovieBoxHomePageFeed({ refresh: refresh ? 'true' : 'false' });
-      const items = Array.isArray(hp?.items) ? hp.items : [];
-      const secMap = new Map();
-      const heroBanners = [];
-
-      for (const raw of items) {
-        const fmt = formatOfficialItem(raw, raw.sectionTitle || 'Home');
-        if (!fmt) continue;
-        if (/banner|🔥cinema|trending movies/i.test(fmt.sectionTitle) && heroBanners.length < 8 && fmt.poster) {
-          if (!heroBanners.some(h => h.id === fmt.id)) heroBanners.push(fmt);
+      const hosts = ['https://officialmoviebox.com', 'https://h5-api.aoneroom.com'];
+      const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+      let opList = [];
+      for (const host of hosts) {
+        try {
+          const r = await axios.get(`${host}/wefeed-h5api-bff/home`, {
+            headers: {
+              'User-Agent': ua,
+              Referer: `${host}/`,
+              Origin: host,
+              'Accept-Language': 'en-US,en;q=0.9',
+              'x-client-info': '{"timezone":"Asia/Dhaka"}',
+              'X-Forwarded-For': '103.106.238.12',
+              'CF-IPCountry': 'BD'
+            },
+            timeout: 10000
+          });
+          opList = r.data?.data?.operatingList || [];
+          if (opList.length > 0) break;
+        } catch (err) {
+          console.warn(`[OfficialMB Home] ${host} failed:`, err.message);
         }
-        if (!secMap.has(fmt.sectionTitle)) secMap.set(fmt.sectionTitle, []);
-        secMap.get(fmt.sectionTitle).push(fmt);
       }
 
+      const heroBanners = [];
       const sections = [];
-      for (const [title, list] of secMap.entries()) {
-        if (list.length > 0) sections.push({ title, items: list.slice(0, 14) });
+      const seenSecNames = new Set();
+      let totalItems = 0;
+
+      for (const op of opList) {
+        if (!op) continue;
+        const rawTitle = String(op.title || '').trim();
+        // Extract Banner items for Hero Spotlight
+        if (op.type === 'BANNER' && Array.isArray(op.banner?.items)) {
+          for (const b of op.banner.items) {
+            const sub = b.subject || b;
+            const fmt = formatOfficialItem({
+              ...sub,
+              title: sub.title || b.title,
+              poster: b.image?.url || sub.cover?.url || '',
+              backdrop: b.image?.url || sub.cover?.url || ''
+            }, rawTitle || 'Featured');
+            if (fmt && !heroBanners.some(h => h.id === fmt.id)) heroBanners.push(fmt);
+          }
+          continue;
+        }
+
+        const rawList = Array.isArray(op.subjects) ? op.subjects : [];
+        if (rawList.length === 0 || !rawTitle) continue;
+        // Skip duplicate lowercase title (e.g. "🔥Trending Now" vs "🔥Trending now")
+        const secKey = rawTitle.toLowerCase();
+        if (seenSecNames.has(secKey)) continue;
+        seenSecNames.add(secKey);
+
+        const formattedList = rawList.map(x => formatOfficialItem(x.subject || x, rawTitle)).filter(Boolean);
+        if (formattedList.length > 0) {
+          sections.push({ title: rawTitle, items: formattedList });
+          totalItems += formattedList.length;
+          if (heroBanners.length < 6 && /trending|cinema/i.test(rawTitle)) {
+            for (const f of formattedList) {
+              if (heroBanners.length >= 6) break;
+              if (f.poster && !heroBanners.some(h => h.id === f.id)) heroBanners.push(f);
+            }
+          }
+        }
       }
+
       const result = {
         success: true,
         mode: 'home',
         heroBanners: heroBanners.slice(0, 6),
         sections,
-        totalItems: items.length
+        totalItems
       };
       this._officialMbBrowseCache.set(cacheKey, { ts: Date.now(), data: result });
       return result;
