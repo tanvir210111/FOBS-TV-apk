@@ -8594,6 +8594,26 @@ app.get('/api/catalog-version', (req, res) => {
   res.json({ v });
 });
 
+// 100% Dynamic Auto-Updating Live Sports Matches (Countdown Timer + Live Scores + Fresh Streams)
+app.get('/api/mbsports/matches', async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    const matches = await liveTvService.getMovieBoxLiveSports();
+    res.json({ success: true, matches, serverTime: Date.now() });
+  } catch (err) {
+    res.status(500).json({ success: false, matches: [], error: err.message });
+  }
+});
+
+app.get('/api/mbsports/stream/:matchId', async (req, res) => {
+  try {
+    const info = await liveTvService.getMovieBoxSportStream(req.params.matchId);
+    res.json(info);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // Admin Upcoming Releases CRUD
 app.get('/api/admin/upcoming', adminService.authenticate, async (req, res) => {
   try {

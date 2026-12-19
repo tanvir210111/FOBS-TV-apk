@@ -271,6 +271,160 @@ class LiveTVService {
     });
     return channels;
   }
+
+  /**
+   * 100% Dynamic Auto-Updating MovieBox Live Sports Matches (Football, Cricket, etc.)
+   * Pulls upcoming & live matches with exact startTime timestamps, team logos, live scores & auto-removes ended matches!
+   */
+  async getMovieBoxLiveSports() {
+    const cacheKey = 'moviebox_live_sports';
+    const cached = this.cache.get(cacheKey);
+    if (cached && cached.expireAt > Date.now()) {
+      return cached.matches;
+    }
+
+    const https = require('https');
+    const agent = new https.Agent({ keepAlive: true, rejectUnauthorized: false });
+    const headers = {
+      'User-Agent': 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Chrome/125.0.0.0 Mobile Safari/537.36',
+      'Accept': 'application/json',
+      'x-client-info': JSON.stringify({ timezone: 'Asia/Dhaka' })
+    };
+
+    const rawMatches = [];
+    const seenIds = new Set();
+    try {
+      const r = await axios.get('https://h5.aoneroom.com/wefeed-h5-bff/web/home', {
+        headers,
+        httpsAgent: agent,
+        timeout: 8000
+      });
+      const op = r.data?.data?.operatingList || [];
+      for (const g of op) {
+        if (g.type !== 'SPORT_LIVE' || !Array.isArray(g.liveList)) continue;
+        for (const m of g.liveList) {
+          const mid = String(m?.matchId || m?.id || '').trim();
+          if (!mid || seenIds.has(mid)) continue;
+          if (/ended|finish|cancel/i.test(String(m.status || ''))) continue;
+          seenIds.add(mid);
+          rawMatches.push(m);
+        }
+      }
+    } catch (e) {
+      console.warn('[LiveTVService] MovieBox sports home fetch warning:', e.message);
+    }
+
+    // Enrich top 12 matches in parallel with league & live status from match-detail
+    const enriched = await Promise.all(rawMatches.slice(0, 12).map(async (m) => {
+      const mid = String(m.matchId || m.id);
+      let detail = null;
+      try {
+        const dr = await axios.get(`https://h5.aoneroom.com/wefeed-h5-bff/live/match-detail?id=${encodeURIComponent(mid)}`, {
+          headers,
+          httpsAgent: agent,
+          timeout: 4500
+        });
+        detail = dr.data?.data || null;
+      } catch (_) {}
+
+      const status = String(detail?.status || m.status || 'MatchNotStart');
+      if (/ended|finish|cancel/i.test(status)) return null;
+      const isLive = detail?.statusLive === 'Live' || /ing|live/i.test(status);
+      const t1 = detail?.team1 || m.team1 || {};
+      const t2 = detail?.team2 || m.team2 || {};
+      const startTime = Number(detail?.startTime || m.startTime || 0) || 0;
+
+      return {
+        id: `mbsport_${mid}`,
+        matchId: mid,
+        title: `${t1.name || 'Team 1'} vs ${t2.name || 'Team 2'}`,
+        league: detail?.league || 'Live Sports',
+        round: detail?.matchRound || '',
+        sportType: detail?.type || t1.type || 'football',
+        startTime,
+        status,
+        isLive,
+        team1: {
+          name: t1.name || 'Team 1',
+          abbr: t1.abbreviation || (t1.name || 'T1').slice(0, 3).toUpperCase(),
+          avatar: t1.avatar || '',
+          score: String(t1.score ?? '0')
+        },
+        team2: {
+          name: t2.name || 'Team 2',
+          abbr: t2.abbreviation || (t2.name || 'T2').slice(0, 3).toUpperCase(),
+          avatar: t2.avatar || '',
+          score: String(t2.score ?? '0')
+        },
+        poster: m.image?.url || t1.avatar || '',
+        streamEndpoint: `/api/mbsports/stream/${mid}`
+      };
+    }));
+
+    const matches = enriched
+      .filter(Boolean)
+      .sort((a, b) => {
+        if (a.isLive !== b.isLive) return a.isLive ? -1 : 1;
+        return (a.startTime || 0) - (b.startTime || 0);
+      });
+
+    this.cache.set(cacheKey, {
+      matches,
+      expireAt: Date.now() + 60 * 1000 // Refresh every 60 seconds!
+    });
+    return matches;
+  }
+
+  /**
+   * Resolve fresh live stream URLs for a MovieBox Sport matchId on demand
+   */
+  async getMovieBoxSportStream(matchId) {
+    const mid = String(matchId || '').trim();
+    if (!mid) throw new Error('matchId is required');
+    const https = require('https');
+    const agent = new https.Agent({ keepAlive: true, rejectUnauthorized: false });
+    const dr = await axios.get(`https://h5.aoneroom.com/wefeed-h5-bff/live/match-detail?id=${encodeURIComponent(mid)}`, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Chrome/125.0.0.0 Mobile Safari/537.36',
+        'Accept': 'application/json',
+        'x-client-info': JSON.stringify({ timezone: 'Asia/Dhaka' })
+      },
+      httpsAgent: agent,
+      timeout: 8000
+    });
+    const d = dr.data?.data;
+    if (!d) throw new Error('Match not found');
+
+    const isLive = d.statusLive === 'Live' || /ing|live/i.test(String(d.status || ''));
+    const streams = [];
+    const pushUrl = (label, rawUrl) => {
+      const u = String(rawUrl || '').trim();
+      if (u && /^https?:\/\//i.test(u) && !streams.some(s => s.url === u)) {
+        streams.push({ name: label || `Server ${streams.length + 1}`, url: u });
+      }
+    };
+
+    pushUrl('Server 1 (HD)', d.playPath);
+    pushUrl('Server 2 (Live)', d.liveSourceUrl);
+    if (Array.isArray(d.playSource)) {
+      d.playSource.forEach((p, idx) => pushUrl(p?.name || p?.title || `Server ${idx + 1}`, p?.url || p?.playUrl || p?.path || p));
+    }
+    if (Array.isArray(d.liveLines)) {
+      d.liveLines.forEach((l, idx) => pushUrl(l?.name || l?.label || `Line ${idx + 1}`, l?.url || l?.playUrl || l?.streamUrl || l?.path));
+    }
+
+    return {
+      success: streams.length > 0,
+      matchId: mid,
+      title: `${d.team1?.name || 'Team 1'} vs ${d.team2?.name || 'Team 2'}`,
+      league: d.league || 'Live Sports',
+      isLive,
+      status: d.status || '',
+      startTime: Number(d.startTime || 0) || 0,
+      streamUrl: streams[0]?.url || '',
+      streams
+    };
+  }
 }
 
 module.exports = new LiveTVService();

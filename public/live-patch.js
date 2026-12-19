@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.26 - Instant Live Admin Sync (8s Version Poller) + Post-Video Ads Pop Up + Watch History Covers
+// FOBS TV Live OTA Patch v3.9.27 - Auto-Updating Live Sports Match Cards + Countdown Timer + Instant Admin Sync
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.26';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.27';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -1539,7 +1539,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.26';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.27';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -9952,4 +9952,339 @@
   setTimeout(() => checkLiveCatalogVersion(false), 3000);
   setInterval(() => checkLiveCatalogVersion(false), 8000);
   console.log('⚡ Live OTA: Instant 8s Catalog Version Sync Engine v3.9.26 Active');
+})();
+
+// =============================================================================
+// Auto-Updating Live Sports Matches + Real-Time Countdown Timer (v3.9.27 OTA)
+// 100% Dynamic: auto-fetches upcoming & live matches, ticks countdown every 1s,
+// turns into 🔴 LIVE automatically at kickoff, and removes ended matches!
+// =============================================================================
+(function () {
+  'use strict';
+  if (typeof window === 'undefined' || window._fobsMbSportsTimerVer === '3.9.27') return;
+  window._fobsMbSportsTimerVer = '3.9.27';
+
+  let _matches = [];
+  let _lastFetchTs = 0;
+  let _tickerId = null;
+
+  function getApiBaseSafe() {
+    let b = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
+    if (/fobstv\.duckdns\.org/i.test(b)) b = 'https://fobstv.mediascopeit.tech';
+    return b;
+  }
+
+  function injectSportsStyles() {
+    if (document.getElementById('fobsMbSportsCss3927')) return;
+    const st = document.createElement('style');
+    st.id = 'fobsMbSportsCss3927';
+    st.textContent = `
+      #fobsMbSportsSection {
+        margin: 10px 12px 14px 12px;
+        padding: 12px;
+        border-radius: 14px;
+        background: linear-gradient(145deg, rgba(15, 23, 42, 0.92), rgba(30, 41, 59, 0.78));
+        border: 1px solid rgba(56, 189, 248, 0.22);
+      }
+      .fobs-ms-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 10px;
+      }
+      .fobs-ms-title {
+        font-size: 14px;
+        font-weight: 800;
+        color: #f8fafc;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+      }
+      .fobs-ms-auto-pill {
+        font-size: 10px;
+        font-weight: 700;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: rgba(16, 185, 129, 0.18);
+        color: #34d399;
+        border: 1px solid rgba(16, 185, 129, 0.35);
+      }
+      .fobs-ms-strip {
+        display: flex;
+        gap: 10px;
+        overflow-x: auto;
+        padding-bottom: 4px;
+        scrollbar-width: none;
+      }
+      .fobs-ms-strip::-webkit-scrollbar { display: none; }
+      .fobs-ms-card {
+        flex: 0 0 228px;
+        background: rgba(15, 23, 42, 0.9);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 12px;
+        padding: 10px 11px;
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .fobs-ms-card.is-live {
+        border-color: rgba(239, 68, 68, 0.55);
+        box-shadow: 0 0 14px rgba(239, 68, 68, 0.18);
+      }
+      .fobs-ms-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        font-size: 10.5px;
+      }
+      .fobs-ms-league {
+        color: #94a3b8;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 130px;
+      }
+      .fobs-ms-badge-live {
+        background: #ef4444;
+        color: #fff;
+        font-weight: 800;
+        font-size: 10px;
+        padding: 2px 7px;
+        border-radius: 999px;
+      }
+      .fobs-ms-badge-timer {
+        background: rgba(56, 189, 248, 0.16);
+        color: #38bdf8;
+        font-weight: 700;
+        font-size: 10.5px;
+        padding: 2px 7px;
+        border-radius: 999px;
+        font-variant-numeric: tabular-nums;
+      }
+      .fobs-ms-teams {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+      }
+      .fobs-ms-team {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+        text-align: center;
+      }
+      .fobs-ms-logo {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        object-fit: cover;
+        background: #1e293b;
+        border: 1px solid rgba(255,255,255,0.12);
+      }
+      .fobs-ms-tname {
+        font-size: 11px;
+        font-weight: 700;
+        color: #e2e8f0;
+        width: 100%;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .fobs-ms-vs {
+        font-size: 12px;
+        font-weight: 900;
+        color: #fbbf24;
+        flex-shrink: 0;
+      }
+    `;
+    (document.head || document.documentElement).appendChild(st);
+  }
+
+  function formatCountdown(msLeft) {
+    if (msLeft <= 0) return '🔴 LIVE';
+    const totalSec = Math.floor(msLeft / 1000);
+    const d = Math.floor(totalSec / 86400);
+    const h = Math.floor((totalSec % 86400) / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    const s = totalSec % 60;
+    const pad = (n) => String(n).padStart(2, '0');
+    if (d > 0) return `${d}d ${pad(h)}h ${pad(m)}m`;
+    return `${pad(h)}:${pad(m)}:${pad(s)}`;
+  }
+
+  function esc(v) {
+    return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function ensureSectionHost() {
+    const view = document.getElementById('livetvView');
+    const grid = document.getElementById('liveTvGrid');
+    if (!view || !grid || !grid.parentNode) return null;
+    let sec = document.getElementById('fobsMbSportsSection');
+    if (!sec) {
+      sec = document.createElement('div');
+      sec.id = 'fobsMbSportsSection';
+      grid.parentNode.insertBefore(sec, grid);
+    }
+    return sec;
+  }
+
+  function updateCountdownBadges() {
+    const now = Date.now();
+    document.querySelectorAll('#fobsMbSportsSection [data-ms-start]').forEach(el => {
+      const startTs = Number(el.getAttribute('data-ms-start') || '0');
+      const isLiveAttr = el.getAttribute('data-ms-live') === '1';
+      if (isLiveAttr || (startTs > 0 && now >= startTs)) {
+        el.className = 'fobs-ms-badge-live';
+        el.textContent = '🔴 LIVE';
+        const card = el.closest('.fobs-ms-card');
+        if (card) card.classList.add('is-live');
+      } else if (startTs > 0) {
+        el.textContent = '⏱ ' + formatCountdown(startTs - now);
+      }
+    });
+  }
+
+  window.openMbLiveSportMatch = async function (matchId) {
+    const match = _matches.find(m => String(m.matchId) === String(matchId));
+    const toast = (msg, dur) => { try { if (typeof window.showToast === 'function') window.showToast(msg, dur || 3200); } catch (_) {} };
+    if (match && !match.isLive && match.startTime && Date.now() < match.startTime) {
+      toast(`⚽ ${match.title} — শুরু হতে বাকি ${formatCountdown(match.startTime - Date.now())}`, 3500);
+      return;
+    }
+    toast('⚽ লাইভ স্পোর্টস স্ট্রিম লোড হচ্ছে...', 2000);
+    try {
+      const res = await fetch(`${getApiBaseSafe()}/api/mbsports/stream/${encodeURIComponent(matchId)}?_t=${Date.now()}`, { cache: 'no-store' });
+      const data = await res.json();
+      if (data && data.success && data.streamUrl && typeof window.openPlayer === 'function') {
+        const liveMedia = {
+          id: `mbsport_${matchId}`,
+          title: data.title || match?.title || 'Live Sports',
+          type: 'liveTv',
+          category: 'Sports',
+          poster: match?.poster || '',
+          streamUrl: data.streamUrl,
+          servers: (data.streams || []).map(s => ({ name: s.name, url: s.url, isDirect: true }))
+        };
+        window.openPlayer(liveMedia);
+      } else if (data && data.startTime && Date.now() < data.startTime) {
+        toast(`⚽ ম্যাচ এখনো শুরু হয়নি — বাকি ${formatCountdown(data.startTime - Date.now())}`, 3500);
+      } else {
+        toast('⚠️ এই ম্যাচের লাইভ স্ট্রিম এখনো শুরু হয়নি, কিছুক্ষণ পর চেষ্টা করুন।', 3500);
+      }
+    } catch (_) {
+      toast('⚠️ লাইভ স্ট্রিম লোড করতে সমস্যা হয়েছে, আবার চেষ্টা করুন।', 3000);
+    }
+  };
+
+  function renderSportsStrip() {
+    if (!_matches || _matches.length === 0) {
+      const existing = document.getElementById('fobsMbSportsSection');
+      if (existing) existing.style.display = 'none';
+      return;
+    }
+    injectSportsStyles();
+    const sec = ensureSectionHost();
+    if (!sec) return;
+    sec.style.display = 'block';
+    const now = Date.now();
+
+    sec.innerHTML = `
+      <div class="fobs-ms-header">
+        <div class="fobs-ms-title">⚽ Live Sports Matches</div>
+        <span class="fobs-ms-auto-pill">AUTO LIVE</span>
+      </div>
+      <div class="fobs-ms-strip">
+        ${_matches.map(m => {
+          const liveNow = m.isLive || (m.startTime > 0 && now >= m.startTime);
+          const badgeHtml = liveNow
+            ? `<span class="fobs-ms-badge-live" data-ms-start="${m.startTime}" data-ms-live="1">🔴 LIVE</span>`
+            : `<span class="fobs-ms-badge-timer" data-ms-start="${m.startTime}" data-ms-live="0">⏱ ${formatCountdown(m.startTime - now)}</span>`;
+          const centerText = liveNow
+            ? `${esc(m.team1?.score ?? '0')} - ${esc(m.team2?.score ?? '0')}`
+            : 'VS';
+          return `
+            <div class="fobs-ms-card ${liveNow ? 'is-live' : ''}" onclick="openMbLiveSportMatch('${esc(m.matchId)}')">
+              <div class="fobs-ms-top">
+                <span class="fobs-ms-league">${esc(m.league || 'Live Sports')}</span>
+                ${badgeHtml}
+              </div>
+              <div class="fobs-ms-teams">
+                <div class="fobs-ms-team">
+                  <img class="fobs-ms-logo" src="${esc(m.team1?.avatar || 'assets/fobs_logo.png')}" alt="" loading="lazy" onerror="this.onerror=null;this.src='assets/fobs_logo.png';">
+                  <span class="fobs-ms-tname">${esc(m.team1?.name || 'Team 1')}</span>
+                </div>
+                <div class="fobs-ms-vs">${centerText}</div>
+                <div class="fobs-ms-team">
+                  <img class="fobs-ms-logo" src="${esc(m.team2?.avatar || 'assets/fobs_logo.png')}" alt="" loading="lazy" onerror="this.onerror=null;this.src='assets/fobs_logo.png';">
+                  <span class="fobs-ms-tname">${esc(m.team2?.name || 'Team 2')}</span>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+
+    if (!_tickerId) {
+      _tickerId = setInterval(() => {
+        const view = document.getElementById('livetvView');
+        if (view && view.classList.contains('active')) {
+          updateCountdownBadges();
+        }
+      }, 1000);
+    }
+  }
+
+  async function fetchLiveSportsMatches(force = false) {
+    const now = Date.now();
+    if (!force && _matches.length > 0 && (now - _lastFetchTs) < 60000) {
+      renderSportsStrip();
+      return;
+    }
+    try {
+      const res = await fetch(`${getApiBaseSafe()}/api/mbsports/matches?_t=${now}`, { cache: 'no-store' });
+      if (!res || !res.ok) return;
+      const data = await res.json();
+      if (data && data.success && Array.isArray(data.matches)) {
+        _matches = data.matches;
+        _lastFetchTs = now;
+        renderSportsStrip();
+      }
+    } catch (_) {}
+  }
+
+  function hookLiveTvForSports() {
+    ['switchMainTab', 'renderLiveTv'].forEach(fnName => {
+      const fn = window[fnName];
+      if (typeof fn === 'function' && !fn._fobsMbSports3927) {
+        const wrapped = function () {
+          const r = fn.apply(this, arguments);
+          if (fnName === 'renderLiveTv' || arguments[0] === 'livetv') {
+            fetchLiveSportsMatches(false);
+          }
+          return r;
+        };
+        wrapped._fobsMbSports3927 = true;
+        window[fnName] = wrapped;
+      }
+    });
+  }
+
+  hookLiveTvForSports();
+  setTimeout(hookLiveTvForSports, 800);
+  setTimeout(hookLiveTvForSports, 2500);
+  setInterval(() => {
+    const view = document.getElementById('livetvView');
+    if (view && view.classList.contains('active')) {
+      fetchLiveSportsMatches(true);
+    }
+  }, 120000);
+  console.log('⚽ Live OTA: Dynamic Auto-Updating Live Sports + Countdown Timer v3.9.27 Active');
 })();
