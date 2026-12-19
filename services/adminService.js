@@ -8203,6 +8203,13 @@ class AdminService {
     const keyword = String(query.keyword || '').trim();
     const refresh = query.refresh === 'true';
 
+    if (!this._officialMbBrowseCache) this._officialMbBrowseCache = new Map();
+    const cacheKey = `${mode}:${page}:${sort}:${keyword.toLowerCase()}`;
+    const cached = this._officialMbBrowseCache.get(cacheKey);
+    if (!refresh && cached && (Date.now() - cached.ts < 5 * 60 * 1000)) {
+      return cached.data;
+    }
+
     // Build fast O(1) lookup of already-imported movies & series in FOBS TV
     const content = readContent();
     const movieMap = new Map();
@@ -8276,15 +8283,17 @@ class AdminService {
 
       const sections = [];
       for (const [title, list] of secMap.entries()) {
-        if (list.length > 0) sections.push({ title, items: list });
+        if (list.length > 0) sections.push({ title, items: list.slice(0, 14) });
       }
-      return {
+      const result = {
         success: true,
         mode: 'home',
-        heroBanners,
+        heroBanners: heroBanners.slice(0, 6),
         sections,
         totalItems: items.length
       };
+      this._officialMbBrowseCache.set(cacheKey, { ts: Date.now(), data: result });
+      return result;
     }
 
     // 2. SEARCH mode: Full MovieBox Catalog Search
@@ -8336,7 +8345,7 @@ class AdminService {
         }
 
         const formatted = rawList.map(x => formatOfficialItem(x, mode.toUpperCase())).filter(Boolean);
-        return {
+        const result = {
           success: true,
           mode,
           page,
@@ -8344,6 +8353,8 @@ class AdminService {
           hasMore,
           items: formatted
         };
+        this._officialMbBrowseCache.set(cacheKey, { ts: Date.now(), data: result });
+        return result;
       } catch (err) {
         console.warn(`[OfficialMB Browse] ${host} mode=${mode} failed:`, err.message);
       }

@@ -9851,7 +9851,10 @@ async function loadOfficialMovieBoxBrowser(page = 1, append = false, forceRefres
           </div>
         ` : '';
 
-      const sectionsHtml = (data.sections || []).map(sec => `
+      window._ombAllHomeSections = Array.isArray(data.sections) ? data.sections : [];
+      window._ombShownSectionsCount = 8;
+
+      const renderSectionsChunk = (slice) => slice.map(sec => `
         <div class="omb-section-block">
           <div class="omb-section-head">
             <div class="omb-section-title">${escapeHtml(sec.title)} <span style="font-size:12px; color:#94a3b8; font-weight:600;">(${sec.items.length})</span></div>
@@ -9862,7 +9865,34 @@ async function loadOfficialMovieBoxBrowser(page = 1, append = false, forceRefres
         </div>
       `).join('');
 
-      body.innerHTML = heroHtml + sectionsHtml;
+      const initialHtml = renderSectionsChunk(window._ombAllHomeSections.slice(0, window._ombShownSectionsCount));
+      const rem = window._ombAllHomeSections.length - window._ombShownSectionsCount;
+      const moreBtn = rem > 0
+        ? `<div id="omb-more-sections-wrap" style="text-align:center; margin: 18px 0 12px;">
+             <button type="button" class="btn-primary glow" onclick="loadMoreOfficialMbSections()" style="padding: 10px 26px;">
+               <i class="fa-solid fa-angles-down"></i> Load More Sections (${rem} more)
+             </button>
+           </div>`
+        : '';
+
+      body.innerHTML = heroHtml + `<div id="omb-sections-container">${initialHtml}</div>` + moreBtn;
+      window.loadMoreOfficialMbSections = function () {
+        const container = document.getElementById('omb-sections-container');
+        const wrap = document.getElementById('omb-more-sections-wrap');
+        if (!container) return;
+        const start = window._ombShownSectionsCount || 8;
+        const nextEnd = start + 8;
+        const chunk = (window._ombAllHomeSections || []).slice(start, nextEnd);
+        window._ombShownSectionsCount = nextEnd;
+        container.insertAdjacentHTML('beforeend', renderSectionsChunk(chunk));
+        const left = (window._ombAllHomeSections || []).length - nextEnd;
+        if (left <= 0 && wrap) {
+          wrap.remove();
+        } else if (wrap) {
+          const btn = wrap.querySelector('button');
+          if (btn) btn.innerHTML = `<i class="fa-solid fa-angles-down"></i> Load More Sections (${left} more)`;
+        }
+      };
       return;
     }
 

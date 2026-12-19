@@ -1590,7 +1590,7 @@ app.get('/api/content', async (req, res) => {
       _contentApiCache = { payload: null, etag: null, timestamp: 0, diskMtime: combinedMtime, lite: null };
     }
     const activeCache = isLite ? (_contentApiCache.lite || {}) : _contentApiCache;
-    if (activeCache.payload && activeCache.etag && _contentApiCache.diskMtime === combinedMtime && (Date.now() - activeCache.timestamp < 60000)) {
+    if (activeCache.payload && activeCache.etag && _contentApiCache.diskMtime === combinedMtime && (Date.now() - activeCache.timestamp < 600000)) {
       const clientEtag = req.headers['if-none-match'];
       if (clientEtag && clientEtag === activeCache.etag) {
         return res.status(304).end();
