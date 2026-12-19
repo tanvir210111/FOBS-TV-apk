@@ -9506,6 +9506,11 @@ async function loadUpcomingTab() {
             <span style="color:#38bdf8; font-weight:700;"><i class="fa-solid fa-ticket"></i> ${bCount} Booked</span>
           </div>
           <div style="display:flex; gap:6px; margin-top:10px;">
+            <button type="button" class="btn-primary" style="flex:1; padding:7px; font-size:11.5px; background:linear-gradient(135deg,#10b981,#059669); border:none; color:#fff; border-radius:10px; font-weight:700; cursor:pointer;" onclick="event.stopPropagation(); markUpcomingReleased('${escapeHtml(u.id)}', '${safeTitleAttr}', ${bCount})">
+              <i class="fa-solid fa-bell"></i> Released &amp; Notify
+            </button>
+          </div>
+          <div style="display:flex; gap:6px; margin-top:6px;">
             <button type="button" class="btn-secondary" style="flex:1; padding:7px; font-size:11.5px; color:#38bdf8; border-color:rgba(56,189,248,0.4);" onclick="event.stopPropagation(); openUpcomingBookings('${escapeHtml(u.id)}', '${safeTitleAttr}')">
               <i class="fa-solid fa-users"></i> Bookings (${bCount})
             </button>
@@ -9656,6 +9661,26 @@ async function deleteUpcomingItem(id, title) {
   }
 }
 
+async function markUpcomingReleased(id, title, bCount = 0) {
+  const ok = confirm(`"${title || id}" রিলিজ হয়ে গেছে?\n\nএটি Coming Soon থেকে বাদ দেওয়া হবে এবং বুকিং করা সব ইউজারকে (${bCount} বুকিং) "Released Now" নোটিফিকেশন পাঠানো হবে।`);
+  if (!ok) return;
+  try {
+    showToast(`Sending release notifications & removing "${title}" from Coming Soon...`, 'info', 2500);
+    const res = await authFetch(`${API_BASE}/api/admin/upcoming/${encodeURIComponent(id)}/release`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title })
+    });
+    const data = await res.json();
+    if (!data || !data.success) throw new Error(data?.error || 'Release failed');
+    showToast(data.message || `Released! Notified ${data.notifiedUsers || 0} users.`, 'success', 5000);
+    closeUpcomingBookingsPanel();
+    loadUpcomingTab();
+  } catch (err) {
+    showToast(`Error: ${err.message}`, 'error');
+  }
+}
+
 window.loadUpcomingTab = loadUpcomingTab;
 window.openUpcomingForm = openUpcomingForm;
 window.closeUpcomingForm = closeUpcomingForm;
@@ -9663,6 +9688,7 @@ window.saveUpcomingForm = saveUpcomingForm;
 window.deleteUpcomingItem = deleteUpcomingItem;
 window.openUpcomingBookings = openUpcomingBookings;
 window.closeUpcomingBookingsPanel = closeUpcomingBookingsPanel;
+window.markUpcomingReleased = markUpcomingReleased;
 
 
 

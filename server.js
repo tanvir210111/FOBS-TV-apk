@@ -8620,6 +8620,57 @@ app.get('/api/admin/upcoming/:id/bookings', adminService.authenticate, async (re
   }
 });
 
+// Admin Mark Coming Soon as Released -> Notify ALL booked users + Remove from Coming Soon immediately!
+app.post('/api/admin/upcoming/:id/release', adminService.authenticate, async (req, res) => {
+  try {
+    const id = String(req.params.id || '').trim();
+    const upcomingList = adminService.getUpcoming() || [];
+    const item = upcomingList.find(u => u && String(u.id) === id);
+    const title = (req.body && req.body.title) || (item && item.title) || id;
+    const customMsg = (req.body && req.body.message && String(req.body.message).trim()) || '';
+
+    // 1. Gather all unique booked users for this Coming Soon item
+    const detail = await dbService.getMediaBookingsDetailed(id);
+    const records = Array.isArray(detail.records) ? detail.records : [];
+    const seenUsers = new Set();
+    let notifiedUsers = 0;
+
+    for (const r of records) {
+      const uid = String(r.userId || '').trim();
+      const email = String(r.email || '').trim().toLowerCase();
+      const primaryTarget = (uid && uid !== 'anonymous') ? uid : email;
+      if (!primaryTarget) continue;
+      const dedupeKey = email || primaryTarget.toLowerCase();
+      if (seenUsers.has(dedupeKey)) continue;
+      seenUsers.add(dedupeKey);
+
+      const extraTargets = [email, uid].filter(x => x && x !== 'anonymous' && x !== primaryTarget);
+      const sent = dbService.sendUserAlert(primaryTarget, {
+        extraTargets,
+        targetName: r.name || 'Viewer',
+        title: `🎉 রিলিজ হয়ে গেছে: ${title}`,
+        message: customMsg || `আপনার বুকিং করা "${title}" এখন FOBS TV-তে রিলিজ হয়ে গেছে! এখনই অ্যাপে গিয়ে উপভোগ করুন।`,
+        type: 'success'
+      });
+      if (sent) notifiedUsers++;
+    }
+
+    // 2. Permanently remove from Coming Soon (instant tombstone + catalog_version bump)
+    adminService.deleteUpcoming(id);
+
+    res.json({
+      success: true,
+      id,
+      title,
+      totalBookings: detail.totalCount || records.length,
+      notifiedUsers,
+      message: `🎉 "${title}" Coming Soon থেকে বাদ দেওয়া হয়েছে এবং বুকিং করা ${notifiedUsers} জন ইউজারকে রিলিজ নোটিফিকেশন পাঠানো হয়েছে!`
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // Public Full Media Info Endpoint (used by Player Info Sheet for full synopsis & cast)
 app.get('/api/media-info/:type/:id', (req, res) => {
   try {
