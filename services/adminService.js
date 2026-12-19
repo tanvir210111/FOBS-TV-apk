@@ -7950,14 +7950,109 @@ class AdminService {
   }
 
   /**
-   * Dynamically auto-sync Coming Soon items from MovieBox (Global + BD Home Page) into local catalog.
+   * Fetch the complete paginated Upcoming / Coming Soon list from MovieBox
+   * (Primary: officialmoviebox.com, Failover: h5-api.aoneroom.com).
+   */
+  async _fetchAllMovieBoxUpcomingPages() {
+    const hosts = ['https://officialmoviebox.com', 'https://h5-api.aoneroom.com'];
+    const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+    const collected = [];
+    const seenIds = new Set();
+
+    for (const host of hosts) {
+      let ok = false;
+      let page = 1;
+      const maxPages = 15; // up to 300 upcoming items
+      while (page <= maxPages) {
+        try {
+          const url = `${host}/wefeed-h5api-bff/upcoming-subject-list?page=${page}&perPage=20&category=all`;
+          const res = await axios.get(url, {
+            headers: {
+              'User-Agent': ua,
+              Referer: `${host}/upcoming`,
+              Origin: host,
+              'Accept-Language': 'en-US,en;q=0.9',
+              'x-client-info': '{"timezone":"Asia/Dhaka"}'
+            },
+            timeout: 12000
+          });
+          const data = res.data?.data || {};
+          const subjects = Array.isArray(data.subjects) ? data.subjects : [];
+          if (subjects.length === 0) break;
+          ok = true;
+          for (const s of subjects) {
+            const sid = String(s?.subjectId || '').trim();
+            if (!sid || seenIds.has(sid)) continue;
+            seenIds.add(sid);
+            collected.push(s);
+          }
+          const pager = data.pager || {};
+          if (!pager.hasMore) break;
+          const nextPage = parseInt(pager.nextPage || String(page + 1), 10);
+          if (!Number.isFinite(nextPage) || nextPage <= page) break;
+          page = nextPage;
+        } catch (err) {
+          console.warn(`[ComingSoon Sync] ${host} page ${page} failed:`, err.message);
+          break;
+        }
+      }
+      if (ok && collected.length > 0) break; // Primary succeeded; no need to hit failover
+    }
+    return collected;
+  }
+
+  /**
+   * Dynamically auto-sync ALL Coming Soon items from officialmoviebox.com/upcoming
+   * (+ failover h5-api.aoneroom.com & Home Page Coming Soon) into local catalog.
    * Respects deleted_ids.local.json (never resurrects deleted/released items) & preserves admin-edited badges!
    */
   async syncComingSoonFromMovieBox() {
-    const feed = await this.getMovieBoxHomePageFeed({ refresh: 'true' });
-    const allItems = Array.isArray(feed?.items) ? feed.items : [];
-    const comingItems = allItems.filter(it => /coming soon/i.test(String(it.sectionTitle || '')));
-    if (comingItems.length === 0) {
+    const [upcomingRaw, homeFeed] = await Promise.all([
+      this._fetchAllMovieBoxUpcomingPages().catch(() => []),
+      this.getMovieBoxHomePageFeed({ refresh: 'true' }).catch(() => ({ items: [] }))
+    ]);
+
+    const combined = [];
+    const seenSid = new Set();
+
+    // 1. All paginated items from officialmoviebox.com/upcoming (136+ items)
+    for (const s of upcomingRaw) {
+      const sid = String(s?.subjectId || '').trim();
+      const title = String(s?.title || '').trim();
+      if (!sid || !title || seenSid.has(sid)) continue;
+      seenSid.add(sid);
+      const isSeries = Number(s.subjectType) === 2;
+      const isHindi = /\[hindi\]|\(hindi\)|\bhindi\b/i.test(title);
+      const isBangla = /\[bangla\]|\(bangla\)|\bbengali\b|\bbangla\b/i.test(title);
+      const rel = String(s.releaseDate || '').trim();
+      const yearMatch = rel.match(/^(\d{4})/);
+      combined.push({
+        subjectId: sid,
+        detailPath: s.detailPath || '',
+        title,
+        type: isSeries ? 'series' : 'movie',
+        year: yearMatch ? yearMatch[1] : '2026',
+        releaseDate: rel,
+        rating: String(s.imdbRatingValue || '8.0'),
+        genre: String(s.genre || 'Action, Drama').replace(/,/g, ', '),
+        audioCategory: isHindi ? 'hindi' : (isBangla ? 'bangla' : 'original'),
+        audioTag: isHindi ? 'Hindi' : (isBangla ? 'Bangla' : 'Original Audio'),
+        poster: s.cover?.url || s.poster || '',
+        description: String(s.description || '').trim()
+      });
+    }
+
+    // 2. Also merge any Coming Soon items from Global + BD Home Page
+    const homeItems = Array.isArray(homeFeed?.items) ? homeFeed.items : [];
+    for (const it of homeItems) {
+      if (!/coming soon/i.test(String(it.sectionTitle || ''))) continue;
+      const sid = String(it.subjectId || it.id || '').trim();
+      if (!sid || seenSid.has(sid)) continue;
+      seenSid.add(sid);
+      combined.push(it);
+    }
+
+    if (combined.length === 0) {
       return { success: true, added: 0, total: (readContent().upcoming || []).length, message: 'No new Coming Soon items found on MovieBox.' };
     }
 
@@ -7975,9 +8070,9 @@ class AdminService {
     }
 
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    let added = 0;
+    const newlyAdded = [];
 
-    for (const it of comingItems) {
+    for (const it of combined) {
       const sid = String(it.subjectId || it.id || '').trim();
       if (!sid) continue;
       const upId = `up_mb_${sid}`;
@@ -8018,27 +8113,29 @@ class AdminService {
         poster: it.poster || '',
         cover: it.poster || '',
         backdrop: it.poster || '',
-        description: `${it.title} — Coming soon on FOBS TV.`,
+        description: it.description || `${it.title} — Coming soon on FOBS TV.`,
         source: 'moviebox',
         addedAt: new Date().toISOString()
       };
 
-      content.upcoming.unshift(newUp);
+      newlyAdded.push(newUp);
       existingById.set(upId, newUp);
       if (tKey) existingByTitle.set(tKey, newUp);
-      added++;
     }
 
-    if (added > 0) {
+    if (newlyAdded.length > 0) {
+      // Append newly added items preserving their official release-date order
+      content.upcoming.push(...newlyAdded);
       writeContent(content);
     }
     return {
       success: true,
-      added,
+      added: newlyAdded.length,
+      fetched: combined.length,
       total: content.upcoming.length,
-      message: added > 0
-        ? `🎉 ${added}টি নতুন Coming Soon আইটেম MovieBox থেকে অটো-অ্যাড করা হয়েছে!`
-        : 'সব MovieBox Coming Soon আইটেম ইতিমধ্যেই অ্যাড করা আছে।'
+      message: newlyAdded.length > 0
+        ? `🎉 ${newlyAdded.length}টি নতুন Coming Soon আইটেম MovieBox Upcoming থেকে অটো-অ্যাড করা হয়েছে! (মোট: ${content.upcoming.length}টি)`
+        : `সব MovieBox Coming Soon আইটেম ইতিমধ্যেই অ্যাড করা আছে (মোট: ${content.upcoming.length}টি)।`
     };
   }
 
