@@ -1861,13 +1861,33 @@ class AdminService {
     const searchQuery = String(query.search || '').trim().toLowerCase();
     const forceRefresh = query.refresh === 'true' || query.force === 'true';
 
-    // 1. Fetch live chronological additions directly from MovieBox backend database
+    // 1. Fetch live chronological additions directly from MovieBox backend database + Official MovieBox Home Page (Global + BD)
     let allSections;
     if (!forceRefresh && mbFeedCache.backendLatestSections && mbFeedCache.backendLatestSections.length > 0 && (Date.now() - (mbFeedCache.backendLatestTimestamp || 0) < 180000)) {
       allSections = JSON.parse(JSON.stringify(mbFeedCache.backendLatestSections));
     } else {
-      allSections = await movieboxService.getBackendLatestFeed({ forceRefresh }).catch(() => null);
-      if (allSections && allSections.length > 0) {
+      const [backendSecs, homeFeed] = await Promise.all([
+        movieboxService.getBackendLatestFeed({ forceRefresh }).catch(() => null),
+        this.getMovieBoxHomePageFeed({ refresh: forceRefresh ? 'true' : 'false' }).catch(() => null)
+      ]);
+      const combinedSecs = [];
+      if (Array.isArray(backendSecs) && backendSecs.length > 0) {
+        combinedSecs.push(...backendSecs);
+      }
+      if (homeFeed && Array.isArray(homeFeed.items) && homeFeed.items.length > 0) {
+        // Group Homepage Global + BD items by section so Avengers, Dune, Ramayana, BD Trending are always included
+        const bySec = new Map();
+        for (const hItem of homeFeed.items) {
+          const st = hItem.sectionTitle || 'Official MovieBox Home';
+          if (!bySec.has(st)) bySec.set(st, []);
+          bySec.get(st).push(hItem);
+        }
+        for (const [title, items] of bySec.entries()) {
+          combinedSecs.push({ title, items });
+        }
+      }
+      if (combinedSecs.length > 0) {
+        allSections = combinedSecs;
         mbFeedCache.backendLatestSections = JSON.parse(JSON.stringify(allSections));
         mbFeedCache.backendLatestTimestamp = Date.now();
         saveFeedCacheToDisk();
@@ -2120,31 +2140,38 @@ class AdminService {
       }
     }
 
-    // 5. Smart Chronological Sort:
-    // 1. Ongoing series with genuinely newly released un-imported episodes
-    // 2. Released content strictly ordered by uploadDate DESC (2026-11-14, 2026-11-13, 2026-11-12, ...)
-    // 3. Within same uploadDate: prioritize high-interest content (Bollywood, South, Hindi/Bangla dubs, K-Drama, Anime)
+    // 5. Smart Newest-Release-First Chronological Sort:
+    // 1. Playable released content first, Coming Soon / future releases at the bottom
+    // 2. Strictly newest release/upload date FIRST (e.g. 2026-12-19 -> 2026-12-18 -> 2026-12-17...)
+    // 3. Within same date: newly released episodes & high-interest content (Bangla/Hindi/Bollywood/South/K-Drama/Anime)
     // 4. Unimported before imported
-    // 5. Coming Soon / Future releases placed after released items
     processedItems.sort((a, b) => {
-      // 1. Genuinely new episodes to sync
-      const epRankA = a.hasNewEpisodes ? 1 : 0;
-      const epRankB = b.hasNewEpisodes ? 1 : 0;
-      if (epRankB !== epRankA) return epRankB - epRankA;
-
-      // 2. Separate released vs future/coming soon releases (playable content comes first!)
+      // 1. Separate released vs future/coming soon releases (playable content comes first!)
       const isPendingA = (a.isComingSoon || a.uploadDate > todayDateStr) ? 1 : 0;
       const isPendingB = (b.isComingSoon || b.uploadDate > todayDateStr) ? 1 : 0;
       if (isPendingA !== isPendingB) {
         return isPendingA - isPendingB; // Playable released items first, Coming Soon at the bottom
       }
 
-      // 3. Strict chronological upload date (newest upload first!)
-      if (b.uploadTimestamp !== a.uploadTimestamp) {
-        return b.uploadTimestamp - a.uploadTimestamp;
+      // 2. Strict newest release/upload date FIRST!
+      const relA = (a.releaseDate && /^\d{4}-\d{2}-\d{2}/.test(a.releaseDate) && a.releaseDate.substring(0, 10) <= todayDateStr)
+        ? new Date(`${a.releaseDate.substring(0, 10)}T12:00:00Z`).getTime()
+        : 0;
+      const relB = (b.releaseDate && /^\d{4}-\d{2}-\d{2}/.test(b.releaseDate) && b.releaseDate.substring(0, 10) <= todayDateStr)
+        ? new Date(`${b.releaseDate.substring(0, 10)}T12:00:00Z`).getTime()
+        : 0;
+      const effA = Math.max(a.uploadTimestamp || 0, relA);
+      const effB = Math.max(b.uploadTimestamp || 0, relB);
+      if (effB !== effA) {
+        return effB - effA;
       }
 
-      // 4. Within the same upload date: prioritize high-interest industry & audio
+      // 3. Within the same date: newly updated episodes first
+      const epRankA = a.hasNewEpisodes ? 1 : 0;
+      const epRankB = b.hasNewEpisodes ? 1 : 0;
+      if (epRankB !== epRankA) return epRankB - epRankA;
+
+      // 4. Within the same date: prioritize high-interest industry & audio
       const getPriorityScore = (item) => {
         let score = 0;
         const ind = (item.industry || '').toLowerCase();
