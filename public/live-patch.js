@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.27 - Auto-Updating Live Sports Match Cards + Countdown Timer + Instant Admin Sync
+// FOBS TV Live OTA Patch v3.9.28 - Mobile Vertical Live Sports Cards + Countdown Timer + Instant Admin Sync
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.27';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.28';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -1539,7 +1539,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.27';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.28';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -9955,14 +9955,14 @@
 })();
 
 // =============================================================================
-// Auto-Updating Live Sports Matches + Real-Time Countdown Timer (v3.9.27 OTA)
+// Auto-Updating Live Sports Matches + Real-Time Countdown Timer (v3.9.28 OTA)
 // 100% Dynamic: auto-fetches upcoming & live matches, ticks countdown every 1s,
 // turns into 🔴 LIVE automatically at kickoff, and removes ended matches!
 // =============================================================================
 (function () {
   'use strict';
-  if (typeof window === 'undefined' || window._fobsMbSportsTimerVer === '3.9.27') return;
-  window._fobsMbSportsTimerVer = '3.9.27';
+  if (typeof window === 'undefined' || window._fobsMbSportsTimerVer === '3.9.28') return;
+  window._fobsMbSportsTimerVer = '3.9.28';
 
   let _matches = [];
   let _lastFetchTs = 0;
@@ -9975,9 +9975,11 @@
   }
 
   function injectSportsStyles() {
-    if (document.getElementById('fobsMbSportsCss3927')) return;
+    const oldSt = document.getElementById('fobsMbSportsCss3927');
+    if (oldSt) oldSt.remove();
+    if (document.getElementById('fobsMbSportsCss3928')) return;
     const st = document.createElement('style');
-    st.id = 'fobsMbSportsCss3927';
+    st.id = 'fobsMbSportsCss3928';
     st.textContent = `
       #fobsMbSportsSection {
         margin: 10px 12px 14px 12px;
@@ -10101,6 +10103,24 @@
         font-weight: 900;
         color: #fbbf24;
         flex-shrink: 0;
+      }
+      @media (max-width: 768px) {
+        body:not(.tv-mode) .fobs-ms-strip {
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+          overflow-x: visible;
+          padding-bottom: 0;
+        }
+        body:not(.tv-mode) .fobs-ms-card {
+          flex: none;
+          width: 100%;
+          box-sizing: border-box;
+          padding: 12px 14px;
+        }
+        body:not(.tv-mode) .fobs-ms-league {
+          max-width: 65%;
+        }
       }
     `;
     (document.head || document.documentElement).appendChild(st);
@@ -10286,5 +10306,5 @@
       fetchLiveSportsMatches(true);
     }
   }, 120000);
-  console.log('⚽ Live OTA: Dynamic Auto-Updating Live Sports + Countdown Timer v3.9.27 Active');
+  console.log('⚽ Live OTA: Dynamic Auto-Updating Live Sports + Countdown Timer v3.9.28 Active');
 })();
