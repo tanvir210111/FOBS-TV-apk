@@ -970,6 +970,7 @@ function writeContent(content, options = {}) {
               const mt = fs.statSync(t).mtimeMs;
               if (mt > _cachedBaseMtimeMs) _cachedBaseMtimeMs = mt;
               if (mt > _cachedMtimeMs) _cachedMtimeMs = mt;
+              if (t === CONTENT_LOCAL_FILE) bumpCatalogVersion();
             } catch (_) {}
           }
         });
@@ -986,7 +987,7 @@ function writeContent(content, options = {}) {
       } catch (bgErr) {
         console.error('[writeContent] Deferred disk write error:', bgErr.message);
       }
-    }, 12000);
+    }, 2500);
 
     return true;
   } catch (err) {
@@ -3319,6 +3320,9 @@ class AdminService {
       if (payload.isFeatured) {
         content.featured = { ...newMovie };
       }
+      // Instant cross-worker sync (<2ms) so ALL 8 PM2 workers & apps see this newly imported movie immediately!
+      removeDeletedId(newMovie.id);
+      recordRecentUpsert('movie', newMovie);
       try {
         const custom = readCustomCatalog();
         if (!Array.isArray(custom.movies)) custom.movies = [];
@@ -3585,6 +3589,9 @@ class AdminService {
       if (payload.isFeatured) {
         content.featured = { ...newSeries };
       }
+      // Instant cross-worker sync (<2ms) so ALL 8 PM2 workers & apps see this newly imported series immediately!
+      removeDeletedId(newSeries.id);
+      recordRecentUpsert('series', newSeries);
       // Custom catalog persistence is handled asynchronously inside writeContent(content)
       try {
         if (typeof dbService.upsertSeries === 'function') {
