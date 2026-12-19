@@ -7574,6 +7574,16 @@ app.get('/api/admin/moviebox/homepage-feed', adminService.authenticate, async (r
   }
 });
 
+// Full Official MovieBox (officialmoviebox.com) Native Mirror Browser for Admin Panel
+app.get('/api/admin/moviebox/official-browse', adminService.authenticate, async (req, res) => {
+  try {
+    const result = await adminService.browseOfficialMovieBox(req.query);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // MovieBox Recent & Trending Live Feed & Importer
 app.get('/api/admin/moviebox/recent', adminService.authenticate, async (req, res) => {
   try {

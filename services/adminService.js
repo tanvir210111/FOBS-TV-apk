@@ -8191,6 +8191,167 @@ class AdminService {
     };
   }
 
+  /**
+   * Full Official MovieBox (https://officialmoviebox.com/) Native Mirror Browser for Admin Panel.
+   * Supports: home (Hero Banners + all horizontal sections), trending, movies, series, anime, search!
+   * Failover: officialmoviebox.com -> h5-api.aoneroom.com.
+   */
+  async browseOfficialMovieBox(query = {}) {
+    const mode = String(query.mode || 'home').toLowerCase();
+    const page = Math.max(1, parseInt(query.page, 10) || 1);
+    const sort = String(query.sort || 'Latest').trim() || 'Latest';
+    const keyword = String(query.keyword || '').trim();
+    const refresh = query.refresh === 'true';
+
+    // Build fast O(1) lookup of already-imported movies & series in FOBS TV
+    const content = readContent();
+    const movieMap = new Map();
+    const seriesMap = new Map();
+    for (const m of (content.movies || [])) {
+      if (m?.id) movieMap.set(String(m.id), m);
+      if (m?.subjectId) movieMap.set(String(m.subjectId), m);
+    }
+    for (const s of (content.series || [])) {
+      if (s?.id) seriesMap.set(String(s.id), s);
+      if (s?.subjectId) seriesMap.set(String(s.subjectId), s);
+    }
+
+    const formatOfficialItem = (it, sectionTitle = '') => {
+      if (!it) return null;
+      const sid = String(it.subjectId || it.id || '').trim();
+      const title = String(it.title || '').trim();
+      if (!sid || !title) return null;
+      const isSer = it.type === 'series' || Number(it.subjectType) === 2;
+      const fobsMatch = isSer
+        ? (seriesMap.get(`mb-s-${sid}`) || seriesMap.get(sid))
+        : (movieMap.get(`mb-m-${sid}`) || movieMap.get(sid));
+
+      const isBangla = /\b(bangla|bengali)\b|\[bangla\]|\[bengali\]/i.test(`${title} ${sectionTitle}`);
+      const isHindi = /\b(hindi|bollywood)\b|\[hindi\]|\(hindi\)/i.test(`${title} ${sectionTitle}`);
+      const audioCategory = isBangla ? 'bangla' : (isHindi ? 'hindi' : 'original');
+      const audioTag = isBangla ? 'Bangla' : (isHindi ? 'Hindi' : 'Original');
+      const rel = String(it.releaseDate || '').trim();
+      const year = it.year || (rel ? rel.slice(0, 4) : '2026');
+      const poster = it.poster || it.cover?.url || it.image?.url || '';
+
+      return {
+        id: sid,
+        subjectId: sid,
+        title,
+        type: isSer ? 'series' : 'movie',
+        subjectType: isSer ? 2 : 1,
+        year,
+        releaseDate: rel,
+        rating: String(it.rating || it.imdbRatingValue || '7.8'),
+        countryName: it.countryName || '',
+        genre: it.genre || '',
+        poster,
+        backdrop: it.backdrop || it.cover?.url || poster,
+        detailPath: it.detailPath || '',
+        corner: it.corner || '',
+        audioCategory,
+        audioTag,
+        sectionTitle: sectionTitle || mode,
+        alreadyImported: Boolean(fobsMatch),
+        fobsId: fobsMatch ? fobsMatch.id : ''
+      };
+    };
+
+    // 1. HOME mode: Hero Spotlight Banners + All Horizontal Sections from Official MovieBox (Global + BD)
+    if (mode === 'home') {
+      const hp = await this.getMovieBoxHomePageFeed({ refresh: refresh ? 'true' : 'false' });
+      const items = Array.isArray(hp?.items) ? hp.items : [];
+      const secMap = new Map();
+      const heroBanners = [];
+
+      for (const raw of items) {
+        const fmt = formatOfficialItem(raw, raw.sectionTitle || 'Home');
+        if (!fmt) continue;
+        if (/banner|🔥cinema|trending movies/i.test(fmt.sectionTitle) && heroBanners.length < 8 && fmt.poster) {
+          if (!heroBanners.some(h => h.id === fmt.id)) heroBanners.push(fmt);
+        }
+        if (!secMap.has(fmt.sectionTitle)) secMap.set(fmt.sectionTitle, []);
+        secMap.get(fmt.sectionTitle).push(fmt);
+      }
+
+      const sections = [];
+      for (const [title, list] of secMap.entries()) {
+        if (list.length > 0) sections.push({ title, items: list });
+      }
+      return {
+        success: true,
+        mode: 'home',
+        heroBanners,
+        sections,
+        totalItems: items.length
+      };
+    }
+
+    // 2. SEARCH mode: Full MovieBox Catalog Search
+    if (mode === 'search') {
+      if (!keyword) return { success: true, mode: 'search', page: 1, hasMore: false, items: [] };
+      const rawResults = await movieboxService.search(keyword, page).catch(() => []);
+      const list = (Array.isArray(rawResults) ? rawResults : []).map(x => formatOfficialItem(x, `Search: ${keyword}`)).filter(Boolean);
+      return {
+        success: true,
+        mode: 'search',
+        keyword,
+        page,
+        hasMore: list.length >= 16,
+        items: list
+      };
+    }
+
+    // 3. TRENDING / MOVIES / SERIES / ANIME modes via officialmoviebox.com (failover: h5-api.aoneroom.com)
+    const hosts = ['https://officialmoviebox.com', 'https://h5-api.aoneroom.com'];
+    const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+    const channelMap = { movies: 1, series: 2, anime: 1006 };
+
+    for (const host of hosts) {
+      try {
+        const hdrs = {
+          'User-Agent': ua,
+          Referer: `${host}/`,
+          Origin: host,
+          'Accept-Language': 'en-US,en;q=0.9',
+          'x-client-info': '{"timezone":"Asia/Dhaka"}'
+        };
+
+        let rawList = [];
+        let hasMore = false;
+        if (mode === 'trending') {
+          const r = await axios.get(`${host}/wefeed-h5api-bff/subject/trending?page=${page - 1}&perPage=24`, { headers: hdrs, timeout: 10000 });
+          rawList = r.data?.data?.subjectList || [];
+          hasMore = Boolean(r.data?.data?.pager?.hasMore ?? rawList.length >= 20);
+        } else {
+          const channelId = channelMap[mode] || 1;
+          const r = await axios.post(`${host}/wefeed-h5api-bff/subject/filter`, {
+            page,
+            perPage: 24,
+            channelId,
+            sort
+          }, { headers: { ...hdrs, 'Content-Type': 'application/json' }, timeout: 10000 });
+          rawList = r.data?.data?.items || [];
+          hasMore = Boolean(r.data?.data?.pager?.hasMore ?? rawList.length >= 18);
+        }
+
+        const formatted = rawList.map(x => formatOfficialItem(x, mode.toUpperCase())).filter(Boolean);
+        return {
+          success: true,
+          mode,
+          page,
+          sort,
+          hasMore,
+          items: formatted
+        };
+      } catch (err) {
+        console.warn(`[OfficialMB Browse] ${host} mode=${mode} failed:`, err.message);
+      }
+    }
+
+    return { success: false, mode, page, hasMore: false, items: [], error: 'Unable to reach officialmoviebox.com' };
+  }
+
 }
 
 module.exports = new AdminService();

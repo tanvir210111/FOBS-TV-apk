@@ -111,7 +111,7 @@ function showApp() {
   const validTabs = [
     'overview', 'movies', 'series', 'livetv', 'reports', 'announcements',
     'running-notices', 'comments', 'users', 'requests', 'importer',
-    'appcontrol', 'latest-mb', 'mb-home-feed', 'sub-sync-logs', 'organize', 'curator',
+    'appcontrol', 'latest-mb', 'official-mb', 'mb-home-feed', 'sub-sync-logs', 'organize', 'curator',
     'ongoing', 'upcoming', 'bangla-subtitle', 'fobs-special',
     'hdhub4u-feed', 'hdhub4u-extractor',
     'rtally-feed', 'surprise-clicks', 'ads-popup'
@@ -277,6 +277,7 @@ function switchAdminTab(tabName) {
     users: { title: 'v3.3.4 Verified Audience', sub: 'Active devices and registered members running FOBS TV v3.3.4' },
     requests: { title: 'User Requests & Pre-Bookings', sub: 'Viewer submitted requests for movies and series' },
     'latest-mb': { title: 'Latest MovieBox Add', sub: 'Real-time monitor of latest titles, new ongoing episodes & new dubbing on MovieBox' },
+    'official-mb': { title: 'Official MovieBox (officialmoviebox.com)', sub: 'Browse the full Official MovieBox catalog — click any Movie or Series for instant 1-Click Auto-Detect Import' },
     'mb-home-feed': { title: 'MovieBox Latest Feed', sub: 'Live Official MovieBox Home Banner, Trending, Recently Added & BD Releases (1-Click Import)' },
     'hdhub4u-feed': { title: 'Latest HDHub4u TV Feed', sub: 'Auto-synced Bollywood, Hollywood, South & Web Series from HDHub4u TV (1-Click Import)' },
     'hdhub4u-extractor': { title: 'HDHub4u TV Link Extractor', sub: 'Paste any hdplay4u.tv movie/series link or IMDb ID for instant 1-Click Import' },
@@ -306,6 +307,9 @@ function switchAdminTab(tabName) {
       break;
     case 'latest-mb':
       loadLatestMovieBoxAdd();
+      break;
+    case 'official-mb':
+      loadOfficialMovieBoxBrowser(1, false);
       break;
     case 'mb-home-feed':
       loadMovieBoxHomeFeed();
@@ -9719,6 +9723,200 @@ window.openUpcomingBookings = openUpcomingBookings;
 window.closeUpcomingBookingsPanel = closeUpcomingBookingsPanel;
 window.markUpcomingReleased = markUpcomingReleased;
 window.syncUpcomingFromMovieBox = syncUpcomingFromMovieBox;
+
+// =========================================================================
+// OFFICIAL MOVIEBOX (officialmoviebox.com) NATIVE FULL WEB MIRROR + 1-CLICK AUTO-IMPORT
+// =========================================================================
+let _ombMode = 'home';
+let _ombPage = 1;
+let _ombKeyword = '';
+let _ombItemsMap = new Map();
+
+function switchOfficialMbMode(mode, btn) {
+  _ombMode = mode || 'home';
+  _ombPage = 1;
+  if (_ombMode !== 'search') _ombKeyword = '';
+  document.querySelectorAll('#omb-nav-pills .omb-pill').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  const sortEl = document.getElementById('omb-sort-select');
+  if (sortEl) {
+    sortEl.style.display = (_ombMode === 'movies' || _ombMode === 'series' || _ombMode === 'anime') ? 'inline-block' : 'none';
+  }
+  loadOfficialMovieBoxBrowser(1, false);
+}
+
+function searchOfficialMovieBox() {
+  const input = document.getElementById('omb-search-input');
+  const kw = (input?.value || '').trim();
+  if (!kw) {
+    switchOfficialMbMode('home', document.querySelector('#omb-nav-pills .omb-pill[data-omb-mode="home"]'));
+    return;
+  }
+  _ombMode = 'search';
+  _ombKeyword = kw;
+  _ombPage = 1;
+  document.querySelectorAll('#omb-nav-pills .omb-pill').forEach(b => b.classList.remove('active'));
+  const sortEl = document.getElementById('omb-sort-select');
+  if (sortEl) sortEl.style.display = 'none';
+  loadOfficialMovieBoxBrowser(1, false);
+}
+
+function renderOmbCardHtml(it) {
+  _ombItemsMap.set(String(it.id), it);
+  const audioCat = it.audioCategory || 'original';
+  const badgeStyle = audioCat === 'hindi'
+    ? 'background:rgba(249,115,22,0.94); color:#fff;'
+    : (audioCat === 'bangla'
+      ? 'background:rgba(34,197,94,0.94); color:#052e16;'
+      : 'background:rgba(56,189,248,0.92); color:#0f172a;');
+
+  return `
+    <div class="omb-card" onclick="openOfficialMbItemImport('${escapeHtml(it.id)}')">
+      <div class="omb-poster-box">
+        <img src="${getOptimizedImageUrl(it.poster)}" loading="lazy" decoding="async" onerror="this.src='assets/fobs_logo.png'" alt="${escapeHtml(it.title)}">
+        <span class="omb-badge-tl" style="${badgeStyle}">${escapeHtml(it.audioTag || 'Original')}</span>
+        <span class="omb-badge-tr">⭐ ${escapeHtml(it.rating || '7.8')}</span>
+        ${it.alreadyImported ? `<span class="omb-badge-imported"><i class="fa-solid fa-check"></i> In FOBS TV</span>` : ''}
+      </div>
+      <div class="omb-card-body">
+        <div class="omb-card-title" title="${escapeHtml(it.title)}">${escapeHtml(it.title)}</div>
+        <div class="omb-card-meta">
+          <span>${it.type === 'series' ? 'TV Series' : 'Movie'}</span>
+          <span>${escapeHtml(it.year || '2026')}</span>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+async function loadOfficialMovieBoxBrowser(page = 1, append = false, forceRefresh = false) {
+  const body = document.getElementById('official-mb-body');
+  if (!body) return;
+
+  _ombPage = page;
+  const sort = document.getElementById('omb-sort-select')?.value || 'Latest';
+
+  if (!append) {
+    _ombItemsMap.clear();
+    body.innerHTML = `
+      <div style="text-align:center; padding: 64px 20px;">
+        <i class="fa-solid fa-spinner fa-spin" style="font-size: 32px; color: #f43f5e; margin-bottom: 12px;"></i>
+        <div style="font-size: 15px; font-weight: 700; color: #fff;">Loading officialmoviebox.com (${escapeHtml(_ombMode.toUpperCase())})...</div>
+        <div style="font-size: 12.5px; color: #94a3b8; margin-top: 4px;">Click any Movie or TV Series to open 1-Click Auto-Detect Import</div>
+      </div>
+    `;
+  }
+
+  try {
+    const qs = new URLSearchParams({
+      mode: _ombMode,
+      page: String(page),
+      sort,
+      keyword: _ombKeyword,
+      refresh: forceRefresh ? 'true' : 'false'
+    });
+    const res = await authFetch(`${API_BASE}/api/admin/moviebox/official-browse?${qs.toString()}`);
+    const data = await res.json();
+    if (!data || !data.success) {
+      if (!append) {
+        body.innerHTML = `<div style="text-align:center; padding: 50px; color: #ef4444;">Failed to load officialmoviebox.com: ${escapeHtml(data?.error || 'Network error')}</div>`;
+      }
+      return;
+    }
+
+    if (data.mode === 'home') {
+      const heroHtml = (data.heroBanners && data.heroBanners.length > 0)
+        ? `
+          <div class="omb-section-head">
+            <div class="omb-section-title"><i class="fa-solid fa-fire" style="color:#f43f5e;"></i> Featured Spotlight</div>
+          </div>
+          <div class="omb-hero-strip">
+            ${data.heroBanners.slice(0, 6).map(h => {
+              _ombItemsMap.set(String(h.id), h);
+              return `
+                <div class="omb-hero-card" onclick="openOfficialMbItemImport('${escapeHtml(h.id)}')">
+                  <img src="${getOptimizedImageUrl(h.backdrop || h.poster)}" loading="lazy" onerror="this.src='assets/fobs_logo.png'" alt="${escapeHtml(h.title)}">
+                  <div class="omb-hero-overlay">
+                    <div style="display:flex; gap:6px; align-items:center;">
+                      <span style="font-size:10px; font-weight:800; padding:2px 8px; border-radius:999px; background:#f43f5e; color:#fff;">${escapeHtml(h.sectionTitle || 'Featured')}</span>
+                      <span style="font-size:11px; font-weight:700; color:#fbbf24;">⭐ ${escapeHtml(h.rating || '8.0')}</span>
+                      ${h.alreadyImported ? `<span style="font-size:10px; font-weight:800; padding:2px 7px; border-radius:999px; background:#10b981; color:#022c22;">✓ In FOBS TV</span>` : ''}
+                    </div>
+                    <div style="font-size:15px; font-weight:800; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(h.title)}</div>
+                    <div style="font-size:11.5px; color:#cbd5e1;">${h.type === 'series' ? 'TV Series' : 'Movie'} • ${escapeHtml(h.year || '2026')} • Click to Auto-Import</div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        ` : '';
+
+      const sectionsHtml = (data.sections || []).map(sec => `
+        <div class="omb-section-block">
+          <div class="omb-section-head">
+            <div class="omb-section-title">${escapeHtml(sec.title)} <span style="font-size:12px; color:#94a3b8; font-weight:600;">(${sec.items.length})</span></div>
+          </div>
+          <div class="omb-row">
+            ${sec.items.map(renderOmbCardHtml).join('')}
+          </div>
+        </div>
+      `).join('');
+
+      body.innerHTML = heroHtml + sectionsHtml;
+      return;
+    }
+
+    // Grid modes: trending, movies, series, anime, search
+    const items = Array.isArray(data.items) ? data.items : [];
+    const cardsHtml = items.map(renderOmbCardHtml).join('');
+    const loadMoreHtml = data.hasMore
+      ? `<div id="omb-load-more-wrap" style="text-align:center; margin: 22px 0 10px;">
+           <button type="button" class="btn-primary glow" onclick="loadOfficialMovieBoxBrowser(${page + 1}, true)" style="padding: 10px 26px;">
+             <i class="fa-solid fa-angles-down"></i> Load More (Page ${page + 1})
+           </button>
+         </div>`
+      : '';
+
+    if (append) {
+      const gridEl = document.getElementById('omb-results-grid');
+      const oldMore = document.getElementById('omb-load-more-wrap');
+      if (oldMore) oldMore.remove();
+      if (gridEl) gridEl.insertAdjacentHTML('beforeend', cardsHtml);
+      if (loadMoreHtml) body.insertAdjacentHTML('beforeend', loadMoreHtml);
+    } else {
+      const heading = _ombMode === 'search'
+        ? `Search results for "${escapeHtml(_ombKeyword)}" (${items.length})`
+        : `${escapeHtml(_ombMode.toUpperCase())} — ${escapeHtml(sort)} (${items.length})`;
+      body.innerHTML = `
+        <div class="omb-section-head">
+          <div class="omb-section-title">${heading}</div>
+        </div>
+        ${items.length > 0
+          ? `<div class="omb-grid" id="omb-results-grid">${cardsHtml}</div>${loadMoreHtml}`
+          : `<div style="text-align:center; padding: 50px; color: #94a3b8;">No titles found.</div>`
+        }
+      `;
+    }
+  } catch (err) {
+    if (!append) {
+      body.innerHTML = `<div style="text-align:center; padding: 50px; color: #ef4444;">Error: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+}
+
+function openOfficialMbItemImport(id) {
+  const it = _ombItemsMap.get(String(id));
+  if (!it) return;
+  state.lastMovieBoxItems = Array.from(_ombItemsMap.values());
+  // Always open the Auto-Detect Import Modal (just like before!) so admin can auto-detect & import immediately
+  openImportModal(it);
+}
+
+window.switchOfficialMbMode = switchOfficialMbMode;
+window.searchOfficialMovieBox = searchOfficialMovieBox;
+window.loadOfficialMovieBoxBrowser = loadOfficialMovieBoxBrowser;
+window.openOfficialMbItemImport = openOfficialMbItemImport;
+
 
 
 
