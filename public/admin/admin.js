@@ -6226,29 +6226,44 @@ function renderSubSyncLogsTable() {
 window.loadSubSyncLogsTab = loadSubSyncLogsTab;
 window.switchSubSyncSubTab = switchSubSyncSubTab;
 
-async function loadLatestMovieBoxAdd(force = false) {
+let _latestMbAutoRefreshTimer = null;
+
+async function loadLatestMovieBoxAdd(force = false, silent = false) {
   const grid = document.getElementById('latest-mb-grid');
   if (!grid) return;
 
-  grid.innerHTML = `
-    <div style="grid-column: 1/-1; text-align: center; padding: 60px 20px;">
-      <i class="fa-solid fa-spinner fa-spin" style="font-size: 32px; color: #00f2fe; margin-bottom: 12px;"></i>
-      <div style="font-size: 15px; font-weight: 600; color: #fff;">Scanning MovieBox for latest additions, episodes &amp; dubbing...</div>
-      <div style="font-size: 12.5px; color: #94a3b8; margin-top: 4px;">Categorizing into Original, Hindi &amp; Bangla with Industry breakdown</div>
-    </div>
-  `;
+  // Keep the MovieBox Latest Feed auto-updating every 3 minutes while this tab is open
+  if (!_latestMbAutoRefreshTimer) {
+    _latestMbAutoRefreshTimer = setInterval(() => {
+      if (state.activeTab === 'latest-mb' && !document.hidden) {
+        loadLatestMovieBoxAdd(false, true);
+      }
+    }, 3 * 60 * 1000);
+  }
+
+  if (!silent) {
+    grid.innerHTML = `
+      <div style="grid-column: 1/-1; text-align: center; padding: 60px 20px;">
+        <i class="fa-solid fa-spinner fa-spin" style="font-size: 32px; color: #00f2fe; margin-bottom: 12px;"></i>
+        <div style="font-size: 15px; font-weight: 600; color: #fff;">Scanning MovieBox for latest additions, episodes &amp; dubbing...</div>
+        <div style="font-size: 12.5px; color: #94a3b8; margin-top: 4px;">Categorizing into Original, Hindi &amp; Bangla with Industry breakdown</div>
+      </div>
+    `;
+  }
 
   try {
     const res = await authFetch(`${API_BASE}/api/admin/moviebox/latest-additions${force ? '?refresh=true' : ''}`);
     const data = await res.json();
 
     if (!data || !data.success) {
-      grid.innerHTML = `
-        <div style="grid-column: 1/-1; text-align: center; padding: 40px; color: #ef4444;">
-          <i class="fa-solid fa-circle-exclamation" style="font-size: 28px; margin-bottom: 8px;"></i>
-          <div>Failed to load latest additions from MovieBox.</div>
-        </div>
-      `;
+      if (!silent) {
+        grid.innerHTML = `
+          <div style="grid-column: 1/-1; text-align: center; padding: 40px; color: #ef4444;">
+            <i class="fa-solid fa-circle-exclamation" style="font-size: 28px; margin-bottom: 8px;"></i>
+            <div>Failed to load latest additions from MovieBox.</div>
+          </div>
+        `;
+      }
       return;
     }
 

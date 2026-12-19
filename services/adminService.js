@@ -152,6 +152,22 @@ const tmdbLookupCache = new Map();
 const MB_FEED_CACHE_FILE = path.join(__dirname, '..', 'data', 'mb_feed_cache.local.json');
 const MB_FEED_LEGACY_FILE = path.join(__dirname, '..', 'data', 'mb_feed_cache.json');
 let mbFeedCache = { timestamp: 0, sections: null, specialized: {} };
+let _mbFeedCacheDiskMtime = 0;
+
+function reloadFeedCacheFromDiskIfNewer() {
+  try {
+    if (!fs.existsSync(MB_FEED_CACHE_FILE)) return;
+    const mtime = fs.statSync(MB_FEED_CACHE_FILE).mtimeMs || 0;
+    if (mtime > _mbFeedCacheDiskMtime) {
+      const parsed = JSON.parse(fs.readFileSync(MB_FEED_CACHE_FILE, 'utf8'));
+      if (parsed && typeof parsed === 'object') {
+        mbFeedCache = parsed;
+        if (!mbFeedCache.specialized) mbFeedCache.specialized = {};
+        _mbFeedCacheDiskMtime = mtime;
+      }
+    }
+  } catch (_) {}
+}
 
 function loadFeedCacheFromDisk() {
   try {
@@ -1862,6 +1878,7 @@ class AdminService {
     const forceRefresh = query.refresh === 'true' || query.force === 'true';
 
     // 1. Fetch live chronological additions directly from MovieBox backend database + Official MovieBox Home Page (Global + BD)
+    reloadFeedCacheFromDiskIfNewer();
     let allSections;
     if (!forceRefresh && mbFeedCache.backendLatestSections && mbFeedCache.backendLatestSections.length > 0 && (Date.now() - (mbFeedCache.backendLatestTimestamp || 0) < 180000)) {
       allSections = JSON.parse(JSON.stringify(mbFeedCache.backendLatestSections));

@@ -8652,8 +8652,15 @@ app.post('/api/admin/upcoming/sync-moviebox', adminService.authenticate, async (
   }
 });
 
-// Background auto-sync MovieBox Coming Soon every 6 hours (worker 0 only so cluster workers never race)
+// Background auto-sync MovieBox Coming Soon (every 6h) + Latest Feed (every 15m) — worker 0 only so cluster workers never race
 if (!process.env.NODE_APP_INSTANCE || process.env.NODE_APP_INSTANCE === '0') {
+  setTimeout(() => {
+    adminService.getLatestMovieBoxAdditions({ refresh: 'true' }).catch(() => {});
+  }, 30000);
+  setInterval(() => {
+    adminService.getLatestMovieBoxAdditions({ refresh: 'true' }).catch(() => {});
+  }, 15 * 60 * 1000);
+
   setTimeout(() => {
     adminService.syncComingSoonFromMovieBox().catch(() => {});
   }, 45000);
