@@ -9795,6 +9795,7 @@ async function loadOfficialMovieBoxBrowser(page = 1, append = false, forceRefres
 
   _ombPage = page;
   const sort = document.getElementById('omb-sort-select')?.value || 'Latest';
+  const region = document.getElementById('omb-region-select')?.value || 'bd_in';
 
   if (!append) {
     _ombItemsMap.clear();
@@ -9810,6 +9811,7 @@ async function loadOfficialMovieBoxBrowser(page = 1, append = false, forceRefres
   try {
     const qs = new URLSearchParams({
       mode: _ombMode,
+      region,
       page: String(page),
       sort,
       keyword: _ombKeyword,

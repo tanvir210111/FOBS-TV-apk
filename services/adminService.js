@@ -8207,11 +8207,12 @@ class AdminService {
     const mode = String(query.mode || 'home').toLowerCase();
     const page = Math.max(1, parseInt(query.page, 10) || 1);
     const sort = String(query.sort || 'Latest').trim() || 'Latest';
+    const region = String(query.region || 'bd_in').toLowerCase(); // 'bd_in', 'bd', 'in'
     const keyword = String(query.keyword || '').trim();
     const refresh = query.refresh === 'true';
 
     if (!this._officialMbBrowseCache) this._officialMbBrowseCache = new Map();
-    const cacheKey = `${mode}:${page}:${sort}:${keyword.toLowerCase()}`;
+    const cacheKey = `${mode}:${region}:${page}:${sort}:${keyword.toLowerCase()}`;
     const cached = this._officialMbBrowseCache.get(cacheKey);
     if (!refresh && cached && (Date.now() - cached.ts < 5 * 60 * 1000)) {
       return cached.data;
@@ -8296,67 +8297,87 @@ class AdminService {
       };
     };
 
-    // 1. HOME mode: Exact 1-to-1 officialmoviebox.com/wefeed-h5api-bff/home (NO extra/removed sections!)
+    // 1. HOME mode: Exact officialmoviebox.com/wefeed-h5api-bff/home for BD, India, or BD + India combined
     if (mode === 'home') {
       const hosts = ['https://officialmoviebox.com', 'https://h5-api.aoneroom.com'];
       const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
-      let opList = [];
-      for (const host of hosts) {
-        try {
-          const r = await axios.get(`${host}/wefeed-h5api-bff/home`, {
-            headers: {
-              'User-Agent': ua,
-              Referer: `${host}/`,
-              Origin: host,
-              'Accept-Language': 'en-US,en;q=0.9',
-              'x-client-info': '{"timezone":"Asia/Dhaka"}',
-              'X-Forwarded-For': '103.106.238.12',
-              'CF-IPCountry': 'BD'
-            },
-            timeout: 10000
-          });
-          opList = r.data?.data?.operatingList || [];
-          if (opList.length > 0) break;
-        } catch (err) {
-          console.warn(`[OfficialMB Home] ${host} failed:`, err.message);
+      const regionConfigs = {
+        bd: { ip: '103.106.238.12', cc: 'BD', tz: 'Asia/Dhaka', lang: 'en-US,en;q=0.9,bn;q=0.8' },
+        in: { ip: '49.36.128.10', cc: 'IN', tz: 'Asia/Kolkata', lang: 'en-IN,en;q=0.9,hi;q=0.8' }
+      };
+      const targetRegions = region === 'bd' ? ['bd'] : (region === 'in' ? ['in'] : ['bd', 'in']);
+
+      const fetchRegionHome = async (regKey) => {
+        const cfg = regionConfigs[regKey];
+        for (const host of hosts) {
+          try {
+            const r = await axios.get(`${host}/wefeed-h5api-bff/home`, {
+              headers: {
+                'User-Agent': ua,
+                Referer: `${host}/`,
+                Origin: host,
+                'Accept-Language': cfg.lang,
+                'x-client-info': JSON.stringify({ timezone: cfg.tz }),
+                'X-Forwarded-For': cfg.ip,
+                'CF-IPCountry': cfg.cc
+              },
+              timeout: 10000
+            });
+            const list = r.data?.data?.operatingList || [];
+            if (list.length > 0) return { regKey, list };
+          } catch (err) {
+            console.warn(`[OfficialMB Home ${regKey.toUpperCase()}] ${host} failed:`, err.message);
+          }
         }
-      }
+        return { regKey, list: [] };
+      };
+
+      const fetchedRegions = await Promise.all(targetRegions.map(fetchRegionHome));
 
       const heroBanners = [];
-      const sections = [];
-      const seenSecNames = new Set();
-      let totalItems = 0;
+      const sectionsByKey = new Map();
+      const orderedKeys = [];
+      const normSecKey = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]/g, '').replace(/s$/, '');
 
-      for (const op of opList) {
-        if (!op) continue;
-        const rawTitle = String(op.title || '').trim();
-        // Extract Banner items for Hero Spotlight
-        if (op.type === 'BANNER' && Array.isArray(op.banner?.items)) {
-          for (const b of op.banner.items) {
-            const sub = b.subject || b;
-            const fmt = formatOfficialItem({
-              ...sub,
-              title: sub.title || b.title,
-              poster: b.image?.url || sub.cover?.url || '',
-              backdrop: b.image?.url || sub.cover?.url || ''
-            }, rawTitle || 'Featured');
-            if (fmt && !heroBanners.some(h => h.id === fmt.id)) heroBanners.push(fmt);
+      for (const { list: opList } of fetchedRegions) {
+        for (const op of opList) {
+          if (!op) continue;
+          const rawTitle = String(op.title || '').trim();
+          if (op.type === 'BANNER' && Array.isArray(op.banner?.items)) {
+            for (const b of op.banner.items) {
+              const sub = b.subject || b;
+              const fmt = formatOfficialItem({
+                ...sub,
+                title: sub.title || b.title,
+                poster: b.image?.url || sub.cover?.url || '',
+                backdrop: b.image?.url || sub.cover?.url || ''
+              }, rawTitle || 'Featured');
+              if (fmt && !heroBanners.some(h => h.id === fmt.id)) heroBanners.push(fmt);
+            }
+            continue;
           }
-          continue;
-        }
 
-        const rawList = Array.isArray(op.subjects) ? op.subjects : [];
-        if (rawList.length === 0 || !rawTitle) continue;
-        // Skip duplicate lowercase title (e.g. "🔥Trending Now" vs "🔥Trending now")
-        const secKey = rawTitle.toLowerCase();
-        if (seenSecNames.has(secKey)) continue;
-        seenSecNames.add(secKey);
+          const rawList = Array.isArray(op.subjects) ? op.subjects : [];
+          if (rawList.length === 0 || !rawTitle) continue;
+          const secKey = normSecKey(rawTitle);
+          if (!secKey) continue;
 
-        const formattedList = rawList.map(x => formatOfficialItem(x.subject || x, rawTitle)).filter(Boolean);
-        if (formattedList.length > 0) {
-          sections.push({ title: rawTitle, items: formattedList });
-          totalItems += formattedList.length;
-          if (heroBanners.length < 6 && /trending|cinema/i.test(rawTitle)) {
+          const formattedList = rawList.map(x => formatOfficialItem(x.subject || x, rawTitle)).filter(Boolean);
+          if (formattedList.length === 0) continue;
+
+          if (!sectionsByKey.has(secKey)) {
+            sectionsByKey.set(secKey, { title: rawTitle, items: [], seenIds: new Set() });
+            orderedKeys.push(secKey);
+          }
+          const bucket = sectionsByKey.get(secKey);
+          for (const f of formattedList) {
+            if (!bucket.seenIds.has(f.id)) {
+              bucket.seenIds.add(f.id);
+              bucket.items.push(f);
+            }
+          }
+
+          if (heroBanners.length < 6 && /trending|cinema|free now/i.test(rawTitle)) {
             for (const f of formattedList) {
               if (heroBanners.length >= 6) break;
               if (f.poster && !heroBanners.some(h => h.id === f.id)) heroBanners.push(f);
@@ -8365,9 +8386,16 @@ class AdminService {
         }
       }
 
+      const sections = orderedKeys.map(k => {
+        const b = sectionsByKey.get(k);
+        return { title: b.title, items: b.items };
+      });
+      const totalItems = sections.reduce((sum, s) => sum + s.items.length, 0);
+
       const result = {
         success: true,
         mode: 'home',
+        region,
         heroBanners: heroBanners.slice(0, 6),
         sections,
         totalItems

@@ -2187,6 +2187,11 @@
           </div>
 
           <div class="omb-search-wrap">
+            <select id="omb-region-select" class="custom-select" style="min-width:145px;" onchange="loadOfficialMovieBoxBrowser(1, false)">
+              <option value="bd_in">🇧🇩 + 🇮🇳 BD &amp; India</option>
+              <option value="bd">🇧🇩 Bangladesh Only</option>
+              <option value="in">🇮🇳 India Only</option>
+            </select>
             <select id="omb-sort-select" class="custom-select" style="display:none; min-width:120px;" onchange="loadOfficialMovieBoxBrowser(1, false)">
               <option value="Latest">Newest / Latest</option>
               <option value="Hottest">Hottest / Popular</option>
@@ -4054,7 +4059,7 @@
   <div id="toast-container" class="toast-container"></div>
 
   <!-- SCRIPTS -->
-  <script src="/admin/admin.js?v=5.1.6"></script>
+  <script src="/admin/admin.js?v=5.1.7"></script>
 </body>
 
 </html>
