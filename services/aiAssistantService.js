@@ -156,6 +156,143 @@ const TOOL_DECLARATIONS = [
       },
       required: ['itemId']
     }
+  },
+  {
+    name: 'edit_media',
+    description: 'Edit any existing movie or series in FOBS TV (change title, category, year, rating, badgeLeft, badgeRight, poster, isFeatured, hasBanglaSub) and push live to the app immediately.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        id: { type: 'STRING', description: 'Exact FOBS TV movie or series id' },
+        type: { type: 'STRING', description: 'movie or series' },
+        title: { type: 'STRING', description: 'New title (optional)' },
+        category: { type: 'STRING', description: 'New category e.g. Bollywood, South Indian, Hollywood, K-Drama, Anime, Bangla (optional)' },
+        year: { type: 'STRING', description: 'New release year (optional)' },
+        rating: { type: 'STRING', description: 'New rating (optional)' },
+        badgeLeft: { type: 'STRING', description: 'New left badge text e.g. 4K, 1080p FHD, Hindi Dub (optional)' },
+        badgeRight: { type: 'STRING', description: 'New right badge text e.g. Hindi, Bangla, Ongoing (optional)' },
+        poster: { type: 'STRING', description: 'New poster URL (optional)' },
+        isFeatured: { type: 'BOOLEAN', description: 'Feature this item in the Hero Banner at top of Home screen' },
+        hasBanglaSub: { type: 'BOOLEAN', description: 'Mark as having Bangla Subtitle' }
+      },
+      required: ['id', 'type']
+    }
+  },
+  {
+    name: 'manage_ongoing',
+    description: 'View Ongoing series list, add a series to Ongoing, or mark an Ongoing series as Completed (remove from Ongoing and move to its main category).',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        action: { type: 'STRING', description: 'list, add, or complete' },
+        id: { type: 'STRING', description: 'Series ID (required for add or complete)' },
+        category: { type: 'STRING', description: 'Target category when completing e.g. K-Drama, Anime, Hollywood Series (optional)' }
+      },
+      required: ['action']
+    }
+  },
+  {
+    name: 'manage_trending',
+    description: 'View Top 30 Curated Trending rankings or pin/rank any movie or series at a specific position (1-30) in movies, series, anime, or home trending.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        action: { type: 'STRING', description: 'list or set_rank' },
+        id: { type: 'STRING', description: 'Movie or series ID (required for set_rank)' },
+        category: { type: 'STRING', description: 'movies, series, anime, or home' },
+        rank: { type: 'INTEGER', description: 'Position 1 to 30 (default 1)' }
+      },
+      required: ['action']
+    }
+  },
+  {
+    name: 'manage_coming_soon',
+    description: 'Manage Coming Soon items: add a new Coming Soon item, edit badges/releaseDate, check pre-bookings (who booked it), or mark as Released & notify all booked users.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        action: { type: 'STRING', description: 'add, edit, bookings, or release' },
+        id: { type: 'STRING', description: 'Coming Soon ID (for edit, bookings, release)' },
+        title: { type: 'STRING', description: 'Title (for add/edit)' },
+        mediaType: { type: 'STRING', description: 'movie or series' },
+        releaseDate: { type: 'STRING', description: 'Release date e.g. 2026-12-25' },
+        badgeLeft: { type: 'STRING', description: 'Left badge text' },
+        badgeRight: { type: 'STRING', description: 'Right badge text' },
+        poster: { type: 'STRING', description: 'Poster URL' }
+      },
+      required: ['action']
+    }
+  },
+  {
+    name: 'manage_popup_notice',
+    description: 'List, create, or delete an in-app Popup Notice / Announcement shown to all FOBS TV app users.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        action: { type: 'STRING', description: 'list, create, or delete' },
+        id: { type: 'STRING', description: 'Notice ID (for delete)' },
+        title: { type: 'STRING', description: 'Popup title (for create)' },
+        message: { type: 'STRING', description: 'Popup body message (for create)' },
+        type: { type: 'STRING', description: 'info, update, warning, or promo' }
+      },
+      required: ['action']
+    }
+  },
+  {
+    name: 'manage_live_tv',
+    description: 'List, add, or delete a Live TV channel in FOBS TV.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        action: { type: 'STRING', description: 'list, add, or delete' },
+        id: { type: 'STRING', description: 'Channel ID (for delete)' },
+        name: { type: 'STRING', description: 'Channel name (for add)' },
+        category: { type: 'STRING', description: 'Category e.g. Sports, Bangladesh, News, Kids, Indian TV' },
+        streamUrl: { type: 'STRING', description: 'Direct .m3u8 HLS stream URL (for add)' },
+        logo: { type: 'STRING', description: 'Channel logo URL (optional)' }
+      },
+      required: ['action']
+    }
+  },
+  {
+    name: 'manage_fobs_special',
+    description: 'List, add, or remove a movie/series in FOBS Team Special section in the app.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        action: { type: 'STRING', description: 'list, add, or remove' },
+        id: { type: 'STRING', description: 'Movie or series ID (for add/remove)' }
+      },
+      required: ['action']
+    }
+  },
+  {
+    name: 'manage_app_control',
+    description: 'Read or update FOBS TV Remote App Control settings: maintenanceMode, maintenanceMessage, forceUpdate, latestVersion, downloadUrl, supportTelegram, etc.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        action: { type: 'STRING', description: 'get or update' },
+        maintenanceMode: { type: 'BOOLEAN', description: 'Turn app maintenance mode on/off' },
+        maintenanceMessage: { type: 'STRING', description: 'Maintenance screen message' },
+        forceUpdate: { type: 'BOOLEAN', description: 'Require mandatory APK update' },
+        latestVersion: { type: 'STRING', description: 'Latest app version string e.g. 3.3.4' },
+        officialApkUrl: { type: 'STRING', description: 'APK download URL' },
+        supportTelegram: { type: 'STRING', description: 'Telegram support link' }
+      },
+      required: ['action']
+    }
+  },
+  {
+    name: 'get_reports_and_users',
+    description: 'Check recent Video Issue Reports submitted by users, top Ads Pop Up clickers, or Surprise button click stats.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        section: { type: 'STRING', description: 'reports, ads_clicks, or surprise_clicks' }
+      },
+      required: ['section']
+    }
   }
 ];
 
@@ -310,6 +447,211 @@ async function executeAdminTool(name, args = {}) {
         season: parseInt(args.season, 10) || 0,
         label: 'Bangla (AI BSub)'
       });
+    }
+
+    case 'edit_media': {
+      const id = String(args.id || '').trim();
+      const type = String(args.type || 'movie').toLowerCase();
+      const c = adminService.readContent();
+      const list = type === 'series' ? (c.series || []) : (c.movies || []);
+      const existing = list.find(x => x && String(x.id) === id);
+      if (!existing) return { success: false, error: `Media not found: ${id}` };
+      const updated = {
+        ...existing,
+        ...(args.title ? { title: String(args.title).trim() } : {}),
+        ...(args.category ? { category: String(args.category).trim() } : {}),
+        ...(args.year ? { year: String(args.year).trim() } : {}),
+        ...(args.rating ? { rating: String(args.rating).trim() } : {}),
+        ...(args.badgeLeft !== undefined ? { badgeLeft: String(args.badgeLeft) } : {}),
+        ...(args.badgeRight !== undefined ? { badgeRight: String(args.badgeRight) } : {}),
+        ...(args.poster ? { poster: String(args.poster).trim(), cover: String(args.poster).trim() } : {}),
+        ...(typeof args.isFeatured === 'boolean' ? { isFeatured: args.isFeatured } : {}),
+        ...(typeof args.hasBanglaSub === 'boolean' ? { hasBanglaSub: args.hasBanglaSub } : {})
+      };
+      const saved = type === 'series' ? adminService.saveSeries(updated) : adminService.saveMovie(updated);
+      return { success: true, item: { id: updated.id, title: updated.title, category: updated.category, badgeLeft: updated.badgeLeft, badgeRight: updated.badgeRight }, saved: Boolean(saved) };
+    }
+
+    case 'manage_ongoing': {
+      const action = String(args.action || 'list').toLowerCase();
+      if (action === 'list') {
+        const items = typeof adminService.getOngoingItems === 'function' ? (adminService.getOngoingItems() || []) : [];
+        return { success: true, count: items.length, items: items.slice(0, 25).map(x => ({ id: x.id, title: x.title, category: x.category })) };
+      }
+      const id = String(args.id || '').trim();
+      if (!id) return { success: false, error: 'Series id is required' };
+      const current = typeof adminService.getOngoingRankings === 'function' ? (adminService.getOngoingRankings() || []) : [];
+      const ids = Array.isArray(current) ? current.map(x => (typeof x === 'string' ? x : x?.id)).filter(Boolean) : [];
+      if (action === 'add') {
+        const next = [id, ...ids.filter(x => String(x) !== id)];
+        adminService.saveOngoingRankings(next);
+        return { success: true, message: `Added ${id} to Ongoing`, count: next.length };
+      }
+      if (action === 'complete') {
+        const next = ids.filter(x => String(x) !== id);
+        adminService.saveOngoingRankings(next);
+        if (args.category) {
+          const c = adminService.readContent();
+          const ser = (c.series || []).find(s => s && String(s.id) === id);
+          if (ser) adminService.saveSeries({ ...ser, category: String(args.category).trim(), isOngoing: false, ongoingStatus: 'Completed' });
+        }
+        return { success: true, message: `Marked ${id} as Completed & removed from Ongoing`, remaining: next.length };
+      }
+      return { success: false, error: 'Invalid ongoing action' };
+    }
+
+    case 'manage_trending': {
+      const action = String(args.action || 'list').toLowerCase();
+      if (action === 'list') {
+        const cur = typeof adminService.getCuratedTrending === 'function' ? adminService.getCuratedTrending() : {};
+        return { success: true, trending: cur };
+      }
+      const id = String(args.id || '').trim();
+      const cat = String(args.category || 'movies').toLowerCase();
+      const rank = Math.max(1, Math.min(30, parseInt(args.rank, 10) || 1));
+      if (!id) return { success: false, error: 'Media id is required' };
+      adminService.insertIntoCuratedTrending(id, cat, rank);
+      return { success: true, message: `Ranked ${id} at #${rank} in ${cat} Trending` };
+    }
+
+    case 'manage_coming_soon': {
+      const action = String(args.action || 'bookings').toLowerCase();
+      if (action === 'bookings') {
+        const detail = await dbService.getMediaBookingsDetailed(String(args.id || ''));
+        return { success: true, id: args.id, ...detail };
+      }
+      if (action === 'release') {
+        const id = String(args.id || '').trim();
+        const list = adminService.getUpcoming() || [];
+        const item = list.find(u => u && String(u.id) === id);
+        if (!item) return { success: false, error: 'Coming Soon item not found' };
+        const detail = await dbService.getMediaBookingsDetailed(id);
+        let notified = 0;
+        for (const u of (detail.users || [])) {
+          await dbService.sendUserAlert({
+            userId: u.userId || '',
+            userEmail: u.userEmail || '',
+            deviceId: u.deviceId || '',
+            title: `🎉 Released: ${item.title}`,
+            message: `${item.title} এখন FOBS TV-তে রিলিজ হয়ে গেছে! এখনই দেখুন।`,
+            type: 'release'
+          }).catch(() => {});
+          notified++;
+        }
+        adminService.deleteUpcoming(id);
+        return { success: true, title: item.title, notifiedUsers: notified, message: `${item.title} Released হিসেবে মার্ক করা হয়েছে এবং ${notified} জন বুকিং ইউজারকে নোটিফাই করা হয়েছে!` };
+      }
+      if (action === 'add' || action === 'edit') {
+        const saved = adminService.saveUpcoming({
+          id: args.id || undefined,
+          title: args.title || 'Untitled',
+          mediaType: args.mediaType || 'movie',
+          type: args.mediaType || 'movie',
+          releaseDate: args.releaseDate || 'Coming Soon',
+          badgeLeft: args.badgeLeft || 'Coming Soon',
+          badgeRight: args.badgeRight || '2026',
+          poster: args.poster || ''
+        });
+        return { success: true, item: saved };
+      }
+      return { success: false, error: 'Invalid coming soon action' };
+    }
+
+    case 'manage_popup_notice': {
+      const action = String(args.action || 'list').toLowerCase();
+      if (action === 'list') {
+        const res = adminService.getNotifications();
+        const list = Array.isArray(res?.notifications) ? res.notifications : [];
+        return { success: true, count: list.length, notices: list.slice(0, 10).map(n => ({ id: n.id, title: n.title, message: n.message, active: n.active })) };
+      }
+      if (action === 'create') {
+        const res = adminService.saveNotification({
+          title: String(args.title || 'FOBS TV Notice'),
+          message: String(args.message || ''),
+          type: args.type || 'info',
+          active: true
+        });
+        return { success: true, notice: res?.notification || res };
+      }
+      if (action === 'delete') {
+        return adminService.deleteNotification(String(args.id || ''));
+      }
+      return { success: false, error: 'Invalid popup notice action' };
+    }
+
+    case 'manage_live_tv': {
+      const action = String(args.action || 'list').toLowerCase();
+      if (action === 'list') {
+        const c = adminService.readContent();
+        const list = c.liveTv || [];
+        return { success: true, count: list.length, sample: list.slice(0, 15).map(ch => ({ id: ch.id, name: ch.name, category: ch.category })) };
+      }
+      if (action === 'add') {
+        const saved = adminService.saveChannel({
+          name: String(args.name || '').trim(),
+          title: String(args.name || '').trim(),
+          category: String(args.category || 'Bangladesh').trim(),
+          streamUrl: String(args.streamUrl || '').trim(),
+          logo: String(args.logo || '').trim(),
+          streamType: 'hls'
+        });
+        return { success: true, channel: saved };
+      }
+      if (action === 'delete') {
+        return adminService.deleteChannel(String(args.id || ''));
+      }
+      return { success: false, error: 'Invalid live tv action' };
+    }
+
+    case 'manage_fobs_special': {
+      const action = String(args.action || 'list').toLowerCase();
+      const cur = typeof adminService.getSpecialSections === 'function' ? adminService.getSpecialSections() : {};
+      const ids = Array.isArray(cur?.fobsSpecialIds) ? [...cur.fobsSpecialIds] : [];
+      if (action === 'list') return { success: true, count: ids.length, ids: ids.slice(0, 25) };
+      const id = String(args.id || '').trim();
+      if (!id) return { success: false, error: 'Media id is required' };
+      const next = action === 'remove' ? ids.filter(x => String(x) !== id) : [id, ...ids.filter(x => String(x) !== id)];
+      if (typeof adminService.saveSpecialSections === 'function') {
+        adminService.saveSpecialSections({
+          banglaSubtitle: cur?.banglaSubtitleIds || [],
+          fobsSpecial: next,
+          badges: cur?.badges || {}
+        });
+      }
+      return { success: true, action, id, totalFobsSpecial: next.length };
+    }
+
+    case 'manage_app_control': {
+      const action = String(args.action || 'get').toLowerCase();
+      if (action === 'get') {
+        return adminService.getAppSettings();
+      }
+      const settings = {};
+      const appUpdate = {};
+      if (typeof args.maintenanceMode === 'boolean') settings.maintenanceMode = args.maintenanceMode;
+      if (args.maintenanceMessage !== undefined) settings.maintenanceMessage = String(args.maintenanceMessage);
+      if (args.officialApkUrl) settings.officialApkUrl = String(args.officialApkUrl);
+      if (args.supportTelegram) settings.supportTelegram = String(args.supportTelegram);
+      if (typeof args.forceUpdate === 'boolean') appUpdate.forceUpdate = args.forceUpdate;
+      if (args.latestVersion) appUpdate.latestVersion = String(args.latestVersion);
+      return adminService.saveAppSettings({
+        appUpdate: Object.keys(appUpdate).length ? appUpdate : undefined,
+        settings: Object.keys(settings).length ? settings : undefined
+      });
+    }
+
+    case 'get_reports_and_users': {
+      const section = String(args.section || 'reports').toLowerCase();
+      if (section === 'ads_clicks') {
+        const st = await dbService.getAdsPopupStats().catch(() => ({}));
+        return { success: true, totalClicks: st.totalClicks || 0, todayClicks: st.todayClicks || 0, uniqueUsers: st.uniqueUsers || 0, topUsers: (st.groupedUsers || []).slice(0, 10) };
+      }
+      if (section === 'surprise_clicks') {
+        const st = await dbService.getSurpriseClickStats().catch(() => ({}));
+        return { success: true, totalClicks: st.totalClicks || 0, todayClicks: st.todayClicks || 0, recent: (st.clicks || []).slice(0, 10) };
+      }
+      const reps = typeof dbService.getVideoReports === 'function' ? await dbService.getVideoReports().catch(() => []) : [];
+      return { success: true, count: (reps || []).length, reports: (reps || []).slice(0, 12) };
     }
 
     default:
