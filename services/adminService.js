@@ -3986,6 +3986,30 @@ class AdminService {
     });
   }
 
+  getMyRequestHistory({ userId, googleId, deviceId, userEmail, userName, requestIds } = {}) {
+    const list = readRequests();
+    const idList = Array.isArray(requestIds) ? requestIds.map(String) : [];
+    const uId = userId ? String(userId).trim() : '';
+    const gId = googleId && googleId !== 'guest' ? String(googleId).trim() : '';
+    const dId = deviceId ? String(deviceId).trim() : '';
+    const email = userEmail ? String(userEmail).trim().toLowerCase() : '';
+    const name = userName ? String(userName).trim().toLowerCase() : '';
+
+    const matched = list.filter(r => {
+      if (!r) return false;
+      const rId = String(r.id || r._id || '');
+      if (idList.length > 0 && rId && idList.includes(rId)) return true;
+      if (email && r.userEmail && String(r.userEmail).trim().toLowerCase() === email) return true;
+      if (gId && r.googleId && String(r.googleId) === gId) return true;
+      if (uId && r.userId && String(r.userId) === uId) return true;
+      if (dId && r.deviceId && String(r.deviceId) === dId) return true;
+      if (name && name !== 'viewer' && name !== 'guest' && name !== 'fobs tv app user' && r.userName && String(r.userName).trim().toLowerCase() === name) return true;
+      return false;
+    });
+
+    return matched.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()).slice(0, 60);
+  }
+
   ackRequestUpdate(id) {
     const list = readRequests();
     const idx = list.findIndex(r => String(r.id) === String(id) || String(r._id) === String(id));

@@ -2000,6 +2000,11 @@ async function saveMediaRequest(data) {
     year: data.year || '',
     language: data.language || 'Hindi Dubbed',
     notes: data.notes || '',
+    tmdbId: data.tmdbId || '',
+    poster: data.poster || '',
+    backdrop: data.backdrop || '',
+    rating: data.rating || '',
+    overview: data.overview || '',
     status: 'Pending',
     popupPending: false,
     createdAt: new Date().toISOString()

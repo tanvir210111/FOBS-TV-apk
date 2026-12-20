@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.28 - Mobile Vertical Live Sports Cards + Countdown Timer + Instant Admin Sync
+// FOBS TV Live OTA Patch v3.9.29 - TMDB Request Autocomplete + Live My Requests History & Status + Mobile Vertical Live Sports
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.28';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.29';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -1539,7 +1539,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.28';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.29';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -10307,4 +10307,454 @@
     }
   }, 120000);
   console.log('⚽ Live OTA: Dynamic Auto-Updating Live Sports + Countdown Timer v3.9.28 Active');
+})();
+
+// =============================================================================
+// TMDB Live Autocomplete + My Requests History & Status Tracker (v3.9.29 OTA)
+// - Typing in #reqTitleInput shows live TMDB recommendations with poster/year/type/rating
+// - Clicking a TMDB item auto-fills Title, Year, Type, Notes + attaches TMDB poster & metadata
+// - #myRequestsListContainer shows user's submitted requests with Pending / Approved / Rejected badges
+// =============================================================================
+(function () {
+  'use strict';
+  if (typeof window === 'undefined' || window._fobsReqTmdbVer === '3.9.29') return;
+  window._fobsReqTmdbVer = '3.9.29';
+
+  let _selectedTmdb = null;
+  let _searchTimer = null;
+  let _lastQuery = '';
+
+  function getApiBaseSafe() {
+    let b = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
+    if (/fobstv\.duckdns\.org/i.test(b)) b = 'https://fobstv.mediascopeit.tech';
+    return b;
+  }
+
+  function escHtml(s) {
+    return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function getReqUserMeta() {
+    let user = null;
+    try {
+      user = window.appState?.currentUser || window.currentUser || JSON.parse(localStorage.getItem('fobs_user') || localStorage.getItem('fobs_tv_user') || 'null');
+    } catch (_) {}
+    let deviceId = '';
+    try {
+      deviceId = localStorage.getItem('fobs_device_id') || localStorage.getItem('fobs_viewer_id') || '';
+      if (!deviceId) {
+        deviceId = 'dev_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+        localStorage.setItem('fobs_device_id', deviceId);
+      }
+    } catch (_) {}
+    return {
+      userId: user?.id || user?._id || user?.uid || '',
+      googleId: user?.googleId || user?.uid || user?.id || 'guest',
+      deviceId,
+      userName: user?.name || user?.displayName || user?.username || user?.email || 'FOBS TV App User',
+      userEmail: user?.email || ''
+    };
+  }
+
+  function injectReqTmdbStyles() {
+    if (document.getElementById('fobsReqTmdbCss3929')) return;
+    const st = document.createElement('style');
+    st.id = 'fobsReqTmdbCss3929';
+    st.textContent = `
+      .fobs-tmdb-suggest-box {
+        margin-top: 6px;
+        background: #0f172a;
+        border: 1px solid rgba(56, 189, 248, 0.32);
+        border-radius: 12px;
+        overflow: hidden;
+        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+        max-height: 300px;
+        overflow-y: auto;
+      }
+      .fobs-tmdb-suggest-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 10px;
+        cursor: pointer;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        transition: background 0.14s ease;
+      }
+      .fobs-tmdb-suggest-item:last-child { border-bottom: none; }
+      .fobs-tmdb-suggest-item:hover, .fobs-tmdb-suggest-item:active { background: rgba(56, 189, 248, 0.14); }
+      .fobs-tmdb-suggest-poster {
+        width: 38px;
+        height: 54px;
+        border-radius: 6px;
+        object-fit: cover;
+        background: #1e293b;
+        flex-shrink: 0;
+      }
+      .fobs-tmdb-selected-card {
+        margin-top: 8px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 10px;
+        border-radius: 10px;
+        background: rgba(16, 185, 129, 0.12);
+        border: 1px solid rgba(16, 185, 129, 0.4);
+      }
+      .fobs-myreq-card {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        padding: 10px 12px;
+        margin-bottom: 10px;
+        border-radius: 12px;
+        background: rgba(15, 23, 42, 0.88);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      .fobs-myreq-poster {
+        width: 44px;
+        height: 62px;
+        border-radius: 8px;
+        object-fit: cover;
+        background: #1e293b;
+        flex-shrink: 0;
+      }
+      .fobs-myreq-poster-fallback {
+        width: 44px;
+        height: 62px;
+        border-radius: 8px;
+        background: linear-gradient(135deg, #1e293b, #0f172a);
+        border: 1px solid rgba(255,255,255,0.08);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #38bdf8;
+        font-size: 18px;
+        flex-shrink: 0;
+      }
+      .fobs-myreq-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 10.5px;
+        font-weight: 800;
+        padding: 3px 8px;
+        border-radius: 999px;
+        white-space: nowrap;
+      }
+      .fobs-myreq-status.pending { background: rgba(245, 158, 11, 0.18); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); }
+      .fobs-myreq-status.approved { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.45); }
+      .fobs-myreq-status.rejected { background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.45); }
+    `;
+    (document.head || document.documentElement).appendChild(st);
+  }
+
+  function clearSelectedTmdb() {
+    _selectedTmdb = null;
+    const prev = document.getElementById('fobsReqTmdbSelectedCard');
+    if (prev) prev.remove();
+  }
+
+  function hideSuggestBox() {
+    const box = document.getElementById('fobsReqTmdbSuggest');
+    if (box) box.remove();
+  }
+
+  function applyTmdbSelection(item) {
+    _selectedTmdb = item;
+    hideSuggestBox();
+    const titleInput = document.getElementById('reqTitleInput');
+    const yearInput = document.getElementById('reqYearInput');
+    const notesInput = document.getElementById('reqNotesInput');
+    if (titleInput) titleInput.value = item.title || '';
+    if (yearInput && item.year) yearInput.value = item.year;
+
+    // Auto-select matching Content Type pill
+    const targetType = item.type || 'Movie';
+    document.querySelectorAll('#reqTypeSelector .req-type-pill').forEach(btn => {
+      const dt = (btn.dataset.type || btn.textContent || '').trim().toLowerCase();
+      const match = dt === targetType.toLowerCase() || (targetType === 'Web Series' && dt.includes('series'));
+      btn.classList.toggle('active', match);
+    });
+
+    // Auto-fill short overview in Notes if empty
+    if (notesInput && !notesInput.value.trim() && item.overview) {
+      notesInput.value = item.overview;
+    }
+
+    // Show selected TMDB preview card
+    const oldCard = document.getElementById('fobsReqTmdbSelectedCard');
+    if (oldCard) oldCard.remove();
+    if (titleInput && titleInput.parentElement) {
+      const card = document.createElement('div');
+      card.id = 'fobsReqTmdbSelectedCard';
+      card.className = 'fobs-tmdb-selected-card';
+      card.innerHTML = `
+        ${item.poster ? `<img src="${escHtml(item.poster)}" class="fobs-tmdb-suggest-poster" alt="">` : ''}
+        <div style="flex:1; min-width:0;">
+          <div style="font-size:12.5px; font-weight:800; color:#34d399; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">✓ TMDB Auto-Filled: ${escHtml(item.title)}</div>
+          <div style="font-size:11px; color:#cbd5e1; margin-top:2px;">${escHtml(item.type)} ${item.year ? '• ' + escHtml(item.year) : ''} ${item.rating ? '• ⭐ ' + escHtml(item.rating) : ''}</div>
+        </div>
+        <button type="button" id="fobsReqTmdbClearBtn" style="background:none;border:none;color:#94a3b8;font-size:16px;cursor:pointer;padding:4px 6px;">✕</button>
+      `;
+      titleInput.parentElement.appendChild(card);
+      const clr = document.getElementById('fobsReqTmdbClearBtn');
+      if (clr) clr.onclick = clearSelectedTmdb;
+    }
+  }
+
+  function renderTmdbSuggestions(results, anchorEl) {
+    hideSuggestBox();
+    if (!anchorEl || !anchorEl.parentElement || !Array.isArray(results) || results.length === 0) return;
+    const box = document.createElement('div');
+    box.id = 'fobsReqTmdbSuggest';
+    box.className = 'fobs-tmdb-suggest-box';
+    results.forEach((it) => {
+      const row = document.createElement('div');
+      row.className = 'fobs-tmdb-suggest-item';
+      row.innerHTML = `
+        ${it.poster
+          ? `<img src="${escHtml(it.poster)}" class="fobs-tmdb-suggest-poster" loading="lazy" alt="">`
+          : `<div class="fobs-tmdb-suggest-poster" style="display:flex;align-items:center;justify-content:center;color:#38bdf8;"><i class="fa-solid fa-film"></i></div>`}
+        <div style="flex:1; min-width:0;">
+          <div style="font-size:13px; font-weight:700; color:#f8fafc; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escHtml(it.title)}</div>
+          <div style="font-size:11px; color:#94a3b8; margin-top:2px; display:flex; align-items:center; gap:6px;">
+            <span style="padding:1px 6px; border-radius:4px; background:rgba(56,189,248,0.16); color:#38bdf8; font-weight:700;">${escHtml(it.type)}</span>
+            ${it.year ? `<span>${escHtml(it.year)}</span>` : ''}
+            ${it.rating ? `<span style="color:#fbbf24;">⭐ ${escHtml(it.rating)}</span>` : ''}
+          </div>
+        </div>
+        <span style="font-size:11px; color:#34d399; font-weight:700; flex-shrink:0;">Select</span>
+      `;
+      row.onclick = () => applyTmdbSelection(it);
+      box.appendChild(row);
+    });
+    anchorEl.parentElement.appendChild(box);
+  }
+
+  function bindTmdbAutocomplete() {
+    injectReqTmdbStyles();
+    const titleInput = document.getElementById('reqTitleInput');
+    if (!titleInput || titleInput._fobsTmdbBound3929) return;
+    titleInput._fobsTmdbBound3929 = true;
+    titleInput.addEventListener('input', () => {
+      const q = titleInput.value.trim();
+      if (_selectedTmdb && q !== _selectedTmdb.title) {
+        clearSelectedTmdb();
+      }
+      if (_searchTimer) clearTimeout(_searchTimer);
+      if (q.length < 2) {
+        hideSuggestBox();
+        return;
+      }
+      _searchTimer = setTimeout(async () => {
+        _lastQuery = q;
+        try {
+          const res = await fetch(`${getApiBaseSafe()}/api/tmdb-search?q=${encodeURIComponent(q)}`, { cache: 'no-store' });
+          const data = await res.json();
+          if (titleInput.value.trim() !== _lastQuery) return;
+          if (data && data.success && Array.isArray(data.results)) {
+            renderTmdbSuggestions(data.results, titleInput);
+          }
+        } catch (_) {}
+      }, 280);
+    });
+  }
+
+  function renderMyRequestsList(requests) {
+    const container = document.getElementById('myRequestsListContainer');
+    const badge = document.getElementById('myRequestsCountBadge');
+    if (!container) return;
+    const list = Array.isArray(requests) ? requests : [];
+    if (badge) badge.textContent = `${list.length} Submitted`;
+
+    if (list.length === 0) {
+      container.innerHTML = `
+        <div style="text-align:center; padding: 20px 12px; color:#94a3b8; font-size:12.5px; background:rgba(15,23,42,0.55); border-radius:12px; border:1px dashed rgba(255,255,255,0.1);">
+          এখনো কোনো রিকোয়েস্ট জমা দেওয়া হয়নি। উপরে নাম লিখে সাবমিট করলে এখানে স্ট্যাটাসসহ দেখাবে।
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = list.map(r => {
+      const stRaw = String(r.status || 'Pending').trim();
+      const stLow = stRaw.toLowerCase();
+      let cls = 'pending';
+      let label = '⏳ Pending';
+      if (stLow === 'approved' || stLow === 'added' || stLow === 'completed' || stLow === 'fulfilled') {
+        cls = 'approved';
+        label = '✓ Approved';
+      } else if (stLow === 'rejected' || stLow === 'declined' || stLow === 'cancelled') {
+        cls = 'rejected';
+        label = '✕ Rejected';
+      }
+      const dtStr = r.createdAt ? new Date(r.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+      return `
+        <div class="fobs-myreq-card">
+          ${r.poster
+            ? `<img src="${escHtml(r.poster)}" class="fobs-myreq-poster" loading="lazy" alt="">`
+            : `<div class="fobs-myreq-poster-fallback"><i class="fa-solid fa-clapperboard"></i></div>`}
+          <div style="flex:1; min-width:0;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <div style="font-size:13.5px; font-weight:700; color:#f8fafc; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escHtml(r.title || 'Untitled')}</div>
+              <span class="fobs-myreq-status ${cls}">${label}</span>
+            </div>
+            <div style="font-size:11.5px; color:#94a3b8; margin-top:4px; display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+              <span>${escHtml(r.type || 'Movie')}</span>
+              ${r.year ? `<span>• ${escHtml(r.year)}</span>` : ''}
+              ${r.language ? `<span>• ${escHtml(r.language)}</span>` : ''}
+              ${dtStr ? `<span>• ${escHtml(dtStr)}</span>` : ''}
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  async function loadMyRequestsHistory() {
+    injectReqTmdbStyles();
+    const container = document.getElementById('myRequestsListContainer');
+    if (!container) return;
+
+    let localCache = [];
+    try { localCache = JSON.parse(localStorage.getItem('fobs_submitted_requests_cache') || '[]'); } catch (_) {}
+    if (localCache.length > 0) renderMyRequestsList(localCache);
+
+    const meta = getReqUserMeta();
+    let reqIds = [];
+    try { reqIds = JSON.parse(localStorage.getItem('fobs_submitted_requests') || '[]'); } catch (_) {}
+
+    const params = new URLSearchParams();
+    if (meta.userId) params.set('userId', meta.userId);
+    if (meta.googleId && meta.googleId !== 'guest') params.set('googleId', meta.googleId);
+    if (meta.deviceId) params.set('deviceId', meta.deviceId);
+    if (meta.userEmail) params.set('userEmail', meta.userEmail);
+    if (meta.userName) params.set('userName', meta.userName);
+    if (reqIds.length > 0) params.set('requestIds', JSON.stringify(reqIds));
+
+    try {
+      const res = await fetch(`${getApiBaseSafe()}/api/requests/my-history?${params.toString()}&_t=${Date.now()}`, { cache: 'no-store' });
+      const data = await res.json();
+      if (data && data.success && Array.isArray(data.requests)) {
+        const byId = new Map();
+        data.requests.forEach(r => { if (r && r.id) byId.set(String(r.id), r); });
+        // Keep any very-recent local items not yet matched
+        localCache.forEach(r => { if (r && r.id && !byId.has(String(r.id))) byId.set(String(r.id), r); });
+        const merged = Array.from(byId.values()).sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+        try { localStorage.setItem('fobs_submitted_requests_cache', JSON.stringify(merged.slice(0, 50))); } catch (_) {}
+        renderMyRequestsList(merged);
+      }
+    } catch (_) {}
+  }
+
+  const enhancedSubmitMediaRequest = async function (e) {
+    if (e && e.preventDefault) e.preventDefault();
+    const titleInput = document.getElementById('reqTitleInput');
+    const yearInput = document.getElementById('reqYearInput');
+    const langSelect = document.getElementById('reqLangSelect');
+    const notesInput = document.getElementById('reqNotesInput');
+    const submitBtn = document.getElementById('btnSubmitRequest');
+
+    const title = titleInput ? titleInput.value.trim() : '';
+    const year = yearInput ? yearInput.value.trim() : '';
+    const language = langSelect ? langSelect.value : 'Hindi Dubbed';
+    const notes = notesInput ? notesInput.value.trim() : '';
+    if (!title) {
+      if (typeof window.showToast === 'function') window.showToast('⚠️ অনুগ্রহ করে মুভি বা সিরিজের নাম লিখুন');
+      if (titleInput) titleInput.focus();
+      return;
+    }
+
+    const meta = getReqUserMeta();
+    const activePill = document.querySelector('#reqTypeSelector .req-type-pill.active, .req-type-pill.active');
+    const reqType = (activePill && (activePill.dataset.type || activePill.textContent.trim())) || 'Movie';
+
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.style.opacity = '0.7';
+    }
+
+    try {
+      const payload = {
+        title,
+        year,
+        type: reqType,
+        language,
+        notes,
+        tmdbId: _selectedTmdb?.tmdbId || '',
+        poster: _selectedTmdb?.poster || '',
+        backdrop: _selectedTmdb?.backdrop || '',
+        rating: _selectedTmdb?.rating || '',
+        overview: _selectedTmdb?.overview || '',
+        userId: meta.userId,
+        googleId: meta.googleId,
+        deviceId: meta.deviceId,
+        userName: meta.userName,
+        userEmail: meta.userEmail
+      };
+
+      const res = await fetch(`${getApiBaseSafe()}/api/requests`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json().catch(() => null);
+      if (data && data.request && data.request.id) {
+        const prevIds = JSON.parse(localStorage.getItem('fobs_submitted_requests') || '[]');
+        if (!prevIds.includes(data.request.id)) {
+          prevIds.unshift(data.request.id);
+          localStorage.setItem('fobs_submitted_requests', JSON.stringify(prevIds.slice(0, 50)));
+        }
+        const prevCache = JSON.parse(localStorage.getItem('fobs_submitted_requests_cache') || '[]');
+        prevCache.unshift(data.request);
+        localStorage.setItem('fobs_submitted_requests_cache', JSON.stringify(prevCache.slice(0, 50)));
+        renderMyRequestsList(prevCache);
+      }
+      if (typeof window.showToast === 'function') window.showToast('🎉 আপনার রিকোয়েস্ট জমা হয়েছে! নিচে স্ট্যাটাস দেখতে পারবেন।');
+      if (titleInput) titleInput.value = '';
+      if (yearInput) yearInput.value = '';
+      if (notesInput) notesInput.value = '';
+      clearSelectedTmdb();
+      hideSuggestBox();
+      await loadMyRequestsHistory();
+      const listEl = document.getElementById('myRequestsListContainer');
+      if (listEl && listEl.scrollIntoView) listEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } catch (_) {
+      if (typeof window.showToast === 'function') window.showToast('⚠️ রিকোয়েস্ট পাঠাতে সমস্যা হয়েছে, আবার চেষ্টা করুন।');
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.style.opacity = '';
+      }
+    }
+  };
+  enhancedSubmitMediaRequest._fobs356 = true;
+  enhancedSubmitMediaRequest._fobs3929 = true;
+
+  function hookRequestModal3929() {
+    if (!window.submitMediaRequest || !window.submitMediaRequest._fobs3929) {
+      window.submitMediaRequest = enhancedSubmitMediaRequest;
+    }
+    const origOpen = window.openMediaRequestModal;
+    if (typeof origOpen === 'function' && !origOpen._fobs3929) {
+      const wrappedOpen = function () {
+        const r = origOpen.apply(this, arguments);
+        setTimeout(() => {
+          bindTmdbAutocomplete();
+          loadMyRequestsHistory();
+        }, 60);
+        return r;
+      };
+      wrappedOpen._fobs3929 = true;
+      window.openMediaRequestModal = wrappedOpen;
+    }
+    bindTmdbAutocomplete();
+  }
+
+  hookRequestModal3929();
+  setTimeout(hookRequestModal3929, 400);
+  setTimeout(hookRequestModal3929, 1500);
+  setTimeout(hookRequestModal3929, 3000);
+  window.loadMyRequestsHistory = loadMyRequestsHistory;
+  console.log('🎬 Live OTA: TMDB Request Autocomplete + My Requests History & Status v3.9.29 Active');
 })();

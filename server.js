@@ -5610,6 +5610,63 @@ app.post('/api/sync-kmdl', async (req, res) => {
 // API: Get Full TMDB Details including Overview and Starring Cast (Screenshot 2 Match)
 const TMDB_API_KEY = '6e766190399843a3e1d85b68eaa3de69';
 
+// API: Fast TMDB Multi-Search Autocomplete for Movie & Series Request Form (10m in-memory cache)
+const _tmdbSearchCache = new Map();
+app.get('/api/tmdb-search', async (req, res) => {
+  try {
+    const q = String(req.query.q || req.query.query || '').trim();
+    if (q.length < 2) return res.json({ success: true, results: [] });
+
+    const cacheKey = q.toLowerCase();
+    const cached = _tmdbSearchCache.get(cacheKey);
+    if (cached && (Date.now() - cached.ts < 10 * 60 * 1000)) {
+      return res.json({ success: true, results: cached.results });
+    }
+
+    const searchRes = await axios.get('https://api.themoviedb.org/3/search/multi', {
+      params: {
+        api_key: TMDB_API_KEY,
+        query: q,
+        include_adult: false,
+        page: 1
+      },
+      timeout: 5000
+    });
+
+    const raw = Array.isArray(searchRes.data?.results) ? searchRes.data.results : [];
+    const results = raw
+      .filter(it => it && (it.media_type === 'movie' || it.media_type === 'tv'))
+      .slice(0, 8)
+      .map(it => {
+        const isTv = it.media_type === 'tv';
+        const genreIds = Array.isArray(it.genre_ids) ? it.genre_ids : [];
+        const isAnime = genreIds.includes(16) && (it.original_language === 'ja' || isTv);
+        const relDate = isTv ? (it.first_air_date || '') : (it.release_date || '');
+        const year = relDate ? String(relDate).slice(0, 4) : '';
+        return {
+          tmdbId: String(it.id),
+          title: isTv ? (it.name || it.original_name || '') : (it.title || it.original_title || ''),
+          originalTitle: isTv ? (it.original_name || '') : (it.original_title || ''),
+          type: isAnime ? 'Anime' : (isTv ? 'Web Series' : 'Movie'),
+          mediaType: isTv ? 'tv' : 'movie',
+          year,
+          rating: it.vote_average ? Number(it.vote_average).toFixed(1) : '',
+          originalLanguage: it.original_language || '',
+          poster: it.poster_path ? `https://image.tmdb.org/t/p/w185${it.poster_path}` : '',
+          backdrop: it.backdrop_path ? `https://image.tmdb.org/t/p/w780${it.backdrop_path}` : '',
+          overview: String(it.overview || '').trim().slice(0, 260)
+        };
+      })
+      .filter(x => x.title);
+
+    if (_tmdbSearchCache.size > 500) _tmdbSearchCache.clear();
+    _tmdbSearchCache.set(cacheKey, { ts: Date.now(), results });
+    res.json({ success: true, results });
+  } catch (err) {
+    res.json({ success: false, results: [], error: err.message });
+  }
+});
+
 app.get('/api/tmdb-details', async (req, res) => {
   const { title, type, year } = req.query;
   if (!title) {
@@ -6352,7 +6409,11 @@ app.post('/api/feedback', async (req, res) => {
 // 5b. Movie & Series Request Endpoint (Express 5 compatible)
 const handleMediaRequestPost = async (req, res) => {
   try {
-    const { title, type, year, language, notes, googleId, userId, deviceId, userName, userEmail } = req.body || {};
+    const {
+      title, type, year, language, notes,
+      googleId, userId, deviceId, userName, userEmail,
+      tmdbId, poster, backdrop, rating, overview
+    } = req.body || {};
     if (!title || !title.trim()) {
       return res.status(400).json({ error: 'Title is required' });
     }
@@ -6368,6 +6429,11 @@ const handleMediaRequestPost = async (req, res) => {
       year: year || '',
       language: language || 'Hindi Dubbed',
       notes: notes || '',
+      tmdbId: tmdbId ? String(tmdbId) : '',
+      poster: poster || '',
+      backdrop: backdrop || '',
+      rating: rating ? String(rating) : '',
+      overview: overview || '',
       status: 'Pending',
       createdAt: new Date().toISOString()
     });
@@ -6380,7 +6446,22 @@ const handleMediaRequestPost = async (req, res) => {
 
 const handleMediaRequestGet = (req, res) => {
   try {
-    const { googleId } = req.query;
+    const { googleId, userId, deviceId, userEmail, userName, requestIds } = req.query;
+    if (userId || deviceId || userEmail || requestIds) {
+      let parsedIds = [];
+      if (requestIds) {
+        try { parsedIds = JSON.parse(requestIds); } catch (_) { parsedIds = String(requestIds).split(',').map(s => s.trim()).filter(Boolean); }
+      }
+      const list = adminService.getMyRequestHistory({
+        userId: userId || req.headers['x-user-id'],
+        googleId,
+        deviceId: deviceId || req.headers['x-device-id'],
+        userEmail: userEmail || req.headers['x-user-email'],
+        userName: userName || req.headers['x-user-name'],
+        requestIds: parsedIds
+      });
+      return res.json({ success: true, requests: list });
+    }
     const list = dbService.getMediaRequests(googleId);
     res.json({ success: true, requests: list });
   } catch (err) {
@@ -6392,6 +6473,27 @@ app.post('/api/request', handleMediaRequestPost);
 app.post('/api/requests', handleMediaRequestPost);
 app.get('/api/requests', handleMediaRequestGet);
 app.get('/api/request', handleMediaRequestGet);
+
+app.get('/api/requests/my-history', (req, res) => {
+  try {
+    const { userId, googleId, deviceId, userEmail, userName, requestIds } = req.query;
+    let parsedIds = [];
+    if (requestIds) {
+      try { parsedIds = JSON.parse(requestIds); } catch (_) { parsedIds = String(requestIds).split(',').map(s => s.trim()).filter(Boolean); }
+    }
+    const requests = adminService.getMyRequestHistory({
+      userId: userId || req.headers['x-user-id'],
+      googleId,
+      deviceId: deviceId || req.headers['x-device-id'],
+      userEmail: userEmail || req.headers['x-user-email'],
+      userName: userName || req.headers['x-user-name'],
+      requestIds: parsedIds
+    });
+    res.json({ success: true, requests });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
 
 app.get('/api/requests/my-updates', (req, res) => {
   try {
