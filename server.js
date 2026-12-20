@@ -6078,6 +6078,17 @@ app.post('/api/admin/subtitles/subsource-import', adminService.authenticate, asy
   }
 });
 
+// 1-Click AI BSub Translation & Cloud Save (for Uploaded / SubSource / Auto-Fetched ESubs)
+app.post('/api/admin/subtitles/ai-bsub', adminService.authenticate, async (req, res) => {
+  try {
+    const result = await adminService.translateSubtitleToAiBsub(req.body || {});
+    _contentApiCache = { payload: null, etag: null, timestamp: 0 };
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
 app.delete('/api/admin/subtitles/:itemId/:subId', adminService.authenticate, (req, res) => {
   try {
     const result = adminService.deleteCustomSubtitle(req.params.itemId, req.params.subId);

@@ -6441,6 +6441,10 @@ class AdminService {
 
     const file = path.join(__dirname, '..', 'data', 'custom_subtitles.local.json');
     atomicWriteFile(file, JSON.stringify(map, null, 2));
+    // Cloud save to MongoDB so all users & restarts keep custom/AI BSub subtitles permanently
+    if (typeof dbService.saveAppConfigMongo === 'function') {
+      dbService.saveAppConfigMongo('custom_subtitles', map).catch(() => {});
+    }
 
     // Also mark item hasBanglaSub = true in content
     try {
@@ -6452,7 +6456,95 @@ class AdminService {
       }
     } catch (_) { }
 
+    bumpCatalogVersion();
     return entry;
+  }
+
+  /**
+   * 1-Click AI BSub Translator:
+   * Translates any uploaded, SubSource, or auto-fetched English (ESub) subtitle into natural Bangla (AI BSub),
+   * attaches it to the Movie/Series episode, saves permanently to disk + MongoDB Cloud, and makes it live for ALL users!
+   */
+  async translateSubtitleToAiBsub({ itemId, subjectId = '', subId = '', url = '', season = 0, episode = 0, label = '' } = {}) {
+    if (!itemId) throw new Error('itemId is required');
+    const se = parseInt(season, 10) || 0;
+    const ep = parseInt(episode, 10) || 0;
+    let rawText = '';
+
+    // 1. Resolve raw subtitle text from local custom/SubSource file or URL
+    let targetUrl = String(url || '').trim();
+    if (subId && !targetUrl) {
+      const map = this._readCustomSubtitlesMap();
+      const list = Array.isArray(map[String(itemId)]) ? map[String(itemId)] : [];
+      const found = list.find(x => x && String(x.id) === String(subId));
+      if (found && found.url) targetUrl = found.url;
+    }
+
+    if (targetUrl.startsWith('/subtitles/')) {
+      const localPath = path.join(__dirname, '..', 'public', targetUrl.replace(/^\/+/, ''));
+      if (fs.existsSync(localPath)) {
+        rawText = fs.readFileSync(localPath, 'utf8');
+      }
+    } else if (targetUrl) {
+      const absUrl = targetUrl.startsWith('/') ? `http://127.0.0.1:${process.env.PORT || 7000}${targetUrl}` : targetUrl;
+      const r = await axios.get(absUrl, {
+        responseType: 'text',
+        timeout: 15000,
+        headers: { 'User-Agent': 'Mozilla/5.0 (FOBS-TV)' }
+      });
+      rawText = String(r.data || '');
+    }
+
+    if (!rawText || rawText.trim().length < 20) {
+      throw new Error('Subtitle content could not be loaded for translation.');
+    }
+
+    // 2. Convert SRT -> VTT and parse timed cues
+    const vttText = subtitleService.srtToVtt(rawText);
+    const cues = [];
+    const blocks = vttText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split(/\n\s*\n/);
+    const parseTs = (ts) => {
+      const parts = String(ts || '').trim().replace(',', '.').split(':');
+      if (parts.length === 3) return (parseFloat(parts[0]) || 0) * 3600 + (parseFloat(parts[1]) || 0) * 60 + (parseFloat(parts[2]) || 0);
+      if (parts.length === 2) return (parseFloat(parts[0]) || 0) * 60 + (parseFloat(parts[1]) || 0);
+      return parseFloat(parts[0]) || 0;
+    };
+    for (const blk of blocks) {
+      const lines = blk.split('\n').map(l => l.trim()).filter(Boolean);
+      const timeIdx = lines.findIndex(l => l.includes('-->'));
+      if (timeIdx === -1) continue;
+      const [sStr, eStr] = lines[timeIdx].split('-->').map(p => p.trim().split(/\s+/)[0]);
+      const text = lines.slice(timeIdx + 1).join(' ').trim();
+      if (!text) continue;
+      cues.push({ startTime: parseTs(sStr), endTime: parseTs(eStr), text });
+    }
+
+    if (cues.length === 0) {
+      throw new Error('No valid subtitle lines found to translate.');
+    }
+
+    // 3. Translate all cues to natural Bangla
+    const translatedCues = await subtitleService.translateCuesToBangla(cues);
+    const banglaVtt = subtitleService.cuesToVtt(translatedCues);
+
+    // 4. Permanently save as Bangla (AI BSub) to disk + MongoDB Cloud & attach to Movie/Series
+    const finalLabel = (label && label.trim()) ? label.trim() : 'Bangla (AI BSub)';
+    const savedEntry = this.uploadCustomSubtitle({
+      itemId,
+      subjectId,
+      season: se,
+      episode: ep,
+      label: finalLabel,
+      filename: `ai_bsub_${Date.now()}.vtt`,
+      content: banglaVtt
+    });
+
+    return {
+      success: true,
+      subtitle: savedEntry,
+      cuesTranslated: translatedCues.length,
+      message: `🤖 AI BSub তৈরি ও Cloud-এ সেভ হয়েছে (${translatedCues.length} লাইন) — এখন সব ইউজার দেখতে পাবে!`
+    };
   }
 
   getCustomSubtitlesForMedia(itemId = '', subjectId = '', season = 0, episode = 0) {

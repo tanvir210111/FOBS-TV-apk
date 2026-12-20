@@ -8044,8 +8044,9 @@ async function loadCustomSubtitlesList(itemId, subjectId = '', title = '', type 
     } else {
       html += customSubs.map((s, idx) => `
         <div style="display:flex; align-items:center; gap:6px; padding:6px 8px; background:rgba(34,197,94,0.08); border:1px solid rgba(34,197,94,0.22); border-radius:6px; font-size:12px;">
-          <input type="text" id="csub-rename-${idx}" class="form-input" style="flex:1; height:26px; font-size:11.5px; padding:2px 8px;" value="${escapeHtml(s.language)}">
+          <input type="text" id="csub-rename-${idx}" class="form-input" style="flex:1; height:26px; font-size:11.5px; padding:2px 8px;" value="${escapeHtml(s.language || s.label || '')}">
           <button type="button" class="btn-secondary" style="padding:3px 8px; font-size:10.5px; color:#00f2fe;" onclick="renameSubtitleTrack('${escapeHtml(itemId)}', '${escapeHtml(sId)}', '${escapeHtml(s.id)}', true, document.getElementById('csub-rename-${idx}').value)" title="Save Rename">Save</button>
+          <button type="button" class="btn-secondary" style="padding:3px 8px; font-size:10.5px; background:rgba(168,85,247,0.2); border:1px solid rgba(168,85,247,0.45); color:#e9d5ff; white-space:nowrap;" onclick="triggerAiBsubTranslate(this, '${escapeHtml(itemId)}', '${escapeHtml(sId)}', '${escapeHtml(s.id)}', '${escapeHtml(s.url || '')}', ${se}, ${ep})" title="1-Click AI Translate to Bangla & Cloud Save">🤖 AI BSub</button>
           <button type="button" class="btn-icon" style="color:#ef4444; width:26px; height:26px;" onclick="deleteCustomSub('${escapeHtml(itemId)}', '${escapeHtml(s.id)}')" title="Remove (-)"><i class="fa-solid fa-minus"></i></button>
         </div>
       `).join('');
@@ -8062,6 +8063,7 @@ async function loadCustomSubtitlesList(itemId, subjectId = '', title = '', type 
           <div style="display:flex; align-items:center; gap:6px; padding:6px 8px; background:${isDis ? 'rgba(239,68,68,0.08)' : 'rgba(255,255,255,0.05)'}; border:1px solid ${isDis ? 'rgba(239,68,68,0.25)' : 'rgba(255,255,255,0.1)'}; border-radius:6px; font-size:12px; opacity:${isDis ? '0.65' : '1'};">
             <input type="text" id="asub-rename-${idx}" class="form-input" style="flex:1; height:26px; font-size:11.5px; padding:2px 8px;" value="${escapeHtml(a.language || '')}">
             <button type="button" class="btn-secondary" style="padding:3px 8px; font-size:10.5px; color:#00f2fe;" onclick="renameSubtitleTrack('${escapeHtml(itemId)}', '${escapeHtml(sId)}', '${escapeHtml(tk)}', false, document.getElementById('asub-rename-${idx}').value)" title="Save Rename">Save</button>
+            ${a.url ? `<button type="button" class="btn-secondary" style="padding:3px 8px; font-size:10.5px; background:rgba(168,85,247,0.2); border:1px solid rgba(168,85,247,0.45); color:#e9d5ff; white-space:nowrap;" onclick="triggerAiBsubTranslate(this, '${escapeHtml(itemId)}', '${escapeHtml(sId)}', '', '${escapeHtml(a.url)}', ${se}, ${ep})" title="1-Click AI Translate to Bangla & Cloud Save">🤖 AI BSub</button>` : ''}
             <button type="button" class="btn-icon" style="color:${isDis ? '#22c55e' : '#ef4444'}; width:26px; height:26px;" onclick="toggleAutoSubTrack('${escapeHtml(itemId)}', '${escapeHtml(sId)}', '${escapeHtml(tk)}', ${!isDis})" title="${isDis ? 'Enable (+)' : 'Hide (-)'}">
               <i class="fa-solid ${isDis ? 'fa-plus' : 'fa-minus'}"></i>
             </button>
@@ -8098,6 +8100,42 @@ async function toggleAutoSubTrack(itemId, subjectId, trackKey, disabled) {
 
 window.renameSubtitleTrack = renameSubtitleTrack;
 window.toggleAutoSubTrack = toggleAutoSubTrack;
+
+async function triggerAiBsubTranslate(btn, itemId, subjectId, subId, url, season, episode) {
+  const origHtml = btn ? btn.innerHTML : '';
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Translating...';
+  }
+  try {
+    showToast('🤖 AI BSub অনুবাদ চলছে... অনুগ্রহ করে কয়েক সেকেন্ড অপেক্ষা করুন।', 'info', 4000);
+    const res = await authFetch(`${API_BASE}/api/admin/subtitles/ai-bsub`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        itemId,
+        subjectId,
+        subId,
+        url,
+        season: parseInt(season, 10) || 0,
+        episode: parseInt(episode, 10) || 0,
+        label: 'Bangla (AI BSub)'
+      })
+    });
+    const data = await res.json();
+    if (!data || !data.success) throw new Error(data?.error || 'Translation failed');
+    showToast(data.message || '🤖 AI BSub translated & saved to Cloud for all users!', 'success', 5000);
+    await loadCustomSubtitlesList(itemId, subjectId);
+  } catch (err) {
+    showToast('AI BSub error: ' + err.message, 'error');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = origHtml || '🤖 AI BSub';
+    }
+  }
+}
+window.triggerAiBsubTranslate = triggerAiBsubTranslate;
 
 async function deleteCustomSub(itemId, subId) {
   await authFetch(`${API_BASE}/api/admin/subtitles/${encodeURIComponent(itemId)}/${encodeURIComponent(subId)}`, { method: 'DELETE' });
