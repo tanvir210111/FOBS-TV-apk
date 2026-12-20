@@ -10037,13 +10037,46 @@ let _fobsAiHistory = [];
 let _fobsAiBusy = false;
 let _fobsAiHistoryLoaded = false;
 
+function formatAiMarkdown(raw) {
+  let html = escapeHtml(String(raw || ''));
+  // Inline code `...`
+  html = html.replace(/`([^`]+)`/g, '<code style="background:rgba(15,23,42,0.85);padding:1px 6px;border-radius:5px;color:#38bdf8;font-size:12px;">$1</code>');
+  // Bold **...**
+  html = html.replace(/\*\*([^*]+)\*\*/g, '<strong style="color:#fff;">$1</strong>');
+  // Clean leftover markdown bullets (* or -) at start of lines
+  html = html.replace(/(^|\n)\s*[\*\-]\s+/g, '$1• ');
+  // Italic *...*
+  html = html.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+  // Line breaks
+  html = html.replace(/\n/g, '<br>');
+  return html;
+}
+
+function renderAiMediaCardsHtml(cards) {
+  if (!Array.isArray(cards) || cards.length === 0) return '';
+  return `
+    <div style="display:flex; gap:10px; overflow-x:auto; padding:6px 0 8px; margin-bottom:6px; scrollbar-width:thin;">
+      ${cards.map(c => `
+        <div style="flex:0 0 112px; background:rgba(15,23,42,0.92); border:1px solid rgba(56,189,248,0.28); border-radius:10px; overflow:hidden;">
+          <img src="${getOptimizedImageUrl(c.poster)}" loading="lazy" onerror="this.src='assets/fobs_logo.png'" style="width:112px; height:156px; object-fit:cover; display:block;" alt="${escapeHtml(c.title)}">
+          <div style="padding:6px;">
+            <div style="font-size:11px; font-weight:700; color:#f8fafc; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(c.title)}">${escapeHtml(c.title)}</div>
+            <div style="font-size:10px; color:#94a3b8; margin-top:2px;">${escapeHtml(c.year || '')}${c.rating ? ' • ⭐ ' + escapeHtml(c.rating) : ''}</div>
+            ${c.audio ? `<div style="font-size:9.5px; color:#38bdf8; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(c.audio)}</div>` : ''}
+          </div>
+        </div>
+      `).join('')}
+    </div>
+  `;
+}
+
 function renderFobsAiMessagesToAllContainers() {
   const containers = [
     document.getElementById('fobs-ai-messages'),
     document.getElementById('fobs-ai-page-messages')
   ].filter(Boolean);
 
-  const welcomeHtml = `<div class="fobs-ai-msg model">হ্যালো অ্যাডমিন! 👋 আমি <strong>FOBS AI Assistant</strong>।<br>আপনি কোনো মুভি/সিরিজ অ্যাড, এডিট বা ডিলিট করতে বললে আমি আগে <strong>MovieBox + TMDB-এর সম্পূর্ণ ডিটেইলস</strong> (সাল, অডিও, কোয়ালিটি, এপিসোড সংখ্যা) দেখাবো এবং আপনার কনফার্মেশন পাওয়ার পরই অ্যাকশন নেব!</div>`;
+  const welcomeHtml = `<div class="fobs-ai-msg model">হ্যালো অ্যাডমিন! 👋 আমি <strong>FOBS AI Assistant</strong>।<br>আপনি কোনো মুভি/সিরিজ অ্যাড, এডিট বা ডিলিট করতে বললে আমি আগে <strong>MovieBox + TMDB-এর সম্পূর্ণ ডিটেইলস ও পোস্টার</strong> দেখাবো এবং আপনার কনফার্মেশন পাওয়ার পরই অ্যাকশন নেব!</div>`;
 
   const msgsHtml = _fobsAiHistory.length === 0
     ? welcomeHtml
@@ -10053,7 +10086,9 @@ function renderFobsAiMessagesToAllContainers() {
         const pills = actions.length > 0
           ? `<div class="fobs-ai-actions-strip">${actions.map(a => `<span class="fobs-ai-action-pill">⚡ ${escapeHtml(a.tool)}</span>`).join('')}</div>`
           : '';
-        return `<div class="fobs-ai-msg ${cls}">${pills}${escapeHtml(m.text || '').replace(/\n/g, '<br>')}</div>`;
+        const cardsHtml = cls === 'model' ? renderAiMediaCardsHtml(m.mediaCards) : '';
+        const bodyHtml = cls === 'model' ? formatAiMarkdown(m.text || '') : escapeHtml(m.text || '').replace(/\n/g, '<br>');
+        return `<div class="fobs-ai-msg ${cls}">${pills}${cardsHtml}${bodyHtml}</div>`;
       }).join('');
 
   containers.forEach(box => {

@@ -388,17 +388,17 @@ async function executeAdminTool(name, args = {}) {
       const results = [];
       if (type === 'all' || type === 'movie') {
         (c.movies || []).filter(m => String(m?.title || '').toLowerCase().includes(q)).slice(0, 10).forEach(m => {
-          results.push({ id: m.id, type: 'movie', title: m.title, year: m.year, category: m.category, subjectId: m.subjectId || '' });
+          results.push({ id: m.id, type: 'movie', title: m.title, year: m.year, category: m.category, rating: m.rating || '', poster: m.poster || m.cover || '', subjectId: m.subjectId || '' });
         });
       }
       if (type === 'all' || type === 'series') {
         (c.series || []).filter(s => String(s?.title || '').toLowerCase().includes(q)).slice(0, 10).forEach(s => {
-          results.push({ id: s.id, type: 'series', title: s.title, year: s.year, category: s.category, episodesCount: s.episodesCount || (s.episodes?.length || 0), subjectId: s.subjectId || '' });
+          results.push({ id: s.id, type: 'series', title: s.title, year: s.year, category: s.category, rating: s.rating || '', poster: s.poster || s.cover || '', episodesCount: s.episodesCount || (s.episodes?.length || 0), subjectId: s.subjectId || '' });
         });
       }
       if (type === 'all' || type === 'upcoming') {
         (c.upcoming || []).filter(u => String(u?.title || '').toLowerCase().includes(q)).slice(0, 8).forEach(u => {
-          results.push({ id: u.id, type: 'upcoming', title: u.title, releaseDate: u.releaseDate });
+          results.push({ id: u.id, type: 'upcoming', title: u.title, releaseDate: u.releaseDate, poster: u.poster || u.cover || '' });
         });
       }
       return { count: results.length, items: results };
@@ -425,6 +425,7 @@ async function executeAdminTool(name, args = {}) {
           type: (it.type === 'series' || Number(it.subjectType) === 2) ? 'series' : 'movie',
           year: it.year || (it.releaseDate ? String(it.releaseDate).slice(0, 4) : ''),
           rating: it.rating || it.imdbRatingValue || '',
+          poster: it.poster || it.cover?.url || '',
           audioHint: isBangla ? 'Bangla' : (isHindi ? 'Hindi' : 'Original Audio'),
           alreadyInFobsTv: existingIds.has(sid) || existingIds.has(`mb-m-${sid}`) || existingIds.has(`mb-s-${sid}`)
         };
@@ -496,6 +497,7 @@ async function executeAdminTool(name, args = {}) {
         type: isSer ? 'series' : 'movie',
         year: String(sub.releaseDate || '').slice(0, 4) || tmdbData?.year || '',
         rating: sub.imdbRatingValue || tmdbData?.rating || '',
+        poster: sub.cover?.url || sub.poster || '',
         country: sub.countryName || '',
         genre: sub.genre || tmdbData?.genres || '',
         audioDubs: dubs.length > 0 ? dubs : [(/\[hindi\]/i.test(rawTitle) ? 'Hindi' : (/\[bangla\]|\[bengali\]/i.test(rawTitle) ? 'Bangla' : 'Original Audio'))],
@@ -852,7 +854,23 @@ async function chatWithAdminAI({ message, history = [] } = {}) {
   contents.push({ role: 'user', parts: [{ text: userText }] });
 
   const actionsExecuted = [];
+  const mediaCardsMap = new Map();
   let finalReply = '';
+
+  const collectMediaCard = (obj) => {
+    if (!obj || !obj.poster || !obj.title) return;
+    const key = String(obj.subjectId || obj.id || obj.title).toLowerCase();
+    if (!mediaCardsMap.has(key) && mediaCardsMap.size < 6) {
+      mediaCardsMap.set(key, {
+        title: obj.title,
+        poster: obj.poster,
+        year: obj.year || '',
+        type: obj.type || 'movie',
+        rating: obj.rating || '',
+        audio: Array.isArray(obj.audioDubs) ? obj.audioDubs.join(', ') : (obj.audioHint || '')
+      });
+    }
+  };
 
   // Allow up to 5 sequential tool-calling turns (e.g. search -> inspect details -> reply)
   for (let step = 0; step < 5; step++) {
@@ -878,6 +896,11 @@ async function chatWithAdminAI({ message, history = [] } = {}) {
       } catch (toolErr) {
         toolResult = { success: false, error: toolErr.message };
       }
+      if (fnName === 'inspect_moviebox_details' && toolResult?.poster) {
+        collectMediaCard(toolResult);
+      } else if ((fnName === 'search_moviebox' || fnName === 'search_catalog') && Array.isArray(toolResult?.items)) {
+        toolResult.items.slice(0, 4).forEach(collectMediaCard);
+      }
       actionsExecuted.push({ tool: fnName, args: fnArgs, ok: toolResult?.success !== false });
       responseParts.push({
         functionResponse: {
@@ -890,15 +913,17 @@ async function chatWithAdminAI({ message, history = [] } = {}) {
   }
 
   const replyText = finalReply || 'কাজটি সম্পন্ন হয়েছে।';
+  const mediaCards = Array.from(mediaCardsMap.values());
   const nowIso = new Date().toISOString();
   persisted.push({ role: 'user', text: userText, ts: nowIso });
-  persisted.push({ role: 'model', text: replyText, actions: actionsExecuted, ts: nowIso });
+  persisted.push({ role: 'model', text: replyText, actions: actionsExecuted, mediaCards, ts: nowIso });
   writeChatHistory(persisted);
 
   return {
     success: true,
     reply: replyText,
     actionsExecuted,
+    mediaCards,
     history: persisted.slice(-50)
   };
 }
