@@ -407,13 +407,38 @@ async function executeAdminTool(name, args = {}) {
     case 'search_moviebox': {
       const q = String(args.query || '').trim();
       if (!q) return { count: 0, items: [] };
-      const raw = await movieboxService.search(q, 1).catch(() => []);
+      const hasLangHint = /\b(hindi|bangla|bengali|urdu|tamil|telugu|english)\b/i.test(q);
+      const searches = hasLangHint
+        ? [movieboxService.search(q, 1).catch(() => [])]
+        : [
+            movieboxService.search(`${q} hindi`, 1).catch(() => []),
+            movieboxService.search(q, 1).catch(() => []),
+            movieboxService.search(`${q} bengali`, 1).catch(() => [])
+          ];
+      const rawLists = await Promise.all(searches);
+      const mergedRaw = [];
+      const seenSid = new Set();
+      for (const lst of rawLists) {
+        for (const it of (Array.isArray(lst) ? lst : [])) {
+          const sid = String(it?.subjectId || it?.id || '').trim();
+          if (!sid || seenSid.has(sid)) continue;
+          seenSid.add(sid);
+          mergedRaw.push(it);
+        }
+      }
+
+      // Filter out irrelevant foreign dubs (Indonesian/Arabic/Russian/French/Spanish/Thai) unless user explicitly searched for them
+      const foreignDubRe = /\[(indonesian|arabic|russian|french|spanish|thai|vietnamese|tagalog|filipino|turkish|portuguese|kurdish|persian)\]/i;
+      const userAskedForeign = foreignDubRe.test(q);
+      const filtered = userAskedForeign ? mergedRaw : mergedRaw.filter(it => !foreignDubRe.test(String(it?.title || '')));
+      const finalPool = filtered.length > 0 ? filtered : mergedRaw;
+
       const c = adminService.readContent();
       const existingIds = new Set([
         ...(c.movies || []).map(x => String(x?.subjectId || x?.id || '')),
         ...(c.series || []).map(x => String(x?.subjectId || x?.id || ''))
       ]);
-      const items = (Array.isArray(raw) ? raw : []).slice(0, 10).map(it => {
+      const items = finalPool.slice(0, 12).map(it => {
         const sid = String(it.subjectId || it.id || '');
         const t = String(it.title || '');
         const isHindi = /\[hindi\]|\(hindi\)|\bhindi\b/i.test(t);
