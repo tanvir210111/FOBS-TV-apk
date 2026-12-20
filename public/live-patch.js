@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.29 - TMDB Request Autocomplete + Live My Requests History & Status + Mobile Vertical Live Sports
+// FOBS TV Live OTA Patch v3.9.30 - 0ms Instant Player Open + TMDB Request Autocomplete + My Requests History
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.29';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.30';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -1539,7 +1539,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.29';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.30';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -9421,9 +9421,32 @@
         const isSeries = media && (media.type === 'series' || Array.isArray(media.seasons) || String(media.id || '').startsWith('mb-s-'));
         const needsHydrate = isSeries && (media._isLite || !(Array.isArray(media.episodes) && media.episodes.length > 0));
         if (needsHydrate) {
-          const loader = document.getElementById('videoLoader');
-          if (loader) loader.classList.add('active');
-          hydrateLiteSeriesIfNeeded(media).then(() => {
+          // Open #playerOverlay IMMEDIATELY (0ms!) so user gets instant visual response while episodes hydrate in background
+          const reqToken = `${media.id || ''}_${Date.now()}`;
+          window._fobsInstantOpenToken = reqToken;
+          try {
+            const overlay = document.getElementById('playerOverlay');
+            if (overlay) {
+              overlay.style.setProperty('display', 'flex', 'important');
+              overlay.classList.add('open');
+              document.body.classList.add('player-open');
+            }
+            const titleEl = document.getElementById('playerTitle') || document.querySelector('#playerOverlay .player-title');
+            if (titleEl && media.title) titleEl.textContent = media.title;
+            const vp = document.getElementById('mainVideoPlayer');
+            const posterImg = media.backdrop || media.cover || media.poster || '';
+            if (vp && posterImg) vp.setAttribute('poster', posterImg);
+            const loader = document.getElementById('videoLoader');
+            if (loader) loader.classList.add('active');
+          } catch (_) {}
+
+          Promise.race([
+            hydrateLiteSeriesIfNeeded(media),
+            new Promise(r => setTimeout(() => r(media), 3800))
+          ]).then(() => {
+            if (window._fobsInstantOpenToken !== reqToken) return;
+            const ov = document.getElementById('playerOverlay');
+            if (ov && !ov.classList.contains('open')) return; // User already pressed Back
             origOpen.apply(this, args);
           });
           return;
@@ -9949,7 +9972,7 @@
       checkLiveCatalogVersion(false);
     }
   });
-  setTimeout(() => checkLiveCatalogVersion(false), 3000);
+  setTimeout(() => checkLiveCatalogVersion(false), 12000);
   setInterval(() => checkLiveCatalogVersion(false), 8000);
   console.log('⚡ Live OTA: Instant 8s Catalog Version Sync Engine v3.9.26 Active');
 })();
