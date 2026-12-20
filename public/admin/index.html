@@ -102,6 +102,11 @@
         </a>
 
         <div class="nav-section-label">CONTENT &amp; CATALOG</div>
+        <a href="#ai-assistant" class="nav-item highlight-cyan" data-tab="ai-assistant">
+          <i class="fa-solid fa-robot" style="color: #38bdf8;"></i>
+          <span>FOBS AI Assistant</span>
+          <span class="badge-pill live" style="margin-left:auto; background: linear-gradient(90deg, rgba(6,182,212,0.3), rgba(236,72,153,0.3)); color: #fff; border-color: rgba(56,189,248,0.5);">AI</span>
+        </a>
         <a href="#importer" class="nav-item highlight-cyan" data-tab="importer">
           <i class="fa-solid fa-bolt-lightning" style="color: #00f2fe;"></i>
           <span>Link Extractor</span>
@@ -1951,6 +1956,46 @@
         <!-- LATEST MEDIA GRID -->
         <div class="importer-grid" id="latest-mb-grid" style="margin-top: 18px;">
           <!-- Rendered via JS -->
+        </div>
+      </section>
+
+      <!-- TAB: FOBS AI ASSISTANT FULL-SCREEN WORKSPACE -->
+      <section id="tab-ai-assistant" class="tab-content">
+        <div class="glass" style="display:flex; flex-direction:column; height: calc(100vh - 150px); min-height: 520px; border-radius: 16px; border: 1px solid rgba(56,189,248,0.28); overflow:hidden;">
+          <div style="padding: 14px 18px; background: linear-gradient(90deg, rgba(6,182,212,0.16), rgba(99,102,241,0.18), rgba(236,72,153,0.12)); border-bottom: 1px solid rgba(255,255,255,0.08); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+            <div style="display:flex; align-items:center; gap:12px;">
+              <div style="width:42px; height:42px; border-radius:12px; background:linear-gradient(135deg,#06b6d4,#6366f1,#ec4899); display:flex; align-items:center; justify-content:center; color:#fff; font-size:20px;">
+                <i class="fa-solid fa-robot"></i>
+              </div>
+              <div>
+                <h3 style="margin:0; font-size:16px; font-weight:800; color:#fff;">FOBS AI Assistant — Master Control</h3>
+                <p style="margin:2px 0 0; font-size:12px; color:#94a3b8;">আগে সব ডিটেইলস (সাল, অডিও, কোয়ালিটি, MovieBox + TMDB এপিসোড) দেখাবে — আপনার কনফার্মেশন ছাড়া কোনো অ্যাড/ডিলিট করবে না।</p>
+              </div>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <button type="button" class="btn-secondary" onclick="loadFobsAiHistory(true)" style="font-size:12px; padding:7px 12px;"><i class="fa-solid fa-rotate"></i> Reload History</button>
+              <button type="button" class="btn-secondary" onclick="clearFobsAiChat()" style="font-size:12px; padding:7px 12px; color:#f87171;"><i class="fa-solid fa-trash-can"></i> Clear History</button>
+            </div>
+          </div>
+
+          <div id="fobs-ai-page-messages" class="fobs-ai-messages" style="padding: 18px; gap: 12px;">
+            <!-- Synced persistent chat history -->
+          </div>
+
+          <div class="fobs-ai-quick-row" style="padding: 8px 16px;">
+            <button type="button" class="fobs-ai-quick-chip" onclick="sendFobsAiQuick('আজকের লাইভ স্ট্যাটস ও অ্যাড ক্লিক দেখাও', true)">📊 Live Stats</button>
+            <button type="button" class="fobs-ai-quick-chip" onclick="sendFobsAiQuick('পেন্ডিং রিকোয়েস্টগুলো দেখাও', true)">📥 Pending Requests</button>
+            <button type="button" class="fobs-ai-quick-chip" onclick="sendFobsAiQuick('অনগোয়িং সিরিজে কী কী আছে দেখাও', true)">🔄 Ongoing List</button>
+            <button type="button" class="fobs-ai-quick-chip" onclick="sendFobsAiQuick('অ্যাপ কন্ট্রোল ও মেইনটেন্যান্স স্ট্যাটাস দেখাও', true)">⚙️ App Control</button>
+            <button type="button" class="fobs-ai-quick-chip" onclick="sendFobsAiQuick('MovieBox থেকে Coming Soon সিঙ্ক করতে চাই, আগে জানাও', true)">🗓️ Sync Coming Soon</button>
+          </div>
+
+          <div class="fobs-ai-input-row" style="padding: 12px 16px;">
+            <input type="text" id="fobs-ai-page-input" placeholder="যেকোনো মুভি/সিরিজ অ্যাড, ডিলিট, এডিট, নোটিশ বা সেটিংস চেঞ্জের নির্দেশ লিখুন (বাংলা / বাংলিশ)..." style="flex:1; background:rgba(30,41,59,0.92); border:1px solid rgba(148,163,184,0.28); border-radius:10px; color:#fff; padding:11px 14px; font-size:13.5px;" onkeydown="if(event.key==='Enter') sendFobsAiMessage(true)">
+            <button type="button" id="fobs-ai-page-send-btn" class="btn-primary glow" onclick="sendFobsAiMessage(true)" style="padding: 0 20px; font-size:13.5px;">
+              <i class="fa-solid fa-paper-plane"></i> Send
+            </button>
+          </div>
         </div>
       </section>
 
@@ -4220,7 +4265,7 @@
   </div>
 
   <!-- SCRIPTS -->
-  <script src="/admin/admin.js?v=5.2.0"></script>
+  <script src="/admin/admin.js?v=5.2.1"></script>
 </body>
 
 </html>

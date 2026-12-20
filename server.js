@@ -6100,7 +6100,25 @@ app.post('/api/admin/subtitles/ai-bsub-all', adminService.authenticate, async (r
   }
 });
 
-// Admin Panel Built-in FOBS AI Assistant (Gemini Function Calling)
+// Admin Panel Built-in FOBS AI Assistant (Gemini Function Calling + Persistent Chat History)
+app.get('/api/admin/ai-chat/history', adminService.authenticate, (req, res) => {
+  try {
+    const aiAssistant = require('./services/aiAssistantService');
+    res.json({ success: true, history: aiAssistant.readChatHistory() });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.delete('/api/admin/ai-chat/history', adminService.authenticate, (req, res) => {
+  try {
+    const aiAssistant = require('./services/aiAssistantService');
+    res.json(aiAssistant.clearChatHistory());
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 app.post('/api/admin/ai-chat', adminService.authenticate, async (req, res) => {
   try {
     const aiAssistant = require('./services/aiAssistantService');

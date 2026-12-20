@@ -111,7 +111,7 @@ function showApp() {
   const validTabs = [
     'overview', 'movies', 'series', 'livetv', 'reports', 'announcements',
     'running-notices', 'comments', 'users', 'requests', 'importer',
-    'appcontrol', 'latest-mb', 'official-mb', 'mb-home-feed', 'sub-sync-logs', 'organize', 'curator',
+    'appcontrol', 'ai-assistant', 'latest-mb', 'official-mb', 'mb-home-feed', 'sub-sync-logs', 'organize', 'curator',
     'ongoing', 'upcoming', 'bangla-subtitle', 'fobs-special',
     'hdhub4u-feed', 'hdhub4u-extractor',
     'rtally-feed', 'surprise-clicks', 'ads-popup'
@@ -276,6 +276,7 @@ function switchAdminTab(tabName) {
     comments: { title: 'User Comments & Community', sub: 'Moderate viewer comments across movies and series' },
     users: { title: 'v3.3.4 Verified Audience', sub: 'Active devices and registered members running FOBS TV v3.3.4' },
     requests: { title: 'User Requests & Pre-Bookings', sub: 'Viewer submitted requests for movies and series' },
+    'ai-assistant': { title: 'FOBS AI Assistant', sub: 'Full Admin & Live App Control — Inspects MovieBox + TMDB details & asks confirmation before any change' },
     'latest-mb': { title: 'Latest MovieBox Add', sub: 'Real-time monitor of latest titles, new ongoing episodes & new dubbing on MovieBox' },
     'official-mb': { title: 'Official MovieBox (officialmoviebox.com)', sub: 'Browse the full Official MovieBox catalog — click any Movie or Series for instant 1-Click Auto-Detect Import' },
     'mb-home-feed': { title: 'MovieBox Latest Feed', sub: 'Live Official MovieBox Home Banner, Trending, Recently Added & BD Releases (1-Click Import)' },
@@ -304,6 +305,10 @@ function switchAdminTab(tabName) {
   switch (tabName) {
     case 'overview':
       loadDashboardData();
+      break;
+    case 'ai-assistant':
+      loadFobsAiHistory();
+      setTimeout(() => document.getElementById('fobs-ai-page-input')?.focus(), 80);
       break;
     case 'latest-mb':
       loadLatestMovieBoxAdd();
@@ -10026,83 +10031,135 @@ window.loadOfficialMovieBoxBrowser = loadOfficialMovieBoxBrowser;
 window.openOfficialMbItemImport = openOfficialMbItemImport;
 
 // =========================================================================
-// FOBS AI ASSISTANT FLOATING CHATBOT (GEMINI FUNCTION CALLING)
+// FOBS AI ASSISTANT — SIDEBAR TAB + FLOATING CHATBOT WITH PERSISTENT HISTORY
 // =========================================================================
 let _fobsAiHistory = [];
 let _fobsAiBusy = false;
+let _fobsAiHistoryLoaded = false;
+
+function renderFobsAiMessagesToAllContainers() {
+  const containers = [
+    document.getElementById('fobs-ai-messages'),
+    document.getElementById('fobs-ai-page-messages')
+  ].filter(Boolean);
+
+  const welcomeHtml = `<div class="fobs-ai-msg model">হ্যালো অ্যাডমিন! 👋 আমি <strong>FOBS AI Assistant</strong>।<br>আপনি কোনো মুভি/সিরিজ অ্যাড, এডিট বা ডিলিট করতে বললে আমি আগে <strong>MovieBox + TMDB-এর সম্পূর্ণ ডিটেইলস</strong> (সাল, অডিও, কোয়ালিটি, এপিসোড সংখ্যা) দেখাবো এবং আপনার কনফার্মেশন পাওয়ার পরই অ্যাকশন নেব!</div>`;
+
+  const msgsHtml = _fobsAiHistory.length === 0
+    ? welcomeHtml
+    : _fobsAiHistory.map(m => {
+        const cls = m.role === 'user' ? 'user' : 'model';
+        const actions = Array.isArray(m.actions) ? m.actions : [];
+        const pills = actions.length > 0
+          ? `<div class="fobs-ai-actions-strip">${actions.map(a => `<span class="fobs-ai-action-pill">⚡ ${escapeHtml(a.tool)}</span>`).join('')}</div>`
+          : '';
+        return `<div class="fobs-ai-msg ${cls}">${pills}${escapeHtml(m.text || '').replace(/\n/g, '<br>')}</div>`;
+      }).join('');
+
+  containers.forEach(box => {
+    box.innerHTML = msgsHtml;
+    box.scrollTop = box.scrollHeight;
+  });
+}
+
+async function loadFobsAiHistory(force = false) {
+  if (_fobsAiHistoryLoaded && !force) {
+    renderFobsAiMessagesToAllContainers();
+    return;
+  }
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/ai-chat/history`);
+    const data = await res.json();
+    if (data && data.success && Array.isArray(data.history)) {
+      _fobsAiHistory = data.history;
+      _fobsAiHistoryLoaded = true;
+    }
+  } catch (_) {}
+  renderFobsAiMessagesToAllContainers();
+}
 
 function toggleFobsAiChat() {
   const drawer = document.getElementById('fobs-ai-drawer');
   if (!drawer) return;
   drawer.classList.toggle('open');
   if (drawer.classList.contains('open')) {
+    loadFobsAiHistory();
     setTimeout(() => document.getElementById('fobs-ai-input')?.focus(), 80);
   }
 }
 
-function clearFobsAiChat() {
+async function clearFobsAiChat() {
+  try {
+    await authFetch(`${API_BASE}/api/admin/ai-chat/history`, { method: 'DELETE' });
+  } catch (_) {}
   _fobsAiHistory = [];
-  const box = document.getElementById('fobs-ai-messages');
-  if (box) {
-    box.innerHTML = `<div class="fobs-ai-msg model">চ্যাট ক্লিয়ার করা হয়েছে! বলুন কী করতে হবে?</div>`;
-  }
+  _fobsAiHistoryLoaded = true;
+  renderFobsAiMessagesToAllContainers();
+  showToast('AI চ্যাট হিস্ট্রি ক্লিয়ার করা হয়েছে', 'info');
 }
 
-function sendFobsAiQuick(text) {
-  const inp = document.getElementById('fobs-ai-input');
+function sendFobsAiQuick(text, isPage = false) {
+  const inp = document.getElementById(isPage ? 'fobs-ai-page-input' : 'fobs-ai-input');
   if (inp) inp.value = text;
-  sendFobsAiMessage();
+  sendFobsAiMessage(isPage);
 }
 
-async function sendFobsAiMessage() {
+async function sendFobsAiMessage(isPage = false) {
   if (_fobsAiBusy) return;
-  const inp = document.getElementById('fobs-ai-input');
-  const box = document.getElementById('fobs-ai-messages');
-  const btn = document.getElementById('fobs-ai-send-btn');
+  const inp = document.getElementById(isPage ? 'fobs-ai-page-input' : 'fobs-ai-input');
+  const btn = document.getElementById(isPage ? 'fobs-ai-page-send-btn' : 'fobs-ai-send-btn');
   const text = (inp?.value || '').trim();
-  if (!text || !box) return;
+  if (!text) return;
 
   _fobsAiBusy = true;
   if (inp) inp.value = '';
   if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>'; }
 
-  const userDiv = document.createElement('div');
-  userDiv.className = 'fobs-ai-msg user';
-  userDiv.textContent = text;
-  box.appendChild(userDiv);
+  const prevHistory = _fobsAiHistory.slice();
+  _fobsAiHistory.push({ role: 'user', text });
+  renderFobsAiMessagesToAllContainers();
 
-  const thinkingDiv = document.createElement('div');
-  thinkingDiv.className = 'fobs-ai-msg model';
-  thinkingDiv.innerHTML = '<i class="fa-solid fa-spinner fa-spin" style="color:#38bdf8;"></i> কাজ করছি...';
-  box.appendChild(thinkingDiv);
-  box.scrollTop = box.scrollHeight;
+  const containers = [
+    document.getElementById('fobs-ai-messages'),
+    document.getElementById('fobs-ai-page-messages')
+  ].filter(Boolean);
+  containers.forEach(box => {
+    const t = document.createElement('div');
+    t.className = 'fobs-ai-msg model fobs-ai-thinking-tmp';
+    t.innerHTML = '<i class="fa-solid fa-spinner fa-spin" style="color:#38bdf8;"></i> ডিটেইলস চেক করছি...';
+    box.appendChild(t);
+    box.scrollTop = box.scrollHeight;
+  });
 
   try {
     const res = await authFetch(`${API_BASE}/api/admin/ai-chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: text, history: _fobsAiHistory })
+      body: JSON.stringify({ message: text, history: prevHistory })
     });
     const data = await res.json();
     if (!data || !data.success) throw new Error(data?.error || 'AI request failed');
 
-    const actions = Array.isArray(data.actionsExecuted) ? data.actionsExecuted : [];
-    const pillsHtml = actions.length > 0
-      ? `<div class="fobs-ai-actions-strip">${actions.map(a => `<span class="fobs-ai-action-pill">⚡ ${escapeHtml(a.tool)}</span>`).join('')}</div>`
-      : '';
-
-    thinkingDiv.innerHTML = pillsHtml + escapeHtml(data.reply || 'সম্পন্ন হয়েছে।').replace(/\n/g, '<br>');
-    _fobsAiHistory.push({ role: 'user', text }, { role: 'model', text: data.reply || '' });
-    if (_fobsAiHistory.length > 16) _fobsAiHistory = _fobsAiHistory.slice(-16);
+    if (Array.isArray(data.history)) {
+      _fobsAiHistory = data.history;
+    } else {
+      _fobsAiHistory.push({ role: 'model', text: data.reply || 'সম্পন্ন হয়েছে।', actions: data.actionsExecuted || [] });
+    }
+    _fobsAiHistoryLoaded = true;
+    renderFobsAiMessagesToAllContainers();
   } catch (err) {
-    thinkingDiv.innerHTML = `<span style="color:#f87171;">⚠️ Error: ${escapeHtml(err.message)}</span>`;
+    _fobsAiHistory.push({ role: 'model', text: `⚠️ Error: ${err.message}` });
+    renderFobsAiMessagesToAllContainers();
   } finally {
     _fobsAiBusy = false;
-    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i>'; }
-    box.scrollTop = box.scrollHeight;
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = isPage ? '<i class="fa-solid fa-paper-plane"></i> Send' : '<i class="fa-solid fa-paper-plane"></i>';
+    }
   }
 }
 
+window.loadFobsAiHistory = loadFobsAiHistory;
 window.toggleFobsAiChat = toggleFobsAiChat;
 window.clearFobsAiChat = clearFobsAiChat;
 window.sendFobsAiQuick = sendFobsAiQuick;

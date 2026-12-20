@@ -26,16 +26,60 @@ function readEnvFallback(varName) {
   return '';
 }
 
-const SYSTEM_INSTRUCTION = `You are FOBS AI Assistant — the built-in autonomous Admin Assistant inside the FOBS TV Master Control Panel.
+const CHAT_HISTORY_FILE = path.join(__dirname, '..', 'data', 'ai_chat_history.local.json');
+const TMDB_API_KEY = '6e766190399843a3e1d85b68eaa3de69';
+
+function readChatHistory() {
+  try {
+    if (fs.existsSync(CHAT_HISTORY_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(CHAT_HISTORY_FILE, 'utf8'));
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch (_) {}
+  return [];
+}
+
+function writeChatHistory(list) {
+  try {
+    const trimmed = (Array.isArray(list) ? list : []).slice(-80);
+    const tmp = `${CHAT_HISTORY_FILE}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(trimmed, null, 2), 'utf8');
+    fs.renameSync(tmp, CHAT_HISTORY_FILE);
+  } catch (_) {}
+}
+
+function clearChatHistory() {
+  writeChatHistory([]);
+  return { success: true };
+}
+
+const SYSTEM_INSTRUCTION = `You are FOBS AI Assistant — the built-in Admin Assistant inside the FOBS TV Master Control Panel.
 You help the FOBS TV owner manage their entire streaming platform directly using the provided tools.
 
-Rules:
+STRICT SAFETY & CONFIRMATION PROTOCOL (CRITICAL — NEVER VIOLATE):
 1. Reply concisely in friendly Bengali / Banglish (matching the user's language).
-2. Whenever the user asks to perform an action (stats, search, import, delete, sync coming soon, approve/reject requests, update notice, update ads popup, AI translate subtitles), CALL THE APPROPRIATE TOOL immediately instead of saying you cannot do it.
-3. For importing a movie or series by name: first call search_moviebox to get the exact subjectId, detailPath, title, and type, then call import_from_moviebox (if there is an obvious top match, import it right away; if multiple distinct languages exist like Hindi vs Original and user didn't specify, import the best match or list top 3 clearly).
-4. For deleting a movie/series by name: first call search_catalog to find its exact id and type, then call delete_media.
-5. Never invent numbers or claim an action succeeded unless the tool actually returned success.
-6. Keep answers short, structured, and easy to read with bullet points.`;
+2. Read-only queries (stats, search, pending requests, reports, viewing settings, inspecting details) can be executed IMMEDIATELY without asking confirmation.
+3. NEVER execute ANY write/modify/import/delete action immediately on the first request! This includes:
+   - import_from_moviebox, delete_media, edit_media, sync_coming_soon,
+   - update_request_status, set_running_notice, update_ads_popup, ai_translate_subtitles,
+   - manage_ongoing (add/complete), manage_trending (set_rank), manage_coming_soon (add/edit/release),
+   - manage_popup_notice (create/delete), manage_live_tv (add/delete), manage_fobs_special (add/remove), manage_app_control (update).
+4. BEFORE calling ANY write/import/delete tool, you MUST FIRST inspect and show ALL DETAILS to the user and ask for explicit confirmation:
+   - When the user asks to ADD / IMPORT a movie or series:
+     a) First call search_moviebox AND search_catalog (to check if already in FOBS TV).
+     b) If multiple movies/series share a similar name, list ALL matching options with their year, audio/dub, type, and subjectId.
+     c) Call inspect_moviebox_details on the top matching item(s) (up to 3) to get FULL details:
+        • Exact Title, Release Year, Type (Movie/Series), Rating
+        • Available Audio / Dub languages
+        • Available Video Qualities (e.g. 360p, 480p, 720p, 1080p, 4K)
+        • For Series: Exact MovieBox Seasons & Episodes count AND TMDB total Seasons & Episodes count!
+        • Whether it is already in FOBS TV or not.
+     d) Present all these details neatly in Bengali and ask: "কোনটি অ্যাড করব? কনফার্ম করলে এখনই ইমপোর্ট করে দিচ্ছি!"
+   - When the user asks to DELETE or EDIT any movie/series/notice/channel/setting:
+     a) First call search_catalog (or the relevant list/get tool) to show the EXACT item(s) found (ID, Title, Year, Type, Episodes, Category, or Current vs New Setting).
+     b) Ask clearly: "আপনি কি নিশ্চিত যে এটা ডিলিট/পরিবর্তন করব? (হ্যাঁ / কনফার্ম বলুন)"
+5. ONLY AFTER the user explicitly confirms in their next message (e.g. "হ্যাঁ", "কনফার্ম", "করো", "ok", "1 number ta add koro", "yes"), execute the write/import/delete tool and report the exact result!
+6. Never invent numbers or claim an action succeeded unless the tool actually returned success.`;
 
 const TOOL_DECLARATIONS = [
   {
@@ -57,13 +101,27 @@ const TOOL_DECLARATIONS = [
   },
   {
     name: 'search_moviebox',
-    description: 'Search MovieBox live catalog to find movies or series to import into FOBS TV.',
+    description: 'Search MovieBox live catalog to find all matching movies or series (including different years/audios).',
     parameters: {
       type: 'OBJECT',
       properties: {
         query: { type: 'STRING', description: 'Movie or series title to search on MovieBox' }
       },
       required: ['query']
+    }
+  },
+  {
+    name: 'inspect_moviebox_details',
+    description: 'Fetch COMPLETE details of a MovieBox movie or series BEFORE importing: exact year, rating, available audio/dubs, available video qualities (360p/480p/720p/1080p/4K), MovieBox seasons & episode count, AND TMDB official seasons & episode count + overview.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        subjectId: { type: 'STRING', description: 'MovieBox subjectId' },
+        detailPath: { type: 'STRING', description: 'MovieBox detailPath slug (optional)' },
+        title: { type: 'STRING', description: 'Title for TMDB lookup' },
+        type: { type: 'STRING', description: 'movie or series' }
+      },
+      required: ['subjectId', 'title', 'type']
     }
   },
   {
@@ -350,15 +408,102 @@ async function executeAdminTool(name, args = {}) {
       const q = String(args.query || '').trim();
       if (!q) return { count: 0, items: [] };
       const raw = await movieboxService.search(q, 1).catch(() => []);
-      const items = (Array.isArray(raw) ? raw : []).slice(0, 8).map(it => ({
-        subjectId: String(it.subjectId || it.id || ''),
-        detailPath: it.detailPath || '',
-        title: it.title || '',
-        type: (it.type === 'series' || Number(it.subjectType) === 2) ? 'series' : 'movie',
-        year: it.year || (it.releaseDate ? String(it.releaseDate).slice(0, 4) : ''),
-        rating: it.rating || it.imdbRatingValue || ''
-      }));
+      const c = adminService.readContent();
+      const existingIds = new Set([
+        ...(c.movies || []).map(x => String(x?.subjectId || x?.id || '')),
+        ...(c.series || []).map(x => String(x?.subjectId || x?.id || ''))
+      ]);
+      const items = (Array.isArray(raw) ? raw : []).slice(0, 10).map(it => {
+        const sid = String(it.subjectId || it.id || '');
+        const t = String(it.title || '');
+        const isHindi = /\[hindi\]|\(hindi\)|\bhindi\b/i.test(t);
+        const isBangla = /\[bangla\]|\[bengali\]|\bbangla\b|\bbengali\b/i.test(t);
+        return {
+          subjectId: sid,
+          detailPath: it.detailPath || '',
+          title: t,
+          type: (it.type === 'series' || Number(it.subjectType) === 2) ? 'series' : 'movie',
+          year: it.year || (it.releaseDate ? String(it.releaseDate).slice(0, 4) : ''),
+          rating: it.rating || it.imdbRatingValue || '',
+          audioHint: isBangla ? 'Bangla' : (isHindi ? 'Hindi' : 'Original Audio'),
+          alreadyInFobsTv: existingIds.has(sid) || existingIds.has(`mb-m-${sid}`) || existingIds.has(`mb-s-${sid}`)
+        };
+      });
       return { count: items.length, items };
+    }
+
+    case 'inspect_moviebox_details': {
+      const sid = String(args.subjectId || '').trim();
+      const dPath = String(args.detailPath || '').trim();
+      const rawTitle = String(args.title || '').trim();
+      const isSer = String(args.type || '').toLowerCase() === 'series';
+      const cleanTitle = rawTitle.replace(/\[.*?\]|\(.*?\)/g, '').replace(/\s+/g, ' ').trim();
+
+      const [mbDetail, mbStream, tmdbData] = await Promise.all([
+        movieboxService.getDetail(sid, dPath).catch(() => null),
+        movieboxService.resolveMedia(sid, dPath, isSer ? 1 : 0, isSer ? 1 : 0).catch(() => null),
+        (async () => {
+          try {
+            const mediaEndpoint = isSer ? 'tv' : 'movie';
+            const sr = await axios.get(`https://api.themoviedb.org/3/search/${mediaEndpoint}`, {
+              params: { api_key: TMDB_API_KEY, query: cleanTitle, page: 1 },
+              timeout: 5000
+            });
+            const hit = sr.data?.results?.[0];
+            if (!hit?.id) return null;
+            const dr = await axios.get(`https://api.themoviedb.org/3/${mediaEndpoint}/${hit.id}`, {
+              params: { api_key: TMDB_API_KEY },
+              timeout: 5000
+            });
+            const d = dr.data || {};
+            return {
+              tmdbId: d.id,
+              title: isSer ? d.name : d.title,
+              year: String(isSer ? (d.first_air_date || '') : (d.release_date || '')).slice(0, 4),
+              rating: d.vote_average ? Number(d.vote_average).toFixed(1) : '',
+              status: d.status || '',
+              tmdbSeasonsCount: isSer ? (d.number_of_seasons || 0) : 0,
+              tmdbTotalEpisodes: isSer ? (d.number_of_episodes || 0) : 0,
+              tmdbSeasonsBreakdown: isSer && Array.isArray(d.seasons)
+                ? d.seasons.filter(s => s.season_number > 0).map(s => ({ season: s.season_number, episodes: s.episode_count }))
+                : [],
+              genres: Array.isArray(d.genres) ? d.genres.map(g => g.name).join(', ') : '',
+              originalLanguage: d.original_language || ''
+            };
+          } catch (_) { return null; }
+        })()
+      ]);
+
+      const sub = mbDetail?.subject || mbDetail || {};
+      const mbSeasonsRaw = mbDetail?.resource?.seasons || mbDetail?.seasons || [];
+      const mbSeasons = Array.isArray(mbSeasonsRaw)
+        ? mbSeasonsRaw.map(s => ({ season: s.se || s.seasonNumber || 1, episodes: s.maxEp || s.episodesCount || 0 }))
+        : [];
+      const mbTotalEpisodes = mbSeasons.reduce((sum, s) => sum + (Number(s.episodes) || 0), 0);
+      const dubs = Array.isArray(sub.dubs)
+        ? sub.dubs.map(d => d?.lanName || d?.language || d?.name || '').filter(Boolean)
+        : [];
+      const qualities = Array.isArray(mbStream?.qualities)
+        ? mbStream.qualities.map(q => (q?.resolution ? `${q.resolution}p` : (q?.label || q))).filter(Boolean)
+        : [];
+      const uniqueQualities = [...new Set(qualities)];
+
+      return {
+        success: true,
+        subjectId: sid,
+        detailPath: sub.detailPath || dPath,
+        title: sub.title || rawTitle,
+        type: isSer ? 'series' : 'movie',
+        year: String(sub.releaseDate || '').slice(0, 4) || tmdbData?.year || '',
+        rating: sub.imdbRatingValue || tmdbData?.rating || '',
+        country: sub.countryName || '',
+        genre: sub.genre || tmdbData?.genres || '',
+        audioDubs: dubs.length > 0 ? dubs : [(/\[hindi\]/i.test(rawTitle) ? 'Hindi' : (/\[bangla\]|\[bengali\]/i.test(rawTitle) ? 'Bangla' : 'Original Audio'))],
+        availableQualities: uniqueQualities.length > 0 ? uniqueQualities : ['480p', '720p', '1080p'],
+        movieboxSeasons: mbSeasons,
+        movieboxTotalEpisodes: mbTotalEpisodes,
+        tmdb: tmdbData
+      };
     }
 
     case 'import_from_moviebox': {
@@ -693,23 +838,24 @@ async function chatWithAdminAI({ message, history = [] } = {}) {
   const userText = String(message || '').trim();
   if (!userText) throw new Error('Message is required');
 
+  const persisted = readChatHistory();
+  const baseHistory = (Array.isArray(history) && history.length > 0) ? history : persisted;
+
   const contents = [];
-  if (Array.isArray(history)) {
-    for (const h of history.slice(-10)) {
-      if (!h || !h.text) continue;
-      contents.push({
-        role: h.role === 'model' ? 'model' : 'user',
-        parts: [{ text: String(h.text).slice(0, 2000) }]
-      });
-    }
+  for (const h of baseHistory.slice(-14)) {
+    if (!h || !h.text) continue;
+    contents.push({
+      role: h.role === 'model' ? 'model' : 'user',
+      parts: [{ text: String(h.text).slice(0, 2500) }]
+    });
   }
   contents.push({ role: 'user', parts: [{ text: userText }] });
 
   const actionsExecuted = [];
   let finalReply = '';
 
-  // Allow up to 4 sequential tool-calling turns (e.g. search -> import -> reply)
-  for (let step = 0; step < 4; step++) {
+  // Allow up to 5 sequential tool-calling turns (e.g. search -> inspect details -> reply)
+  for (let step = 0; step < 5; step++) {
     const data = await callGemini(contents);
     const candidate = data?.candidates?.[0];
     const parts = candidate?.content?.parts || [];
@@ -720,10 +866,8 @@ async function chatWithAdminAI({ message, history = [] } = {}) {
       break;
     }
 
-    // Push model's functionCall turn
     contents.push({ role: 'model', parts });
 
-    // Execute every requested tool and collect functionResponses
     const responseParts = [];
     for (const fcPart of fnCalls) {
       const fnName = fcPart.functionCall.name;
@@ -745,11 +889,18 @@ async function chatWithAdminAI({ message, history = [] } = {}) {
     contents.push({ role: 'user', parts: responseParts });
   }
 
+  const replyText = finalReply || 'কাজটি সম্পন্ন হয়েছে।';
+  const nowIso = new Date().toISOString();
+  persisted.push({ role: 'user', text: userText, ts: nowIso });
+  persisted.push({ role: 'model', text: replyText, actions: actionsExecuted, ts: nowIso });
+  writeChatHistory(persisted);
+
   return {
     success: true,
-    reply: finalReply || 'কাজটি সম্পন্ন হয়েছে।',
-    actionsExecuted
+    reply: replyText,
+    actionsExecuted,
+    history: persisted.slice(-50)
   };
 }
 
-module.exports = { chatWithAdminAI };
+module.exports = { chatWithAdminAI, readChatHistory, clearChatHistory };
