@@ -1681,24 +1681,35 @@ app.get('/api/content', async (req, res) => {
       } catch (e) { }
     }
     if (data.liveTv) data.liveTv.forEach(t => t.type = 'liveTv');
-    // Merge live auto-updating Sports channels from Rangdhonu feeds (Tapmad / SonyLIV / FanCode) at top of Live TV
+    // Merge live auto-updating Rangdhonu Sports & IPTV-ORG channels from NON-BLOCKING background cache (0ms latency!)
+    if (!global._fobsBgLiveTvInit) {
+      global._fobsBgLiveTvInit = true;
+      global._fobsBgRangdhonuSports = [];
+      global._fobsBgIptvDynamic = [];
+      const refreshBgLiveTv = () => {
+        liveTvService.getRangdhonuLiveSports().then(arr => {
+          if (Array.isArray(arr) && arr.length > 0) {
+            global._fobsBgRangdhonuSports = arr;
+            _contentApiCache.lite = null;
+          }
+        }).catch(() => {});
+        liveTvService.getDynamicIptvOrgChannels().then(arr => {
+          if (Array.isArray(arr) && arr.length > 0) {
+            global._fobsBgIptvDynamic = arr;
+            _contentApiCache.lite = null;
+          }
+        }).catch(() => {});
+      };
+      setTimeout(refreshBgLiveTv, 1500);
+      setInterval(refreshBgLiveTv, 30 * 60 * 1000);
+    }
     try {
-      const rangdhonuSports = await Promise.race([
-        liveTvService.getRangdhonuLiveSports(),
-        new Promise(r => setTimeout(() => r([]), 2500))
-      ]);
+      const rangdhonuSports = global._fobsBgRangdhonuSports || [];
       if (Array.isArray(rangdhonuSports) && rangdhonuSports.length > 0) {
         const baseLive = Array.isArray(data.liveTv) ? data.liveTv.filter(ch => !String(ch?.id || '').startsWith('rangdhonu-')) : [];
         data.liveTv = [...rangdhonuSports, ...baseLive];
       }
-    } catch (_) {}
-
-    // Merge auto-updating IPTV-ORG channels (BD, India, Sports, Kids, News) — same channels become Server 2 / Server 3!
-    try {
-      const iptvDynamic = await Promise.race([
-        liveTvService.getDynamicIptvOrgChannels(),
-        new Promise(r => setTimeout(() => r([]), 2500))
-      ]);
+      const iptvDynamic = global._fobsBgIptvDynamic || [];
       if (Array.isArray(iptvDynamic) && iptvDynamic.length > 0) {
         const baseLive = Array.isArray(data.liveTv) ? data.liveTv.filter(ch => !String(ch?.id || '').startsWith('iptv-')) : [];
         data.liveTv = liveTvService.mergeLiveTvChannelsWithServers(baseLive, iptvDynamic);
@@ -1843,14 +1854,10 @@ app.get('/api/content', async (req, res) => {
       if (!item || typeof item !== 'object') return item;
       const isSeriesItem = item.type === 'series' || Array.isArray(item.seasons) || Array.isArray(item.episodes);
       if (!isSeriesItem) {
-        const { subtitles, captions, cast, credits, raw, servers, ...rest } = item;
-        if (rest.description && rest.description.length > 180) rest.description = rest.description.slice(0, 180) + '…';
-        if (rest.overview && rest.overview.length > 180) rest.overview = rest.overview.slice(0, 180) + '…';
+        const { subtitles, captions, cast, credits, raw, servers, description, overview, actors, director, trailer, banner, dubs, ...rest } = item;
         return rest;
       }
-      const { episodes, subtitles, captions, cast, credits, raw, servers, qualityDetails, ...rest } = item;
-      if (rest.description && rest.description.length > 180) rest.description = rest.description.slice(0, 180) + '…';
-      if (rest.overview && rest.overview.length > 180) rest.overview = rest.overview.slice(0, 180) + '…';
+      const { episodes, subtitles, captions, cast, credits, raw, servers, qualityDetails, description, overview, actors, director, trailer, banner, dubs, ...rest } = item;
       const liteSeasons = Array.isArray(item.seasons)
         ? item.seasons.map(sea => ({
           seasonNumber: sea?.seasonNumber || sea?.season || 1,

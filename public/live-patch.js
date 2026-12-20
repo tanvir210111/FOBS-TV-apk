@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.31 - Instant-Play Turbo Engine + 0ms Player Open + TMDB Request Autocomplete
+// FOBS TV Live OTA Patch v3.9.32 - Fix Connecting/Auto-Pause Loop + Ultra-Fast Non-Blocking Startup
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.31';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.32';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -1539,7 +1539,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.31';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.32';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -10796,46 +10796,31 @@
 })();
 
 // =============================================================================
-// Instant-Play Turbo Unwrap & Autoplay Enforcer for Existing APKs (v3.9.31 OTA)
-// Ensures <video> gets direct /api/moviebox/stream URL (no double /api/stream?url= wrap)
-// and immediate autoplay + load() on Android WebView!
+// Playback Loader Clean Guard (v3.9.32 OTA)
+// Reverts v3.9.31 src-setter override (which caused Connecting/auto-pause loops)
+// and ensures #videoLoader always hides cleanly as soon as playback progresses!
 // =============================================================================
 (function () {
   'use strict';
-  if (typeof window === 'undefined' || window._fobsInstantPlay3931) return;
-  window._fobsInstantPlay3931 = true;
+  if (typeof window === 'undefined' || window._fobsPlaybackClean3932) return;
+  window._fobsPlaybackClean3932 = true;
 
-  function patchVideoSrcSetter() {
+  function attachCleanLoaderGuard() {
     const vp = document.getElementById('mainVideoPlayer');
-    if (!vp || vp._fobsSrcUnwrap3931) return;
-    const desc = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src');
-    if (!desc || !desc.set || !desc.get) return;
-    vp._fobsSrcUnwrap3931 = true;
-    Object.defineProperty(vp, 'src', {
-      configurable: true,
-      get() { return desc.get.call(this); },
-      set(val) {
-        let next = val;
-        try {
-          if (typeof next === 'string' && next.includes('/api/stream?url=')) {
-            const u = new URL(next, window.location.origin);
-            const inner = u.searchParams.get('url') || '';
-            if (inner && inner.includes('/api/moviebox/stream')) {
-              next = inner.replace(/fobstv\.duckdns\.org/i, 'fobstv.mediascopeit.tech');
-            }
-          }
-        } catch (_) {}
-        this.autoplay = true;
-        this.playsInline = true;
-        this.preload = 'auto';
-        desc.set.call(this, next);
-      }
+    if (!vp || vp._fobsLoaderGuard3932) return;
+    vp._fobsLoaderGuard3932 = true;
+    const hideLoader = () => {
+      const l = document.getElementById('videoLoader');
+      if (l && l.classList.contains('active')) l.classList.remove('active');
+    };
+    vp.addEventListener('playing', hideLoader);
+    vp.addEventListener('timeupdate', () => {
+      if (!vp.paused && vp.currentTime > 0.1) hideLoader();
     });
   }
 
-  patchVideoSrcSetter();
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', patchVideoSrcSetter, { once: true });
-  setTimeout(patchVideoSrcSetter, 500);
-  setTimeout(patchVideoSrcSetter, 1800);
-  console.log('🚀 Live OTA: Instant-Play Turbo Engine v3.9.31 Active');
+  attachCleanLoaderGuard();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', attachCleanLoaderGuard, { once: true });
+  setTimeout(attachCleanLoaderGuard, 600);
+  console.log('✅ Live OTA: Clean Playback & Fast Non-Blocking Load v3.9.32 Active');
 })();
