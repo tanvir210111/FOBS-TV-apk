@@ -6,10 +6,25 @@
  * AI Translate Subtitles (AI BSub), and Check Live Stats.
  */
 
+const fs = require('fs');
+const path = require('path');
 const axios = require('axios');
 const adminService = require('./adminService');
 const movieboxService = require('./movieboxService');
 const dbService = require('./dbService');
+
+function readEnvFallback(varName) {
+  if (process.env[varName]) return String(process.env[varName]).trim();
+  try {
+    const envPath = path.join(__dirname, '..', '.env');
+    if (fs.existsSync(envPath)) {
+      const raw = fs.readFileSync(envPath, 'utf8');
+      const m = raw.match(new RegExp(`^${varName}\\s*=\\s*(.+)$`, 'm'));
+      if (m && m[1]) return m[1].trim().replace(/^['"]|['"]$/g, '');
+    }
+  } catch (_) {}
+  return '';
+}
 
 const SYSTEM_INSTRUCTION = `You are FOBS AI Assistant — the built-in autonomous Admin Assistant inside the FOBS TV Master Control Panel.
 You help the FOBS TV owner manage their entire streaming platform directly using the provided tools.
@@ -300,11 +315,11 @@ async function executeAdminTool(name, args = {}) {
 }
 
 async function callGemini(contents) {
-  const apiKey = String(process.env.GEMINI_API_KEY || '').trim();
+  const apiKey = readEnvFallback('GEMINI_API_KEY');
   if (!apiKey) {
     throw new Error('GEMINI_API_KEY is not configured in server .env');
   }
-  const primaryModel = String(process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
+  const primaryModel = readEnvFallback('GEMINI_MODEL') || 'gemini-3.5-flash-lite';
   const modelsToTry = [...new Set([primaryModel, 'gemini-3.5-flash-lite', 'gemini-flash-latest'])];
 
   let lastErr = null;
