@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.30 - 0ms Instant Player Open + TMDB Request Autocomplete + My Requests History
+// FOBS TV Live OTA Patch v3.9.31 - Instant-Play Turbo Engine + 0ms Player Open + TMDB Request Autocomplete
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.30';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.31';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -1539,7 +1539,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.30';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.31';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -1873,18 +1873,8 @@
       window.renderBatchEpisodesList._fobsPreserve = true;
     }
 
-    // 1e. Prewarm MovieBox stream first chunk on playMedia to speed up playback start
+    // 1e. Disabled duplicate json=1&prewarm=1 fetch on playMedia (it competed with <video> on mobile connections)
     if (typeof window.playMedia === 'function' && !window.playMedia._fobsPrewarmed) {
-      const _prevPlay = window.playMedia;
-      window.playMedia = function (url) {
-        try {
-          if (url && String(url).includes('/api/moviebox/stream') && !String(url).includes('json=1')) {
-            const pwUrl = String(url) + (String(url).includes('?') ? '&' : '?') + 'json=1&prewarm=1';
-            fetch(pwUrl, { cache: 'no-store' }).catch(() => {});
-          }
-        } catch (_) {}
-        return _prevPlay.apply(this, arguments);
-      };
       window.playMedia._fobsPrewarmed = true;
     }
 
@@ -9421,9 +9411,10 @@
         const isSeries = media && (media.type === 'series' || Array.isArray(media.seasons) || String(media.id || '').startsWith('mb-s-'));
         const needsHydrate = isSeries && (media._isLite || !(Array.isArray(media.episodes) && media.episodes.length > 0));
         if (needsHydrate) {
-          // Open #playerOverlay IMMEDIATELY (0ms!) so user gets instant visual response while episodes hydrate in background
+          // Open #playerOverlay IMMEDIATELY (0ms!) + pre-warm Ep 1 stream in parallel while episodes hydrate
           const reqToken = `${media.id || ''}_${Date.now()}`;
           window._fobsInstantOpenToken = reqToken;
+          window._fobsVideoStartingUntil = Date.now() + 3500;
           try {
             const overlay = document.getElementById('playerOverlay');
             if (overlay) {
@@ -9435,14 +9426,26 @@
             if (titleEl && media.title) titleEl.textContent = media.title;
             const vp = document.getElementById('mainVideoPlayer');
             const posterImg = media.backdrop || media.cover || media.poster || '';
-            if (vp && posterImg) vp.setAttribute('poster', posterImg);
+            if (vp) {
+              if (posterImg) vp.setAttribute('poster', posterImg);
+              vp.autoplay = true;
+              vp.playsInline = true;
+              vp.preload = 'auto';
+              // Warm MovieBox Ep 1 direct Range bytes=0-1 so VPS stream cache is hot in 10ms
+              const subId = media.subjectId || String(media.id || '').replace(/^mb-s-/, '');
+              if (subId && /^\d+$/.test(subId)) {
+                const dp = media.detailPath ? `&path=${encodeURIComponent(media.detailPath)}` : '';
+                const warmUrl = `${getApiBaseSafe()}/api/moviebox/stream?id=${encodeURIComponent(subId)}${dp}&se=1&ep=1`;
+                fetch(warmUrl, { headers: { Range: 'bytes=0-1' }, cache: 'no-store' }).catch(() => {});
+              }
+            }
             const loader = document.getElementById('videoLoader');
             if (loader) loader.classList.add('active');
           } catch (_) {}
 
           Promise.race([
             hydrateLiteSeriesIfNeeded(media),
-            new Promise(r => setTimeout(() => r(media), 3800))
+            new Promise(r => setTimeout(() => r(media), 3500))
           ]).then(() => {
             if (window._fobsInstantOpenToken !== reqToken) return;
             const ov = document.getElementById('playerOverlay');
@@ -9451,6 +9454,16 @@
           });
           return;
         }
+        // For Movies & already-hydrated Series: mark high-priority video start window & ensure autoplay
+        window._fobsVideoStartingUntil = Date.now() + 3500;
+        try {
+          const vp = document.getElementById('mainVideoPlayer');
+          if (vp) {
+            vp.autoplay = true;
+            vp.playsInline = true;
+            vp.preload = 'auto';
+          }
+        } catch (_) {}
         return origOpen.apply(this, args);
       };
       wrappedOpen._fobsLiteSeriesWrapped = true;
@@ -10780,4 +10793,49 @@
   setTimeout(hookRequestModal3929, 3000);
   window.loadMyRequestsHistory = loadMyRequestsHistory;
   console.log('🎬 Live OTA: TMDB Request Autocomplete + My Requests History & Status v3.9.29 Active');
+})();
+
+// =============================================================================
+// Instant-Play Turbo Unwrap & Autoplay Enforcer for Existing APKs (v3.9.31 OTA)
+// Ensures <video> gets direct /api/moviebox/stream URL (no double /api/stream?url= wrap)
+// and immediate autoplay + load() on Android WebView!
+// =============================================================================
+(function () {
+  'use strict';
+  if (typeof window === 'undefined' || window._fobsInstantPlay3931) return;
+  window._fobsInstantPlay3931 = true;
+
+  function patchVideoSrcSetter() {
+    const vp = document.getElementById('mainVideoPlayer');
+    if (!vp || vp._fobsSrcUnwrap3931) return;
+    const desc = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src');
+    if (!desc || !desc.set || !desc.get) return;
+    vp._fobsSrcUnwrap3931 = true;
+    Object.defineProperty(vp, 'src', {
+      configurable: true,
+      get() { return desc.get.call(this); },
+      set(val) {
+        let next = val;
+        try {
+          if (typeof next === 'string' && next.includes('/api/stream?url=')) {
+            const u = new URL(next, window.location.origin);
+            const inner = u.searchParams.get('url') || '';
+            if (inner && inner.includes('/api/moviebox/stream')) {
+              next = inner.replace(/fobstv\.duckdns\.org/i, 'fobstv.mediascopeit.tech');
+            }
+          }
+        } catch (_) {}
+        this.autoplay = true;
+        this.playsInline = true;
+        this.preload = 'auto';
+        desc.set.call(this, next);
+      }
+    });
+  }
+
+  patchVideoSrcSetter();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', patchVideoSrcSetter, { once: true });
+  setTimeout(patchVideoSrcSetter, 500);
+  setTimeout(patchVideoSrcSetter, 1800);
+  console.log('🚀 Live OTA: Instant-Play Turbo Engine v3.9.31 Active');
 })();

@@ -7300,13 +7300,16 @@ async function playStreamUrl(url, audioIndex = null, seekTime = null) {
       playableUrl.includes('sunburst') || 
       playableUrl.includes('stormshade')
     ) {
-      const proxyUrl = playableUrl.includes('/api/stream') 
+      const proxyUrl = (playableUrl.includes('/api/stream') || playableUrl.includes('/api/moviebox/stream'))
         ? (playableUrl.startsWith('http') ? playableUrl : `${API_BASE_URL}${playableUrl}`)
         : `${API_BASE_URL}/api/stream?url=${encodeURIComponent(playableUrl.startsWith('http') ? playableUrl : `${API_BASE_URL}${playableUrl}`)}`;
       console.log('Playing MovieBox stream via server proxy:', proxyUrl);
+      videoPlayer.autoplay = true;
+      videoPlayer.playsInline = true;
       videoPlayer.preload = 'auto';
       if (videoPlayer.src !== proxyUrl) {
         videoPlayer.src = proxyUrl;
+        try { videoPlayer.load(); } catch (_) {}
       }
 
       let streamReadyFired = false;
