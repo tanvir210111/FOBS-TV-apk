@@ -4158,13 +4158,98 @@
       gap: 10px;
     }
     .fobs-ai-msg {
-      max-width: 88%;
-      padding: 9px 12px;
-      border-radius: 12px;
+      max-width: 90%;
+      padding: 11px 14px;
+      border-radius: 14px;
       font-size: 13px;
-      line-height: 1.5;
-      white-space: pre-wrap;
+      line-height: 1.55;
       word-break: break-word;
+    }
+    .fobs-ai-text {
+      white-space: normal;
+      line-height: 1.6;
+    }
+    .fobs-ai-cards-row {
+      display: flex;
+      gap: 10px;
+      overflow-x: auto;
+      padding: 4px 0 10px;
+      margin-bottom: 8px;
+      scrollbar-width: thin;
+      align-items: flex-start;
+    }
+    .fobs-ai-mcard {
+      flex: 0 0 116px;
+      width: 116px;
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 11px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+    }
+    .fobs-ai-mcard-poster {
+      position: relative;
+      width: 116px;
+      height: 164px;
+      background: #1e293b;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .fobs-ai-mcard-poster img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .fobs-ai-mcard-audio {
+      position: absolute;
+      top: 5px;
+      left: 5px;
+      font-size: 9.5px;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 5px;
+      line-height: 1.2;
+    }
+    .fobs-ai-mcard-rating {
+      position: absolute;
+      top: 5px;
+      right: 5px;
+      font-size: 9.5px;
+      font-weight: 800;
+      padding: 2px 5px;
+      border-radius: 5px;
+      background: rgba(2, 6, 23, 0.85);
+      color: #fbbf24;
+      line-height: 1.2;
+    }
+    .fobs-ai-mcard-info {
+      padding: 7px 8px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .fobs-ai-mcard-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #f8fafc;
+      line-height: 1.3;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .fobs-ai-mcard-meta {
+      font-size: 10px;
+      color: #94a3b8;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    @media (max-width: 768px) {
+      .fobs-ai-msg { max-width: 96%; padding: 10px 12px; }
     }
     .fobs-ai-msg.user {
       align-self: flex-end;
@@ -4265,7 +4350,7 @@
   </div>
 
   <!-- SCRIPTS -->
-  <script src="/admin/admin.js?v=5.2.2"></script>
+  <script src="/admin/admin.js?v=5.2.3"></script>
 </body>
 
 </html>
