@@ -6089,6 +6089,17 @@ app.post('/api/admin/subtitles/ai-bsub', adminService.authenticate, async (req, 
   }
 });
 
+// 1-Click Batch AI BSub Translation for ALL uploaded ZIP episodes at once
+app.post('/api/admin/subtitles/ai-bsub-all', adminService.authenticate, async (req, res) => {
+  try {
+    const result = await adminService.translateAllUploadedSubsToAiBsub(req.body || {});
+    _contentApiCache = { payload: null, etag: null, timestamp: 0 };
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
 app.delete('/api/admin/subtitles/:itemId/:subId', adminService.authenticate, (req, res) => {
   try {
     const result = adminService.deleteCustomSubtitle(req.params.itemId, req.params.subId);

@@ -6467,6 +6467,7 @@ class AdminService {
    */
   async translateSubtitleToAiBsub({ itemId, subjectId = '', subId = '', url = '', season = 0, episode = 0, label = '' } = {}) {
     if (!itemId) throw new Error('itemId is required');
+    const subtitleService = require('./subtitleService');
     const se = parseInt(season, 10) || 0;
     const ep = parseInt(episode, 10) || 0;
     let rawText = '';
@@ -6544,6 +6545,69 @@ class AdminService {
       subtitle: savedEntry,
       cuesTranslated: translatedCues.length,
       message: `🤖 AI BSub তৈরি ও Cloud-এ সেভ হয়েছে (${translatedCues.length} লাইন) — এখন সব ইউজার দেখতে পাবে!`
+    };
+  }
+
+  /**
+   * 1-Click Batch AI BSub Translator:
+   * Translates ALL uploaded / SubSource episodes for an item (e.g. a 30-episode ZIP!) into Bangla (AI BSub)
+   * and saves every translated episode permanently to disk + MongoDB Cloud!
+   */
+  async translateAllUploadedSubsToAiBsub({ itemId, subjectId = '', season = 0, label = 'Bangla (AI BSub)' } = {}) {
+    if (!itemId) throw new Error('itemId is required');
+    const key = String(itemId);
+    const map = this._readCustomSubtitlesMap();
+    const list = Array.isArray(map[key]) ? map[key] : [];
+    const targetSeason = parseInt(season, 10) || 0;
+
+    // Pick non-AI-BSub uploaded tracks (skip already translated AI BSub tracks so re-clicking never duplicates)
+    const candidates = list.filter(s => {
+      if (!s || !s.url) return false;
+      if (/ai bsub/i.test(String(s.label || ''))) return false;
+      if (targetSeason > 0 && s.season && Number(s.season) !== targetSeason) return false;
+      return true;
+    });
+
+    if (candidates.length === 0) {
+      throw new Error('No untranslated uploaded subtitles found for this media.');
+    }
+
+    // Deduplicate by season+episode so each episode is translated once
+    const bySeEp = new Map();
+    for (const c of candidates) {
+      const k = `${Number(c.season) || 0}_${Number(c.episode) || 0}`;
+      if (!bySeEp.has(k)) bySeEp.set(k, c);
+    }
+    const queue = Array.from(bySeEp.values()).sort((a, b) => (Number(a.season) - Number(b.season)) || (Number(a.episode) - Number(b.episode)));
+
+    let translatedCount = 0;
+    let failedCount = 0;
+    const CONCURRENCY = 3;
+    for (let i = 0; i < queue.length; i += CONCURRENCY) {
+      const batch = queue.slice(i, i + CONCURRENCY);
+      const resArr = await Promise.allSettled(batch.map(sub =>
+        this.translateSubtitleToAiBsub({
+          itemId: key,
+          subjectId: subjectId || sub.subjectId || '',
+          subId: sub.id,
+          url: sub.url,
+          season: sub.season || 0,
+          episode: sub.episode || 0,
+          label: label || 'Bangla (AI BSub)'
+        })
+      ));
+      for (const r of resArr) {
+        if (r.status === 'fulfilled' && r.value?.success) translatedCount++;
+        else failedCount++;
+      }
+    }
+
+    return {
+      success: translatedCount > 0,
+      translatedCount,
+      failedCount,
+      total: queue.length,
+      message: `🎉 মোট ${translatedCount}/${queue.length}টি এপিসোডের AI BSub তৈরি ও Cloud-এ সেভ হয়েছে — এখন সব ইউজার দেখতে পাবে!`
     };
   }
 

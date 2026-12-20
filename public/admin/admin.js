@@ -8038,7 +8038,12 @@ async function loadCustomSubtitlesList(itemId, subjectId = '', title = '', type 
     const customSubs = data.customSubs || [];
     const autoSubs = data.autoSubs || [];
 
-    let html = '<div style="font-size:11.5px; font-weight:700; color:#4ade80; margin:4px 0;">Uploaded / SubSource Subtitles (' + customSubs.length + ')</div>';
+    let html = `
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin:4px 0 6px;">
+        <div style="font-size:11.5px; font-weight:700; color:#4ade80;">Uploaded / SubSource Subtitles (${customSubs.length})</div>
+        ${customSubs.length > 0 ? `<button type="button" class="btn-secondary" style="padding:3px 9px; font-size:10.5px; background:linear-gradient(90deg, rgba(168,85,247,0.35), rgba(56,189,248,0.28)); border:1px solid rgba(168,85,247,0.55); color:#f5f3ff; font-weight:700;" onclick="triggerAiBsubAllUploaded(this, '${escapeHtml(itemId)}', '${escapeHtml(sId)}', ${se})" title="Translate ALL uploaded episodes in this series/season to Bangla (AI BSub) & Cloud Save">🤖 AI BSub ALL Episodes</button>` : ''}
+      </div>
+    `;
     if (customSubs.length === 0) {
       html += '<div style="font-size:11px; color:#64748b; margin-bottom:8px;">No manual/SubSource subtitles uploaded yet.</div>';
     } else {
@@ -8136,6 +8141,39 @@ async function triggerAiBsubTranslate(btn, itemId, subjectId, subId, url, season
   }
 }
 window.triggerAiBsubTranslate = triggerAiBsubTranslate;
+
+async function triggerAiBsubAllUploaded(btn, itemId, subjectId, season) {
+  const origHtml = btn ? btn.innerHTML : '';
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Translating All...';
+  }
+  try {
+    showToast('🤖 সব আপলোড করা এপিসোড একসাথে AI BSub অনুবাদ চলছে... একটু অপেক্ষা করুন।', 'info', 6000);
+    const res = await authFetch(`${API_BASE}/api/admin/subtitles/ai-bsub-all`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        itemId,
+        subjectId,
+        season: parseInt(season, 10) || 0,
+        label: 'Bangla (AI BSub)'
+      })
+    });
+    const data = await res.json();
+    if (!data || !data.success) throw new Error(data?.error || 'Batch AI BSub failed');
+    showToast(data.message || `🎉 ${data.translatedCount}টি এপিসোডের AI BSub Cloud-এ সেভ হয়েছে!`, 'success', 6000);
+    await loadCustomSubtitlesList(itemId, subjectId);
+  } catch (err) {
+    showToast('AI BSub All error: ' + err.message, 'error');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = origHtml || '🤖 AI BSub ALL Episodes';
+    }
+  }
+}
+window.triggerAiBsubAllUploaded = triggerAiBsubAllUploaded;
 
 async function deleteCustomSub(itemId, subId) {
   await authFetch(`${API_BASE}/api/admin/subtitles/${encodeURIComponent(itemId)}/${encodeURIComponent(subId)}`, { method: 'DELETE' });
