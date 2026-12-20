@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.32 - Fix Connecting/Auto-Pause Loop + Ultra-Fast Non-Blocking Startup
+// FOBS TV Live OTA Patch v3.9.33 - Complete Zero-Blink Scroll & WebView GPU Stabilizer + Clean Playback
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.32';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.33';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -1539,7 +1539,7 @@
 })();
 
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.32';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.33';
   try {
     if (!document.getElementById('fobsHideDonationStyle')) {
       const ds = document.createElement('style');
@@ -10823,4 +10823,112 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', attachCleanLoaderGuard, { once: true });
   setTimeout(attachCleanLoaderGuard, 600);
   console.log('✅ Live OTA: Clean Playback & Fast Non-Blocking Load v3.9.32 Active');
+})();
+
+// =============================================================================
+// Complete Zero-Blink Scroll & Android WebView GPU Stabilizer (v3.9.33 OTA)
+// Eliminates ALL scroll flashes/blinks on Mobile, PC & TV:
+// 1. Disables WebView-blinking backdrop-filter & content-visibility:auto globally
+// 2. Disables card/image fade/transform animations that flicker during fast scroll
+// 3. Stabilizes fixed header, bottom nav & scroll containers on clean GPU layers
+// 4. Blocks background home/catalog re-renders while user is actively scrolling
+// =============================================================================
+(function () {
+  'use strict';
+  if (typeof window === 'undefined' || window._fobsZeroBlink3933) return;
+  window._fobsZeroBlink3933 = true;
+
+  function injectZeroBlinkCss() {
+    if (document.getElementById('fobsZeroBlinkCss3933')) return;
+    const st = document.createElement('style');
+    st.id = 'fobsZeroBlinkCss3933';
+    st.textContent = `
+      /* 1. Kill WebView GPU tile-drop triggers (backdrop-filter & content-visibility:auto) */
+      *, *::before, *::after {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        content-visibility: visible !important;
+      }
+      /* 2. Solid dark surfaces for fixed bars so they never flash without blur */
+      header, .top-bar, .app-header, .bottom-nav, .mobile-bottom-nav, .nav-bar, .mb-bottom-nav {
+        background-color: #0b1120 !important;
+        -webkit-backface-visibility: hidden !important;
+        backface-visibility: hidden !important;
+        transform: translateZ(0) !important;
+      }
+      /* 3. Zero flicker on cards, posters, rows & images while scrolling */
+      .media-card, .movie-card, .series-card, .card, .poster-card, .horizontal-scroll,
+      .category-row, .section-row, .movies-grid, .series-grid, .livetv-grid,
+      .media-card img, .movie-card img, .series-card img, .card img, .poster-card img {
+        animation: none !important;
+        transition: none !important;
+        will-change: auto !important;
+        opacity: 1 !important;
+        -webkit-backface-visibility: hidden !important;
+        backface-visibility: hidden !important;
+      }
+      /* 4. Stable dark background on html/body/views so fast scroll never exposes white/blank frames */
+      html, body, #app, main, .view-section, .page-view, #homeView, #moviesView, #seriesView, #livetvView, #meView {
+        background-color: #070b14 !important;
+        overscroll-behavior-y: none !important;
+        -webkit-tap-highlight-color: transparent !important;
+      }
+      /* 5. Isolate Adsterra banner slots so iframe paint never flashes the viewport */
+      .fobs-ad-banner-slot {
+        contain: strict !important;
+        min-height: 54px !important;
+        height: 54px !important;
+        overflow: hidden !important;
+        transform: translateZ(0) !important;
+        -webkit-backface-visibility: hidden !important;
+        backface-visibility: hidden !important;
+      }
+    `;
+    (document.head || document.documentElement).appendChild(st);
+  }
+
+  // Track active scrolling so background DOM refreshes NEVER interrupt or flash mid-scroll
+  let _scrollIdleTimer = null;
+  let _pendingHomeRender = false;
+  window._fobsUserScrolling = false;
+
+  const markScrolling = () => {
+    window._fobsUserScrolling = true;
+    if (_scrollIdleTimer) clearTimeout(_scrollIdleTimer);
+    _scrollIdleTimer = setTimeout(() => {
+      window._fobsUserScrolling = false;
+      if (_pendingHomeRender && typeof window._fobsOrigRenderHome3933 === 'function') {
+        _pendingHomeRender = false;
+        try { window._fobsOrigRenderHome3933(); } catch (_) {}
+      }
+    }, 650);
+  };
+
+  window.addEventListener('scroll', markScrolling, { passive: true, capture: true });
+  window.addEventListener('touchmove', markScrolling, { passive: true });
+
+  function guardRendersDuringScroll() {
+    if (typeof window.renderHomeFeeds === 'function' && !window.renderHomeFeeds._fobsScrollGuard3933) {
+      const orig = window.renderHomeFeeds;
+      window._fobsOrigRenderHome3933 = orig;
+      const wrapped = function () {
+        if (window._fobsUserScrolling) {
+          _pendingHomeRender = true;
+          return;
+        }
+        return orig.apply(this, arguments);
+      };
+      wrapped._fobsScrollGuard3933 = true;
+      window.renderHomeFeeds = wrapped;
+    }
+  }
+
+  injectZeroBlinkCss();
+  guardRendersDuringScroll();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => { injectZeroBlinkCss(); guardRendersDuringScroll(); }, { once: true });
+  }
+  setTimeout(guardRendersDuringScroll, 600);
+  setTimeout(guardRendersDuringScroll, 2000);
+  console.log('🛡️ Live OTA: Complete Zero-Blink Scroll & GPU Stabilizer v3.9.33 Active');
 })();
