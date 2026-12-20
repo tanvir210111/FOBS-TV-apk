@@ -10025,6 +10025,89 @@ window.searchOfficialMovieBox = searchOfficialMovieBox;
 window.loadOfficialMovieBoxBrowser = loadOfficialMovieBoxBrowser;
 window.openOfficialMbItemImport = openOfficialMbItemImport;
 
+// =========================================================================
+// FOBS AI ASSISTANT FLOATING CHATBOT (GEMINI FUNCTION CALLING)
+// =========================================================================
+let _fobsAiHistory = [];
+let _fobsAiBusy = false;
+
+function toggleFobsAiChat() {
+  const drawer = document.getElementById('fobs-ai-drawer');
+  if (!drawer) return;
+  drawer.classList.toggle('open');
+  if (drawer.classList.contains('open')) {
+    setTimeout(() => document.getElementById('fobs-ai-input')?.focus(), 80);
+  }
+}
+
+function clearFobsAiChat() {
+  _fobsAiHistory = [];
+  const box = document.getElementById('fobs-ai-messages');
+  if (box) {
+    box.innerHTML = `<div class="fobs-ai-msg model">চ্যাট ক্লিয়ার করা হয়েছে! বলুন কী করতে হবে?</div>`;
+  }
+}
+
+function sendFobsAiQuick(text) {
+  const inp = document.getElementById('fobs-ai-input');
+  if (inp) inp.value = text;
+  sendFobsAiMessage();
+}
+
+async function sendFobsAiMessage() {
+  if (_fobsAiBusy) return;
+  const inp = document.getElementById('fobs-ai-input');
+  const box = document.getElementById('fobs-ai-messages');
+  const btn = document.getElementById('fobs-ai-send-btn');
+  const text = (inp?.value || '').trim();
+  if (!text || !box) return;
+
+  _fobsAiBusy = true;
+  if (inp) inp.value = '';
+  if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>'; }
+
+  const userDiv = document.createElement('div');
+  userDiv.className = 'fobs-ai-msg user';
+  userDiv.textContent = text;
+  box.appendChild(userDiv);
+
+  const thinkingDiv = document.createElement('div');
+  thinkingDiv.className = 'fobs-ai-msg model';
+  thinkingDiv.innerHTML = '<i class="fa-solid fa-spinner fa-spin" style="color:#38bdf8;"></i> কাজ করছি...';
+  box.appendChild(thinkingDiv);
+  box.scrollTop = box.scrollHeight;
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/ai-chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: text, history: _fobsAiHistory })
+    });
+    const data = await res.json();
+    if (!data || !data.success) throw new Error(data?.error || 'AI request failed');
+
+    const actions = Array.isArray(data.actionsExecuted) ? data.actionsExecuted : [];
+    const pillsHtml = actions.length > 0
+      ? `<div class="fobs-ai-actions-strip">${actions.map(a => `<span class="fobs-ai-action-pill">⚡ ${escapeHtml(a.tool)}</span>`).join('')}</div>`
+      : '';
+
+    thinkingDiv.innerHTML = pillsHtml + escapeHtml(data.reply || 'সম্পন্ন হয়েছে।').replace(/\n/g, '<br>');
+    _fobsAiHistory.push({ role: 'user', text }, { role: 'model', text: data.reply || '' });
+    if (_fobsAiHistory.length > 16) _fobsAiHistory = _fobsAiHistory.slice(-16);
+  } catch (err) {
+    thinkingDiv.innerHTML = `<span style="color:#f87171;">⚠️ Error: ${escapeHtml(err.message)}</span>`;
+  } finally {
+    _fobsAiBusy = false;
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i>'; }
+    box.scrollTop = box.scrollHeight;
+  }
+}
+
+window.toggleFobsAiChat = toggleFobsAiChat;
+window.clearFobsAiChat = clearFobsAiChat;
+window.sendFobsAiQuick = sendFobsAiQuick;
+window.sendFobsAiMessage = sendFobsAiMessage;
+
 
 
 

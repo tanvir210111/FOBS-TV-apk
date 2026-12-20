@@ -6100,6 +6100,21 @@ app.post('/api/admin/subtitles/ai-bsub-all', adminService.authenticate, async (r
   }
 });
 
+// Admin Panel Built-in FOBS AI Assistant (Gemini Function Calling)
+app.post('/api/admin/ai-chat', adminService.authenticate, async (req, res) => {
+  try {
+    const aiAssistant = require('./services/aiAssistantService');
+    const { message, history } = req.body || {};
+    const result = await aiAssistant.chatWithAdminAI({ message, history });
+    if (Array.isArray(result.actionsExecuted) && result.actionsExecuted.length > 0) {
+      _contentApiCache = { payload: null, etag: null, timestamp: 0 };
+    }
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 app.delete('/api/admin/subtitles/:itemId/:subId', adminService.authenticate, (req, res) => {
   try {
     const result = adminService.deleteCustomSubtitle(req.params.itemId, req.params.subId);
