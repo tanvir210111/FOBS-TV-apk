@@ -163,7 +163,8 @@ async function executeAdminTool(name, args = {}) {
   switch (name) {
     case 'get_dashboard_stats': {
       const c = adminService.readContent();
-      const reqs = typeof adminService.getRequests === 'function' ? (adminService.getRequests() || []) : [];
+      const rawReqs = typeof adminService.getRequests === 'function' ? adminService.getRequests() : [];
+      const reqs = Array.isArray(rawReqs) ? rawReqs : (Array.isArray(rawReqs?.requests) ? rawReqs.requests : []);
       const pendingReqs = reqs.filter(r => String(r?.status || 'Pending').toLowerCase() === 'pending').length;
       const adsStats = typeof dbService.getAdsPopupStats === 'function'
         ? await dbService.getAdsPopupStats().catch(() => null)
@@ -172,6 +173,7 @@ async function executeAdminTool(name, args = {}) {
         ? await dbService.getSurpriseClickStats().catch(() => null)
         : null;
       return {
+        success: true,
         movies: (c.movies || []).length,
         series: (c.series || []).length,
         upcoming: (c.upcoming || []).length,
@@ -253,7 +255,8 @@ async function executeAdminTool(name, args = {}) {
 
     case 'get_pending_requests': {
       const limit = Math.min(30, parseInt(args.limit, 10) || 15);
-      const list = typeof adminService.getRequests === 'function' ? (adminService.getRequests() || []) : [];
+      const rawReqs = typeof adminService.getRequests === 'function' ? adminService.getRequests() : [];
+      const list = Array.isArray(rawReqs) ? rawReqs : (Array.isArray(rawReqs?.requests) ? rawReqs.requests : []);
       const pending = list
         .filter(r => String(r?.status || 'Pending').toLowerCase() === 'pending')
         .slice(0, limit)
