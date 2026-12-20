@@ -3310,6 +3310,13 @@ let _presenceEventSource = null;
 
 function initPresenceStream() {
   if (_presenceEventSource) return;
+  if (document.readyState !== 'complete') {
+    if (!window._fobsPresenceDeferred) {
+      window._fobsPresenceDeferred = true;
+      window.addEventListener('load', () => setTimeout(initPresenceStream, 400), { once: true });
+    }
+    return;
+  }
   try {
     const token = authToken || sessionStorage.getItem('fobs_admin_jwt') || localStorage.getItem('fobs_admin_jwt') || '';
     const es = new EventSource(`${API_BASE}/api/admin/live-presence-stream?token=${encodeURIComponent(token)}`);
