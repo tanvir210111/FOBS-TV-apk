@@ -10043,6 +10043,62 @@ window.openOfficialMbItemImport = openOfficialMbItemImport;
 let _fobsAiHistory = [];
 let _fobsAiBusy = false;
 let _fobsAiHistoryLoaded = false;
+let _fobsAiPendingAttachments = [];
+
+function renderFobsAiAttachBars() {
+  const bars = [
+    document.getElementById('fobs-ai-attach-bar'),
+    document.getElementById('fobs-ai-page-attach-bar')
+  ].filter(Boolean);
+  bars.forEach(bar => {
+    if (_fobsAiPendingAttachments.length === 0) {
+      bar.style.display = 'none';
+      bar.innerHTML = '';
+      return;
+    }
+    bar.style.display = 'flex';
+    bar.innerHTML = _fobsAiPendingAttachments.map((a, idx) => `
+      <div style="display:flex; align-items:center; gap:6px; padding:4px 8px; border-radius:8px; background:rgba(30,41,59,0.95); border:1px solid rgba(56,189,248,0.35); font-size:11.5px; color:#e2e8f0;">
+        ${a.isImage ? `<img src="${a.dataBase64}" style="width:24px;height:24px;border-radius:4px;object-fit:cover;">` : `<i class="fa-solid fa-file-lines" style="color:#38bdf8;"></i>`}
+        <span style="max-width:140px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(a.name)}</span>
+        <button type="button" onclick="removeFobsAiAttachment(${idx})" style="background:none;border:none;color:#f87171;cursor:pointer;font-size:12px;padding:0 2px;">✕</button>
+      </div>
+    `).join('');
+  });
+}
+
+function removeFobsAiAttachment(idx) {
+  _fobsAiPendingAttachments.splice(idx, 1);
+  renderFobsAiAttachBars();
+}
+
+async function handleFobsAiFilesSelected(inputEl) {
+  const files = Array.from(inputEl?.files || []);
+  if (files.length === 0) return;
+  for (const f of files.slice(0, 4)) {
+    if (f.size > 20 * 1024 * 1024) {
+      showToast(`File too large (>20MB): ${f.name}`, 'warning');
+      continue;
+    }
+    const dataBase64 = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('File read failed'));
+      reader.readAsDataURL(f);
+    }).catch(() => '');
+    if (!dataBase64) continue;
+    _fobsAiPendingAttachments.push({
+      name: f.name,
+      mimeType: f.type || 'application/octet-stream',
+      size: f.size,
+      isImage: /^image\//i.test(f.type || '') || /\.(png|jpe?g|webp|gif)$/i.test(f.name),
+      dataBase64
+    });
+  }
+  if (_fobsAiPendingAttachments.length > 4) _fobsAiPendingAttachments = _fobsAiPendingAttachments.slice(-4);
+  if (inputEl) inputEl.value = '';
+  renderFobsAiAttachBars();
+}
 
 function formatAiMarkdown(raw) {
   let html = escapeHtml(String(raw || ''));
@@ -10092,8 +10148,11 @@ function renderFobsAiMessagesToAllContainers() {
           ? `<div class="fobs-ai-actions-strip">${actions.map(a => `<span class="fobs-ai-action-pill">⚡ ${escapeHtml(a.tool)}</span>`).join('')}</div>`
           : '';
         const cardsHtml = cls === 'model' ? renderAiMediaCardsHtml(m.mediaCards) : '';
+        const attPills = (cls === 'user' && Array.isArray(m.attachments) && m.attachments.length > 0)
+          ? `<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:5px;">${m.attachments.map(a => `<span style="font-size:10.5px;padding:2px 7px;border-radius:6px;background:rgba(15,23,42,0.45);border:1px solid rgba(255,255,255,0.2);">${a.isImage ? '🖼️' : '📎'} ${escapeHtml(a.name)}</span>`).join('')}</div>`
+          : '';
         const bodyHtml = cls === 'model' ? formatAiMarkdown(m.text || '') : escapeHtml(m.text || '').replace(/\n/g, '<br>');
-        return `<div class="fobs-ai-msg ${cls}">${pills}${cardsHtml}<div class="fobs-ai-text">${bodyHtml}</div></div>`;
+        return `<div class="fobs-ai-msg ${cls}">${pills}${attPills}${cardsHtml}<div class="fobs-ai-text">${bodyHtml}</div></div>`;
       }).join('');
 
   containers.forEach(box => {
@@ -10149,14 +10208,21 @@ async function sendFobsAiMessage(isPage = false) {
   const inp = document.getElementById(isPage ? 'fobs-ai-page-input' : 'fobs-ai-input');
   const btn = document.getElementById(isPage ? 'fobs-ai-page-send-btn' : 'fobs-ai-send-btn');
   const text = (inp?.value || '').trim();
-  if (!text) return;
+  const attachmentsToSend = _fobsAiPendingAttachments.slice();
+  if (!text && attachmentsToSend.length === 0) return;
 
   _fobsAiBusy = true;
   if (inp) inp.value = '';
+  _fobsAiPendingAttachments = [];
+  renderFobsAiAttachBars();
   if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>'; }
 
   const prevHistory = _fobsAiHistory.slice();
-  _fobsAiHistory.push({ role: 'user', text });
+  _fobsAiHistory.push({
+    role: 'user',
+    text: text || `📎 ${attachmentsToSend.map(a => a.name).join(', ')}`,
+    attachments: attachmentsToSend.map(a => ({ name: a.name, isImage: a.isImage }))
+  });
   renderFobsAiMessagesToAllContainers();
 
   const containers = [
@@ -10175,7 +10241,11 @@ async function sendFobsAiMessage(isPage = false) {
     const res = await authFetch(`${API_BASE}/api/admin/ai-chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: text, history: prevHistory })
+      body: JSON.stringify({
+        message: text,
+        history: prevHistory,
+        attachments: attachmentsToSend.map(a => ({ name: a.name, mimeType: a.mimeType, dataBase64: a.dataBase64 }))
+      })
     });
     const data = await res.json();
     if (!data || !data.success) throw new Error(data?.error || 'AI request failed');
@@ -10204,6 +10274,8 @@ window.toggleFobsAiChat = toggleFobsAiChat;
 window.clearFobsAiChat = clearFobsAiChat;
 window.sendFobsAiQuick = sendFobsAiQuick;
 window.sendFobsAiMessage = sendFobsAiMessage;
+window.handleFobsAiFilesSelected = handleFobsAiFilesSelected;
+window.removeFobsAiAttachment = removeFobsAiAttachment;
 
 
 

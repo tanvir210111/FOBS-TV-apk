@@ -27,7 +27,45 @@ function readEnvFallback(varName) {
 }
 
 const CHAT_HISTORY_FILE = path.join(__dirname, '..', 'data', 'ai_chat_history.local.json');
+const AI_UPLOADS_DIR = path.join(__dirname, '..', 'data', 'ai_uploads');
 const TMDB_API_KEY = '6e766190399843a3e1d85b68eaa3de69';
+
+function saveAiUploadTemp(name, mimeType, base64Data) {
+  try {
+    if (!fs.existsSync(AI_UPLOADS_DIR)) fs.mkdirSync(AI_UPLOADS_DIR, { recursive: true });
+    const safeExt = path.extname(String(name || '')).replace(/[^a-zA-Z0-9.]/g, '').slice(0, 10) || '.bin';
+    const uploadId = `aiup_${Date.now()}_${Math.random().toString(36).slice(2, 7)}${safeExt}`;
+    const fullPath = path.join(AI_UPLOADS_DIR, uploadId);
+    const cleanB64 = String(base64Data || '').replace(/^data:[^;]+;base64,/, '');
+    const buf = Buffer.from(cleanB64, 'base64');
+    fs.writeFileSync(fullPath, buf);
+    return { uploadId, fullPath, size: buf.length, name: String(name || uploadId), mimeType: String(mimeType || '') };
+  } catch (e) {
+    return null;
+  }
+}
+
+function shiftSrtOrVttTimestamps(rawText, offsetSeconds) {
+  const delta = parseFloat(offsetSeconds) || 0;
+  if (!delta) return String(rawText || '');
+  const fmt = (sec, useComma) => {
+    const clamped = Math.max(0, sec);
+    const h = String(Math.floor(clamped / 3600)).padStart(2, '0');
+    const m = String(Math.floor((clamped % 3600) / 60)).padStart(2, '0');
+    const s = String(Math.floor(clamped % 60)).padStart(2, '0');
+    const ms = String(Math.round((clamped - Math.floor(clamped)) * 1000)).padStart(3, '0').slice(0, 3);
+    return `${h}:${m}:${s}${useComma ? ',' : '.'}${ms}`;
+  };
+  const parse = (h, m, s, ms) => (parseInt(h, 10) * 3600) + (parseInt(m, 10) * 60) + parseInt(s, 10) + (parseInt(ms, 10) / 1000);
+  return String(rawText || '').replace(
+    /(\d{2}):(\d{2}):(\d{2})([,.])(\d{3})\s*-->\s*(\d{2}):(\d{2}):(\d{2})([,.])(\d{3})/g,
+    (_, h1, m1, s1, sep1, ms1, h2, m2, s2, sep2, ms2) => {
+      const t1 = parse(h1, m1, s1, ms1) + delta;
+      const t2 = parse(h2, m2, s2, ms2) + delta;
+      return `${fmt(t1, sep1 === ',')} --> ${fmt(t2, sep2 === ',')}`;
+    }
+  );
+}
 
 function readChatHistory() {
   try {
@@ -62,8 +100,10 @@ STRICT SAFETY & CONFIRMATION PROTOCOL (CRITICAL — NEVER VIOLATE):
 3. NEVER execute ANY write/modify/import/delete action immediately on the first request! This includes:
    - import_from_moviebox, delete_media, edit_media, sync_coming_soon,
    - update_request_status, set_running_notice, update_ads_popup, ai_translate_subtitles,
+   - import_subsource_subtitle, upload_subtitle_from_attachment, sync_subtitle_offset,
    - manage_ongoing (add/complete), manage_trending (set_rank), manage_coming_soon (add/edit/release),
    - manage_popup_notice (create/delete), manage_live_tv (add/delete), manage_fobs_special (add/remove), manage_app_control (update).
+   (You CAN freely read attached images/files, call list_subsource_translators, list_media_subtitles, search_catalog, search_moviebox, and inspect_moviebox_details immediately to show full details before asking confirmation!)
 4. BEFORE calling ANY write/import/delete tool, you MUST FIRST inspect and show ALL DETAILS to the user and ask for explicit confirmation:
    - When the user asks to ADD / IMPORT a movie or series:
      a) First call search_moviebox AND search_catalog (to check if already in FOBS TV).
@@ -213,6 +253,82 @@ const TOOL_DECLARATIONS = [
         season: { type: 'INTEGER', description: 'Optional season number (0 for all)' }
       },
       required: ['itemId']
+    }
+  },
+  {
+    name: 'list_subsource_translators',
+    description: 'Inspect a subsource.net movie or series page URL and list all available Bengali/English translators and subtitle releases.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        url: { type: 'STRING', description: 'Full subsource.net URL (e.g. https://subsource.net/subtitles/...)' }
+      },
+      required: ['url']
+    }
+  },
+  {
+    name: 'import_subsource_subtitle',
+    description: 'Import subtitles from a subsource.net URL directly into a FOBS TV movie or series (and optionally auto-translate to Bangla AI BSub & Cloud Save).',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        itemId: { type: 'STRING', description: 'Exact FOBS TV movie or series id' },
+        subjectId: { type: 'STRING', description: 'Optional MovieBox subjectId' },
+        subsourceUrl: { type: 'STRING', description: 'Full subsource.net URL' },
+        translator: { type: 'STRING', description: 'Optional translator name from list_subsource_translators' },
+        label: { type: 'STRING', description: 'Subtitle display label e.g. Bangla (SubSource)' },
+        defaultSeason: { type: 'INTEGER', description: 'Season number (default 1)' },
+        defaultEpisode: { type: 'INTEGER', description: 'Episode number (0 for all / ZIP auto-match)' },
+        isSeries: { type: 'BOOLEAN', description: 'true for series, false for movie' },
+        autoAiBsub: { type: 'BOOLEAN', description: 'If true, also translate imported ESub to Bangla (AI BSub) & save to Cloud' }
+      },
+      required: ['itemId', 'subsourceUrl']
+    }
+  },
+  {
+    name: 'upload_subtitle_from_attachment',
+    description: 'Upload a .srt, .vtt, or .zip subtitle file that the admin attached in this chat directly into a FOBS TV movie or series (and optionally run AI BSub).',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        uploadId: { type: 'STRING', description: 'The uploadId of the attached file provided in the user message' },
+        itemId: { type: 'STRING', description: 'Exact FOBS TV movie or series id' },
+        subjectId: { type: 'STRING', description: 'Optional MovieBox subjectId' },
+        season: { type: 'INTEGER', description: 'Season number (0 for movie, 1+ for series)' },
+        episode: { type: 'INTEGER', description: 'Episode number (0 for movie or ZIP auto-match)' },
+        label: { type: 'STRING', description: 'Display name e.g. Bangla (FOBS Special) or English' },
+        isSeries: { type: 'BOOLEAN', description: 'true for series, false for movie' },
+        autoAiBsub: { type: 'BOOLEAN', description: 'If true, also translate to Bangla (AI BSub) & save to Cloud' }
+      },
+      required: ['uploadId', 'itemId']
+    }
+  },
+  {
+    name: 'list_media_subtitles',
+    description: 'List all uploaded, SubSource, and AI BSub subtitles currently saved for a movie or series in FOBS TV.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        itemId: { type: 'STRING', description: 'Exact FOBS TV movie or series id' },
+        season: { type: 'INTEGER', description: 'Optional season filter (0 for all)' },
+        episode: { type: 'INTEGER', description: 'Optional episode filter (0 for all)' }
+      },
+      required: ['itemId']
+    }
+  },
+  {
+    name: 'sync_subtitle_offset',
+    description: 'Permanently sync/shift timestamps of uploaded/SubSource/AI BSub subtitles for a movie or series by +X or -X seconds (e.g. +2.5 delays subtitles by 2.5s, -1.5 makes them appear 1.5s earlier) and push live to all users.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        itemId: { type: 'STRING', description: 'Exact FOBS TV movie or series id' },
+        subId: { type: 'STRING', description: 'Specific subtitle id (optional — omit to shift all matching season/episode subs)' },
+        season: { type: 'INTEGER', description: 'Optional season number filter (0 for all)' },
+        episode: { type: 'INTEGER', description: 'Optional episode number filter (0 for all)' },
+        offsetSeconds: { type: 'NUMBER', description: 'Seconds to shift timestamps (positive = later, negative = earlier, e.g. 2.5 or -1.8)' }
+      },
+      required: ['itemId', 'offsetSeconds']
     }
   },
   {
@@ -621,6 +737,139 @@ async function executeAdminTool(name, args = {}) {
       });
     }
 
+    case 'list_subsource_translators': {
+      const subtitleService = require('./subtitleService');
+      const translators = await subtitleService.listSubsourceTranslators(String(args.url || '').trim());
+      return { success: true, count: (translators || []).length, translators: (translators || []).slice(0, 20) };
+    }
+
+    case 'import_subsource_subtitle': {
+      const res = await adminService.importSubsourceFromUrl({
+        itemId: String(args.itemId || ''),
+        subjectId: String(args.subjectId || ''),
+        subsourceUrl: String(args.subsourceUrl || ''),
+        translator: String(args.translator || ''),
+        label: String(args.label || 'Bangla (SubSource)'),
+        defaultSeason: parseInt(args.defaultSeason, 10) || 1,
+        defaultEpisode: parseInt(args.defaultEpisode, 10) || 0,
+        isSeries: Boolean(args.isSeries)
+      });
+      let aiRes = null;
+      if (args.autoAiBsub && res?.success) {
+        aiRes = await adminService.translateAllUploadedSubsToAiBsub({
+          itemId: String(args.itemId || ''),
+          subjectId: String(args.subjectId || ''),
+          season: parseInt(args.defaultSeason, 10) || 0,
+          label: 'Bangla (AI BSub)'
+        }).catch(e => ({ success: false, error: e.message }));
+      }
+      return { success: Boolean(res?.success), importResult: res, aiBsubResult: aiRes };
+    }
+
+    case 'upload_subtitle_from_attachment': {
+      const uploadId = path.basename(String(args.uploadId || ''));
+      const fullPath = path.join(AI_UPLOADS_DIR, uploadId);
+      if (!uploadId || !fs.existsSync(fullPath)) {
+        return { success: false, error: 'Attached file not found on server. Please re-attach the file.' };
+      }
+      const isZip = uploadId.toLowerCase().endsWith('.zip');
+      let uploadRes;
+      if (isZip) {
+        const b64 = fs.readFileSync(fullPath).toString('base64');
+        uploadRes = adminService.uploadCustomSubtitleZip({
+          itemId: String(args.itemId || ''),
+          subjectId: String(args.subjectId || ''),
+          defaultSeason: parseInt(args.season, 10) || 1,
+          defaultEpisode: parseInt(args.episode, 10) || 0,
+          label: String(args.label || 'Bangla (FOBS Special)'),
+          zipBase64: `data:application/zip;base64,${b64}`,
+          isSeries: Boolean(args.isSeries)
+        });
+      } else {
+        const textContent = fs.readFileSync(fullPath, 'utf8');
+        uploadRes = {
+          success: true,
+          subtitle: adminService.uploadCustomSubtitle({
+            itemId: String(args.itemId || ''),
+            subjectId: String(args.subjectId || ''),
+            season: parseInt(args.season, 10) || 0,
+            episode: parseInt(args.episode, 10) || 0,
+            label: String(args.label || 'Bangla (FOBS Special)'),
+            filename: uploadId,
+            content: textContent
+          })
+        };
+      }
+      let aiRes = null;
+      if (args.autoAiBsub && uploadRes?.success !== false) {
+        aiRes = await adminService.translateAllUploadedSubsToAiBsub({
+          itemId: String(args.itemId || ''),
+          subjectId: String(args.subjectId || ''),
+          season: parseInt(args.season, 10) || 0,
+          label: 'Bangla (AI BSub)'
+        }).catch(e => ({ success: false, error: e.message }));
+      }
+      return { success: true, uploadResult: uploadRes, aiBsubResult: aiRes };
+    }
+
+    case 'list_media_subtitles': {
+      const itemId = String(args.itemId || '').trim();
+      const mapFile = path.join(__dirname, '..', 'data', 'custom_subtitles.local.json');
+      const map = fs.existsSync(mapFile) ? JSON.parse(fs.readFileSync(mapFile, 'utf8')) : {};
+      let list = Array.isArray(map[itemId]) ? map[itemId] : [];
+      const se = parseInt(args.season, 10) || 0;
+      const ep = parseInt(args.episode, 10) || 0;
+      if (se > 0) list = list.filter(x => Number(x.season) === se);
+      if (ep > 0) list = list.filter(x => Number(x.episode) === ep);
+      return {
+        success: true,
+        count: list.length,
+        subtitles: list.slice(0, 40).map(s => ({ id: s.id, label: s.label, season: s.season, episode: s.episode, format: s.format, url: s.url }))
+      };
+    }
+
+    case 'sync_subtitle_offset': {
+      const itemId = String(args.itemId || '').trim();
+      const subId = String(args.subId || '').trim();
+      const se = parseInt(args.season, 10) || 0;
+      const ep = parseInt(args.episode, 10) || 0;
+      const offsetSeconds = parseFloat(args.offsetSeconds);
+      if (!itemId || !Number.isFinite(offsetSeconds) || offsetSeconds === 0) {
+        return { success: false, error: 'Valid itemId and non-zero offsetSeconds are required.' };
+      }
+      const mapFile = path.join(__dirname, '..', 'data', 'custom_subtitles.local.json');
+      const map = fs.existsSync(mapFile) ? JSON.parse(fs.readFileSync(mapFile, 'utf8')) : {};
+      const list = Array.isArray(map[itemId]) ? map[itemId] : [];
+      const targets = list.filter(s => {
+        if (!s || !s.url || !s.url.startsWith('/subtitles/')) return false;
+        if (subId && String(s.id) !== subId) return false;
+        if (se > 0 && Number(s.season) !== se) return false;
+        if (ep > 0 && Number(s.episode) !== ep) return false;
+        return true;
+      });
+      if (targets.length === 0) {
+        return { success: false, error: 'No matching uploaded/AI BSub subtitle files found to sync.' };
+      }
+      let shiftedCount = 0;
+      for (const t of targets) {
+        const p = path.join(__dirname, '..', 'public', t.url.replace(/^\/+/, ''));
+        if (fs.existsSync(p)) {
+          const orig = fs.readFileSync(p, 'utf8');
+          const shifted = shiftSrtOrVttTimestamps(orig, offsetSeconds);
+          fs.writeFileSync(p, shifted, 'utf8');
+          shiftedCount++;
+        }
+      }
+      // Bump catalog_version so apps fetch fresh shifted subtitles
+      try { fs.writeFileSync(path.join(__dirname, '..', 'data', 'catalog_version.txt'), String(Date.now())); } catch (_) {}
+      return {
+        success: shiftedCount > 0,
+        shiftedCount,
+        offsetSeconds,
+        message: `✅ ${shiftedCount}টি সাবটাইটেল ফাইল ${offsetSeconds > 0 ? '+' : ''}${offsetSeconds}s সিঙ্ক করে সেভ করা হয়েছে!`
+      };
+    }
+
     case 'edit_media': {
       const id = String(args.id || '').trim();
       const type = String(args.type || 'movie').toLowerCase();
@@ -861,9 +1110,10 @@ async function callGemini(contents) {
   throw new Error(lastErr?.response?.data?.error?.message || lastErr?.message || 'Gemini API request failed');
 }
 
-async function chatWithAdminAI({ message, history = [] } = {}) {
+async function chatWithAdminAI({ message, history = [], attachments = [] } = {}) {
   const userText = String(message || '').trim();
-  if (!userText) throw new Error('Message is required');
+  const attList = Array.isArray(attachments) ? attachments.slice(0, 4) : [];
+  if (!userText && attList.length === 0) throw new Error('Message or file attachment is required');
 
   const persisted = readChatHistory();
   const baseHistory = (Array.isArray(history) && history.length > 0) ? history : persisted;
@@ -876,7 +1126,44 @@ async function chatWithAdminAI({ message, history = [] } = {}) {
       parts: [{ text: String(h.text).slice(0, 2500) }]
     });
   }
-  contents.push({ role: 'user', parts: [{ text: userText }] });
+
+  // Build multimodal user turn parts (text + inline images + saved subtitle/zip/text attachments)
+  const userParts = [];
+  const savedAttachmentMeta = [];
+  let extraFileContext = '';
+
+  for (const att of attList) {
+    if (!att || !att.dataBase64) continue;
+    const name = String(att.name || 'file');
+    const mime = String(att.mimeType || 'application/octet-stream');
+    const cleanB64 = String(att.dataBase64).replace(/^data:[^;]+;base64,/, '');
+
+    if (/^image\//i.test(mime)) {
+      userParts.push({ inlineData: { mimeType: mime, data: cleanB64 } });
+      savedAttachmentMeta.push({ name, mimeType: mime, isImage: true, previewUrl: `data:${mime};base64,${cleanB64.slice(0, 200000)}` });
+      extraFileContext += `\n[Attached Image: ${name} (${mime})]`;
+    } else {
+      const saved = saveAiUploadTemp(name, mime, cleanB64);
+      if (saved) {
+        savedAttachmentMeta.push({ name: saved.name, mimeType: mime, uploadId: saved.uploadId, size: saved.size, isImage: false });
+        const isTextLike = /\.(txt|json|csv|srt|vtt|log|md)$/i.test(name) || /^text\//i.test(mime);
+        let previewSnippet = '';
+        if (isTextLike && saved.size < 200000) {
+          try {
+            previewSnippet = fs.readFileSync(saved.fullPath, 'utf8').slice(0, 4000);
+          } catch (_) {}
+        }
+        extraFileContext += `\n[Attached File: name="${saved.name}", uploadId="${saved.uploadId}", size=${saved.size} bytes, mime="${mime}"]`;
+        if (previewSnippet && !/\.(srt|vtt)$/i.test(name)) {
+          extraFileContext += `\n--- File Content Preview ---\n${previewSnippet}\n--- End Preview ---`;
+        }
+      }
+    }
+  }
+
+  const combinedPrompt = `${userText || 'এই অ্যাটাচ করা ছবি/ফাইলটি দেখো এবং কী করতে হবে বলো।'}${extraFileContext}`.trim();
+  userParts.unshift({ text: combinedPrompt });
+  contents.push({ role: 'user', parts: userParts });
 
   const actionsExecuted = [];
   const mediaCardsMap = new Map();
@@ -940,7 +1227,13 @@ async function chatWithAdminAI({ message, history = [] } = {}) {
   const replyText = finalReply || 'কাজটি সম্পন্ন হয়েছে।';
   const mediaCards = Array.from(mediaCardsMap.values());
   const nowIso = new Date().toISOString();
-  persisted.push({ role: 'user', text: userText, ts: nowIso });
+  const historyUserText = userText || (savedAttachmentMeta.length ? `📎 ${savedAttachmentMeta.map(a => a.name).join(', ')}` : '');
+  persisted.push({
+    role: 'user',
+    text: historyUserText,
+    attachments: savedAttachmentMeta.map(a => ({ name: a.name, isImage: a.isImage, uploadId: a.uploadId || '' })),
+    ts: nowIso
+  });
   persisted.push({ role: 'model', text: replyText, actions: actionsExecuted, mediaCards, ts: nowIso });
   writeChatHistory(persisted);
 

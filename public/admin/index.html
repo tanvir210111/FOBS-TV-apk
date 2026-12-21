@@ -1990,8 +1990,13 @@
             <button type="button" class="fobs-ai-quick-chip" onclick="sendFobsAiQuick('MovieBox থেকে Coming Soon সিঙ্ক করতে চাই, আগে জানাও', true)">🗓️ Sync Coming Soon</button>
           </div>
 
+          <div id="fobs-ai-page-attach-bar" style="display:none; padding:6px 16px; gap:8px; flex-wrap:wrap; background:rgba(15,23,42,0.85); border-top:1px solid rgba(56,189,248,0.2);"></div>
           <div class="fobs-ai-input-row" style="padding: 12px 16px;">
-            <input type="text" id="fobs-ai-page-input" placeholder="যেকোনো মুভি/সিরিজ অ্যাড, ডিলিট, এডিট, নোটিশ বা সেটিংস চেঞ্জের নির্দেশ লিখুন (বাংলা / বাংলিশ)..." style="flex:1; background:rgba(30,41,59,0.92); border:1px solid rgba(148,163,184,0.28); border-radius:10px; color:#fff; padding:11px 14px; font-size:13.5px;" onkeydown="if(event.key==='Enter') sendFobsAiMessage(true)">
+            <input type="file" id="fobs-ai-page-file-input" multiple accept="image/*,.srt,.vtt,.zip,.txt,.json,.csv,.pdf,.log,*/*" style="display:none;" onchange="handleFobsAiFilesSelected(this, true)">
+            <button type="button" class="btn-secondary" onclick="document.getElementById('fobs-ai-page-file-input').click()" title="Upload Image, .srt, .vtt, .zip or any file" style="padding: 0 12px; color:#38bdf8;">
+              <i class="fa-solid fa-paperclip"></i>
+            </button>
+            <input type="text" id="fobs-ai-page-input" placeholder="ছবি/ফাইল অ্যাটাচ করুন বা মুভি, SubSource, AI BSub, Sub Sync নির্দেশ লিখুন..." style="flex:1; background:rgba(30,41,59,0.92); border:1px solid rgba(148,163,184,0.28); border-radius:10px; color:#fff; padding:11px 14px; font-size:13.5px;" onkeydown="if(event.key==='Enter') sendFobsAiMessage(true)">
             <button type="button" id="fobs-ai-page-send-btn" class="btn-primary glow" onclick="sendFobsAiMessage(true)" style="padding: 0 20px; font-size:13.5px;">
               <i class="fa-solid fa-paper-plane"></i> Send
             </button>
@@ -4341,16 +4346,21 @@
       <button type="button" class="fobs-ai-quick-chip" onclick="sendFobsAiQuick('পেন্ডিং রিকোয়েস্টগুলো দেখাও')">📥 Requests</button>
       <button type="button" class="fobs-ai-quick-chip" onclick="sendFobsAiQuick('MovieBox থেকে Coming Soon সিঙ্ক করো')">🗓️ Sync Coming Soon</button>
     </div>
+    <div id="fobs-ai-attach-bar" style="display:none; padding:6px 10px; gap:6px; flex-wrap:wrap; background:rgba(15,23,42,0.85); border-top:1px solid rgba(56,189,248,0.2);"></div>
     <div class="fobs-ai-input-row">
-      <input type="text" id="fobs-ai-input" placeholder="যা করাতে চান লিখুন (বাংলা / বাংলিশ)..." onkeydown="if(event.key==='Enter') sendFobsAiMessage()">
-      <button type="button" id="fobs-ai-send-btn" class="btn-primary glow" onclick="sendFobsAiMessage()" style="padding: 0 14px;">
+      <input type="file" id="fobs-ai-file-input" multiple accept="image/*,.srt,.vtt,.zip,.txt,.json,.csv,.pdf,.log,*/*" style="display:none;" onchange="handleFobsAiFilesSelected(this, false)">
+      <button type="button" class="btn-secondary" onclick="document.getElementById('fobs-ai-file-input').click()" title="Upload Image, .srt, .vtt, .zip or any file" style="padding: 0 10px; color:#38bdf8;">
+        <i class="fa-solid fa-paperclip"></i>
+      </button>
+      <input type="text" id="fobs-ai-input" placeholder="ছবি/ফাইল দিন বা নির্দেশ লিখুন..." onkeydown="if(event.key==='Enter') sendFobsAiMessage(false)">
+      <button type="button" id="fobs-ai-send-btn" class="btn-primary glow" onclick="sendFobsAiMessage(false)" style="padding: 0 14px;">
         <i class="fa-solid fa-paper-plane"></i>
       </button>
     </div>
   </div>
 
   <!-- SCRIPTS -->
-  <script src="/admin/admin.js?v=5.2.4"></script>
+  <script src="/admin/admin.js?v=5.2.5"></script>
 </body>
 
 </html>

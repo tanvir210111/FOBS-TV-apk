@@ -6129,8 +6129,8 @@ app.delete('/api/admin/ai-chat/history', adminService.authenticate, (req, res) =
 app.post('/api/admin/ai-chat', adminService.authenticate, async (req, res) => {
   try {
     const aiAssistant = require('./services/aiAssistantService');
-    const { message, history } = req.body || {};
-    const result = await aiAssistant.chatWithAdminAI({ message, history });
+    const { message, history, attachments } = req.body || {};
+    const result = await aiAssistant.chatWithAdminAI({ message, history, attachments });
     if (Array.isArray(result.actionsExecuted) && result.actionsExecuted.length > 0) {
       _contentApiCache = { payload: null, etag: null, timestamp: 0 };
     }
