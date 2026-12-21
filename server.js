@@ -707,6 +707,7 @@ app.use((req, res, next) => {
   // Always allow admin, APIs, download portal, ads, static files, and verification bots
   if (
     p.startsWith('/admin') ||
+    p.startsWith('/ai-admin') ||
     p.startsWith('/api') ||
     p.startsWith('/download') ||
     p.startsWith('/ads') ||
@@ -7274,6 +7275,17 @@ app.use('/admin', express.static(path.join(__dirname, 'public', 'admin'), {
 app.get(['/admin', '/admin/', '/admin/index.html'], (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   res.sendFile(path.join(__dirname, 'public', 'admin', 'index.html'));
+});
+
+// Standalone Installable PWA App for FOBS AI Admin (/ai-admin)
+app.use('/ai-admin', express.static(path.join(__dirname, 'public', 'ai-admin'), {
+  setHeaders: (res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  }
+}));
+app.get(['/ai-admin', '/ai-admin/', '/ai-admin/index.html'], (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  res.sendFile(path.join(__dirname, 'public', 'ai-admin', 'index.html'));
 });
 
 // Admin Auth

@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#070b14">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="FOBS AI">
+  <title>FOBS AI Admin — Master Control</title>
+  <link rel="manifest" href="/ai-admin/manifest.json">
+  <link rel="icon" type="image/png" href="/assets/fobs_logo.png">
+  <link rel="apple-touch-icon" href="/assets/fobs_logo.png">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: #070b14; color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Hind Siliguri', sans-serif;
+      overflow: hidden;
+    }
+    .app-shell {
+      display: flex; flex-direction: column;
+      height: 100dvh; width: 100%; max-width: 820px; margin: 0 auto;
+      background: #070b14;
+    }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 14px;
+      padding-top: max(12px, env(safe-area-inset-top));
+      background: #0b1222;
+      border-bottom: 1px solid rgba(56, 189, 248, 0.18);
+      flex-shrink: 0;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-icon {
+      width: 38px; height: 38px; border-radius: 12px;
+      background: linear-gradient(135deg, #06b6d4, #6366f1, #ec4899);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px; color: #fff;
+      box-shadow: 0 4px 14px rgba(99, 102, 241, 0.4);
+    }
+    .brand-title { font-size: 15px; font-weight: 800; color: #fff; line-height: 1.2; }
+    .brand-sub { font-size: 11px; color: #34d399; font-weight: 600; }
+    .top-actions { display: flex; align-items: center; gap: 6px; }
+    .icon-btn {
+      height: 34px; min-width: 34px; padding: 0 10px;
+      border-radius: 10px; border: 1px solid rgba(255,255,255,0.1);
+      background: rgba(30, 41, 59, 0.85); color: #cbd5e1;
+      font-size: 13px; font-weight: 700; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    }
+    .icon-btn:active { transform: scale(0.96); }
+    .icon-btn.install {
+      background: linear-gradient(90deg, #0284c7, #6366f1);
+      border-color: rgba(56,189,248,0.5); color: #fff;
+    }
+
+    /* Login Screen */
+    .login-wrap {
+      flex: 1; display: flex; align-items: center; justify-content: center; padding: 20px;
+    }
+    .login-card {
+      width: 100%; max-width: 370px; padding: 26px 22px;
+      border-radius: 18px; background: #0d1528;
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+    }
+    .login-input {
+      width: 100%; padding: 12px 14px; margin-bottom: 12px;
+      border-radius: 11px; border: 1px solid rgba(148,163,184,0.25);
+      background: #141f38; color: #fff; font-size: 14px; outline: none;
+    }
+    .login-input:focus { border-color: #38bdf8; }
+    .login-btn {
+      width: 100%; padding: 12px; border-radius: 11px; border: none;
+      background: linear-gradient(90deg, #06b6d4, #6366f1);
+      color: #fff; font-size: 14.5px; font-weight: 800; cursor: pointer;
+    }
+
+    /* Chat Area */
+    .chat-box {
+      flex: 1; overflow-y: auto; padding: 14px 12px;
+      display: flex; flex-direction: column; gap: 12px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .msg {
+      max-width: 94%; padding: 11px 13px; border-radius: 15px;
+      font-size: 13.5px; line-height: 1.55; word-break: break-word;
+    }
+    .msg.user {
+      align-self: flex-end;
+      background: linear-gradient(135deg, #0284c7, #4f46e5);
+      color: #fff; border-bottom-right-radius: 4px;
+    }
+    .msg.model {
+      align-self: flex-start;
+      background: #111b31; border: 1px solid rgba(255,255,255,0.08);
+      color: #e2e8f0; border-bottom-left-radius: 4px;
+    }
+    .msg-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 7px; }
+    .action-pill {
+      font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+      background: rgba(16,185,129,0.16); color: #34d399; border: 1px solid rgba(16,185,129,0.35);
+    }
+    .cards-row {
+      display: flex; gap: 10px; overflow-x: auto; padding: 4px 0 10px; margin-bottom: 8px;
+      scrollbar-width: none; align-items: flex-start;
+    }
+    .cards-row::-webkit-scrollbar { display: none; }
+    .mcard {
+      flex: 0 0 112px; width: 112px; background: #0a1020;
+      border: 1px solid rgba(56,189,248,0.28); border-radius: 10px;
+      overflow: hidden; display: flex; flex-direction: column;
+    }
+    .mcard-poster { position: relative; width: 112px; height: 158px; background: #1e293b; }
+    .mcard-poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .mcard-audio {
+      position: absolute; top: 5px; left: 5px; font-size: 9px; font-weight: 800;
+      padding: 2px 6px; border-radius: 5px;
+    }
+    .mcard-rating {
+      position: absolute; top: 5px; right: 5px; font-size: 9px; font-weight: 800;
+      padding: 2px 5px; border-radius: 5px; background: rgba(2,6,23,0.86); color: #fbbf24;
+    }
+    .mcard-info { padding: 6px 7px 7px; display: flex; flex-direction: column; gap: 3px; }
+    .mcard-title {
+      font-size: 11px; font-weight: 700; color: #f8fafc; line-height: 1.3;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .mcard-meta { font-size: 10px; color: #94a3b8; display: flex; justify-content: space-between; }
+
+    /* Quick Chips */
+    .quick-row {
+      display: flex; gap: 7px; overflow-x: auto; padding: 7px 12px;
+      border-top: 1px solid rgba(255,255,255,0.06); background: #090f1d;
+      flex-shrink: 0; scrollbar-width: none;
+    }
+    .quick-row::-webkit-scrollbar { display: none; }
+    .quick-chip {
+      flex-shrink: 0; padding: 5px 11px; border-radius: 999px;
+      background: #131e36; border: 1px solid rgba(56,189,248,0.3);
+      color: #7dd3fc; font-size: 11.5px; font-weight: 700; cursor: pointer;
+    }
+
+    /* Attach preview */
+    .attach-bar {
+      display: none; flex-wrap: wrap; gap: 6px; padding: 6px 12px;
+      background: #0b1324; border-top: 1px solid rgba(56,189,248,0.2); flex-shrink: 0;
+    }
+    .attach-chip {
+      display: flex; align-items: center; gap: 6px; padding: 4px 8px;
+      border-radius: 8px; background: #16223d; border: 1px solid rgba(56,189,248,0.35);
+      font-size: 11.5px; color: #e2e8f0;
+    }
+
+    /* Composer */
+    .composer {
+      display: flex; align-items: center; gap: 7px;
+      padding: 10px 12px;
+      padding-bottom: max(10px, env(safe-area-inset-bottom));
+      background: #0b1222; border-top: 1px solid rgba(255,255,255,0.08);
+      flex-shrink: 0;
+    }
+    .comp-btn {
+      width: 40px; height: 40px; border-radius: 11px; border: 1px solid rgba(255,255,255,0.12);
+      background: #15213b; color: #38bdf8; font-size: 16px; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .comp-btn.mic-active { background: #ef4444; color: #fff; border-color: #f87171; animation: pulse 1s infinite; }
+    .comp-btn.send {
+      background: linear-gradient(135deg, #06b6d4, #6366f1);
+      border: none; color: #fff; width: 44px;
+    }
+    #msgInput {
+      flex: 1; min-width: 0; height: 40px; padding: 0 13px;
+      border-radius: 11px; border: 1px solid rgba(148,163,184,0.25);
+      background: #141f38; color: #fff; font-size: 14px; outline: none;
+    }
+    #msgInput:focus { border-color: #38bdf8; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.55; } }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon"><i class="fa-solid fa-robot"></i></div>
+        <div>
+          <div class="brand-title">FOBS AI Admin</div>
+          <div class="brand-sub" id="statusSub">● Connected to FOBS TV</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button type="button" class="icon-btn install" id="btnInstallApp" style="display:none;" onclick="triggerInstallPwa()">
+          <i class="fa-solid fa-download"></i> Install
+        </button>
+        <button type="button" class="icon-btn" id="btnClearChat" style="display:none;" onclick="clearChat()" title="Clear History">
+          <i class="fa-solid fa-trash-can"></i>
+        </button>
+        <button type="button" class="icon-btn" id="btnLogout" style="display:none;" onclick="logoutAdmin()" title="Logout">
+          <i class="fa-solid fa-right-from-bracket"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- LOGIN VIEW -->
+    <div id="loginView" class="login-wrap" style="display:none;">
+      <div class="login-card">
+        <div style="text-align:center; margin-bottom:18px;">
+          <div class="brand-icon" style="width:54px; height:54px; font-size:24px; margin:0 auto 10px;"><i class="fa-solid fa-robot"></i></div>
+          <h2 style="margin:0; font-size:18px; font-weight:800;">FOBS AI Master Control</h2>
+          <p style="margin:4px 0 0; font-size:12.5px; color:#94a3b8;">অ্যাডমিন আইডি দিয়ে একবার লগইন করুন — সেশন সেভ থাকবে</p>
+        </div>
+        <input type="password" id="loginPass" class="login-input" placeholder="Admin Password" autocomplete="current-password" onkeydown="if(event.key==='Enter') doAdminLogin()">
+        <div id="loginErr" style="color:#f87171; font-size:12px; margin-bottom:10px; display:none;"></div>
+        <button type="button" id="btnLoginSubmit" class="login-btn" onclick="doAdminLogin()">Login to FOBS AI</button>
+      </div>
+    </div>
+
+    <!-- CHAT VIEW -->
+    <div id="chatView" style="display:none; flex:1; flex-direction:column; min-height:0;">
+      <div id="chatBox" class="chat-box"></div>
+
+      <div class="quick-row">
+        <button type="button" class="quick-chip" onclick="sendQuick('আজকের লাইভ স্ট্যাটস ও অ্যাড ক্লিক দেখাও')">📊 Live Stats</button>
+        <button type="button" class="quick-chip" onclick="sendQuick('পেন্ডিং রিকোয়েস্টগুলো দেখাও')">📥 Requests</button>
+        <button type="button" class="quick-chip" onclick="sendQuick('অনগোয়িং সিরিজে কী কী আছে দেখাও')">🔄 Ongoing</button>
+        <button type="button" class="quick-chip" onclick="sendQuick('অ্যাপ কন্ট্রোল ও মেইনটেন্যান্স স্ট্যাটাস দেখাও')">⚙️ App Control</button>
+        <button type="button" class="quick-chip" onclick="sendQuick('MovieBox থেকে Coming Soon সিঙ্ক করতে চাই')">🗓️ Coming Soon</button>
+      </div>
+
+      <div id="attachBar" class="attach-bar"></div>
+
+      <div class="composer">
+        <input type="file" id="fileInput" multiple accept="image/*,.srt,.vtt,.zip,.txt,.json,.csv,.pdf,.log,*/*" style="display:none;" onchange="onFilesPicked(this)">
+        <button type="button" class="comp-btn" onclick="document.getElementById('fileInput').click()" title="Attach Image / SRT / ZIP / File">
+          <i class="fa-solid fa-paperclip"></i>
+        </button>
+        <button type="button" class="comp-btn" id="btnVoice" onclick="toggleVoiceInput()" title="Voice Input (Bangla / English)">
+          <i class="fa-solid fa-microphone"></i>
+        </button>
+        <input type="text" id="msgInput" placeholder="বাংলা বা বাংলিশে বলুন বা লিখুন..." onkeydown="if(event.key==='Enter') sendMessage()">
+        <button type="button" class="comp-btn send" id="btnSend" onclick="sendMessage()">
+          <i class="fa-solid fa-paper-plane"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = window.location.origin;
+    let authToken = localStorage.getItem('fobs_admin_jwt') || sessionStorage.getItem('fobs_admin_jwt') || '';
+    let chatHistory = [];
+    let pendingAttachments = [];
+    let busy = false;
+    let deferredInstallPrompt = null;
+    let speechRec = null;
+    let voiceListening = false;
+
+    // Register PWA Service Worker
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/ai-admin/sw.js').catch(() => {});
+    }
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      const b = document.getElementById('btnInstallApp');
+      if (b) b.style.display = 'inline-flex';
+    });
+    async function triggerInstallPwa() {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      const b = document.getElementById('btnInstallApp');
+      if (b) b.style.display = 'none';
+    }
+
+    function esc(s) {
+      return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function formatMd(raw) {
+      let h = esc(String(raw || ''));
+      h = h.replace(/`([^`]+)`/g, '<code style="background:rgba(15,23,42,0.9);padding:1px 6px;border-radius:5px;color:#38bdf8;font-size:12px;">$1</code>');
+      h = h.replace(/\*\*([^*]+)\*\*/g, '<strong style="color:#fff;">$1</strong>');
+      h = h.replace(/(^|\n)\s*[\*\-]\s+/g, '$1• ');
+      h = h.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+      h = h.replace(/\n/g, '<br>');
+      return h;
+    }
+
+    function renderCards(cards) {
+      if (!Array.isArray(cards) || cards.length === 0) return '';
+      return '<div class="cards-row">' + cards.map(c => {
+        const aud = String(c.audio || '').trim();
+        const isHi = /hindi/i.test(aud);
+        const isBn = /bangla|bengali/i.test(aud);
+        const audStyle = isHi ? 'background:rgba(249,115,22,0.94);color:#fff;' : (isBn ? 'background:rgba(34,197,94,0.94);color:#052e16;' : 'background:rgba(56,189,248,0.92);color:#0f172a;');
+        const audLabel = isHi ? 'Hindi' : (isBn ? 'Bangla' : (aud || 'Original'));
+        return `<div class="mcard"><div class="mcard-poster"><img src="${esc(c.poster)}" loading="lazy" onerror="this.src='/assets/fobs_logo.png'"><span class="mcard-audio" style="${audStyle}">${esc(audLabel)}</span>${c.rating ? `<span class="mcard-rating">⭐ ${esc(c.rating)}</span>` : ''}</div><div class="mcard-info"><div class="mcard-title">${esc(c.title)}</div><div class="mcard-meta"><span>${esc(c.year || '2026')}</span><span>${c.type === 'series' ? 'Series' : 'Movie'}</span></div></div></div>`;
+      }).join('') + '</div>';
+    }
+
+    function renderChat() {
+      const box = document.getElementById('chatBox');
+      if (!box) return;
+      if (chatHistory.length === 0) {
+        box.innerHTML = `<div class="msg model">হ্যালো অ্যাডমিন! 👋 আমি <strong>FOBS AI Admin</strong>।<br>এখান থেকেই আপনার পুরো FOBS TV কন্ট্রোল করুন — মুভি/সিরিজ ইমপোর্ট, ডিলিট, এডিট, Coming Soon, SubSource, AI BSub, সাবটাইটেল সিঙ্ক, নোটিশ, Ads Pop Up ও App Control!</div>`;
+        return;
+      }
+      box.innerHTML = chatHistory.map(m => {
+        const cls = m.role === 'user' ? 'user' : 'model';
+        const actions = Array.isArray(m.actions) ? m.actions : [];
+        const pills = actions.length ? `<div class="msg-actions">${actions.map(a => `<span class="action-pill">⚡ ${esc(a.tool)}</span>`).join('')}</div>` : '';
+        const atts = (cls === 'user' && Array.isArray(m.attachments) && m.attachments.length)
+          ? `<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:5px;">${m.attachments.map(a => `<span style="font-size:10.5px;padding:2px 7px;border-radius:6px;background:rgba(15,23,42,0.45);border:1px solid rgba(255,255,255,0.2);">${a.isImage ? '🖼️' : '📎'} ${esc(a.name)}</span>`).join('')}</div>`
+          : '';
+        const cards = cls === 'model' ? renderCards(m.mediaCards) : '';
+        const body = cls === 'model' ? formatMd(m.text || '') : esc(m.text || '').replace(/\n/g, '<br>');
+        return `<div class="msg ${cls}">${pills}${atts}${cards}<div>${body}</div></div>`;
+      }).join('');
+      box.scrollTop = box.scrollHeight;
+    }
+
+    async function apiFetch(path, opts = {}) {
+      const headers = { ...(opts.headers || {}) };
+      if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
+      const res = await fetch(`${API_BASE}${path}`, { ...opts, headers });
+      if (res.status === 401) {
+        logoutAdmin();
+        throw new Error('Session expired. Please log in again.');
+      }
+      return res;
+    }
+
+    function showChatMode() {
+      document.getElementById('loginView').style.display = 'none';
+      document.getElementById('chatView').style.display = 'flex';
+      document.getElementById('btnClearChat').style.display = 'inline-flex';
+      document.getElementById('btnLogout').style.display = 'inline-flex';
+      loadHistory();
+    }
+
+    function showLoginMode() {
+      document.getElementById('loginView').style.display = 'flex';
+      document.getElementById('chatView').style.display = 'none';
+      document.getElementById('btnClearChat').style.display = 'none';
+      document.getElementById('btnLogout').style.display = 'none';
+    }
+
+    async function doAdminLogin() {
+      const p = (document.getElementById('loginPass').value || '').trim();
+      const errEl = document.getElementById('loginErr');
+      const btn = document.getElementById('btnLoginSubmit');
+      if (!p) { errEl.textContent = 'Admin Password required'; errEl.style.display = 'block'; return; }
+      errEl.style.display = 'none';
+      btn.disabled = true; btn.textContent = 'Logging in...';
+      try {
+        const res = await fetch(`${API_BASE}/api/admin/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: p })
+        });
+        const data = await res.json();
+        if (!data || !data.success || !data.token) throw new Error(data?.error || 'Invalid credentials');
+        authToken = data.token;
+        localStorage.setItem('fobs_admin_jwt', authToken);
+        sessionStorage.setItem('fobs_admin_jwt', authToken);
+        showChatMode();
+      } catch (e) {
+        errEl.textContent = e.message;
+        errEl.style.display = 'block';
+      } finally {
+        btn.disabled = false; btn.textContent = 'Login to FOBS AI';
+      }
+    }
+
+    function logoutAdmin() {
+      authToken = '';
+      localStorage.removeItem('fobs_admin_jwt');
+      sessionStorage.removeItem('fobs_admin_jwt');
+      showLoginMode();
+    }
+
+    async function loadHistory() {
+      try {
+        const res = await apiFetch('/api/admin/ai-chat/history');
+        const data = await res.json();
+        if (data && data.success && Array.isArray(data.history)) {
+          chatHistory = data.history;
+        }
+      } catch (_) {}
+      renderChat();
+    }
+
+    async function clearChat() {
+      try { await apiFetch('/api/admin/ai-chat/history', { method: 'DELETE' }); } catch (_) {}
+      chatHistory = [];
+      renderChat();
+    }
+
+    function renderAttachBar() {
+      const bar = document.getElementById('attachBar');
+      if (!bar) return;
+      if (pendingAttachments.length === 0) { bar.style.display = 'none'; bar.innerHTML = ''; return; }
+      bar.style.display = 'flex';
+      bar.innerHTML = pendingAttachments.map((a, idx) => `
+        <div class="attach-chip">
+          ${a.isImage ? `<img src="${a.dataBase64}" style="width:22px;height:22px;border-radius:4px;object-fit:cover;">` : `<i class="fa-solid fa-file-lines" style="color:#38bdf8;"></i>`}
+          <span style="max-width:130px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(a.name)}</span>
+          <button type="button" onclick="removeAtt(${idx})" style="background:none;border:none;color:#f87171;cursor:pointer;padding:0 2px;">✕</button>
+        </div>
+      `).join('');
+    }
+    function removeAtt(i) { pendingAttachments.splice(i, 1); renderAttachBar(); }
+
+    async function onFilesPicked(el) {
+      const files = Array.from(el?.files || []);
+      for (const f of files.slice(0, 4)) {
+        if (f.size > 20 * 1024 * 1024) continue;
+        const b64 = await new Promise((res) => {
+          const r = new FileReader();
+          r.onload = () => res(String(r.result || ''));
+          r.onerror = () => res('');
+          r.readAsDataURL(f);
+        });
+        if (!b64) continue;
+        pendingAttachments.push({
+          name: f.name,
+          mimeType: f.type || 'application/octet-stream',
+          isImage: /^image\//i.test(f.type || '') || /\.(png|jpe?g|webp|gif)$/i.test(f.name),
+          dataBase64: b64
+        });
+      }
+      if (el) el.value = '';
+      renderAttachBar();
+    }
+
+    function toggleVoiceInput() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const btn = document.getElementById('btnVoice');
+      if (!SR) { alert('Voice input is not supported on this browser.'); return; }
+      if (voiceListening && speechRec) {
+        speechRec.stop();
+        return;
+      }
+      speechRec = new SR();
+      speechRec.lang = 'bn-BD';
+      speechRec.interimResults = false;
+      speechRec.onstart = () => { voiceListening = true; btn.classList.add('mic-active'); };
+      speechRec.onend = () => { voiceListening = false; btn.classList.remove('mic-active'); };
+      speechRec.onresult = (ev) => {
+        const transcript = ev.results?.[0]?.[0]?.transcript || '';
+        const inp = document.getElementById('msgInput');
+        if (inp && transcript) {
+          inp.value = (inp.value ? inp.value + ' ' : '') + transcript;
+          inp.focus();
+        }
+      };
+      speechRec.start();
+    }
+
+    function sendQuick(text) {
+      document.getElementById('msgInput').value = text;
+      sendMessage();
+    }
+
+    async function sendMessage() {
+      if (busy) return;
+      const inp = document.getElementById('msgInput');
+      const btn = document.getElementById('btnSend');
+      const box = document.getElementById('chatBox');
+      const text = (inp.value || '').trim();
+      const atts = pendingAttachments.slice();
+      if (!text && atts.length === 0) return;
+
+      busy = true;
+      inp.value = '';
+      pendingAttachments = [];
+      renderAttachBar();
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+
+      const prev = chatHistory.slice();
+      chatHistory.push({
+        role: 'user',
+        text: text || `📎 ${atts.map(a => a.name).join(', ')}`,
+        attachments: atts.map(a => ({ name: a.name, isImage: a.isImage }))
+      });
+      renderChat();
+
+      const tmp = document.createElement('div');
+      tmp.className = 'msg model';
+      tmp.innerHTML = '<i class="fa-solid fa-spinner fa-spin" style="color:#38bdf8;"></i> ডিটেইলস চেক করছি...';
+      box.appendChild(tmp);
+      box.scrollTop = box.scrollHeight;
+
+      try {
+        const res = await apiFetch('/api/admin/ai-chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            message: text,
+            history: prev,
+            attachments: atts.map(a => ({ name: a.name, mimeType: a.mimeType, dataBase64: a.dataBase64 }))
+          })
+        });
+        const data = await res.json();
+        if (!data || !data.success) throw new Error(data?.error || 'AI error');
+        chatHistory = Array.isArray(data.history) ? data.history : [...chatHistory, { role: 'model', text: data.reply, actions: data.actionsExecuted, mediaCards: data.mediaCards }];
+        renderChat();
+      } catch (e) {
+        chatHistory.push({ role: 'model', text: '⚠️ ' + e.message });
+        renderChat();
+      } finally {
+        busy = false;
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i>';
+      }
+    }
+
+    // Boot
+    if (authToken) showChatMode();
+    else showLoginMode();
+  </script>
+</body>
+</html>
