@@ -3356,8 +3356,8 @@ function pipeResilientStream(req, res, initialResponse, fetchUrl, requestHeaders
     } catch (_) { }
   };
 
-  req.on('close', onClientClose);
-  res.on('close', onClientClose);
+  req.on('aborted', onClientClose);
+  res.on('close', () => { if (!res.writableEnded) onClientClose(); });
   req.on('error', onClientClose);
   res.on('error', onClientClose);
 
@@ -5134,6 +5134,233 @@ async function serveHdhub4uByParams(req, res, { imdb, se = 0, ep = 0, q = 0, lan
   return streamHdhub4uRemux(req, res, { imdb: cleanImdb, se, ep, chosenVariant, chosenAudio, rawTitle });
 }
 
+// Parallel Range Prefetch Queue for /api/download (#4)
+// Streams 4MB chunks strictly in order with up to 4 concurrent upstream range requests.
+// If any chunk gets 403/429/timeout/abort, ONLY that chunk retries (with single-flight token refresh).
+// Keeps downloads fast AND prevents mid-file truncation / failed resumes!
+const _mbRefreshInFlight = new Map();
+async function refreshMovieBoxDownloadUrl(mbContext, fallbackUrl) {
+  if (!mbContext || !mbContext.id) return fallbackUrl;
+  const key = `${mbContext.id}_s${mbContext.se || 0}_e${mbContext.ep || 0}_q${mbContext.targetRes || 0}`;
+  if (_mbRefreshInFlight.has(key)) {
+    return _mbRefreshInFlight.get(key);
+  }
+  const p = (async () => {
+    try {
+      movieboxService.invalidateCache(mbContext.id);
+      const freshMedia = await movieboxService.resolveMedia(
+        mbContext.id, mbContext.detailPath || '', mbContext.se || 0, mbContext.ep || 0, { forceRefresh: true }
+      );
+      if (freshMedia) {
+        let freshUrl = freshMedia.streamUrl;
+        if (mbContext.targetRes > 0 && Array.isArray(freshMedia.qualities) && freshMedia.qualities.length > 0) {
+          const sortedDesc = [...freshMedia.qualities].sort((a, b) => (parseInt(b.resolution, 10) || 0) - (parseInt(a.resolution, 10) || 0));
+          const matchedQ = (mbContext.targetRes <= 480)
+            ? (sortedDesc.find(q => parseInt(q.resolution, 10) === 480) || sortedDesc.find(q => parseInt(q.resolution, 10) === 360) || sortedDesc[sortedDesc.length - 1])
+            : (sortedDesc.find(q => parseInt(q.resolution, 10) === mbContext.targetRes) || sortedDesc.find(q => parseInt(q.resolution, 10) <= mbContext.targetRes) || sortedDesc[0]);
+          if (matchedQ?.url) freshUrl = matchedQ.url;
+        }
+        if (freshUrl && freshUrl.startsWith('http')) {
+          try {
+            setValidCachedMovieBoxMedia(`${mbContext.id}_s${mbContext.se || 0}_e${mbContext.ep || 0}`, freshMedia);
+          } catch (_) {}
+          return freshUrl;
+        }
+      }
+    } catch (e) {
+      console.warn('[ParallelDL] Token refresh failed:', e.message);
+    } finally {
+      setTimeout(() => _mbRefreshInFlight.delete(key), 2500);
+    }
+    return fallbackUrl;
+  })();
+  _mbRefreshInFlight.set(key, p);
+  return p;
+}
+
+async function pipeParallelRangeDownload(req, res, initialResponse, initialUrl, baseHeaders, mbContext, reqStart, finalEnd, totalLen) {
+  const CHUNK_SIZE = 4 * 1024 * 1024; // 4 MB per chunk
+  let concurrency = 4; // Adaptive: drops to 2 on 429 pressure
+  const MAX_RETRIES = 6;
+
+  let activeUrl = initialUrl;
+  let closed = false;
+  const activeControllers = new Set();
+
+  const onClose = () => {
+    if (closed) return;
+    closed = true;
+    for (const ac of activeControllers) {
+      try { ac.abort(); } catch (_) {}
+    }
+    activeControllers.clear();
+  };
+  req.on('aborted', onClose);
+  req.on('error', onClose);
+  res.on('error', onClose);
+  res.on('close', () => { if (!res.writableEnded) onClose(); });
+
+  // Build chunk list starting AFTER initialResponse's delivered range
+  let nextOffset = reqStart;
+  const initialCr = initialResponse?.headers?.['content-range'] || '';
+  const initialM = initialCr.match(/bytes\s+(\d+)-(\d+)\//);
+  let initialExpectedEnd = initialM ? parseInt(initialM[2], 10) : -1;
+
+  // Helper to fetch one chunk [cStart, cEnd] into a Buffer with resilient retry + token refresh
+  const fetchChunkBuffer = async (cStart, cEnd) => {
+    const expected = cEnd - cStart + 1;
+    let lastErr = null;
+    for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+      if (closed) throw new Error('client_closed');
+      const ac = new AbortController();
+      activeControllers.add(ac);
+      const timer = setTimeout(() => ac.abort(), 30000);
+      try {
+        const hdrs = { ...baseHeaders, Range: `bytes=${cStart}-${cEnd}` };
+        const resp = await axios({
+          method: 'GET',
+          url: activeUrl,
+          httpsAgent: streamHttpsAgent,
+          responseType: 'arraybuffer',
+          signal: ac.signal,
+          maxRedirects: 5,
+          timeout: 30000,
+          headers: hdrs,
+          validateStatus: (s) => (s >= 200 && s < 300) || s === 403 || s === 429 || s >= 500
+        });
+        if (resp.status === 403) {
+          if (mbContext && mbContext.id) {
+            activeUrl = await refreshMovieBoxDownloadUrl(mbContext, activeUrl);
+          }
+          throw new Error('upstream_403');
+        }
+        if (resp.status === 429) {
+          concurrency = Math.max(1, concurrency - 1);
+          if (attempt >= 2 && mbContext && mbContext.id) {
+            activeUrl = await refreshMovieBoxDownloadUrl(mbContext, activeUrl);
+          }
+          throw new Error('upstream_429');
+        }
+        if (resp.status >= 500) {
+          throw new Error(`upstream_${resp.status}`);
+        }
+        let buf = Buffer.from(resp.data);
+        // Guard: if upstream ignored Range and returned 200 with full file
+        if (resp.status === 200 && buf.length > expected) {
+          buf = buf.subarray(cStart, cEnd + 1);
+        }
+        if (buf.length === 0) throw new Error('empty_chunk');
+        if (buf.length < expected && attempt < MAX_RETRIES) {
+          throw new Error(`short_chunk_${buf.length}_${expected}`);
+        }
+        return buf;
+      } catch (err) {
+        lastErr = err;
+        if (closed) throw err;
+        const delayMs = Math.min(8000, (err.message === 'upstream_429' ? 1400 : 700) * attempt + Math.floor(Math.random() * 400));
+        await new Promise(r => setTimeout(r, delayMs));
+      } finally {
+        clearTimeout(timer);
+        activeControllers.delete(ac);
+      }
+    }
+    throw lastErr || new Error('chunk_failed');
+  };
+
+  // Helper to write buffer respecting TCP backpressure
+  const writeBuf = async (buf) => {
+    if (closed || res.destroyed || res.writableEnded) return false;
+    if (!res.write(buf)) {
+      await new Promise((resolve) => {
+        const done = () => { res.off('drain', done); res.off('close', done); res.off('error', done); resolve(); };
+        res.once('drain', done);
+        res.once('close', done);
+        res.once('error', done);
+      });
+    }
+    return !closed && !res.destroyed && !res.writableEnded;
+  };
+
+  // 1. Stream initialResponse (Chunk 0) immediately so TTFB is instant!
+  try {
+    let chunk0Bytes = 0;
+    await new Promise((resolve) => {
+      const upstream = initialResponse.data;
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        try { upstream.destroy(); } catch (_) {}
+        resolve();
+      };
+      upstream.on('data', (chunk) => {
+        if (closed || res.destroyed || res.writableEnded) return finish();
+        chunk0Bytes += chunk.length;
+        if (!res.write(chunk)) {
+          upstream.pause();
+          const onDrain = () => { upstream.resume(); };
+          res.once('drain', onDrain);
+          res.once('close', () => { res.off('drain', onDrain); finish(); });
+        }
+      });
+      upstream.on('end', finish);
+      upstream.on('error', (err) => {
+        console.warn(`[ParallelDL] Chunk 0 stream ended early after ${chunk0Bytes} bytes (${err.message}); resuming via parallel queue...`);
+        finish();
+      });
+      res.once('close', () => { if (!res.writableEnded) finish(); });
+    });
+    nextOffset = reqStart + chunk0Bytes;
+  } catch (_) {}
+
+  if (closed || res.destroyed || res.writableEnded || nextOffset > finalEnd) {
+    if (!res.writableEnded && !res.destroyed && nextOffset > finalEnd) {
+      try { res.end(); } catch (_) {}
+    }
+    return;
+  }
+
+  // 2. Build remaining chunks list and run bounded ordered parallel prefetch queue
+  const chunks = [];
+  for (let pos = nextOffset; pos <= finalEnd; pos += CHUNK_SIZE) {
+    chunks.push({ start: pos, end: Math.min(pos + CHUNK_SIZE - 1, finalEnd) });
+  }
+
+  const inflight = new Map(); // chunkIdx -> Promise<Buffer>
+  const schedule = (writeIdx) => {
+    for (let i = writeIdx; i < chunks.length && inflight.size < concurrency && (i - writeIdx) < 4; i++) {
+      if (!inflight.has(i)) {
+        const c = chunks[i];
+        inflight.set(i, fetchChunkBuffer(c.start, c.end));
+      }
+    }
+  };
+
+  try {
+    for (let idx = 0; idx < chunks.length; idx++) {
+      if (closed || res.destroyed || res.writableEnded) break;
+      schedule(idx);
+      const buf = await inflight.get(idx);
+      inflight.delete(idx);
+      // Kick off next chunk immediately while writing current chunk
+      schedule(idx + 1);
+      const ok = await writeBuf(buf);
+      if (!ok) break;
+    }
+    if (!closed && !res.destroyed && !res.writableEnded) {
+      res.end();
+    }
+  } catch (err) {
+    if (!closed) {
+      console.warn(`[ParallelDL] Aborted after chunk failure: ${err.message}`);
+    }
+    onClose();
+    if (!res.writableEnded && !res.destroyed) {
+      try { res.destroy(); } catch (_) {}
+    }
+  }
+}
+
 // Download endpoint
 app.get('/api/download', async (req, res) => {
   req.setTimeout(3600000); // 1 hour download timeout
@@ -5362,11 +5589,32 @@ app.get('/api/download', async (req, res) => {
     return res.status(404).json({ error: 'Download stream not available', message: 'Could not resolve stream URL for this item' });
   }
 
+  const DL_PROBE_CHUNK = 4 * 1024 * 1024;
+  const rawRangeHeader = String(req.headers.range || '').trim();
+  const isSuffixRange = /^bytes=-\d+$/i.test(rawRangeHeader);
+  let reqRangeStart = 0;
+  let reqRangeEnd = null;
+  let hasExplicitRange = false;
+  if (rawRangeHeader && !isSuffixRange) {
+    const rm = rawRangeHeader.match(/^bytes=(\d+)-(\d*)$/i);
+    if (rm) {
+      hasExplicitRange = true;
+      reqRangeStart = parseInt(rm[1], 10) || 0;
+      if (rm[2]) reqRangeEnd = parseInt(rm[2], 10);
+    }
+  }
+
   const downloadHeaders = {
     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
   };
-  if (req.headers.range) {
-    downloadHeaders['Range'] = req.headers.range;
+  if (isSuffixRange) {
+    downloadHeaders['Range'] = rawRangeHeader;
+  } else {
+    // Request a 4MB probe chunk first so upstream returns 206 + exact total size in 1 round-trip with zero wasted bytes!
+    const probeEnd = (reqRangeEnd !== null && reqRangeEnd < reqRangeStart + DL_PROBE_CHUNK)
+      ? reqRangeEnd
+      : (reqRangeStart + DL_PROBE_CHUNK - 1);
+    downloadHeaders['Range'] = `bytes=${reqRangeStart}-${probeEnd}`;
   }
   const isMbStream = (
     (resolvedUrl && (
@@ -5497,84 +5745,90 @@ app.get('/api/download', async (req, res) => {
       return res.end();
     }
 
-    const range = req.headers.range;
-    const totalLength = parseInt(response.headers['content-length'], 10);
+    const totalLengthHeader = parseInt(response.headers['content-length'], 10);
     const contentType = response.headers['content-type'] || 'video/mp4';
+    const contentRangeHdr = String(response.headers['content-range'] || '');
+    const crMatch = contentRangeHdr.match(/bytes\s+(\d+)-(\d+)\/(\d+|\*)/i);
+    const exactTotalLen = (crMatch && crMatch[3] !== '*')
+      ? parseInt(crMatch[3], 10)
+      : (!isNaN(totalLengthHeader) && response.status === 200 ? totalLengthHeader : null);
+
+    // Stable ETag based on media identity + size (NOT rotating signed CDN URL!) so Android DownloadManager & browsers ALWAYS allow Pause/Resume!
+    const etagKey = `${mbParams?.id || resolvedUrl.split('?')[0]}|s${mbParams?.se || 0}|e${mbParams?.ep || 0}|q${actualDeliveredResolution}|${exactTotalLen || 0}`;
+    const stableEtag = `"fobs-${crypto.createHash('sha1').update(etagKey).digest('hex').slice(0, 20)}"`;
 
     res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(filename)}"`);
     res.setHeader('Content-Type', contentType);
     res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('ETag', stableEtag);
+    res.setHeader('Last-Modified', 'Wed, 01 Jan 2025 00:00:00 GMT');
     res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Headers', 'Range, Content-Type, Accept, X-Stream-Resolution');
-    res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Content-Length, Accept-Ranges, X-Stream-Resolution');
+    res.setHeader('Access-Control-Allow-Headers', 'Range, Content-Type, Accept, If-Range, X-Stream-Resolution');
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Content-Length, Accept-Ranges, ETag, Last-Modified, X-Stream-Resolution');
     res.setHeader('X-Stream-Resolution', String(actualDeliveredResolution));
     res.setHeader('Connection', 'keep-alive');
     res.setHeader('Keep-Alive', 'timeout=120, max=1000');
 
-    const cleanup = () => {
-      try {
-        if (response && response.data && typeof response.data.destroy === 'function') {
-          response.data.destroy();
-        }
-        if (response && response.socket && typeof response.socket.destroy === 'function') {
-          response.socket.destroy();
-        }
-      } catch (e) { }
-    };
-
-    response.data.on('error', cleanup);
-    res.on('error', cleanup);
-    res.on('close', cleanup);
-    req.on('close', cleanup);
-
-    try {
-      if (response && response.data) {
-        response.data.readableHighWaterMark = 4194304; // 4 MB high-speed streaming buffer
+    // FAST PATH (#4): Parallel 4x4MB Range Prefetch Queue for Range-supporting files >= 4MB!
+    if (!isSuffixRange && response.status === 206 && exactTotalLen && exactTotalLen > 0) {
+      const finalEnd = (reqRangeEnd !== null) ? Math.min(reqRangeEnd, exactTotalLen - 1) : (exactTotalLen - 1);
+      if (reqRangeStart > finalEnd) {
+        try { response.data.destroy(); } catch (_) {}
+        res.status(416);
+        res.setHeader('Content-Range', `bytes */${exactTotalLen}`);
+        res.setHeader('Content-Length', '0');
+        return res.end();
       }
-      res.writableHighWaterMark = 4194304;
-      if (res.socket) {
-        try {
-          if (typeof res.socket.setNoDelay === 'function') res.socket.setNoDelay(true);
-          if (typeof res.socket.setRecvBufferSize === 'function') res.socket.setRecvBufferSize(4194304);
-          if (typeof res.socket.setSendBufferSize === 'function') res.socket.setSendBufferSize(4194304);
-        } catch (_) { }
-      }
-    } catch (e) { }
-
-    if (response.status === 206 || response.headers['content-range']) {
-      res.status(206);
-      if (response.headers['content-range']) {
-        res.setHeader('Content-Range', response.headers['content-range']);
-      }
-      if (response.headers['content-length']) {
-        res.setHeader('Content-Length', response.headers['content-length']);
-      }
-      if (typeof res.flushHeaders === 'function') res.flushHeaders();
-      response.data.pipe(res);
-    } else if (range && !isNaN(totalLength)) {
-      const parts = range.replace(/bytes=/, '').split('-');
-      const start = parseInt(parts[0], 10) || 0;
-      const end = parts[1] ? parseInt(parts[1], 10) : totalLength - 1;
-      const chunkLength = end - start + 1;
-
-      res.status(206);
-      res.setHeader('Content-Range', `bytes ${start}-${end}/${totalLength}`);
-      res.setHeader('Content-Length', chunkLength);
-      if (typeof res.flushHeaders === 'function') res.flushHeaders();
-
-      if (start === 0 && end === totalLength - 1) {
-        response.data.pipe(res);
+      const deliverLen = finalEnd - reqRangeStart + 1;
+      if (hasExplicitRange) {
+        res.status(206);
+        res.setHeader('Content-Range', `bytes ${reqRangeStart}-${finalEnd}/${exactTotalLen}`);
       } else {
-        const slicer = createRangeSlicer(start, end);
+        res.status(200);
+      }
+      res.setHeader('Content-Length', String(deliverLen));
+      if (typeof res.flushHeaders === 'function') res.flushHeaders();
+
+      const baseHeaders = { ...downloadHeaders };
+      delete baseHeaders.Range;
+      await pipeParallelRangeDownload(
+        req, res, response, downloadFetchUrl, baseHeaders, mbParams, reqRangeStart, finalEnd, exactTotalLen
+      );
+      return;
+    }
+
+    // RESILIENT FALLBACK: Upstream ignored Range (200) or suffix probe -> use pipeResilientStream (auto-resumes on socket abort/403!)
+    const range = req.headers.range;
+    const totalLength = totalLengthHeader;
+    if (range && !isNaN(totalLength) && !isSuffixRange) {
+      const end = reqRangeEnd !== null ? Math.min(reqRangeEnd, totalLength - 1) : totalLength - 1;
+      const chunkLength = Math.max(0, end - reqRangeStart + 1);
+      res.status(206);
+      res.setHeader('Content-Range', `bytes ${reqRangeStart}-${end}/${totalLength}`);
+      res.setHeader('Content-Length', String(chunkLength));
+      if (typeof res.flushHeaders === 'function') res.flushHeaders();
+      if (reqRangeStart === 0 && end === totalLength - 1) {
+        pipeResilientStream(req, res, response, downloadFetchUrl, downloadHeaders, mbParams, 0, end, totalLength, null, contentType);
+      } else {
+        const slicer = createRangeSlicer(reqRangeStart, end);
+        req.on('aborted', () => { try { response.data.destroy(); slicer.destroy(); } catch (_) {} });
+        res.on('close', () => { if (!res.writableEnded) { try { response.data.destroy(); slicer.destroy(); } catch (_) {} } });
+        response.data.on('error', () => { try { slicer.destroy(); } catch (_) {} });
         response.data.pipe(slicer).pipe(res);
       }
     } else {
       res.status(response.status || 200);
-      if (response.headers['content-length']) {
-        res.setHeader('Content-Length', response.headers['content-length']);
-      }
+      if (response.headers['content-range']) res.setHeader('Content-Range', response.headers['content-range']);
+      if (response.headers['content-length']) res.setHeader('Content-Length', response.headers['content-length']);
       if (typeof res.flushHeaders === 'function') res.flushHeaders();
-      response.data.pipe(res);
+      pipeResilientStream(
+        req, res, response, downloadFetchUrl, downloadHeaders, mbParams,
+        crMatch ? parseInt(crMatch[1], 10) : 0,
+        crMatch ? parseInt(crMatch[2], 10) : (exactTotalLen ? exactTotalLen - 1 : null),
+        exactTotalLen,
+        null,
+        contentType
+      );
     }
   } catch (err) {
     console.error('Download error:', err.message);
