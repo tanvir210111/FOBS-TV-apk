@@ -7,8 +7,47 @@
  * - Caches resolved CDN URLs briefly in RAM and transparently refreshes expired tokens on playback/download
  */
 
+const fs = require('fs');
+const path = require('path');
 const https = require('https');
 const http = require('http');
+
+const rtallyHttpsAgent = new https.Agent({ keepAlive: true, maxSockets: 64, keepAliveMsecs: 30000 });
+const rtallyHttpAgent = new http.Agent({ keepAlive: true, maxSockets: 64, keepAliveMsecs: 30000 });
+const RTALLY_CACHE_FILE = path.join(__dirname, '..', 'data', 'rtally_stream_cache.json');
+let _rtallyDiskCacheMtime = 0;
+
+function syncRtallyDiskCache() {
+  try {
+    if (!fs.existsSync(RTALLY_CACHE_FILE)) return;
+    const mt = fs.statSync(RTALLY_CACHE_FILE).mtimeMs || 0;
+    if (mt <= _rtallyDiskCacheMtime) return;
+    _rtallyDiskCacheMtime = mt;
+    const parsed = JSON.parse(fs.readFileSync(RTALLY_CACHE_FILE, 'utf8'));
+    if (parsed && typeof parsed === 'object') {
+      const now = Date.now();
+      for (const [k, v] of Object.entries(parsed)) {
+        if (v && Array.isArray(v.candidates) && v.candidates.length > 0 && now - (v.ts || 0) < STREAM_CACHE_TTL_MS) {
+          resolvedUrlCache.set(k, v);
+        }
+      }
+    }
+  } catch (_) {}
+}
+
+function persistRtallyDiskCache() {
+  try {
+    const obj = {};
+    const now = Date.now();
+    for (const [k, v] of resolvedUrlCache.entries()) {
+      if (v && now - (v.ts || 0) < STREAM_CACHE_TTL_MS) obj[k] = v;
+    }
+    const tmp = `${RTALLY_CACHE_FILE}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(obj));
+    fs.renameSync(tmp, RTALLY_CACHE_FILE);
+    _rtallyDiskCacheMtime = fs.statSync(RTALLY_CACHE_FILE).mtimeMs || Date.now();
+  } catch (_) {}
+}
 
 const SANITY_QUERY_BASE = 'https://o38ds5mw.apicdn.sanity.io/v2024-01-01/data/query/rtally?query=';
 const RTALLY_BASE = 'https://rtally.site';
@@ -434,10 +473,13 @@ async function resolvePlayableStreams(slug, { q = 480, se = 1, ep = 1, force = f
   const epNum = parseInt(ep, 10) || 1;
   const cacheKey = `${cleanSlug}:s${seNum}:e${epNum}:q${qNum}`;
 
-  if (!force && resolvedUrlCache.has(cacheKey)) {
-    const hit = resolvedUrlCache.get(cacheKey);
-    if (Date.now() - hit.ts < STREAM_CACHE_TTL_MS && hit.candidates.length > 0) {
-      return hit;
+  if (!force) {
+    if (!resolvedUrlCache.has(cacheKey)) syncRtallyDiskCache();
+    if (resolvedUrlCache.has(cacheKey)) {
+      const hit = resolvedUrlCache.get(cacheKey);
+      if (Date.now() - hit.ts < STREAM_CACHE_TTL_MS && hit.candidates.length > 0) {
+        return hit;
+      }
     }
   }
 
@@ -448,22 +490,24 @@ async function resolvePlayableStreams(slug, { q = 480, se = 1, ep = 1, force = f
   let metaSizeBytes = 0;
   let metaFilename = '';
 
-  // Try HubCloud first, then VCloud, then HubDrive
+  // Try HubCloud first, then VCloud, then HubDrive — resolve ALL mirrors in parallel for faster playback start!
   const orderedHosts = [...urls].sort((a, b) => {
     const score = u => (/hubcloud\./i.test(u) ? 0 : (/vcloud\./i.test(u) ? 1 : 2));
     return score(a) - score(b);
   });
 
-  for (const hostUrl of orderedHosts) {
-    try {
-      const resolved = await resolveSingleHostUrl(hostUrl);
-      if (resolved.candidates && resolved.candidates.length > 0) {
-        allCandidates.push(...resolved.candidates);
-        if (!metaSizeBytes && resolved.sizeBytes) metaSizeBytes = resolved.sizeBytes;
-        if (!metaSizeText && resolved.sizeText) metaSizeText = resolved.sizeText;
-        if (!metaFilename && resolved.filename) metaFilename = resolved.filename;
-      }
-    } catch (_) {}
+  const resolvedList = await Promise.allSettled(
+    orderedHosts.slice(0, 4).map(hostUrl => resolveSingleHostUrl(hostUrl))
+  );
+  for (const r of resolvedList) {
+    if (r.status !== 'fulfilled' || !r.value) continue;
+    const resolved = r.value;
+    if (resolved.candidates && resolved.candidates.length > 0) {
+      allCandidates.push(...resolved.candidates);
+      if (!metaSizeBytes && resolved.sizeBytes) metaSizeBytes = resolved.sizeBytes;
+      if (!metaSizeText && resolved.sizeText) metaSizeText = resolved.sizeText;
+      if (!metaFilename && resolved.filename) metaFilename = resolved.filename;
+    }
   }
 
   const deduped = [...new Set(allCandidates)];
@@ -488,6 +532,7 @@ async function resolvePlayableStreams(slug, { q = 480, se = 1, ep = 1, force = f
     ts: Date.now()
   };
   resolvedUrlCache.set(cacheKey, result);
+  persistRtallyDiskCache();
   return result;
 }
 
@@ -544,31 +589,39 @@ async function getRtallyMediaInfo(slug, { se = 1, ep = 1 } = {}) {
   };
 }
 
-function probeAndOpenUpstream(upstreamUrl, reqHeaders = {}) {
+function probeAndOpenUpstream(upstreamUrl, reqHeaders = {}, method = 'GET') {
   return new Promise((resolve, reject) => {
     const parsed = new URL(upstreamUrl);
-    const mod = parsed.protocol === 'http:' ? http : https;
+    const isHttp = parsed.protocol === 'http:';
+    const mod = isHttp ? http : https;
     const headers = {
       'User-Agent': DEFAULT_HEADERS['User-Agent'],
       'Accept': '*/*'
     };
     if (reqHeaders.range) headers['Range'] = reqHeaders.range;
 
-    const req = mod.get(upstreamUrl, { headers, timeout: 15000, rejectUnauthorized: false }, (res) => {
+    const req = mod.request(upstreamUrl, {
+      method,
+      headers,
+      agent: isHttp ? rtallyHttpAgent : rtallyHttpsAgent,
+      timeout: 7000,
+      rejectUnauthorized: false
+    }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.resume();
         const nextUrl = new URL(res.headers.location, upstreamUrl).toString();
-        probeAndOpenUpstream(nextUrl, reqHeaders).then(resolve).catch(reject);
+        probeAndOpenUpstream(nextUrl, reqHeaders, method).then(resolve).catch(reject);
         return;
       }
       resolve(res);
     });
     req.on('timeout', () => { req.destroy(new Error('Upstream timeout')); });
     req.on('error', reject);
+    req.end();
   });
 }
 
-async function openWorkingUpstreamStream(slug, opts = {}, reqHeaders = {}) {
+async function openWorkingUpstreamStream(slug, opts = {}, reqHeaders = {}, method = 'GET') {
   const requestedQ = parseInt(opts.q, 10) || 720;
   let info = null;
   let lastErr = null;
@@ -599,7 +652,7 @@ async function openWorkingUpstreamStream(slug, opts = {}, reqHeaders = {}) {
   for (let pass = 0; pass < 2; pass++) {
     for (const candidateUrl of info.candidates) {
       try {
-        const upRes = await probeAndOpenUpstream(candidateUrl, reqHeaders);
+        const upRes = await probeAndOpenUpstream(candidateUrl, reqHeaders, method);
         if (upRes.statusCode >= 200 && upRes.statusCode < 400) {
           return { upRes, info, usedUrl: candidateUrl };
         }

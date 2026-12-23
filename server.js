@@ -8261,27 +8261,65 @@ async function handleRtallyStreamOrDownload(req, res, isDownload = false) {
     const q = parseInt(req.query.q, 10) || 480;
     const se = parseInt(req.query.se, 10) || 1;
     const ep = parseInt(req.query.ep, 10) || 1;
-    const rangeHeader = req.headers.range || '';
+    const isHead = req.method === 'HEAD';
+    const rawRange = String(req.headers.range || '').trim();
+    const isSuffixRange = /^bytes=-\d+$/i.test(rawRange);
+    let reqStart = 0;
+    let reqEnd = null;
+    let hasExplicitRange = false;
+    if (rawRange && !isSuffixRange) {
+      const rm = rawRange.match(/^bytes=(\d+)-(\d*)$/i);
+      if (rm) {
+        hasExplicitRange = true;
+        reqStart = parseInt(rm[1], 10) || 0;
+        if (rm[2]) reqEnd = parseInt(rm[2], 10);
+      }
+    }
 
-    const { upRes, info } = await rtallyService.openWorkingUpstreamStream(
+    // For downloads, probe with a 4MB Range so upstream returns 206 + exact total size in 1 round-trip!
+    const DL_PROBE_CHUNK = 4 * 1024 * 1024;
+    let probeRange = rawRange;
+    if (isDownload && !isHead && !isSuffixRange) {
+      const probeEnd = (reqEnd !== null && reqEnd < reqStart + DL_PROBE_CHUNK)
+        ? reqEnd
+        : (reqStart + DL_PROBE_CHUNK - 1);
+      probeRange = `bytes=${reqStart}-${probeEnd}`;
+    } else if (isHead && !probeRange) {
+      probeRange = 'bytes=0-0';
+    }
+
+    const { upRes, info, usedUrl } = await rtallyService.openWorkingUpstreamStream(
       slug,
       { q, se, ep },
-      { range: rangeHeader }
+      { range: probeRange },
+      isHead ? 'GET' : 'GET'
     );
 
-    const status = upRes.statusCode || (rangeHeader ? 206 : 200);
+    const upStatus = upRes.statusCode || 200;
     const upHeaders = upRes.headers || {};
+    const crHdr = String(upHeaders['content-range'] || '');
+    const crM = crHdr.match(/bytes\s+(\d+)-(\d+)\/(\d+|\*)/i);
+    const upCl = parseInt(upHeaders['content-length'], 10);
+    const exactTotalLen = (crM && crM[3] !== '*')
+      ? parseInt(crM[3], 10)
+      : (!isNaN(upCl) && upStatus === 200 ? upCl : (info.sizeBytes > 0 ? info.sizeBytes : null));
+
+    const etagKey = `rtally|${slug}|s${se}|e${ep}|q${info.resolution || q}|${exactTotalLen || 0}`;
+    const stableEtag = `"fobs-rt-${crypto.createHash('sha1').update(etagKey).digest('hex').slice(0, 18)}"`;
+    const rawCt = String(upHeaders['content-type'] || '').toLowerCase();
+
     const outHeaders = {
       'Accept-Ranges': 'bytes',
+      'ETag': stableEtag,
+      'Last-Modified': 'Wed, 01 Jan 2025 00:00:00 GMT',
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges, X-Resolved-Resolution',
+      'Access-Control-Allow-Headers': 'Range, Content-Type, Accept, If-Range',
+      'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges, ETag, Last-Modified, X-Resolved-Resolution',
       'X-Resolved-Resolution': String(info.resolution || q),
-      'Cache-Control': 'no-store'
+      'X-Accel-Buffering': 'no',
+      'Cache-Control': isDownload ? 'no-cache, no-transform' : 'no-store'
     };
-    if (upHeaders['content-length']) outHeaders['Content-Length'] = upHeaders['content-length'];
-    if (upHeaders['content-range']) outHeaders['Content-Range'] = upHeaders['content-range'];
 
-    const rawCt = String(upHeaders['content-type'] || '').toLowerCase();
     if (isDownload) {
       const baseTitle = req.query.title ? String(req.query.title).replace(/[^a-zA-Z0-9._\-\u0980-\u09FF ]/g, '_') : (info.filename || slug);
       const ext = (info.filename && /\.mkv$/i.test(info.filename)) || rawCt.includes('matroska') ? 'mkv' : 'mp4';
@@ -8289,14 +8327,52 @@ async function handleRtallyStreamOrDownload(req, res, isDownload = false) {
       outHeaders['Content-Type'] = rawCt && !rawCt.includes('text/html') ? upHeaders['content-type'] : 'video/mp4';
       outHeaders['Content-Disposition'] = `attachment; filename="${dlName}"`;
     } else {
-      // Serve browser/WebView friendly video/mp4 when upstream sends octet-stream or matroska so <video> plays directly
       outHeaders['Content-Type'] = (rawCt.includes('video/mp4') || rawCt.includes('video/webm')) ? upHeaders['content-type'] : 'video/mp4';
     }
 
-    res.writeHead(status, outHeaders);
+    // Instant HEAD response with accurate Content-Length so Android DownloadManager & modals ALWAYS display exact file size!
+    if (isHead) {
+      try { upRes.destroy(); } catch (_) {}
+      if (exactTotalLen) outHeaders['Content-Length'] = String(exactTotalLen);
+      res.writeHead(200, outHeaders);
+      return res.end();
+    }
+
+    // Fast 4x4MB Parallel Range Prefetch Queue for Rtally downloads!
+    if (isDownload && !isSuffixRange && upStatus === 206 && exactTotalLen && exactTotalLen > 0 && usedUrl) {
+      const finalEnd = (reqEnd !== null) ? Math.min(reqEnd, exactTotalLen - 1) : (exactTotalLen - 1);
+      if (reqStart > finalEnd) {
+        try { upRes.destroy(); } catch (_) {}
+        res.writeHead(416, { ...outHeaders, 'Content-Range': `bytes */${exactTotalLen}`, 'Content-Length': '0' });
+        return res.end();
+      }
+      const deliverLen = finalEnd - reqStart + 1;
+      if (hasExplicitRange) {
+        outHeaders['Content-Range'] = `bytes ${reqStart}-${finalEnd}/${exactTotalLen}`;
+        res.writeHead(206, { ...outHeaders, 'Content-Length': String(deliverLen) });
+      } else {
+        res.writeHead(200, { ...outHeaders, 'Content-Length': String(deliverLen) });
+      }
+      if (typeof res.flushHeaders === 'function') res.flushHeaders();
+      const baseHeaders = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36', 'Accept': '*/*' };
+      await pipeParallelRangeDownload(
+        req, res, { data: upRes, headers: upHeaders }, usedUrl, baseHeaders, null, reqStart, finalEnd, exactTotalLen
+      );
+      return;
+    }
+
+    // Standard streaming (player playback or non-Range fallback) with Node v22 safe cleanup
+    if (upHeaders['content-length']) outHeaders['Content-Length'] = upHeaders['content-length'];
+    else if (!hasExplicitRange && exactTotalLen) outHeaders['Content-Length'] = String(exactTotalLen);
+    if (upHeaders['content-range']) outHeaders['Content-Range'] = upHeaders['content-range'];
+
+    res.writeHead(upStatus, outHeaders);
+    if (typeof res.flushHeaders === 'function') res.flushHeaders();
     upRes.pipe(res);
-    req.on('close', () => { try { upRes.destroy(); } catch (_) {} });
-    upRes.on('error', () => { try { res.end(); } catch (_) {} });
+    const killUp = () => { try { upRes.destroy(); } catch (_) {} };
+    req.on('aborted', killUp);
+    res.on('close', () => { if (!res.writableEnded) killUp(); });
+    upRes.on('error', () => { try { if (!res.writableEnded) res.end(); } catch (_) {} });
   } catch (err) {
     console.error('[Rtally Proxy Error]', err.message);
     if (!res.headersSent) res.status(502).json({ success: false, error: err.message });
