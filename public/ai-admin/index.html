@@ -314,7 +314,11 @@
       box.innerHTML = chatHistory.map(m => {
         const cls = m.role === 'user' ? 'user' : 'model';
         const actions = Array.isArray(m.actions) ? m.actions : [];
-        const pills = actions.length ? `<div class="msg-actions">${actions.map(a => `<span class="action-pill">⚡ ${esc(a.tool)}</span>`).join('')}</div>` : '';
+        const pills = actions.length ? `<div class="msg-actions">${actions.map(a => {
+          const ok = a.ok !== false;
+          const st = ok ? '' : 'background:rgba(239,68,68,0.16);color:#fca5a5;border-color:rgba(239,68,68,0.4);';
+          return `<span class="action-pill" style="${st}">${ok ? '⚡' : '⚠️'} ${esc(a.tool)}</span>`;
+        }).join('')}</div>` : '';
         const atts = (cls === 'user' && Array.isArray(m.attachments) && m.attachments.length)
           ? `<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:5px;">${m.attachments.map(a => `<span style="font-size:10.5px;padding:2px 7px;border-radius:6px;background:rgba(15,23,42,0.45);border:1px solid rgba(255,255,255,0.2);">${a.isImage ? '🖼️' : '📎'} ${esc(a.name)}</span>`).join('')}</div>`
           : '';
@@ -494,14 +498,22 @@
 
       const tmp = document.createElement('div');
       tmp.className = 'msg model';
-      tmp.innerHTML = '<i class="fa-solid fa-spinner fa-spin" style="color:#38bdf8;"></i> ডিটেইলস চেক করছি...';
+      const t0 = Date.now();
+      tmp.innerHTML = '<i class="fa-solid fa-spinner fa-spin" style="color:#38bdf8;"></i> চেক করছি... <span id="aiElapsed" style="color:#94a3b8;font-size:11px;">0s</span>';
       box.appendChild(tmp);
       box.scrollTop = box.scrollHeight;
+      const elapsedTimer = setInterval(() => {
+        const el = document.getElementById('aiElapsed');
+        if (el) el.textContent = `${Math.floor((Date.now() - t0) / 1000)}s`;
+      }, 1000);
+      const ctrl = new AbortController();
+      const abortTimer = setTimeout(() => ctrl.abort(), 45000);
 
       try {
         const res = await apiFetch('/api/admin/ai-chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal: ctrl.signal,
           body: JSON.stringify({
             message: text,
             history: prev,
@@ -513,9 +525,11 @@
         chatHistory = Array.isArray(data.history) ? data.history : [...chatHistory, { role: 'model', text: data.reply, actions: data.actionsExecuted, mediaCards: data.mediaCards }];
         renderChat();
       } catch (e) {
-        chatHistory.push({ role: 'model', text: '⚠️ ' + e.message });
+        chatHistory.push({ role: 'model', text: '⚠️ ' + (e.name === 'AbortError' ? 'সময় বেশি নেওয়ায় রিকোয়েস্ট বন্ধ করা হয়েছে। আবার চেষ্টা করুন।' : e.message) });
         renderChat();
       } finally {
+        clearInterval(elapsedTimer);
+        clearTimeout(abortTimer);
         busy = false;
         btn.disabled = false;
         btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i>';

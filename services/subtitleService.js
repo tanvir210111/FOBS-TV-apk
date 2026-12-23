@@ -1269,7 +1269,7 @@ class SubtitleService {
    */
   async listSubsourceTranslators(subsourceUrl) {
     if (!subsourceUrl || typeof subsourceUrl !== 'string') return [];
-    const slugMatch = subsourceUrl.trim().match(/subsource\.net\/subtitles\/([^\/\?#]+)/i);
+    const slugMatch = subsourceUrl.trim().match(/subsource\.net\/(?:subtitles|series|movie)\/([^\/\?#]+)/i);
     if (!slugMatch) return [];
     const slug = slugMatch[1];
 

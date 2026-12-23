@@ -8,10 +8,121 @@
 
 const fs = require('fs');
 const path = require('path');
+const https = require('https');
 const axios = require('axios');
 const adminService = require('./adminService');
 const movieboxService = require('./movieboxService');
 const dbService = require('./dbService');
+
+const geminiKeepAliveAgent = new https.Agent({ keepAlive: true, maxSockets: 16 });
+
+const WRITE_TOOLS_ALWAYS_CONFIRM = new Set([
+  'import_from_moviebox',
+  'delete_media',
+  'edit_media',
+  'sync_coming_soon',
+  'update_request_status',
+  'set_running_notice',
+  'update_ads_popup',
+  'ai_translate_subtitles',
+  'import_subsource_subtitle',
+  'upload_subtitle_from_attachment',
+  'sync_subtitle_offset'
+]);
+
+const WRITE_ACTIONS_BY_TOOL = {
+  manage_ongoing: new Set(['add', 'complete']),
+  manage_trending: new Set(['set_rank']),
+  manage_coming_soon: new Set(['add', 'edit', 'release']),
+  manage_popup_notice: new Set(['create', 'delete']),
+  manage_live_tv: new Set(['add', 'delete']),
+  manage_fobs_special: new Set(['add', 'remove']),
+  manage_app_control: new Set(['update'])
+};
+
+const HEAVY_TOOLS = new Set([
+  'import_from_moviebox',
+  'sync_coming_soon',
+  'ai_translate_subtitles',
+  'import_subsource_subtitle',
+  'upload_subtitle_from_attachment'
+]);
+
+function isWriteToolCall(name, args = {}) {
+  if (WRITE_TOOLS_ALWAYS_CONFIRM.has(name)) return true;
+  const actionSet = WRITE_ACTIONS_BY_TOOL[name];
+  if (!actionSet) return false;
+  return actionSet.has(String(args.action || '').trim().toLowerCase());
+}
+
+function isExplicitConfirmation(userText, lastModelText, toolName) {
+  const txt = String(userText || '').trim().toLowerCase();
+  if (!txt) return false;
+  // Pure punctuation / confusion queries are NEVER confirmations
+  if (/^[\s\?\!\.\,।]+$/.test(txt)) return false;
+  if (/\b(error\??|kemon|keno|kno|why|what|ki|কেন|কী|কি|সমস্যা)\b/.test(txt) && txt.length < 30 && !/\b(confirm|koro|হ্যাঁ|কনফার্ম)\b/.test(txt)) {
+    return false;
+  }
+
+  const strongConfirmRe = /(হ্যাঁ|হ্যা|হা\b|কনফার্ম|করে দাও|করে দেও|করে দেন|করো|অ্যাড করো|এড করো|ইমপোর্ট করো|ডিলিট করো|রি-ইমপোর্ট|রিমুভ করো|সিঙ্ক করো|আপডেট করো|বদলিয়ে দাও|চালু করো|বন্ধ করো|পাঠিয়ে দাও|বসিয়ে দাও|\byes\b|\byep\b|\byeah\b|\bconfirm\b|\bconfirmed\b|\bok\b|\bokay\b|\bproceed\b|\bdo it\b|\bgo ahead\b|\bkoro\b|\bkore dao\b|\bkore deo\b|\badd koro\b|\bimport koro\b|\bdelete koro\b|\bremove koro\b|\bre-?import\b|\bsync koro\b|\bupdate koro\b|\bapply koro\b|\bon koro\b|\boff koro\b|\bapprove koro\b|\breject koro\b)/i;
+  if (strongConfirmRe.test(txt)) return true;
+
+  // Numbered choice like "1", "3,4", "১, ২", "1 number ta" — allowed ONLY when previous model msg listed choices/asked confirmation (and never for delete_media)
+  if (toolName !== 'delete_media') {
+    const isNumberPick = /^[\s\d০-৯,\-\+andওনম্বরনাম্বারnumbertaটিটাকর]+$/i.test(txt) && /[\d০-৯]/.test(txt);
+    const prevHadListOrPrompt = /(১\.|1\.|কনফার্ম|কোনটি|অ্যাড করব|ইমপোর্ট করব|confirm|which one)/i.test(String(lastModelText || ''));
+    if (isNumberPick && prevHadListOrPrompt) return true;
+  }
+
+  return false;
+}
+
+function withTimeout(promise, ms, label = 'Operation') {
+  let timer;
+  return Promise.race([
+    promise.finally(() => clearTimeout(timer)),
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`${label} timed out after ${Math.round(ms / 1000)}s`)), ms);
+    })
+  ]);
+}
+
+function buildCompactToolSummary(toolName, toolArgs, toolResult) {
+  if (!toolResult || typeof toolResult !== 'object') return '';
+  if (toolResult.blockedByGuard) return `${toolName}:BLOCKED(confirmation_required)`;
+  if (toolResult.success === false) return `${toolName}:FAIL(${String(toolResult.error || '').slice(0, 80)})`;
+  if (toolName === 'search_moviebox' && Array.isArray(toolResult.items)) {
+    return `${toolName}:[` + toolResult.items.slice(0, 6).map(it =>
+      `{sid:${it.subjectId},path:${it.detailPath || ''},title:${it.title},type:${it.type},yr:${it.year || ''},inApp:${it.alreadyInFobsTv ? 1 : 0}}`
+    ).join(',') + ']';
+  }
+  if (toolName === 'search_catalog' && Array.isArray(toolResult.items)) {
+    return `${toolName}:[` + toolResult.items.slice(0, 6).map(it =>
+      `{id:${it.id},sid:${it.subjectId || ''},title:${it.title},type:${it.type},eps:${it.episodesCount || 0}}`
+    ).join(',') + ']';
+  }
+  if (toolName === 'inspect_moviebox_details') {
+    return `${toolName}:{sid:${toolResult.subjectId},path:${toolResult.detailPath || ''},title:${toolResult.title},type:${toolResult.type},mbEps:${toolResult.movieboxTotalEpisodes || 0},tmdbEps:${toolResult.tmdb?.tmdbTotalEpisodes || 0}}`;
+  }
+  if (toolName === 'search_subsource' && Array.isArray(toolResult.results)) {
+    return `${toolName}:[` + toolResult.results.slice(0, 3).map(r =>
+      `{title:${r.title},url:${r.url},bn:${r.bengaliCount ?? '?'},en:${r.englishCount ?? '?'}}`
+    ).join(',') + ']';
+  }
+  if (toolName === 'import_from_moviebox') {
+    return `${toolName}:OK{id:${toolResult.id},title:${toolResult.title},eps:${toolResult.episodesCount || 0}}`;
+  }
+  if (toolName === 'delete_media') {
+    return `${toolName}:OK{id:${toolArgs?.id}}`;
+  }
+  if (toolName === 'get_pending_requests' && Array.isArray(toolResult.requests)) {
+    return `${toolName}:[` + toolResult.requests.slice(0, 5).map(r => `{id:${r.id},title:${r.title}}`).join(',') + ']';
+  }
+  if (toolName === 'get_dashboard_stats') {
+    return `${toolName}:{m:${toolResult.movies},s:${toolResult.series},up:${toolResult.upcoming},req:${toolResult.pendingRequests}}`;
+  }
+  return `${toolName}:OK`;
+}
 
 function readEnvFallback(varName) {
   if (process.env[varName]) return String(process.env[varName]).trim();
@@ -91,35 +202,17 @@ function clearChatHistory() {
   return { success: true };
 }
 
-const SYSTEM_INSTRUCTION = `You are FOBS AI Assistant — the built-in Admin Assistant inside the FOBS TV Master Control Panel.
-You help the FOBS TV owner manage their entire streaming platform directly using the provided tools.
+const SYSTEM_INSTRUCTION = `You are FOBS AI Assistant, built into the FOBS TV Admin Panel.
+Reply concisely in Bengali/Banglish matching the user.
 
-STRICT SAFETY & CONFIRMATION PROTOCOL (CRITICAL — NEVER VIOLATE):
-1. Reply concisely in friendly Bengali / Banglish (matching the user's language).
-2. Read-only queries (stats, search, pending requests, reports, viewing settings, inspecting details) can be executed IMMEDIATELY without asking confirmation.
-3. NEVER execute ANY write/modify/import/delete action immediately on the first request! This includes:
-   - import_from_moviebox, delete_media, edit_media, sync_coming_soon,
-   - update_request_status, set_running_notice, update_ads_popup, ai_translate_subtitles,
-   - import_subsource_subtitle, upload_subtitle_from_attachment, sync_subtitle_offset,
-   - manage_ongoing (add/complete), manage_trending (set_rank), manage_coming_soon (add/edit/release),
-   - manage_popup_notice (create/delete), manage_live_tv (add/delete), manage_fobs_special (add/remove), manage_app_control (update).
-   (You CAN freely read attached images/files, call list_subsource_translators, list_media_subtitles, search_catalog, search_moviebox, and inspect_moviebox_details immediately to show full details before asking confirmation!)
-4. BEFORE calling ANY write/import/delete tool, you MUST FIRST inspect and show ALL DETAILS to the user and ask for explicit confirmation:
-   - When the user asks to ADD / IMPORT a movie or series:
-     a) First call search_moviebox AND search_catalog (to check if already in FOBS TV).
-     b) If multiple movies/series share a similar name, list ALL matching options with their year, audio/dub, type, and subjectId.
-     c) Call inspect_moviebox_details on the top matching item(s) (up to 3) to get FULL details:
-        • Exact Title, Release Year, Type (Movie/Series), Rating
-        • Available Audio / Dub languages
-        • Available Video Qualities (e.g. 360p, 480p, 720p, 1080p, 4K)
-        • For Series: Exact MovieBox Seasons & Episodes count AND TMDB total Seasons & Episodes count!
-        • Whether it is already in FOBS TV or not.
-     d) Present all these details neatly in Bengali and ask: "কোনটি অ্যাড করব? কনফার্ম করলে এখনই ইমপোর্ট করে দিচ্ছি!"
-   - When the user asks to DELETE or EDIT any movie/series/notice/channel/setting:
-     a) First call search_catalog (or the relevant list/get tool) to show the EXACT item(s) found (ID, Title, Year, Type, Episodes, Category, or Current vs New Setting).
-     b) Ask clearly: "আপনি কি নিশ্চিত যে এটা ডিলিট/পরিবর্তন করব? (হ্যাঁ / কনফার্ম বলুন)"
-5. ONLY AFTER the user explicitly confirms in their next message (e.g. "হ্যাঁ", "কনফার্ম", "করো", "ok", "1 number ta add koro", "yes"), execute the write/import/delete tool and report the exact result!
-6. Never invent numbers or claim an action succeeded unless the tool actually returned success.`;
+CRITICAL RULES:
+1. Read-only tools (stats, search_catalog, search_moviebox, inspect_moviebox_details, search_subsource, list_subsource_translators, list_media_subtitles, get_pending_requests, get_reports_and_users, list/get actions) may be called IMMEDIATELY.
+2. NEVER call ANY write/import/delete/edit/sync/settings tool unless the user EXPLICITLY confirmed in their latest message (e.g. "হ্যাঁ", "কনফার্ম", "করো", "ok", "yes", "koro"). A vague message like "??", a complaint, or a UI suggestion is NEVER confirmation!
+3. Before importing a movie/series: call search_moviebox + search_catalog first, then inspect_moviebox_details on top match(es). Show exact Title, Year, Audio/Dub, Qualities, MovieBox vs TMDB Episodes, and whether already in FOBS TV. Then ask confirmation.
+4. Before deleting/editing: show exact item (id, title, type, year, episodes) and ask confirmation.
+5. NEVER invent/guess subjectId, id, or detailPath! ONLY use exact IDs returned by tool results or "[Verified data: ...]" in history.
+6. For subtitle requests: use search_subsource first (and list_media_subtitles if itemId is known) so you report real Bengali/English subtitle availability honestly. Never claim you lack SubSource access.
+7. Never invent errors or fake successes — report exact tool results honestly.`;
 
 const TOOL_DECLARATIONS = [
   {
@@ -253,6 +346,18 @@ const TOOL_DECLARATIONS = [
         season: { type: 'INTEGER', description: 'Optional season number (0 for all)' }
       },
       required: ['itemId']
+    }
+  },
+  {
+    name: 'search_subsource',
+    description: 'Search subsource.net by movie or series title, get the real SubSource URL, and check exact Bengali and English subtitle counts.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        query: { type: 'STRING', description: 'Movie or series title (clean, without [Hindi] tags)' },
+        type: { type: 'STRING', description: 'Optional: movie or series' }
+      },
+      required: ['query']
     }
   },
   {
@@ -525,11 +630,10 @@ async function executeAdminTool(name, args = {}) {
       if (!q) return { count: 0, items: [] };
       const hasLangHint = /\b(hindi|bangla|bengali|urdu|tamil|telugu|english)\b/i.test(q);
       const searches = hasLangHint
-        ? [movieboxService.search(q, 1).catch(() => [])]
+        ? [withTimeout(movieboxService.search(q, 1), 6000, 'MovieBox search').catch(() => [])]
         : [
-            movieboxService.search(`${q} hindi`, 1).catch(() => []),
-            movieboxService.search(q, 1).catch(() => []),
-            movieboxService.search(`${q} bengali`, 1).catch(() => [])
+            withTimeout(movieboxService.search(q, 1), 6000, 'MovieBox search').catch(() => []),
+            withTimeout(movieboxService.search(`${q} hindi`, 1), 6000, 'MovieBox Hindi search').catch(() => [])
           ];
       const rawLists = await Promise.all(searches);
       const mergedRaw = [];
@@ -582,20 +686,20 @@ async function executeAdminTool(name, args = {}) {
       const cleanTitle = rawTitle.replace(/\[.*?\]|\(.*?\)/g, '').replace(/\s+/g, ' ').trim();
 
       const [mbDetail, mbStream, tmdbData] = await Promise.all([
-        movieboxService.getDetail(sid, dPath).catch(() => null),
-        movieboxService.resolveMedia(sid, dPath, isSer ? 1 : 0, isSer ? 1 : 0).catch(() => null),
+        withTimeout(movieboxService.getDetail(sid, dPath), 5000, 'MovieBox detail').catch(() => null),
+        withTimeout(movieboxService.resolveMedia(sid, dPath, isSer ? 1 : 0, isSer ? 1 : 0), 5000, 'MovieBox stream').catch(() => null),
         (async () => {
           try {
             const mediaEndpoint = isSer ? 'tv' : 'movie';
             const sr = await axios.get(`https://api.themoviedb.org/3/search/${mediaEndpoint}`, {
               params: { api_key: TMDB_API_KEY, query: cleanTitle, page: 1 },
-              timeout: 5000
+              timeout: 4000
             });
             const hit = sr.data?.results?.[0];
             if (!hit?.id) return null;
             const dr = await axios.get(`https://api.themoviedb.org/3/${mediaEndpoint}/${hit.id}`, {
               params: { api_key: TMDB_API_KEY },
-              timeout: 5000
+              timeout: 4000
             });
             const d = dr.data || {};
             return {
@@ -650,8 +754,15 @@ async function executeAdminTool(name, args = {}) {
     }
 
     case 'import_from_moviebox': {
+      const sid = String(args.subjectId || '').trim();
+      if (!sid || !/^\d{8,}$/.test(sid)) {
+        return {
+          success: false,
+          error: `Invalid MovieBox subjectId "${sid}". Call search_moviebox first and use the EXACT subjectId returned by MovieBox.`
+        };
+      }
       const res = await adminService.importFromMovieBox({
-        subjectId: String(args.subjectId || ''),
+        subjectId: sid,
         detailPath: String(args.detailPath || ''),
         title: String(args.title || ''),
         type: args.type === 'series' ? 'series' : 'movie'
@@ -735,6 +846,58 @@ async function executeAdminTool(name, args = {}) {
         season: parseInt(args.season, 10) || 0,
         label: 'Bangla (AI BSub)'
       });
+    }
+
+    case 'search_subsource': {
+      const q = String(args.query || '').replace(/\[.*?\]|\(.*?\)/g, '').trim();
+      if (!q) return { success: false, error: 'query is required' };
+      const sRes = await axios.post('https://api.subsource.net/v1/movie/search', { query: q }, {
+        family: 4,
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+          'Referer': 'https://subsource.net/'
+        },
+        timeout: 7000
+      });
+      const raw = Array.isArray(sRes.data?.results) ? sRes.data.results : [];
+      const wantedType = String(args.type || '').toLowerCase();
+      const sorted = wantedType === 'series'
+        ? [...raw.filter(r => r.type === 'tvseries' || r.type === 'series'), ...raw.filter(r => r.type === 'movie')]
+        : (wantedType === 'movie'
+            ? [...raw.filter(r => r.type === 'movie'), ...raw.filter(r => r.type !== 'movie')]
+            : raw);
+      const top = sorted.slice(0, 4).map(r => ({
+        title: r.title,
+        type: r.type,
+        year: r.releaseYear || r.year || '',
+        subtitleCount: r.subtitleCount || 0,
+        url: r.link ? `https://subsource.net${r.link.startsWith('/') ? '' : '/'}${r.link}` : ''
+      }));
+      if (top[0]?.url) {
+        const slugMatch = top[0].url.match(/subsource\.net\/(?:subtitles|series|movie)\/([^\/\?#]+)/i);
+        if (slugMatch) {
+          const slug = slugMatch[1];
+          const [bnRes, enRes] = await Promise.all([
+            axios.get(`https://api.subsource.net/v1/subtitles/${slug}/bengali`, {
+              family: 4, headers: { 'User-Agent': 'Mozilla/5.0', 'Referer': 'https://subsource.net/' }, timeout: 5000
+            }).catch(() => null),
+            axios.get(`https://api.subsource.net/v1/subtitles/${slug}/english`, {
+              family: 4, headers: { 'User-Agent': 'Mozilla/5.0', 'Referer': 'https://subsource.net/' }, timeout: 5000
+            }).catch(() => null)
+          ]);
+          const bnList = bnRes?.data?.subs || bnRes?.data?.subtitles || bnRes?.data?.data || [];
+          const enList = enRes?.data?.subs || enRes?.data?.subtitles || enRes?.data?.data || [];
+          top[0].bengaliCount = Array.isArray(bnList) ? bnList.length : 0;
+          top[0].englishCount = Array.isArray(enList) ? enList.length : 0;
+          if (top[0].bengaliCount > 0) {
+            top[0].bengaliTranslators = [...new Set(bnList.map(x => x.uploader_displayname).filter(Boolean))].slice(0, 8);
+          }
+          if (top[0].englishCount > 0) {
+            top[0].englishSamples = enList.slice(0, 5).map(x => ({ release: x.release_info || x.title || '', uploader: x.uploader_displayname || '' }));
+          }
+        }
+      }
+      return { success: true, count: top.length, results: top };
     }
 
     case 'list_subsource_translators': {
@@ -1080,29 +1243,36 @@ async function executeAdminTool(name, args = {}) {
   }
 }
 
-async function callGemini(contents) {
+async function callGemini(contents, { allowTools = true, timeoutMs = 12000 } = {}) {
   const apiKey = readEnvFallback('GEMINI_API_KEY');
   if (!apiKey) {
     throw new Error('GEMINI_API_KEY is not configured in server .env');
   }
   const primaryModel = readEnvFallback('GEMINI_MODEL') || 'gemini-3.5-flash-lite';
-  const modelsToTry = [...new Set([primaryModel, 'gemini-3.5-flash-lite', 'gemini-flash-latest'])];
+  // Only fast, verified non-thinking flash-lite models — never fall back to slow/timing-out gemini-flash-latest!
+  const modelsToTry = [...new Set([primaryModel, 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest'])];
 
   let lastErr = null;
   for (const model of modelsToTry) {
     try {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-      const res = await axios.post(url, {
+      const body = {
         systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
         contents,
-        tools: [{ functionDeclarations: TOOL_DECLARATIONS }],
-        generationConfig: { temperature: 0.3, maxOutputTokens: 1024 }
-      }, { timeout: 25000 });
+        generationConfig: { temperature: 0.2, maxOutputTokens: 900 }
+      };
+      if (allowTools) {
+        body.tools = [{ functionDeclarations: TOOL_DECLARATIONS }];
+      }
+      const res = await axios.post(url, body, {
+        timeout: timeoutMs,
+        httpsAgent: geminiKeepAliveAgent
+      });
       return res.data;
     } catch (err) {
       lastErr = err;
       const status = err.response?.status;
-      if (status && status !== 404 && status !== 429 && status !== 503) {
+      if (status && status !== 404 && status !== 429 && status !== 503 && status !== 500) {
         throw new Error(err.response?.data?.error?.message || err.message);
       }
     }
@@ -1111,19 +1281,28 @@ async function callGemini(contents) {
 }
 
 async function chatWithAdminAI({ message, history = [], attachments = [] } = {}) {
+  const startedAt = Date.now();
+  const TOTAL_DEADLINE_MS = 28000;
   const userText = String(message || '').trim();
   const attList = Array.isArray(attachments) ? attachments.slice(0, 4) : [];
   if (!userText && attList.length === 0) throw new Error('Message or file attachment is required');
 
   const persisted = readChatHistory();
-  const baseHistory = (Array.isArray(history) && history.length > 0) ? history : persisted;
+  // Prefer server-persisted history so toolSummary (real IDs) is NEVER lost when client sends stripped history!
+  const baseHistory = persisted.length > 0 ? persisted : (Array.isArray(history) ? history : []);
+  const lastModelMsg = [...baseHistory].reverse().find(h => h && h.role === 'model');
+  const lastModelText = String(lastModelMsg?.text || '');
 
   const contents = [];
-  for (const h of baseHistory.slice(-14)) {
+  for (const h of baseHistory.slice(-10)) {
     if (!h || !h.text) continue;
+    let txt = String(h.text).slice(0, 1200);
+    if (h.role === 'model' && h.toolSummary) {
+      txt += `\n[Verified data: ${String(h.toolSummary).slice(0, 700)}]`;
+    }
     contents.push({
       role: h.role === 'model' ? 'model' : 'user',
-      parts: [{ text: String(h.text).slice(0, 2500) }]
+      parts: [{ text: txt }]
     });
   }
 
@@ -1166,6 +1345,7 @@ async function chatWithAdminAI({ message, history = [], attachments = [] } = {})
   contents.push({ role: 'user', parts: userParts });
 
   const actionsExecuted = [];
+  const toolSummaryParts = [];
   const mediaCardsMap = new Map();
   let finalReply = '';
 
@@ -1184,47 +1364,91 @@ async function chatWithAdminAI({ message, history = [], attachments = [] } = {})
     }
   };
 
-  // Allow up to 5 sequential tool-calling turns (e.g. search -> inspect details -> reply)
-  for (let step = 0; step < 5; step++) {
-    const data = await callGemini(contents);
+  // Up to 4 fast turns with parallel tool execution + total deadline
+  for (let step = 0; step < 4; step++) {
+    const elapsed = Date.now() - startedAt;
+    if (step > 0 && elapsed > TOTAL_DEADLINE_MS) {
+      break;
+    }
+    const perCallTimeout = Math.max(5000, Math.min(12000, TOTAL_DEADLINE_MS - elapsed + 4000));
+    const data = await callGemini(contents, { allowTools: true, timeoutMs: perCallTimeout });
     const candidate = data?.candidates?.[0];
     const parts = candidate?.content?.parts || [];
     const fnCalls = parts.filter(p => p && p.functionCall);
 
     if (fnCalls.length === 0) {
-      finalReply = parts.map(p => p.text || '').join('\n').trim();
+      finalReply = parts.map(p => (p && !p.thought ? (p.text || '') : '')).join('\n').trim();
       break;
     }
 
     contents.push({ role: 'model', parts });
 
-    const responseParts = [];
-    for (const fcPart of fnCalls) {
+    // Execute all tool calls in this turn IN PARALLEL with hard confirmation guard & per-tool timeout
+    const responseParts = await Promise.all(fnCalls.map(async (fcPart) => {
       const fnName = fcPart.functionCall.name;
       const fnArgs = fcPart.functionCall.args || {};
       let toolResult;
-      try {
-        toolResult = await executeAdminTool(fnName, fnArgs);
-      } catch (toolErr) {
-        toolResult = { success: false, error: toolErr.message };
+
+      if (isWriteToolCall(fnName, fnArgs) && !isExplicitConfirmation(userText, lastModelText, fnName)) {
+        toolResult = {
+          success: false,
+          blockedByGuard: true,
+          error: 'CONFIRMATION_REQUIRED: User did not explicitly confirm this write/delete/sync action. Show exact details clearly in Bengali and ask for confirmation first.'
+        };
+      } else {
+        try {
+          const toolTimeout = HEAVY_TOOLS.has(fnName) ? 25000 : 10000;
+          toolResult = await withTimeout(executeAdminTool(fnName, fnArgs), toolTimeout, fnName);
+        } catch (toolErr) {
+          toolResult = { success: false, error: toolErr.message };
+        }
       }
+
       if (fnName === 'inspect_moviebox_details' && toolResult?.poster) {
         collectMediaCard(toolResult);
       } else if ((fnName === 'search_moviebox' || fnName === 'search_catalog') && Array.isArray(toolResult?.items)) {
         toolResult.items.slice(0, 4).forEach(collectMediaCard);
       }
-      actionsExecuted.push({ tool: fnName, args: fnArgs, ok: toolResult?.success !== false });
-      responseParts.push({
+
+      actionsExecuted.push({
+        tool: fnName,
+        args: fnArgs,
+        ok: toolResult?.success !== false,
+        ...(toolResult?.blockedByGuard ? { blocked: true } : {}),
+        ...(toolResult?.success === false && toolResult?.error ? { error: String(toolResult.error).slice(0, 140) } : {})
+      });
+      const summary = buildCompactToolSummary(fnName, fnArgs, toolResult);
+      if (summary) toolSummaryParts.push(summary);
+
+      return {
         functionResponse: {
           name: fnName,
           response: { result: toolResult }
         }
-      });
-    }
+      };
+    }));
+
     contents.push({ role: 'user', parts: responseParts });
   }
 
-  const replyText = finalReply || 'কাজটি সম্পন্ন হয়েছে।';
+  // If loop hit step/deadline cap after running tools with no final text, do 1 fast summary-only call (no tools)
+  if (!finalReply && actionsExecuted.length > 0) {
+    try {
+      const sumData = await callGemini([
+        ...contents,
+        { role: 'user', parts: [{ text: 'Summarize the exact tool results above clearly in concise Bengali. Do not claim anything succeeded if it failed or was blocked.' }] }
+      ], { allowTools: false, timeoutMs: 8000 });
+      finalReply = (sumData?.candidates?.[0]?.content?.parts || [])
+        .map(p => (p && !p.thought ? (p.text || '') : ''))
+        .join('\n').trim();
+    } catch (_) {}
+  }
+
+  const replyText = finalReply || (
+    actionsExecuted.length
+      ? actionsExecuted.map(a => `${a.ok ? '✅' : '⚠️'} ${a.tool}${a.error ? `: ${a.error}` : ''}`).join('\n')
+      : 'দুঃখিত, এই মুহূর্তে উত্তর তৈরি করতে পারিনি। আরেকবার চেষ্টা করুন।'
+  );
   const mediaCards = Array.from(mediaCardsMap.values());
   const nowIso = new Date().toISOString();
   const historyUserText = userText || (savedAttachmentMeta.length ? `📎 ${savedAttachmentMeta.map(a => a.name).join(', ')}` : '');
@@ -1234,7 +1458,14 @@ async function chatWithAdminAI({ message, history = [], attachments = [] } = {})
     attachments: savedAttachmentMeta.map(a => ({ name: a.name, isImage: a.isImage, uploadId: a.uploadId || '' })),
     ts: nowIso
   });
-  persisted.push({ role: 'model', text: replyText, actions: actionsExecuted, mediaCards, ts: nowIso });
+  persisted.push({
+    role: 'model',
+    text: replyText,
+    actions: actionsExecuted,
+    toolSummary: toolSummaryParts.join(' | ').slice(0, 900),
+    mediaCards,
+    ts: nowIso
+  });
   writeChatHistory(persisted);
 
   return {
@@ -1242,6 +1473,7 @@ async function chatWithAdminAI({ message, history = [], attachments = [] } = {})
     reply: replyText,
     actionsExecuted,
     mediaCards,
+    elapsedMs: Date.now() - startedAt,
     history: persisted.slice(-50)
   };
 }

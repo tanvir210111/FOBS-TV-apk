@@ -10145,7 +10145,11 @@ function renderFobsAiMessagesToAllContainers() {
         const cls = m.role === 'user' ? 'user' : 'model';
         const actions = Array.isArray(m.actions) ? m.actions : [];
         const pills = actions.length > 0
-          ? `<div class="fobs-ai-actions-strip">${actions.map(a => `<span class="fobs-ai-action-pill">⚡ ${escapeHtml(a.tool)}</span>`).join('')}</div>`
+          ? `<div class="fobs-ai-actions-strip">${actions.map(a => {
+              const ok = a.ok !== false;
+              const st = ok ? '' : ' style="background:rgba(239,68,68,0.16);color:#fca5a5;border-color:rgba(239,68,68,0.4);"';
+              return `<span class="fobs-ai-action-pill"${st}>${ok ? '⚡' : '⚠️'} ${escapeHtml(a.tool)}</span>`;
+            }).join('')}</div>`
           : '';
         const cardsHtml = cls === 'model' ? renderAiMediaCardsHtml(m.mediaCards) : '';
         const attPills = (cls === 'user' && Array.isArray(m.attachments) && m.attachments.length > 0)
