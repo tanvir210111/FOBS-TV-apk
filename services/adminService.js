@@ -268,13 +268,22 @@ function isForeignSeriesEpisode(seriesId, ep) {
     return false;
   }
 
-  const m = sidStr.match(/^mb-s-(\d+)$/);
+  // Protect Turkish series from MovieBox / HDHub4u / Rtally cross-contamination
+  if (sidStr.startsWith('turkish-s-')) {
+    if (/\/api\/moviebox\/|\/api\/rtally\/|hdhub-s-|mb-s-|rtally-s-/i.test(u + ' ' + eid)) return true;
+    return false;
+  }
+
+  // Protect ALL MovieBox / TMDB / custom mb-s-* series (both numeric IDs AND non-numeric like tmdb-70934 / aot-hindi)
+  const m = sidStr.match(/^mb-s-(.+)$/);
   if (!m) return false;
   const ownSid = m[1];
-  const idM = u.match(/[?&]id=(\d+)/);
-  if (idM && idM[1] && idM[1] !== ownSid) return true;
-  const eidM = eid.match(/mb-s-(\d+)_s/);
+  const idM = u.match(/[?&]id=([^&]+)/);
+  if (idM && idM[1] && decodeURIComponent(idM[1]) !== ownSid) return true;
+  const eidM = eid.match(/(?:^|_)mb-s-(.+?)_s\d+_e\d+/i);
   if (eidM && eidM[1] && eidM[1] !== ownSid) return true;
+  // Block hardcoded Attack on Titan multiembed bleed into any non-AOT series
+  if (/multiembed\.mov\/\?video_id=1429\b/i.test(u) && ownSid !== 'aot-hindi') return true;
   if (/\/api\/rtally\//i.test(u)) return true;
   return false;
 }
@@ -284,23 +293,17 @@ function deepMergeSeries(existing, incoming) {
   if (!existing) return { ...incoming };
   if (!incoming) return { ...existing };
 
-  // Never cross-merge two different MovieBox series IDs or different providers (rtally vs mb vs hdhub)
-  const exId = String(existing.id || '');
-  const inId = String(incoming.id || '');
-  const getProv = (id) => id.startsWith('rtally-s-') ? 'rtally' : (id.startsWith('hdhub-s-') ? 'hdhub' : (id.startsWith('mb-s-') ? 'mb' : 'other'));
-  if (exId && inId && getProv(exId) !== getProv(inId)) {
-    return { ...existing };
-  }
-  const exM = exId.match(/^mb-s-(\d+)$/);
-  const inM = inId.match(/^mb-s-(\d+)$/);
-  if (exM && inM && exM[1] !== inM[1]) {
+  // Never cross-merge two different series IDs or different providers (rtally vs mb vs hdhub vs turkish)
+  const exId = String(existing.id || '').trim();
+  const inId = String(incoming.id || '').trim();
+  if (exId && inId && exId !== inId) {
     return { ...existing };
   }
 
   const merged = { ...existing, ...incoming };
   const targetSeriesId = merged.id || existing.id || incoming.id || '';
 
-  const isMbSeries = /^mb-s-\d+$/.test(String(targetSeriesId || ''));
+  const isMbSeries = String(targetSeriesId || '').startsWith('mb-s-');
   const hasMbStreamUrl = (obj) => {
     const checkArr = (arr) => Array.isArray(arr) && arr.some(e => /\/api\/moviebox\/stream/i.test(String(e?.streamUrl || e?.url || '')));
     if (checkArr(obj?.episodes)) return true;
@@ -440,13 +443,13 @@ function readCustomCatalog() {
     const norm = normalizeCatalog(source);
     for (const m of norm.movies) {
       if (!m || !m.id) continue;
-      const idx = merged.movies.findIndex(x => x.id === m.id || (m.title && x.title && x.title.trim().toLowerCase() === m.title.trim().toLowerCase()));
+      const idx = merged.movies.findIndex(x => x && x.id === m.id);
       if (idx >= 0) merged.movies[idx] = { ...merged.movies[idx], ...m };
       else merged.movies.push(m);
     }
     for (const s of norm.series) {
       if (!s || !s.id) continue;
-      const idx = merged.series.findIndex(x => x.id === s.id || (s.title && x.title && s.title.trim().toLowerCase() === x.title.trim().toLowerCase()));
+      const idx = merged.series.findIndex(x => x && x.id === s.id);
       if (idx >= 0) {
         merged.series[idx] = deepMergeSeries(merged.series[idx], s);
       } else {
@@ -659,21 +662,16 @@ function mergeCatalogArraysInto(target, source) {
   if (!source || typeof source !== 'object') return;
   if (Array.isArray(source.movies) && source.movies.length > 0) {
     const mIdMap = new Map();
-    const mTitleMap = new Map();
     const rebuildMovieMaps = () => {
       mIdMap.clear();
-      mTitleMap.clear();
       target.movies.forEach((m, i) => {
-        if (m?.id) mIdMap.set(m.id, i);
-        if (m?.title) mTitleMap.set(m.title.trim().toLowerCase(), i);
+        if (m?.id) mIdMap.set(String(m.id), i);
       });
     };
     rebuildMovieMaps();
     for (const cm of source.movies) {
       if (!cm || !cm.id) continue;
-      const tKey = cm.title ? cm.title.trim().toLowerCase() : '';
-      let idx = mIdMap.get(cm.id);
-      if (idx === undefined && tKey) idx = mTitleMap.get(tKey);
+      const idx = mIdMap.get(String(cm.id));
       if (idx !== undefined) {
         const cur = target.movies[idx];
         const curTs = new Date(cur.updatedAt || cur.addedAt || cur.createdAt || 0).getTime() || 0;
@@ -687,21 +685,16 @@ function mergeCatalogArraysInto(target, source) {
   }
   if (Array.isArray(source.series) && source.series.length > 0) {
     const sIdMap = new Map();
-    const sTitleMap = new Map();
     const rebuildSeriesMaps = () => {
       sIdMap.clear();
-      sTitleMap.clear();
       target.series.forEach((s, i) => {
-        if (s?.id) sIdMap.set(s.id, i);
-        if (s?.title) sTitleMap.set(s.title.trim().toLowerCase(), i);
+        if (s?.id) sIdMap.set(String(s.id), i);
       });
     };
     rebuildSeriesMaps();
     for (const cs of source.series) {
       if (!cs || !cs.id) continue;
-      const tKey = cs.title ? cs.title.trim().toLowerCase() : '';
-      let idx = sIdMap.get(cs.id);
-      if (idx === undefined && tKey) idx = sTitleMap.get(tKey);
+      const idx = sIdMap.get(String(cs.id));
       if (idx !== undefined) {
         target.series[idx] = deepMergeSeries(target.series[idx], cs);
       } else {
@@ -834,32 +827,31 @@ function writeContent(content, options = {}) {
       console.warn(`[writeContent] Blocked suspicious reduction in movies: from ${current.movies.length} down to ${content.movies.length}`);
       return false;
     }
-    // Deep-merge all series from current on-disk catalog into content so NO series can EVER lose episodes
+    // Deep-merge all series from current on-disk catalog strictly by ID (never by title!)
     // (Skip any series explicitly deleted via deleteSeries!)
     if (Array.isArray(current.series) && Array.isArray(content.series)) {
       const curById = new Map();
-      const curByTitle = new Map();
       for (const cur of current.series) {
-        if (!cur) continue;
-        if (cur.id && deletedIdSet.has(String(cur.id))) continue;
-        if (cur.id) curById.set(cur.id, cur);
-        if (cur.title) curByTitle.set(cur.title.trim().toLowerCase(), cur);
+        if (!cur || !cur.id) continue;
+        if (deletedIdSet.has(String(cur.id))) continue;
+        curById.set(String(cur.id), cur);
       }
       const presentIds = new Set();
-      const presentTitles = new Set();
       for (let i = 0; i < content.series.length; i++) {
         const s = content.series[i];
-        const cur = (s.id && curById.get(s.id)) || (s.title && curByTitle.get(s.title.trim().toLowerCase()));
+        if (!s) continue;
+        const cur = s.id ? curById.get(String(s.id)) : null;
         if (cur && cur !== s) {
           content.series[i] = deepMergeSeries(cur, s);
         }
-        if (content.series[i].id) presentIds.add(content.series[i].id);
-        if (content.series[i].title) presentTitles.add(content.series[i].title.trim().toLowerCase());
+        if (content.series[i]?.id) presentIds.add(String(content.series[i].id));
       }
       for (const cur of current.series) {
-        if (cur.id && deletedIdSet.has(String(cur.id))) continue;
-        const has = (cur.id && presentIds.has(cur.id)) || (cur.title && presentTitles.has(cur.title.trim().toLowerCase()));
-        if (!has) content.series.unshift(cur);
+        if (!cur || !cur.id || deletedIdSet.has(String(cur.id))) continue;
+        if (!presentIds.has(String(cur.id))) {
+          content.series.unshift(cur);
+          presentIds.add(String(cur.id));
+        }
       }
     }
   } catch (e) { }
@@ -903,14 +895,14 @@ function writeContent(content, options = {}) {
           if (Array.isArray(snap.movies)) {
             const cMap = new Map();
             custom.movies.forEach((x, idx) => {
-              if (x?.id) cMap.set(x.id, idx);
-              if (x?.title) cMap.set('t:' + x.title.trim().toLowerCase(), idx);
+              if (x?.id) cMap.set(String(x.id), idx);
             });
             for (const m of snap.movies) {
+              if (!m || !m.id) continue;
               const isCustom = m.isCustom ||
-                (m.id && (String(m.id).startsWith('movie_') || String(m.id).startsWith('mb-m-') || String(m.id).startsWith('hdhub-') || String(m.id).startsWith('rtally-') || String(m.id).startsWith('custom_')));
+                (String(m.id).startsWith('movie_') || String(m.id).startsWith('mb-m-') || String(m.id).startsWith('hdhub-') || String(m.id).startsWith('rtally-') || String(m.id).startsWith('custom_'));
               if (!isCustom) continue;
-              const idx = cMap.get(m.id) ?? (m.title ? cMap.get('t:' + m.title.trim().toLowerCase()) : undefined);
+              const idx = cMap.get(String(m.id));
               if (idx !== undefined) {
                 const ex = custom.movies[idx];
                 if (ex !== m && (ex.updatedAt !== m.updatedAt || ex.streamUrl !== m.streamUrl || ex.title !== m.title)) {
@@ -919,6 +911,7 @@ function writeContent(content, options = {}) {
                 }
               } else {
                 custom.movies.unshift({ ...m, isCustom: true });
+                cMap.set(String(m.id), 0);
                 customChanged = true;
               }
             }
@@ -927,15 +920,15 @@ function writeContent(content, options = {}) {
           if (Array.isArray(snap.series)) {
             const sMap = new Map();
             custom.series.forEach((x, idx) => {
-              if (x?.id) sMap.set(x.id, idx);
-              if (x?.title) sMap.set('t:' + x.title.trim().toLowerCase(), idx);
+              if (x?.id) sMap.set(String(x.id), idx);
             });
             for (let i = 0; i < snap.series.length; i++) {
               const s = snap.series[i];
+              if (!s || !s.id) continue;
               const isCustom = s.isCustom ||
-                (s.id && (String(s.id).startsWith('series_') || String(s.id).startsWith('mb-s-') || String(s.id).startsWith('hdhub-') || String(s.id).startsWith('rtally-') || String(s.id).startsWith('custom_')));
+                (String(s.id).startsWith('series_') || String(s.id).startsWith('mb-s-') || String(s.id).startsWith('hdhub-') || String(s.id).startsWith('rtally-') || String(s.id).startsWith('custom_'));
               if (!isCustom) continue;
-              const idx = sMap.get(s.id) ?? (s.title ? sMap.get('t:' + s.title.trim().toLowerCase()) : undefined);
+              const idx = sMap.get(String(s.id));
               if (idx !== undefined) {
                 const ex = custom.series[idx];
                 const exEpLen = Array.isArray(ex?.episodes) ? ex.episodes.length : 0;
@@ -949,16 +942,23 @@ function writeContent(content, options = {}) {
                 }
               } else {
                 custom.series.unshift({ ...s, isCustom: true });
+                sMap.set(String(s.id), 0);
                 customChanged = true;
               }
             }
           }
 
-          if (customChanged) customSnap = custom;
+          if (customChanged) {
+            custom.movies = dedupeByIdFast(custom.movies, false);
+            custom.series = dedupeByIdFast(custom.series, true);
+            customSnap = custom;
+          }
         } catch (e) {
           console.warn('[writeContent] Custom catalog auto-sync warning:', e.message);
         }
 
+        if (Array.isArray(snap.movies)) snap.movies = dedupeByIdFast(snap.movies, false);
+        if (Array.isArray(snap.series)) snap.series = dedupeByIdFast(snap.series, true);
         const jsonStr = JSON.stringify(snap);
         const nowTs = Date.now();
         const shouldWriteBackups = !global._fobsLastBackupWriteTs || (nowTs - global._fobsLastBackupWriteTs > 5 * 60 * 1000);
@@ -3223,7 +3223,10 @@ class AdminService {
     try {
       const cleanName = title.replace(/\[.*?\]|\(.*?\)/g, '').trim();
       const tmdbType = type === 'series' ? 'tv' : 'movie';
-      const tmdbRes = await axios.get(`https://api.themoviedb.org/3/search/${tmdbType}?api_key=6e766190399843a3e1d85b68eaa3de69&query=${encodeURIComponent(cleanName)}`, { timeout: 3000 });
+      const yearParam = /^\d{4}$/.test(String(year || ''))
+        ? (tmdbType === 'tv' ? `&first_air_date_year=${year}` : `&year=${year}`)
+        : '';
+      const tmdbRes = await axios.get(`https://api.themoviedb.org/3/search/${tmdbType}?api_key=6e766190399843a3e1d85b68eaa3de69&query=${encodeURIComponent(cleanName)}${yearParam}`, { timeout: 3000 });
       const tmdbItem = tmdbRes.data?.results?.[0];
       if (tmdbItem && tmdbItem.poster_path) {
         optPoster = `https://image.tmdb.org/t/p/w500${tmdbItem.poster_path}`;
@@ -3326,7 +3329,7 @@ class AdminService {
       try {
         const custom = readCustomCatalog();
         if (!Array.isArray(custom.movies)) custom.movies = [];
-        const cIdx = custom.movies.findIndex(m => m.id === newMovie.id || (m.title && m.title.trim().toLowerCase() === newMovie.title.trim().toLowerCase()));
+        const cIdx = custom.movies.findIndex(m => m && m.id === newMovie.id);
         if (cIdx >= 0) custom.movies[cIdx] = { ...custom.movies[cIdx], ...newMovie, isCustom: true };
         else custom.movies.unshift(newMovie);
         writeCustomCatalog(custom);
