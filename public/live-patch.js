@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.33 - Complete Zero-Blink Scroll & WebView GPU Stabilizer + Clean Playback
+// FOBS TV Live OTA Patch v3.9.35 - Smartlink 2-Click Gate (Download/AutoSync/ManualSync) + Zero-Blink Stabilizer
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.33';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.35';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
