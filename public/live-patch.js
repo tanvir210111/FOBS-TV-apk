@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.35 - Smartlink 2-Click Gate (Download/AutoSync/ManualSync) + Zero-Blink Stabilizer
+// FOBS TV Live OTA Patch v3.9.36 - 3 Independent Smartlink 2-Click Timers (Download / Auto Sync / Manual Sync)
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.35';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.36';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -10939,11 +10939,11 @@
 // (Skipped on Smart TV Boxes, Admin account, and Download Resume/Retry!)
 // ============================================================
 (function () {
-  if (typeof window === 'undefined' || window._fobsSmartGateVer === '3.9.35') return;
-  window._fobsSmartGateVer = '3.9.35';
+  if (typeof window === 'undefined' || window._fobsSmartGateVer === '3.9.36') return;
+  window._fobsSmartGateVer = '3.9.36';
 
   const DEFAULT_SMARTLINK_URL = 'https://directyp.org/4/bc32ceff69b3a3b1fae3e592761b7489';
-  const LS_KEY = 'fobs_smart_gate_ad_ts';
+  const getGateStorageKey = (actionKey) => `fobs_smart_gate_${String(actionKey || 'download').replace(/[^a-z0-9_]/gi, '_')}_ts`;
   let gateEnabled = true;
   let gateCooldownMinutes = 7;
   let cachedAdUrl = DEFAULT_SMARTLINK_URL;
@@ -11059,20 +11059,21 @@
 
   // Returns true if action may proceed immediately; false if intercepted to show ad first!
   window.fobsCheckSmartlinkActionGate = function (actionKey) {
-    // Temporarily enabled for admin@gmail.com for live testing (only Smart TV boxes skipped)
+    // Active for all users including admin@gmail.com (only Smart TV boxes skipped)
     if (isSmartTvBox() || !gateEnabled) return true;
+    const key = getGateStorageKey(actionKey);
     const cooldownMs = Math.max(1, gateCooldownMinutes) * 60 * 1000;
     let lastTs = 0;
-    try { lastTs = parseInt(localStorage.getItem(LS_KEY) || '0', 10) || 0; } catch (_) {}
+    try { lastTs = parseInt(localStorage.getItem(key) || '0', 10) || 0; } catch (_) {}
     if (lastTs > 0 && (Date.now() - lastTs) < cooldownMs) {
       return true;
     }
     const now = Date.now();
-    try { localStorage.setItem(LS_KEY, String(now)); } catch (_) {}
+    try { localStorage.setItem(key, String(now)); } catch (_) {}
     reportGateClick(actionKey);
     const label = actionKey === 'download' ? 'ডাউনলোড' : (actionKey === 'auto_sync' ? 'Auto Sync' : 'Manual Sync');
     if (typeof window.showToast === 'function') {
-      try { window.showToast(`📢 অ্যাড দেখে ব্যাক করে আবার ${label}-এ ক্লিক করুন — পরের ${gateCooldownMinutes} মিনিট আর অ্যাড আসবে না!`); } catch (_) {}
+      try { window.showToast(`📢 অ্যাড দেখে ব্যাক করে আবার ${label}-এ ক্লিক করুন — পরের ${gateCooldownMinutes} মিনিট ${label}-এ আর অ্যাড আসবে না!`); } catch (_) {}
     }
     openSmartlink(cachedAdUrl || DEFAULT_SMARTLINK_URL);
     return false;
