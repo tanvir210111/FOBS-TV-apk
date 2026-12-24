@@ -7889,8 +7889,12 @@ app.post('/api/ads-popup/click', async (req, res) => {
     const b = req.body || {};
     const ip = (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').toString().split(',')[0].trim();
     const ua = (req.headers['user-agent'] || '').toString();
+    const popupId = String(b.popupId || 'adpop_default');
+    const inferredSource = popupId.startsWith('action_') ? popupId.replace(/^action_/, '') : 'popup';
     const recorded = await dbService.recordAdsPopupClick({
-      popupId: b.popupId || 'adpop_default',
+      popupId,
+      source: b.source || inferredSource,
+      mediaTitle: b.mediaTitle || '',
       userId: b.userId || 'guest',
       userName: b.userName || 'Guest Viewer',
       userEmail: b.userEmail || '',

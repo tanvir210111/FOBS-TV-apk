@@ -1269,6 +1269,8 @@ async function saveAdsPopupConfig(input = {}) {
 async function recordAdsPopupClick(entry = {}) {
   const doc = {
     popupId: String(entry.popupId || 'adpop_default').slice(0, 100),
+    source: String(entry.source || 'popup').slice(0, 40),
+    mediaTitle: String(entry.mediaTitle || '').slice(0, 180),
     userId: String(entry.userId || 'guest').slice(0, 120),
     userName: String(entry.userName || 'Guest Viewer').slice(0, 120),
     userEmail: String(entry.userEmail || '').slice(0, 160),
@@ -1335,7 +1337,15 @@ async function getAdsPopupStats(limit = 5000) {
       }
     } catch (_) {}
   }
-  return { totalClicks: Math.max(totalClicks, clicks.length), todayClicks, clicks };
+  const bySource = { popup: 0, download: 0, auto_sync: 0, manual_sync: 0 };
+  for (const c of (clicks || [])) {
+    const s = String(c?.source || (String(c?.popupId || '').startsWith('action_') ? String(c.popupId).replace(/^action_/, '') : 'popup')).toLowerCase();
+    if (s === 'download') bySource.download++;
+    else if (s === 'auto_sync') bySource.auto_sync++;
+    else if (s === 'manual_sync') bySource.manual_sync++;
+    else bySource.popup++;
+  }
+  return { totalClicks: Math.max(totalClicks, clicks.length), todayClicks, bySource, clicks };
 }
 
 async function hydrateAppConfigsFromMongo() {

@@ -9255,8 +9255,17 @@ async function loadAdsPopupTab() {
 
     const totEl = document.getElementById('adspop-total-clicks');
     const todEl = document.getElementById('adspop-today-clicks');
+    const spPop = document.getElementById('adspop-src-popup');
+    const spDl = document.getElementById('adspop-src-download');
+    const spAs = document.getElementById('adspop-src-autosync');
+    const spMs = document.getElementById('adspop-src-manualsync');
+    const bs = stats.bySource || {};
     if (totEl) totEl.textContent = stats.totalClicks ?? 0;
     if (todEl) todEl.textContent = stats.todayClicks ?? 0;
+    if (spPop) spPop.textContent = bs.popup ?? 0;
+    if (spDl) spDl.textContent = bs.download ?? 0;
+    if (spAs) spAs.textContent = bs.auto_sync ?? 0;
+    if (spMs) spMs.textContent = bs.manual_sync ?? 0;
 
     const tbody = document.getElementById('adspop-clicks-tbody');
     if (tbody) {
@@ -9321,9 +9330,16 @@ async function loadAdsPopupTab() {
             </div>
           `).join('');
 
+          const srcBadge = (lg) => {
+            const s = String(lg.source || (String(lg.popupId || '').startsWith('action_') ? String(lg.popupId).replace(/^action_/, '') : 'popup')).toLowerCase();
+            if (s === 'download') return '<span style="padding:1px 6px;border-radius:5px;background:rgba(16,185,129,0.18);color:#34d399;border:1px solid rgba(16,185,129,0.35);font-size:10px;font-weight:700;">📥 Download</span>';
+            if (s === 'auto_sync') return '<span style="padding:1px 6px;border-radius:5px;background:rgba(245,158,11,0.18);color:#fbbf24;border:1px solid rgba(245,158,11,0.35);font-size:10px;font-weight:700;">🔄 Auto Sync</span>';
+            if (s === 'manual_sync') return '<span style="padding:1px 6px;border-radius:5px;background:rgba(56,189,248,0.18);color:#38bdf8;border:1px solid rgba(56,189,248,0.35);font-size:10px;font-weight:700;">🎚️ Manual Sync</span>';
+            return '<span style="padding:1px 6px;border-radius:5px;background:rgba(244,63,94,0.18);color:#fb7185;border:1px solid rgba(244,63,94,0.35);font-size:10px;font-weight:700;">📢 Pop Up</span>';
+          };
           const logRowsHtml = u.logs.map((lg, lIdx) => `
-            <div style="display:flex; justify-content:space-between; align-items:center; padding:5px 8px; border-bottom:1px solid rgba(255,255,255,0.05); font-size:11.5px; color:#cbd5e1;">
-              <span>#${u.logs.length - lIdx} • ${lg.clickedAt ? escapeHtml(new Date(lg.clickedAt).toLocaleString()) : '-'}</span>
+            <div style="display:flex; flex-wrap:wrap; gap:6px; justify-content:space-between; align-items:center; padding:6px 8px; border-bottom:1px solid rgba(255,255,255,0.05); font-size:11.5px; color:#cbd5e1;">
+              <span style="display:inline-flex;align-items:center;gap:6px;">#${u.logs.length - lIdx} • ${srcBadge(lg)} ${escapeHtml(lg.clickedAt ? new Date(lg.clickedAt).toLocaleString() : '-')}${lg.mediaTitle ? ` • <em style="color:#e2e8f0;">${escapeHtml(lg.mediaTitle)}</em>` : ''}</span>
               <span style="color:#94a3b8;">${escapeHtml(lg.device || 'App')} • <span style="font-family:monospace;">${escapeHtml(lg.ip || '-')}</span></span>
             </div>
           `).join('');

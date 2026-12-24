@@ -10932,3 +10932,196 @@
   setTimeout(guardRendersDuringScroll, 2000);
   console.log('🛡️ Live OTA: Complete Zero-Blink Scroll & GPU Stabilizer v3.9.33 Active');
 })();
+
+// ============================================================
+// SMARTLINK 2-CLICK ACTION GATE (7-MIN COOLDOWN) — v3.9.34
+// Protects Download, Auto Sync & Manual Sync on Mobile APK, PC App & Web
+// (Skipped on Smart TV Boxes, Admin account, and Download Resume/Retry!)
+// ============================================================
+(function () {
+  if (typeof window === 'undefined' || window._fobsSmartGateVer === '3.9.34') return;
+  window._fobsSmartGateVer = '3.9.34';
+
+  const DEFAULT_SMARTLINK_URL = 'https://directyp.org/4/bc32ceff69b3a3b1fae3e592761b7489';
+  const COOLDOWN_MS = 7 * 60 * 1000; // 7 minutes ad-free after 1 ad click
+  const LS_KEY = 'fobs_smart_gate_ad_ts';
+  let cachedAdUrl = DEFAULT_SMARTLINK_URL;
+
+  const getApiBase = () => {
+    try {
+      let b = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
+      if (/fobstv\.duckdns\.org/i.test(b)) b = 'https://fobstv.mediascopeit.tech';
+      return b;
+    } catch (_) {
+      return 'https://fobstv.mediascopeit.tech';
+    }
+  };
+
+  const refreshAdUrl = async () => {
+    try {
+      const res = await fetch(`${getApiBase()}/api/ads-popup?_t=${Date.now()}`, { cache: 'no-store' });
+      const data = await res.json();
+      const u = data?.popup?.adUrl;
+      if (u && /^https?:\/\//i.test(String(u).trim())) {
+        cachedAdUrl = String(u).trim();
+      }
+    } catch (_) {}
+  };
+  setTimeout(refreshAdUrl, 1800);
+
+  const isSmartTvBox = () => {
+    try {
+      const ua = navigator.userAgent || '';
+      return /Android TV|GoogleTV|Leanback|SmartTV|MiBOX|AFT[A-Z0-9]+|BRAVIA/i.test(ua) ||
+        document.documentElement.classList.contains('fobs-tv-mode') ||
+        document.body.classList.contains('tv-mode');
+    } catch (_) {
+      return false;
+    }
+  };
+
+  const isOwnerAdmin = () => {
+    try {
+      const u = window.appState?.currentUser || window.currentUser || JSON.parse(localStorage.getItem('fobs_user') || 'null');
+      return String(u?.email || '').trim().toLowerCase() === 'admin@gmail.com';
+    } catch (_) {
+      return false;
+    }
+  };
+
+  const getDeviceLabel = () => {
+    const ua = navigator.userAgent || '';
+    if (isSmartTvBox()) return 'Smart TV APK';
+    if (window.FobsDesktop || /Electron|FOBS-TV-PC/i.test(ua)) return 'PC App';
+    if (/Android/i.test(ua)) return 'Mobile APK';
+    return 'Web';
+  };
+
+  const reportGateClick = (actionKey) => {
+    try {
+      let u = null;
+      try { u = window.appState?.currentUser || JSON.parse(localStorage.getItem('fobs_user') || 'null'); } catch (_) {}
+      const mediaTitle = window.appState?.currentMedia?.title || document.getElementById('playerMediaTitle')?.innerText || '';
+      fetch(`${getApiBase()}/api/ads-popup/click`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          popupId: `action_${actionKey}`,
+          source: actionKey,
+          mediaTitle,
+          userId: (u && (u.id || u.googleId || u.email)) || localStorage.getItem('fobs_guest_uid') || 'guest',
+          userName: (u && u.name) || 'Guest Viewer',
+          userEmail: (u && u.email) || '',
+          device: getDeviceLabel()
+        }),
+        keepalive: true
+      }).catch(() => {});
+    } catch (_) {}
+  };
+
+  const openSmartlink = (url) => {
+    window._fobsExternalAdOpenedAt = Date.now();
+    window._fobsExternalReturnGuardUntil = Date.now() + 3000;
+    try { if (typeof window.fobsMarkExternalNav === 'function') window.fobsMarkExternalNav(); } catch (_) {}
+    try {
+      if (typeof window.openExternalUrl === 'function') {
+        window.openExternalUrl(url);
+        return;
+      }
+    } catch (_) {}
+    try {
+      if (window.AndroidApp && typeof window.AndroidApp.openExternalUrl === 'function') {
+        window.AndroidApp.openExternalUrl(url);
+        return;
+      }
+    } catch (_) {}
+    try {
+      if (window.FobsDesktop && typeof window.FobsDesktop.openExternal === 'function') {
+        window.FobsDesktop.openExternal(url);
+        return;
+      }
+    } catch (_) {}
+    try {
+      const w = window.open(url, '_blank', 'noopener');
+      if (!w) window.location.href = url;
+    } catch (_) {
+      try { window.location.href = url; } catch (__) {}
+    }
+  };
+
+  // Returns true if action may proceed immediately; false if intercepted to show ad first!
+  window.fobsCheckSmartlinkActionGate = function (actionKey) {
+    if (isSmartTvBox() || isOwnerAdmin()) return true;
+    let lastTs = 0;
+    try { lastTs = parseInt(localStorage.getItem(LS_KEY) || '0', 10) || 0; } catch (_) {}
+    if (lastTs > 0 && (Date.now() - lastTs) < COOLDOWN_MS) {
+      return true;
+    }
+    const now = Date.now();
+    try { localStorage.setItem(LS_KEY, String(now)); } catch (_) {}
+    reportGateClick(actionKey);
+    const label = actionKey === 'download' ? 'ডাউনলোড' : (actionKey === 'auto_sync' ? 'Auto Sync' : 'Manual Sync');
+    if (typeof window.showToast === 'function') {
+      try { window.showToast(`📢 অ্যাড দেখে ব্যাক করে আবার ${label}-এ ক্লিক করুন — পরের ৭ মিনিট আর অ্যাড আসবে না!`); } catch (_) {}
+    }
+    openSmartlink(cachedAdUrl || DEFAULT_SMARTLINK_URL);
+    return false;
+  };
+
+  function installSmartlinkActionHooks() {
+    // 1. Batch / Start Download button
+    if (typeof window.confirmBatchDownload === 'function' && !window.confirmBatchDownload._fobsGate3934) {
+      const orig = window.confirmBatchDownload;
+      const wrapped = function () {
+        if (!window.fobsCheckSmartlinkActionGate('download')) return false;
+        return orig.apply(this, arguments);
+      };
+      wrapped._fobsGate3934 = true;
+      wrapped._hdhubVer = orig._hdhubVer;
+      window.confirmBatchDownload = wrapped;
+      window.confirmStartDownload = wrapped;
+    }
+
+    // 2. Single / direct downloadMedia (skip resumeExistingId so Resume/Retry never triggers ads!)
+    if (typeof window.downloadMedia === 'function' && !window.downloadMedia._fobsGate3934) {
+      const orig = window.downloadMedia;
+      const wrapped = function (url, title, options, resumeExistingId) {
+        if (!resumeExistingId && !window.fobsCheckSmartlinkActionGate('download')) return false;
+        return orig.apply(this, arguments);
+      };
+      wrapped._fobsGate3934 = true;
+      window.downloadMedia = wrapped;
+    }
+
+    // 3. Auto Sync button
+    if (typeof window.autoSyncSubtitlesToVideo === 'function' && !window.autoSyncSubtitlesToVideo._fobsGate3934) {
+      const orig = window.autoSyncSubtitlesToVideo;
+      const wrapped = function () {
+        if (!window.fobsCheckSmartlinkActionGate('auto_sync')) return Promise.resolve(false);
+        return orig.apply(this, arguments);
+      };
+      wrapped._fobsGate3934 = true;
+      window.autoSyncSubtitlesToVideo = wrapped;
+    }
+
+    // 4. Manual Sync button
+    if (typeof window.openManualSubSyncModal === 'function' && !window.openManualSubSyncModal._fobsGate3934) {
+      const orig = window.openManualSubSyncModal;
+      const wrapped = function () {
+        if (!window.fobsCheckSmartlinkActionGate('manual_sync')) return false;
+        return orig.apply(this, arguments);
+      };
+      wrapped._fobsGate3934 = true;
+      window.openManualSubSyncModal = wrapped;
+    }
+  }
+
+  installSmartlinkActionHooks();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', installSmartlinkActionHooks, { once: true });
+  }
+  setTimeout(installSmartlinkActionHooks, 800);
+  setTimeout(installSmartlinkActionHooks, 2200);
+  setTimeout(installSmartlinkActionHooks, 4500);
+  console.log('📢 Live OTA: Smartlink 2-Click Gate (Download/AutoSync/ManualSync, 7m cooldown) v3.9.34 Active');
+})();
