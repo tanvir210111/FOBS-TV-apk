@@ -1484,24 +1484,52 @@
               <div id="adspop-total-clicks" style="font-size:19px; font-weight:800; color:#f43f5e;">0</div>
             </div>
             <div class="card glass" style="padding:10px 15px; min-width:96px; text-align:center;">
-              <div style="font-size:11px; color:#94a3b8;">Today</div>
+              <div style="font-size:11px; color:#94a3b8;">Today All</div>
               <div id="adspop-today-clicks" style="font-size:19px; font-weight:800; color:#00f2fe;">0</div>
             </div>
-            <div class="card glass" style="padding:10px 15px; min-width:96px; text-align:center;">
-              <div style="font-size:11px; color:#94a3b8;">Pop Up</div>
-              <div id="adspop-src-popup" style="font-size:19px; font-weight:800; color:#f472b6;">0</div>
+          </div>
+        </div>
+
+        <!-- 4 SEPARATE TIMER & ON/OFF CONTROLS -->
+        <div class="card glass" style="padding:16px 20px; margin-bottom:16px;">
+          <div style="font-size:13px; font-weight:800; color:#f8fafc; margin-bottom:12px;">
+            <i class="fa-solid fa-stopwatch" style="color:#fbbf24; margin-right:6px;"></i> 4 Separate Ad Timers &amp; Controls (সবগুলো আলাদা টাইমার)
+          </div>
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap:12px;">
+            <div style="padding:12px; border-radius:10px; background:rgba(244,63,94,0.08); border:1px solid rgba(244,63,94,0.35);">
+              <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; font-weight:700; color:#fb7185; cursor:pointer; margin-bottom:8px;">
+                <input type="checkbox" id="adsPopupActive" style="width:16px; height:16px; accent-color:#f43f5e;">
+                <span>📢 1. Ads Pop Up</span>
+              </label>
+              <label style="display:block; font-size:11px; color:#cbd5e1; margin-bottom:4px;">Timer (Minutes)</label>
+              <input type="number" id="adsPopupCooldown" class="custom-select" value="7" min="1" max="1440" style="width:100%;">
             </div>
-            <div class="card glass" style="padding:10px 15px; min-width:96px; text-align:center;">
-              <div style="font-size:11px; color:#94a3b8;">Download</div>
-              <div id="adspop-src-download" style="font-size:19px; font-weight:800; color:#34d399;">0</div>
+
+            <div style="padding:12px; border-radius:10px; background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.35);">
+              <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; font-weight:700; color:#34d399; cursor:pointer; margin-bottom:8px;">
+                <input type="checkbox" id="downloadGateEnabled" checked style="width:16px; height:16px; accent-color:#10b981;">
+                <span>📥 2. Download Gate</span>
+              </label>
+              <label style="display:block; font-size:11px; color:#cbd5e1; margin-bottom:4px;">Timer (Minutes)</label>
+              <input type="number" id="downloadGateCooldownMinutes" class="custom-select" value="7" min="1" max="1440" style="width:100%;">
             </div>
-            <div class="card glass" style="padding:10px 15px; min-width:96px; text-align:center;">
-              <div style="font-size:11px; color:#94a3b8;">Auto Sync</div>
-              <div id="adspop-src-autosync" style="font-size:19px; font-weight:800; color:#fbbf24;">0</div>
+
+            <div style="padding:12px; border-radius:10px; background:rgba(245,158,11,0.08); border:1px solid rgba(245,158,11,0.35);">
+              <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; font-weight:700; color:#fbbf24; cursor:pointer; margin-bottom:8px;">
+                <input type="checkbox" id="autoSyncGateEnabled" checked style="width:16px; height:16px; accent-color:#f59e0b;">
+                <span>🔄 3. Auto Sync Gate</span>
+              </label>
+              <label style="display:block; font-size:11px; color:#cbd5e1; margin-bottom:4px;">Timer (Minutes)</label>
+              <input type="number" id="autoSyncGateCooldownMinutes" class="custom-select" value="7" min="1" max="1440" style="width:100%;">
             </div>
-            <div class="card glass" style="padding:10px 15px; min-width:96px; text-align:center;">
-              <div style="font-size:11px; color:#94a3b8;">Manual Sync</div>
-              <div id="adspop-src-manualsync" style="font-size:19px; font-weight:800; color:#38bdf8;">0</div>
+
+            <div style="padding:12px; border-radius:10px; background:rgba(56,189,248,0.08); border:1px solid rgba(56,189,248,0.35);">
+              <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; font-weight:700; color:#38bdf8; cursor:pointer; margin-bottom:8px;">
+                <input type="checkbox" id="manualSyncGateEnabled" checked style="width:16px; height:16px; accent-color:#0ea5e9;">
+                <span>🎚️ 4. Manual Sync Gate</span>
+              </label>
+              <label style="display:block; font-size:11px; color:#cbd5e1; margin-bottom:4px;">Timer (Minutes)</label>
+              <input type="number" id="manualSyncGateCooldownMinutes" class="custom-select" value="7" min="1" max="1440" style="width:100%;">
             </div>
           </div>
         </div>
@@ -1509,11 +1537,6 @@
         <div class="card glass" style="padding: 20px; margin-bottom: 18px;">
           <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px;">
             <div>
-              <label style="display:flex; align-items:center; gap:10px; font-weight:700; color:#fff; margin-bottom:14px; cursor:pointer;">
-                <input type="checkbox" id="adsPopupActive" style="width:18px; height:18px; accent-color:#f43f5e;">
-                <span>Enable Mandatory Ads Pop Up (পপআপ চালু করুন)</span>
-              </label>
-
               <label style="display:block; font-size:12px; color:#cbd5e1; margin-bottom:6px; font-weight:600;">Popup Title</label>
               <input type="text" id="adsPopupTitle" class="custom-select" style="width:100%; margin-bottom:12px;"
                 placeholder="🎁 Special Surprise — Visit &amp; Unlock App">
@@ -1529,7 +1552,7 @@
 
             <div>
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Ad Link URL (Required)</label>
+                <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Ad Link URL (Required — Shared Smartlink)</label>
                 <button type="button" onclick="useDefaultAdsterraLink()" style="background:rgba(245,158,11,0.18); border:1px solid rgba(245,158,11,0.4); color:#fbbf24; border-radius:6px; padding:2px 8px; font-size:11px; cursor:pointer;">Use Adsterra Smartlink</button>
               </div>
               <input type="url" id="adsPopupUrl" class="custom-select" style="width:100%; margin-bottom:12px;"
@@ -1539,34 +1562,21 @@
               <input type="url" id="adsPopupImageUrl" class="custom-select" style="width:100%; margin-bottom:12px;"
                 placeholder="https://... (খালি রাখলে টেক্সট পপআপ দেখাবে)">
 
-              <label style="display:block; font-size:12px; color:#cbd5e1; margin-bottom:6px; font-weight:600;">Repeat Interval (Minutes)</label>
-              <input type="number" id="adsPopupCooldown" class="custom-select" value="20" min="1" max="1440" style="width:100%; margin-bottom:12px;">
-
               <label style="display:flex; align-items:center; gap:9px; font-size:12.5px; color:#e2e8f0; cursor:pointer; margin-bottom:8px;">
                 <input type="checkbox" id="adsPopupShowOnEveryLaunch" checked style="width:16px; height:16px; accent-color:#00f2fe;">
-                <span>যতবার অ্যাপে ঢুকবেন + প্রতি ২০ মিনিট পরপর পপআপ আসবে</span>
+                <span>যতবার অ্যাপে ঢুকবেন + পপআপ টাইমার পরপর পপআপ আসবে</span>
               </label>
 
-              <label style="display:flex; align-items:center; gap:9px; font-size:12px; color:#94a3b8; cursor:pointer; margin-bottom:14px;">
+              <label style="display:flex; align-items:center; gap:9px; font-size:12px; color:#94a3b8; cursor:pointer;">
                 <input type="checkbox" id="adsPopupRegenerateId" style="width:15px; height:15px; accent-color:#fbbf24;">
-                <span>সব ইউজারের কাছে নতুনভাবে দেখান (Reset cooldown)</span>
+                <span>সব ইউজারের কাছে নতুনভাবে দেখান (Reset Pop Up cooldown)</span>
               </label>
-
-              <div style="padding:12px; border-radius:10px; background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.3);">
-                <label style="display:flex; align-items:center; gap:9px; font-size:12.5px; font-weight:700; color:#34d399; cursor:pointer; margin-bottom:8px;">
-                  <input type="checkbox" id="actionGateEnabled" checked style="width:16px; height:16px; accent-color:#10b981;">
-                  <span>Download / Auto Sync / Manual Sync Ad Gate (2-Click)</span>
-                </label>
-                <label style="display:block; font-size:11.5px; color:#cbd5e1; margin-bottom:5px; font-weight:600;">Download / Sync Gate Timer (Minutes)</label>
-                <input type="number" id="actionGateCooldownMinutes" class="custom-select" value="7" min="1" max="1440" style="width:100%;">
-                <div style="font-size:10.5px; color:#94a3b8; margin-top:4px;">Ads Pop Up থেকে আলাদা টাইমার — ১ম ক্লিকে অ্যাড, ব্যাক করে ২য় ক্লিকে কাজ হবে।</div>
-              </div>
             </div>
           </div>
 
           <div style="margin-top: 16px; display:flex; gap:10px; align-items:center;">
             <button type="button" class="btn-primary glow" onclick="saveAdsPopupConfig()">
-              <i class="fa-solid fa-floppy-disk"></i> Save &amp; Publish Ads Pop Up
+              <i class="fa-solid fa-floppy-disk"></i> Save &amp; Publish All 4 Ad Settings
             </button>
             <button type="button" class="btn-secondary" onclick="loadAdsPopupTab()">
               <i class="fa-solid fa-rotate"></i> Refresh Stats
@@ -1574,7 +1584,46 @@
           </div>
         </div>
 
+        <!-- 4 DYNAMIC SOURCE TABS (SEPARATE PER-USER CLICK DETAILS FOR EACH!) -->
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:10px; margin-bottom:14px;">
+          <button type="button" class="card glass adspop-src-tab" data-src="popup" onclick="selectAdsPopupSourceFilter('popup')" style="padding:12px 14px; text-align:left; cursor:pointer; border:2px solid #f43f5e; background:rgba(244,63,94,0.14);">
+            <div style="font-size:11.5px; font-weight:700; color:#fda4af;">📢 Pop Up</div>
+            <div style="display:flex; align-items:baseline; justify-content:space-between; margin-top:4px;">
+              <span id="adspop-src-popup" style="font-size:22px; font-weight:800; color:#fff;">0</span>
+              <span id="adspop-today-popup" style="font-size:11px; color:#fb7185;">Today: 0</span>
+            </div>
+          </button>
+
+          <button type="button" class="card glass adspop-src-tab" data-src="download" onclick="selectAdsPopupSourceFilter('download')" style="padding:12px 14px; text-align:left; cursor:pointer; border:1px solid rgba(16,185,129,0.35);">
+            <div style="font-size:11.5px; font-weight:700; color:#6ee7b7;">📥 Download</div>
+            <div style="display:flex; align-items:baseline; justify-content:space-between; margin-top:4px;">
+              <span id="adspop-src-download" style="font-size:22px; font-weight:800; color:#fff;">0</span>
+              <span id="adspop-today-download" style="font-size:11px; color:#34d399;">Today: 0</span>
+            </div>
+          </button>
+
+          <button type="button" class="card glass adspop-src-tab" data-src="auto_sync" onclick="selectAdsPopupSourceFilter('auto_sync')" style="padding:12px 14px; text-align:left; cursor:pointer; border:1px solid rgba(245,158,11,0.35);">
+            <div style="font-size:11.5px; font-weight:700; color:#fcd34d;">🔄 Auto Sync</div>
+            <div style="display:flex; align-items:baseline; justify-content:space-between; margin-top:4px;">
+              <span id="adspop-src-autosync" style="font-size:22px; font-weight:800; color:#fff;">0</span>
+              <span id="adspop-today-autosync" style="font-size:11px; color:#fbbf24;">Today: 0</span>
+            </div>
+          </button>
+
+          <button type="button" class="card glass adspop-src-tab" data-src="manual_sync" onclick="selectAdsPopupSourceFilter('manual_sync')" style="padding:12px 14px; text-align:left; cursor:pointer; border:1px solid rgba(56,189,248,0.35);">
+            <div style="font-size:11.5px; font-weight:700; color:#7dd3fc;">🎚️ Manual Sync</div>
+            <div style="display:flex; align-items:baseline; justify-content:space-between; margin-top:4px;">
+              <span id="adspop-src-manualsync" style="font-size:22px; font-weight:800; color:#fff;">0</span>
+              <span id="adspop-today-manualsync" style="font-size:11px; color:#38bdf8;">Today: 0</span>
+            </div>
+          </button>
+        </div>
+
         <div class="card glass">
+          <div style="padding:12px 16px; border-bottom:1px solid rgba(255,255,255,0.06); display:flex; align-items:center; justify-content:space-between;">
+            <div id="adspop-active-table-title" style="font-size:13.5px; font-weight:800; color:#f8fafc;">📢 Pop Up — ইউজার ক্লিক তালিকা</div>
+            <div style="font-size:11px; color:#94a3b8;">উপরের যেকোনো কার্ডে ক্লিক করে আলাদাভাবে দেখুন</div>
+          </div>
           <div class="table-responsive">
             <table class="data-table">
               <thead>
@@ -1587,7 +1636,7 @@
                 </tr>
               </thead>
               <tbody id="adspop-clicks-tbody">
-                <tr><td colspan="5" class="text-center">Loading Ads Pop Up clicks...</td></tr>
+                <tr><td colspan="5" class="text-center">Loading Ads clicks...</td></tr>
               </tbody>
             </table>
           </div>
@@ -4386,7 +4435,7 @@
   </div>
 
   <!-- SCRIPTS -->
-  <script src="/admin/admin.js?v=5.2.8"></script>
+  <script src="/admin/admin.js?v=5.2.9"></script>
 </body>
 
 </html>

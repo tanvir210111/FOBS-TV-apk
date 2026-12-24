@@ -1241,6 +1241,12 @@ async function getAdsPopupConfig(force = false) {
       showOnEveryLaunch: true,
       actionGateEnabled: true,
       actionGateCooldownMinutes: 7,
+      downloadGateEnabled: true,
+      downloadGateCooldownMinutes: 7,
+      autoSyncGateEnabled: true,
+      autoSyncGateCooldownMinutes: 7,
+      manualSyncGateEnabled: true,
+      manualSyncGateCooldownMinutes: 7,
       updatedAt: null
     };
   }
@@ -1248,11 +1254,24 @@ async function getAdsPopupConfig(force = false) {
   if (!Number.isFinite(Number(cfg.actionGateCooldownMinutes)) || Number(cfg.actionGateCooldownMinutes) < 1) {
     cfg.actionGateCooldownMinutes = 7;
   }
+  if (typeof cfg.downloadGateEnabled !== 'boolean') cfg.downloadGateEnabled = cfg.actionGateEnabled;
+  if (typeof cfg.autoSyncGateEnabled !== 'boolean') cfg.autoSyncGateEnabled = cfg.actionGateEnabled;
+  if (typeof cfg.manualSyncGateEnabled !== 'boolean') cfg.manualSyncGateEnabled = cfg.actionGateEnabled;
+  if (!Number.isFinite(Number(cfg.downloadGateCooldownMinutes)) || Number(cfg.downloadGateCooldownMinutes) < 1) {
+    cfg.downloadGateCooldownMinutes = Number(cfg.actionGateCooldownMinutes) || 7;
+  }
+  if (!Number.isFinite(Number(cfg.autoSyncGateCooldownMinutes)) || Number(cfg.autoSyncGateCooldownMinutes) < 1) {
+    cfg.autoSyncGateCooldownMinutes = Number(cfg.actionGateCooldownMinutes) || 7;
+  }
+  if (!Number.isFinite(Number(cfg.manualSyncGateCooldownMinutes)) || Number(cfg.manualSyncGateCooldownMinutes) < 1) {
+    cfg.manualSyncGateCooldownMinutes = Number(cfg.actionGateCooldownMinutes) || 7;
+  }
   return cfg;
 }
 
 async function saveAdsPopupConfig(input = {}) {
   const prev = await getAdsPopupConfig();
+  const clampMin = (v, fb) => Math.min(Math.max(parseInt(v, 10) || fb || 7, 1), 1440);
   const next = {
     id: input.regenerateId ? ('adpop_' + Date.now()) : (prev.id || ('adpop_' + Date.now())),
     isActive: Boolean(input.isActive),
@@ -1261,12 +1280,18 @@ async function saveAdsPopupConfig(input = {}) {
     imageUrl: String(input.imageUrl || '').trim().slice(0, 600),
     buttonText: String(input.buttonText || 'Click & Continue').trim().slice(0, 80),
     adUrl: String(input.adUrl || '').trim().slice(0, 800),
-    cooldownMinutes: Math.min(Math.max(parseInt(input.cooldownMinutes, 10) || 7, 1), 1440),
+    cooldownMinutes: clampMin(input.cooldownMinutes, prev.cooldownMinutes || 7),
     showOnEveryLaunch: input.showOnEveryLaunch !== false,
-    actionGateEnabled: typeof input.actionGateEnabled === 'boolean' ? input.actionGateEnabled : (prev.actionGateEnabled !== false),
-    actionGateCooldownMinutes: Math.min(Math.max(parseInt(input.actionGateCooldownMinutes, 10) || prev.actionGateCooldownMinutes || 7, 1), 1440),
+    downloadGateEnabled: typeof input.downloadGateEnabled === 'boolean' ? input.downloadGateEnabled : (prev.downloadGateEnabled !== false),
+    downloadGateCooldownMinutes: clampMin(input.downloadGateCooldownMinutes, prev.downloadGateCooldownMinutes || 7),
+    autoSyncGateEnabled: typeof input.autoSyncGateEnabled === 'boolean' ? input.autoSyncGateEnabled : (prev.autoSyncGateEnabled !== false),
+    autoSyncGateCooldownMinutes: clampMin(input.autoSyncGateCooldownMinutes, prev.autoSyncGateCooldownMinutes || 7),
+    manualSyncGateEnabled: typeof input.manualSyncGateEnabled === 'boolean' ? input.manualSyncGateEnabled : (prev.manualSyncGateEnabled !== false),
+    manualSyncGateCooldownMinutes: clampMin(input.manualSyncGateCooldownMinutes, prev.manualSyncGateCooldownMinutes || 7),
     updatedAt: new Date().toISOString()
   };
+  next.actionGateEnabled = next.downloadGateEnabled || next.autoSyncGateEnabled || next.manualSyncGateEnabled;
+  next.actionGateCooldownMinutes = next.downloadGateCooldownMinutes;
   await saveAppConfigMongo('ads_popup_config', next);
   try {
     fs.writeFileSync(ADS_POPUP_FILE, JSON.stringify(next, null, 2), 'utf8');
@@ -1346,14 +1371,15 @@ async function getAdsPopupStats(limit = 5000) {
     } catch (_) {}
   }
   const bySource = { popup: 0, download: 0, auto_sync: 0, manual_sync: 0 };
+  const todayBySource = { popup: 0, download: 0, auto_sync: 0, manual_sync: 0 };
   for (const c of (clicks || [])) {
-    const s = String(c?.source || (String(c?.popupId || '').startsWith('action_') ? String(c.popupId).replace(/^action_/, '') : 'popup')).toLowerCase();
-    if (s === 'download') bySource.download++;
-    else if (s === 'auto_sync') bySource.auto_sync++;
-    else if (s === 'manual_sync') bySource.manual_sync++;
-    else bySource.popup++;
+    const rawS = String(c?.source || (String(c?.popupId || '').startsWith('action_') ? String(c.popupId).replace(/^action_/, '') : 'popup')).toLowerCase();
+    const s = (rawS === 'download' || rawS === 'auto_sync' || rawS === 'manual_sync') ? rawS : 'popup';
+    bySource[s]++;
+    const t = new Date(c?.clickedAt).getTime();
+    if (Number.isFinite(t) && t >= bdDayStartUtcMs) todayBySource[s]++;
   }
-  return { totalClicks: Math.max(totalClicks, clicks.length), todayClicks, bySource, clicks };
+  return { totalClicks: Math.max(totalClicks, clicks.length), todayClicks, bySource, todayBySource, clicks };
 }
 
 async function hydrateAppConfigsFromMongo() {

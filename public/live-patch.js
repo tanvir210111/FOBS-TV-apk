@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.37 - 3 Independent Smartlink 2-Click Timers + Admin Bypass Restored
+// FOBS TV Live OTA Patch v3.9.38 - 4 Separate Ad Timers (Pop Up / Download / Auto Sync / Manual Sync)
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.37';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.38';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -10939,13 +10939,16 @@
 // (Skipped on Smart TV Boxes, Admin account, and Download Resume/Retry!)
 // ============================================================
 (function () {
-  if (typeof window === 'undefined' || window._fobsSmartGateVer === '3.9.37') return;
-  window._fobsSmartGateVer = '3.9.37';
+  if (typeof window === 'undefined' || window._fobsSmartGateVer === '3.9.38') return;
+  window._fobsSmartGateVer = '3.9.38';
 
   const DEFAULT_SMARTLINK_URL = 'https://directyp.org/4/bc32ceff69b3a3b1fae3e592761b7489';
   const getGateStorageKey = (actionKey) => `fobs_smart_gate_${String(actionKey || 'download').replace(/[^a-z0-9_]/gi, '_')}_ts`;
-  let gateEnabled = true;
-  let gateCooldownMinutes = 7;
+  const gateCfg = {
+    download: { enabled: true, cooldownMinutes: 7 },
+    auto_sync: { enabled: true, cooldownMinutes: 7 },
+    manual_sync: { enabled: true, cooldownMinutes: 7 }
+  };
   let cachedAdUrl = DEFAULT_SMARTLINK_URL;
 
   const getApiBase = () => {
@@ -10964,10 +10967,18 @@
       const data = await res.json();
       const g = data?.actionGate;
       if (g && typeof g === 'object') {
-        gateEnabled = g.enabled !== false;
-        const mins = parseInt(g.cooldownMinutes, 10);
-        if (Number.isFinite(mins) && mins >= 1) gateCooldownMinutes = Math.min(mins, 1440);
         if (g.adUrl && /^https?:\/\//i.test(String(g.adUrl).trim())) cachedAdUrl = String(g.adUrl).trim();
+        ['download', 'auto_sync', 'manual_sync'].forEach(k => {
+          if (g[k] && typeof g[k] === 'object') {
+            gateCfg[k].enabled = g[k].enabled !== false;
+            const mins = parseInt(g[k].cooldownMinutes, 10);
+            if (Number.isFinite(mins) && mins >= 1) gateCfg[k].cooldownMinutes = Math.min(mins, 1440);
+          } else if (typeof g.enabled === 'boolean') {
+            gateCfg[k].enabled = g.enabled !== false;
+            const mins = parseInt(g.cooldownMinutes, 10);
+            if (Number.isFinite(mins) && mins >= 1) gateCfg[k].cooldownMinutes = Math.min(mins, 1440);
+          }
+        });
       } else {
         const u = data?.popup?.adUrl;
         if (u && /^https?:\/\//i.test(String(u).trim())) cachedAdUrl = String(u).trim();
@@ -11059,10 +11070,11 @@
 
   // Returns true if action may proceed immediately; false if intercepted to show ad first!
   window.fobsCheckSmartlinkActionGate = function (actionKey) {
+    const cfg = gateCfg[actionKey] || gateCfg.download;
     // Bypass for Smart TV boxes, Owner Admin (admin@gmail.com), or when disabled in Admin Panel
-    if (isSmartTvBox() || isOwnerAdmin() || !gateEnabled) return true;
+    if (isSmartTvBox() || isOwnerAdmin() || !cfg.enabled) return true;
     const key = getGateStorageKey(actionKey);
-    const cooldownMs = Math.max(1, gateCooldownMinutes) * 60 * 1000;
+    const cooldownMs = Math.max(1, cfg.cooldownMinutes) * 60 * 1000;
     let lastTs = 0;
     try { lastTs = parseInt(localStorage.getItem(key) || '0', 10) || 0; } catch (_) {}
     if (lastTs > 0 && (Date.now() - lastTs) < cooldownMs) {
@@ -11073,7 +11085,7 @@
     reportGateClick(actionKey);
     const label = actionKey === 'download' ? 'ডাউনলোড' : (actionKey === 'auto_sync' ? 'Auto Sync' : 'Manual Sync');
     if (typeof window.showToast === 'function') {
-      try { window.showToast(`📢 অ্যাড দেখে ব্যাক করে আবার ${label}-এ ক্লিক করুন — পরের ${gateCooldownMinutes} মিনিট ${label}-এ আর অ্যাড আসবে না!`); } catch (_) {}
+      try { window.showToast(`📢 অ্যাড দেখে ব্যাক করে আবার ${label}-এ ক্লিক করুন — পরের ${cfg.cooldownMinutes} মিনিট ${label}-এ আর অ্যাড আসবে না!`); } catch (_) {}
     }
     openSmartlink(cachedAdUrl || DEFAULT_SMARTLINK_URL);
     return false;

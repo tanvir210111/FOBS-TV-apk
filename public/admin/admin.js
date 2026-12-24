@@ -9223,6 +9223,150 @@ window.quickImportRtallyItem = quickImportRtallyItem;
 // ===========================================================================
 // ADS POP UP MANAGER (MANDATORY CLICK-TO-CLOSE + 20 MIN REPEAT)
 // ===========================================================================
+let _lastAdsPopupClicks = [];
+let _activeAdsSourceFilter = 'popup';
+
+function getClickSourceKey(x) {
+  const s = String(x?.source || (String(x?.popupId || '').startsWith('action_') ? String(x.popupId).replace(/^action_/, '') : 'popup')).toLowerCase();
+  return (s === 'download' || s === 'auto_sync' || s === 'manual_sync') ? s : 'popup';
+}
+
+function selectAdsPopupSourceFilter(src) {
+  _activeAdsSourceFilter = (src === 'download' || src === 'auto_sync' || src === 'manual_sync') ? src : 'popup';
+  const meta = {
+    popup: { color: '#f43f5e', bg: 'rgba(244,63,94,0.14)', title: '📢 Pop Up — ইউজার ক্লিক তালিকা' },
+    download: { color: '#10b981', bg: 'rgba(16,185,129,0.14)', title: '📥 Download Gate — ইউজার ক্লিক তালিকা' },
+    auto_sync: { color: '#f59e0b', bg: 'rgba(245,158,11,0.14)', title: '🔄 Auto Sync Gate — ইউজার ক্লিক তালিকা' },
+    manual_sync: { color: '#38bdf8', bg: 'rgba(56,189,248,0.14)', title: '🎚️ Manual Sync Gate — ইউজার ক্লিক তালিকা' }
+  };
+  document.querySelectorAll('.adspop-src-tab').forEach(btn => {
+    const k = btn.getAttribute('data-src');
+    const m = meta[k] || meta.popup;
+    if (k === _activeAdsSourceFilter) {
+      btn.style.border = `2px solid ${m.color}`;
+      btn.style.background = m.bg;
+    } else {
+      btn.style.border = '1px solid rgba(255,255,255,0.12)';
+      btn.style.background = '';
+    }
+  });
+  const titleEl = document.getElementById('adspop-active-table-title');
+  if (titleEl) titleEl.textContent = (meta[_activeAdsSourceFilter] || meta.popup).title;
+  renderAdsPopupUsersTable();
+}
+
+function renderAdsPopupUsersTable() {
+  const tbody = document.getElementById('adspop-clicks-tbody');
+  if (!tbody) return;
+  const filtered = (_lastAdsPopupClicks || []).filter(x => getClickSourceKey(x) === _activeAdsSourceFilter);
+  if (filtered.length === 0) {
+    const lblMap = { popup: 'Ads Pop Up', download: 'Download Gate', auto_sync: 'Auto Sync Gate', manual_sync: 'Manual Sync Gate' };
+    tbody.innerHTML = `<tr><td colspan="5" class="text-center" style="padding:24px; color:#64748b;">এখনো কেউ <strong>${lblMap[_activeAdsSourceFilter]}</strong>-এ ক্লিক করেনি।</td></tr>`;
+    return;
+  }
+  const userMap = new Map();
+  filtered.forEach((x) => {
+    const email = String(x.userEmail || '').trim().toLowerCase();
+    const uid = String(x.userId || '').trim().toLowerCase();
+    const name = String(x.userName || 'Guest Viewer').trim();
+    const key = email || (uid && uid !== 'guest' ? uid : `guest_${name.toLowerCase()}_${x.ip || ''}`);
+    if (!userMap.has(key)) {
+      userMap.set(key, {
+        key,
+        userName: name,
+        userEmail: x.userEmail || x.userId || '',
+        device: x.device || 'App',
+        ip: x.ip || '-',
+        lastClickedAt: x.clickedAt || null,
+        totalClicks: 0,
+        byDay: new Map(),
+        logs: []
+      });
+    }
+    const grp = userMap.get(key);
+    grp.totalClicks += 1;
+    grp.logs.push(x);
+    if (x.clickedAt && (!grp.lastClickedAt || new Date(x.clickedAt) > new Date(grp.lastClickedAt))) {
+      grp.lastClickedAt = x.clickedAt;
+      if (x.device) grp.device = x.device;
+      if (x.ip) grp.ip = x.ip;
+    }
+    const dObj = x.clickedAt ? new Date(x.clickedAt) : null;
+    const dayKey = (dObj && !isNaN(dObj.getTime()))
+      ? dObj.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+      : 'Unknown Date';
+    grp.byDay.set(dayKey, (grp.byDay.get(dayKey) || 0) + 1);
+  });
+
+  const grouped = Array.from(userMap.values()).sort((a, b) => {
+    const tb = b.lastClickedAt ? new Date(b.lastClickedAt).getTime() : 0;
+    const ta = a.lastClickedAt ? new Date(a.lastClickedAt).getTime() : 0;
+    return tb - ta;
+  });
+
+  tbody.innerHTML = grouped.map((u, idx) => {
+    const detailId = `adspop-user-dd-${_activeAdsSourceFilter}-${idx}`;
+    const chevId = `adspop-user-chev-${_activeAdsSourceFilter}-${idx}`;
+    const dayEntries = Array.from(u.byDay.entries());
+    const dayPillsInline = dayEntries.slice(0, 2).map(([d, cnt]) => `${d}: ${cnt}`).join(' • ');
+    const hasMoreDays = dayEntries.length > 2 ? ` +${dayEntries.length - 2}` : '';
+    const isMulti = u.totalClicks > 1;
+    const dayCardsHtml = dayEntries.map(([d, cnt]) => `
+      <div style="display:inline-flex; align-items:center; gap:6px; padding:5px 10px; border-radius:8px; background:rgba(56,189,248,0.10); border:1px solid rgba(56,189,248,0.25); font-size:11.5px; color:#e0f2fe;">
+        <i class="fa-regular fa-calendar" style="color:#38bdf8;"></i>
+        <span>${escapeHtml(d)}</span>
+        <strong style="color:#fbbf24;">${cnt} বার</strong>
+      </div>
+    `).join('');
+    const logRowsHtml = u.logs.map((lg, lIdx) => `
+      <div style="display:flex; flex-wrap:wrap; gap:6px; justify-content:space-between; align-items:center; padding:6px 8px; border-bottom:1px solid rgba(255,255,255,0.05); font-size:11.5px; color:#cbd5e1;">
+        <span>#${u.logs.length - lIdx} • ${escapeHtml(lg.clickedAt ? new Date(lg.clickedAt).toLocaleString() : '-')}${lg.mediaTitle ? ` • <em style="color:#fde68a;">${escapeHtml(lg.mediaTitle)}</em>` : ''}</span>
+        <span style="color:#94a3b8;">${escapeHtml(lg.device || 'App')} • <span style="font-family:monospace;">${escapeHtml(lg.ip || '-')}</span></span>
+      </div>
+    `).join('');
+
+    return `
+      <tr onclick="toggleAdsPopupUserDropdown('${detailId}', '${chevId}')" style="cursor:pointer;" title="বিস্তারিত ক্লিক দেখতে ক্লিক করুন">
+        <td>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <i id="${chevId}" class="fa-solid fa-chevron-right" style="font-size:11px; color:${isMulti ? '#fbbf24' : '#64748b'}; transition:transform 0.2s;"></i>
+            <div>
+              <div style="font-weight:700; color:#f8fafc;">
+                ${escapeHtml(u.userName)}
+                ${isMulti ? `<span style="margin-left:6px; padding:1px 7px; border-radius:99px; font-size:10.5px; font-weight:700; background:rgba(251,191,36,0.16); color:#fbbf24; border:1px solid rgba(251,191,36,0.35);">${u.totalClicks}x</span>` : ''}
+              </div>
+              <div style="font-size:11px; color:#94a3b8;">${escapeHtml(u.userEmail)}</div>
+            </div>
+          </div>
+        </td>
+        <td><span style="padding:3px 9px; border-radius:99px; font-size:11px; font-weight:700; background:rgba(244,63,94,0.14); color:#fda4af;">${escapeHtml(u.device)}</span></td>
+        <td style="color:#94a3b8; font-family:monospace; font-size:12px;">${escapeHtml(u.ip)}</td>
+        <td style="color:#cbd5e1; font-size:12px;">${u.lastClickedAt ? escapeHtml(new Date(u.lastClickedAt).toLocaleString()) : '-'}</td>
+        <td style="text-align:right;">
+          <div style="display:inline-flex; flex-direction:column; align-items:flex-end; gap:2px;">
+            <span style="padding:3px 10px; border-radius:99px; font-size:12px; font-weight:800; background:rgba(16,185,129,0.16); color:#34d399; border:1px solid rgba(16,185,129,0.35);">মোট ${u.totalClicks} বার</span>
+            <span style="font-size:10.5px; color:#94a3b8;">${escapeHtml(dayPillsInline + hasMoreDays)}</span>
+          </div>
+        </td>
+      </tr>
+      <tr id="${detailId}" style="display:none; background:rgba(15,23,42,0.55);">
+        <td colspan="5" style="padding:12px 16px;">
+          <div style="margin-bottom:8px; font-size:12px; font-weight:700; color:#f8fafc;">
+            <i class="fa-solid fa-chart-column" style="color:#38bdf8; margin-right:6px;"></i>
+            ${escapeHtml(u.userName)} — মোট <span style="color:#34d399;">${u.totalClicks} বার</span> ক্লিক (দিন অনুযায়ী):
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            ${dayCardsHtml}
+          </div>
+          <div style="max-height:170px; overflow-y:auto; background:rgba(2,6,23,0.45); border:1px solid rgba(255,255,255,0.06); border-radius:8px; padding:4px 6px;">
+            ${logRowsHtml}
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
 async function loadAdsPopupTab() {
   try {
     const res = await authFetch(`${API_BASE}/api/admin/ads-popup`);
@@ -9231,171 +9375,51 @@ async function loadAdsPopupTab() {
     const c = data.config || {};
     const stats = data.stats || {};
 
-    const actEl = document.getElementById('adsPopupActive');
-    const titleEl = document.getElementById('adsPopupTitle');
-    const msgEl = document.getElementById('adsPopupMessage');
-    const urlEl = document.getElementById('adsPopupUrl');
-    const btnTextEl = document.getElementById('adsPopupBtnText');
-    const imgEl = document.getElementById('adsPopupImageUrl');
-    const cdEl = document.getElementById('adsPopupCooldown');
-    const launchEl = document.getElementById('adsPopupShowOnEveryLaunch');
-    const resetEl = document.getElementById('adsPopupRegenerateId');
-    const gateEnEl = document.getElementById('actionGateEnabled');
-    const gateCdEl = document.getElementById('actionGateCooldownMinutes');
-    const badgeEl = document.getElementById('badge-ads-popup-status');
+    const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+    const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = Boolean(v); };
 
-    if (actEl) actEl.checked = Boolean(c.isActive);
-    if (titleEl) titleEl.value = c.title || 'Special Offer';
-    if (msgEl) msgEl.value = c.message || '';
-    if (urlEl) urlEl.value = c.adUrl || '';
-    if (btnTextEl) btnTextEl.value = c.buttonText || 'Click & Continue';
-    if (imgEl) imgEl.value = c.imageUrl || '';
-    if (cdEl) cdEl.value = c.cooldownMinutes || 20;
-    if (launchEl) launchEl.checked = c.showOnEveryLaunch !== false;
-    if (resetEl) resetEl.checked = false;
-    if (gateEnEl) gateEnEl.checked = c.actionGateEnabled !== false;
-    if (gateCdEl) gateCdEl.value = parseInt(c.actionGateCooldownMinutes, 10) || 7;
+    setChk('adsPopupActive', c.isActive);
+    setVal('adsPopupTitle', c.title || 'Special Offer');
+    setVal('adsPopupMessage', c.message || '');
+    setVal('adsPopupUrl', c.adUrl || '');
+    setVal('adsPopupBtnText', c.buttonText || 'Click & Continue');
+    setVal('adsPopupImageUrl', c.imageUrl || '');
+    setVal('adsPopupCooldown', parseInt(c.cooldownMinutes, 10) || 7);
+    setChk('adsPopupShowOnEveryLaunch', c.showOnEveryLaunch !== false);
+    setChk('adsPopupRegenerateId', false);
+    setChk('downloadGateEnabled', c.downloadGateEnabled !== false);
+    setVal('downloadGateCooldownMinutes', parseInt(c.downloadGateCooldownMinutes, 10) || 7);
+    setChk('autoSyncGateEnabled', c.autoSyncGateEnabled !== false);
+    setVal('autoSyncGateCooldownMinutes', parseInt(c.autoSyncGateCooldownMinutes, 10) || 7);
+    setChk('manualSyncGateEnabled', c.manualSyncGateEnabled !== false);
+    setVal('manualSyncGateCooldownMinutes', parseInt(c.manualSyncGateCooldownMinutes, 10) || 7);
+
+    const badgeEl = document.getElementById('badge-ads-popup-status');
     if (badgeEl) badgeEl.style.display = c.isActive ? 'inline-block' : 'none';
 
-    const totEl = document.getElementById('adspop-total-clicks');
-    const todEl = document.getElementById('adspop-today-clicks');
-    const spPop = document.getElementById('adspop-src-popup');
-    const spDl = document.getElementById('adspop-src-download');
-    const spAs = document.getElementById('adspop-src-autosync');
-    const spMs = document.getElementById('adspop-src-manualsync');
+    const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
     const bs = stats.bySource || {};
-    if (totEl) totEl.textContent = stats.totalClicks ?? 0;
-    if (todEl) todEl.textContent = stats.todayClicks ?? 0;
-    if (spPop) spPop.textContent = bs.popup ?? 0;
-    if (spDl) spDl.textContent = bs.download ?? 0;
-    if (spAs) spAs.textContent = bs.auto_sync ?? 0;
-    if (spMs) spMs.textContent = bs.manual_sync ?? 0;
+    const tbs = stats.todayBySource || {};
+    setTxt('adspop-total-clicks', stats.totalClicks ?? 0);
+    setTxt('adspop-today-clicks', stats.todayClicks ?? 0);
+    setTxt('adspop-src-popup', bs.popup ?? 0);
+    setTxt('adspop-src-download', bs.download ?? 0);
+    setTxt('adspop-src-autosync', bs.auto_sync ?? 0);
+    setTxt('adspop-src-manualsync', bs.manual_sync ?? 0);
+    setTxt('adspop-today-popup', `Today: ${tbs.popup ?? 0}`);
+    setTxt('adspop-today-download', `Today: ${tbs.download ?? 0}`);
+    setTxt('adspop-today-autosync', `Today: ${tbs.auto_sync ?? 0}`);
+    setTxt('adspop-today-manualsync', `Today: ${tbs.manual_sync ?? 0}`);
 
-    const tbody = document.getElementById('adspop-clicks-tbody');
-    if (tbody) {
-      const clicks = stats.clicks || [];
-      if (clicks.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5" class="text-center" style="padding:24px; color:#64748b;">এখনো কেউ Ads Pop Up-এ ক্লিক করেনি।</td></tr>';
-      } else {
-        // Group clicks per user with per-day breakdown & expandable dropdown
-        const userMap = new Map();
-        clicks.forEach((x) => {
-          const email = String(x.userEmail || '').trim().toLowerCase();
-          const uid = String(x.userId || '').trim().toLowerCase();
-          const name = String(x.userName || 'Guest Viewer').trim();
-          const key = email || (uid && uid !== 'guest' ? uid : `guest_${name.toLowerCase()}_${x.ip || ''}`);
-          if (!userMap.has(key)) {
-            userMap.set(key, {
-              key,
-              userName: name,
-              userEmail: x.userEmail || x.userId || '',
-              device: x.device || 'App',
-              ip: x.ip || '-',
-              lastClickedAt: x.clickedAt || null,
-              totalClicks: 0,
-              byDay: new Map(),
-              logs: []
-            });
-          }
-          const grp = userMap.get(key);
-          grp.totalClicks += 1;
-          grp.logs.push(x);
-          if (x.clickedAt && (!grp.lastClickedAt || new Date(x.clickedAt) > new Date(grp.lastClickedAt))) {
-            grp.lastClickedAt = x.clickedAt;
-            if (x.device) grp.device = x.device;
-            if (x.ip) grp.ip = x.ip;
-          }
-          const dObj = x.clickedAt ? new Date(x.clickedAt) : null;
-          const dayKey = (dObj && !isNaN(dObj.getTime()))
-            ? dObj.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-            : 'Unknown Date';
-          grp.byDay.set(dayKey, (grp.byDay.get(dayKey) || 0) + 1);
-        });
-
-        const grouped = Array.from(userMap.values()).sort((a, b) => {
-          const tb = b.lastClickedAt ? new Date(b.lastClickedAt).getTime() : 0;
-          const ta = a.lastClickedAt ? new Date(a.lastClickedAt).getTime() : 0;
-          return tb - ta;
-        });
-
-        tbody.innerHTML = grouped.map((u, idx) => {
-          const detailId = `adspop-user-dd-${idx}`;
-          const chevId = `adspop-user-chev-${idx}`;
-          const dayEntries = Array.from(u.byDay.entries());
-          const dayPillsInline = dayEntries.slice(0, 2).map(([d, cnt]) => `${d}: ${cnt}`).join(' • ');
-          const hasMoreDays = dayEntries.length > 2 ? ` +${dayEntries.length - 2}` : '';
-          const isMulti = u.totalClicks > 1;
-
-          const dayCardsHtml = dayEntries.map(([d, cnt]) => `
-            <div style="display:inline-flex; align-items:center; gap:6px; padding:5px 10px; border-radius:8px; background:rgba(56,189,248,0.10); border:1px solid rgba(56,189,248,0.25); font-size:11.5px; color:#e0f2fe;">
-              <i class="fa-regular fa-calendar" style="color:#38bdf8;"></i>
-              <span>${escapeHtml(d)}</span>
-              <strong style="color:#fbbf24;">${cnt} বার</strong>
-            </div>
-          `).join('');
-
-          const srcBadge = (lg) => {
-            const s = String(lg.source || (String(lg.popupId || '').startsWith('action_') ? String(lg.popupId).replace(/^action_/, '') : 'popup')).toLowerCase();
-            if (s === 'download') return '<span style="padding:1px 6px;border-radius:5px;background:rgba(16,185,129,0.18);color:#34d399;border:1px solid rgba(16,185,129,0.35);font-size:10px;font-weight:700;">📥 Download</span>';
-            if (s === 'auto_sync') return '<span style="padding:1px 6px;border-radius:5px;background:rgba(245,158,11,0.18);color:#fbbf24;border:1px solid rgba(245,158,11,0.35);font-size:10px;font-weight:700;">🔄 Auto Sync</span>';
-            if (s === 'manual_sync') return '<span style="padding:1px 6px;border-radius:5px;background:rgba(56,189,248,0.18);color:#38bdf8;border:1px solid rgba(56,189,248,0.35);font-size:10px;font-weight:700;">🎚️ Manual Sync</span>';
-            return '<span style="padding:1px 6px;border-radius:5px;background:rgba(244,63,94,0.18);color:#fb7185;border:1px solid rgba(244,63,94,0.35);font-size:10px;font-weight:700;">📢 Pop Up</span>';
-          };
-          const logRowsHtml = u.logs.map((lg, lIdx) => `
-            <div style="display:flex; flex-wrap:wrap; gap:6px; justify-content:space-between; align-items:center; padding:6px 8px; border-bottom:1px solid rgba(255,255,255,0.05); font-size:11.5px; color:#cbd5e1;">
-              <span style="display:inline-flex;align-items:center;gap:6px;">#${u.logs.length - lIdx} • ${srcBadge(lg)} ${escapeHtml(lg.clickedAt ? new Date(lg.clickedAt).toLocaleString() : '-')}${lg.mediaTitle ? ` • <em style="color:#e2e8f0;">${escapeHtml(lg.mediaTitle)}</em>` : ''}</span>
-              <span style="color:#94a3b8;">${escapeHtml(lg.device || 'App')} • <span style="font-family:monospace;">${escapeHtml(lg.ip || '-')}</span></span>
-            </div>
-          `).join('');
-
-          return `
-            <tr onclick="toggleAdsPopupUserDropdown('${detailId}', '${chevId}')" style="cursor:pointer;" title="বিস্তারিত ক্লিক ও দিন অনুযায়ী হিসাব দেখতে ক্লিক করুন">
-              <td>
-                <div style="display:flex; align-items:center; gap:8px;">
-                  <i id="${chevId}" class="fa-solid fa-chevron-right" style="font-size:11px; color:${isMulti ? '#fbbf24' : '#64748b'}; transition:transform 0.2s;"></i>
-                  <div>
-                    <div style="font-weight:700; color:#f8fafc;">
-                      ${escapeHtml(u.userName)}
-                      ${isMulti ? `<span style="margin-left:6px; padding:1px 7px; border-radius:99px; font-size:10.5px; font-weight:700; background:rgba(251,191,36,0.16); color:#fbbf24; border:1px solid rgba(251,191,36,0.35);">${u.totalClicks}x</span>` : ''}
-                    </div>
-                    <div style="font-size:11px; color:#94a3b8;">${escapeHtml(u.userEmail)}</div>
-                  </div>
-                </div>
-              </td>
-              <td><span style="padding:3px 9px; border-radius:99px; font-size:11px; font-weight:700; background:rgba(244,63,94,0.14); color:#fda4af;">${escapeHtml(u.device)}</span></td>
-              <td style="color:#94a3b8; font-family:monospace; font-size:12px;">${escapeHtml(u.ip)}</td>
-              <td style="color:#cbd5e1; font-size:12px;">${u.lastClickedAt ? escapeHtml(new Date(u.lastClickedAt).toLocaleString()) : '-'}</td>
-              <td style="text-align:right;">
-                <div style="display:inline-flex; flex-direction:column; align-items:flex-end; gap:2px;">
-                  <span style="padding:3px 10px; border-radius:99px; font-size:12px; font-weight:800; background:rgba(16,185,129,0.16); color:#34d399; border:1px solid rgba(16,185,129,0.35);">মোট ${u.totalClicks} বার</span>
-                  <span style="font-size:10.5px; color:#94a3b8;">${escapeHtml(dayPillsInline + hasMoreDays)}</span>
-                </div>
-              </td>
-            </tr>
-            <tr id="${detailId}" style="display:none; background:rgba(15,23,42,0.55);">
-              <td colspan="5" style="padding:12px 16px;">
-                <div style="margin-bottom:8px; font-size:12px; font-weight:700; color:#f8fafc;">
-                  <i class="fa-solid fa-chart-column" style="color:#38bdf8; margin-right:6px;"></i>
-                  ${escapeHtml(u.userName)} — এ পর্যন্ত মোট <span style="color:#34d399;">${u.totalClicks} বার</span> ক্লিক করেছে (দিন অনুযায়ী):
-                </div>
-                <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-                  ${dayCardsHtml}
-                </div>
-                <div style="max-height:170px; overflow-y:auto; background:rgba(2,6,23,0.45); border:1px solid rgba(255,255,255,0.06); border-radius:8px; padding:4px 6px;">
-                  ${logRowsHtml}
-                </div>
-              </td>
-            </tr>
-          `;
-        }).join('');
-      }
-    }
+    _lastAdsPopupClicks = Array.isArray(stats.clicks) ? stats.clicks : [];
+    selectAdsPopupSourceFilter(_activeAdsSourceFilter);
   } catch (err) {
     showToast(`❌ ${err.message}`, 'error');
   }
 }
 
 async function saveAdsPopupConfig() {
+  const clampM = (id) => Math.min(Math.max(parseInt(document.getElementById(id)?.value, 10) || 7, 1), 1440);
   const payload = {
     isActive: Boolean(document.getElementById('adsPopupActive')?.checked),
     title: (document.getElementById('adsPopupTitle')?.value || '').trim(),
@@ -9403,11 +9427,15 @@ async function saveAdsPopupConfig() {
     adUrl: (document.getElementById('adsPopupUrl')?.value || '').trim(),
     buttonText: (document.getElementById('adsPopupBtnText')?.value || 'Click & Continue').trim(),
     imageUrl: (document.getElementById('adsPopupImageUrl')?.value || '').trim(),
-    cooldownMinutes: parseInt(document.getElementById('adsPopupCooldown')?.value, 10) || 20,
+    cooldownMinutes: clampM('adsPopupCooldown'),
     showOnEveryLaunch: Boolean(document.getElementById('adsPopupShowOnEveryLaunch')?.checked),
     regenerateId: Boolean(document.getElementById('adsPopupRegenerateId')?.checked),
-    actionGateEnabled: Boolean(document.getElementById('actionGateEnabled')?.checked),
-    actionGateCooldownMinutes: Math.min(Math.max(parseInt(document.getElementById('actionGateCooldownMinutes')?.value, 10) || 7, 1), 1440)
+    downloadGateEnabled: Boolean(document.getElementById('downloadGateEnabled')?.checked),
+    downloadGateCooldownMinutes: clampM('downloadGateCooldownMinutes'),
+    autoSyncGateEnabled: Boolean(document.getElementById('autoSyncGateEnabled')?.checked),
+    autoSyncGateCooldownMinutes: clampM('autoSyncGateCooldownMinutes'),
+    manualSyncGateEnabled: Boolean(document.getElementById('manualSyncGateEnabled')?.checked),
+    manualSyncGateCooldownMinutes: clampM('manualSyncGateCooldownMinutes')
   };
   try {
     const res = await authFetch(`${API_BASE}/api/admin/ads-popup`, {
@@ -9417,12 +9445,14 @@ async function saveAdsPopupConfig() {
     });
     const data = await res.json();
     if (!data || !data.success) throw new Error(data?.error || 'Save failed');
-    showToast(`✅ Ads Pop Up সেভ হয়েছে (${payload.isActive ? 'Live' : 'Disabled'})!`, 'success', 4000);
+    showToast('✅ ৪টি অ্যাড সেটিংস ও টাইমার সেভ হয়েছে!', 'success', 4000);
     loadAdsPopupTab();
   } catch (err) {
     showToast(`❌ ${err.message}`, 'error', 4500);
   }
 }
+
+window.selectAdsPopupSourceFilter = selectAdsPopupSourceFilter;
 
 function useDefaultAdsterraLink() {
   const urlEl = document.getElementById('adsPopupUrl');

@@ -7875,10 +7875,21 @@ app.get('/api/admin/surprise-clicks', adminService.authenticate, async (req, res
 app.get('/api/ads-popup', async (req, res) => {
   try {
     const cfg = await dbService.getAdsPopupConfig();
+    const clampM = (v) => Math.min(Math.max(parseInt(v, 10) || 7, 1), 1440);
     const actionGate = {
-      enabled: cfg ? cfg.actionGateEnabled !== false : true,
-      cooldownMinutes: Math.min(Math.max(parseInt(cfg?.actionGateCooldownMinutes, 10) || 7, 1), 1440),
-      adUrl: (cfg && cfg.adUrl) || 'https://directyp.org/4/bc32ceff69b3a3b1fae3e592761b7489'
+      adUrl: (cfg && cfg.adUrl) || 'https://directyp.org/4/bc32ceff69b3a3b1fae3e592761b7489',
+      download: {
+        enabled: cfg ? cfg.downloadGateEnabled !== false : true,
+        cooldownMinutes: clampM(cfg?.downloadGateCooldownMinutes)
+      },
+      auto_sync: {
+        enabled: cfg ? cfg.autoSyncGateEnabled !== false : true,
+        cooldownMinutes: clampM(cfg?.autoSyncGateCooldownMinutes)
+      },
+      manual_sync: {
+        enabled: cfg ? cfg.manualSyncGateEnabled !== false : true,
+        cooldownMinutes: clampM(cfg?.manualSyncGateCooldownMinutes)
+      }
     };
     if (!cfg || !cfg.isActive || !cfg.adUrl) {
       return res.json({ success: true, popup: null, actionGate });
