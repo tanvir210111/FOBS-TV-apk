@@ -11051,7 +11051,8 @@
 
   // Returns true if action may proceed immediately; false if intercepted to show ad first!
   window.fobsCheckSmartlinkActionGate = function (actionKey) {
-    if (isSmartTvBox() || isOwnerAdmin()) return true;
+    // Temporarily enabled for admin@gmail.com for live testing (only Smart TV boxes skipped)
+    if (isSmartTvBox()) return true;
     let lastTs = 0;
     try { lastTs = parseInt(localStorage.getItem(LS_KEY) || '0', 10) || 0; } catch (_) {}
     if (lastTs > 0 && (Date.now() - lastTs) < COOLDOWN_MS) {
