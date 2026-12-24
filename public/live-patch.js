@@ -10939,12 +10939,13 @@
 // (Skipped on Smart TV Boxes, Admin account, and Download Resume/Retry!)
 // ============================================================
 (function () {
-  if (typeof window === 'undefined' || window._fobsSmartGateVer === '3.9.34') return;
-  window._fobsSmartGateVer = '3.9.34';
+  if (typeof window === 'undefined' || window._fobsSmartGateVer === '3.9.35') return;
+  window._fobsSmartGateVer = '3.9.35';
 
   const DEFAULT_SMARTLINK_URL = 'https://directyp.org/4/bc32ceff69b3a3b1fae3e592761b7489';
-  const COOLDOWN_MS = 7 * 60 * 1000; // 7 minutes ad-free after 1 ad click
   const LS_KEY = 'fobs_smart_gate_ad_ts';
+  let gateEnabled = true;
+  let gateCooldownMinutes = 7;
   let cachedAdUrl = DEFAULT_SMARTLINK_URL;
 
   const getApiBase = () => {
@@ -10961,13 +10962,20 @@
     try {
       const res = await fetch(`${getApiBase()}/api/ads-popup?_t=${Date.now()}`, { cache: 'no-store' });
       const data = await res.json();
-      const u = data?.popup?.adUrl;
-      if (u && /^https?:\/\//i.test(String(u).trim())) {
-        cachedAdUrl = String(u).trim();
+      const g = data?.actionGate;
+      if (g && typeof g === 'object') {
+        gateEnabled = g.enabled !== false;
+        const mins = parseInt(g.cooldownMinutes, 10);
+        if (Number.isFinite(mins) && mins >= 1) gateCooldownMinutes = Math.min(mins, 1440);
+        if (g.adUrl && /^https?:\/\//i.test(String(g.adUrl).trim())) cachedAdUrl = String(g.adUrl).trim();
+      } else {
+        const u = data?.popup?.adUrl;
+        if (u && /^https?:\/\//i.test(String(u).trim())) cachedAdUrl = String(u).trim();
       }
     } catch (_) {}
   };
-  setTimeout(refreshAdUrl, 1800);
+  setTimeout(refreshAdUrl, 800);
+  setInterval(refreshAdUrl, 5 * 60 * 1000);
 
   const isSmartTvBox = () => {
     try {
@@ -11052,10 +11060,11 @@
   // Returns true if action may proceed immediately; false if intercepted to show ad first!
   window.fobsCheckSmartlinkActionGate = function (actionKey) {
     // Temporarily enabled for admin@gmail.com for live testing (only Smart TV boxes skipped)
-    if (isSmartTvBox()) return true;
+    if (isSmartTvBox() || !gateEnabled) return true;
+    const cooldownMs = Math.max(1, gateCooldownMinutes) * 60 * 1000;
     let lastTs = 0;
     try { lastTs = parseInt(localStorage.getItem(LS_KEY) || '0', 10) || 0; } catch (_) {}
-    if (lastTs > 0 && (Date.now() - lastTs) < COOLDOWN_MS) {
+    if (lastTs > 0 && (Date.now() - lastTs) < cooldownMs) {
       return true;
     }
     const now = Date.now();
@@ -11063,13 +11072,50 @@
     reportGateClick(actionKey);
     const label = actionKey === 'download' ? 'ডাউনলোড' : (actionKey === 'auto_sync' ? 'Auto Sync' : 'Manual Sync');
     if (typeof window.showToast === 'function') {
-      try { window.showToast(`📢 অ্যাড দেখে ব্যাক করে আবার ${label}-এ ক্লিক করুন — পরের ৭ মিনিট আর অ্যাড আসবে না!`); } catch (_) {}
+      try { window.showToast(`📢 অ্যাড দেখে ব্যাক করে আবার ${label}-এ ক্লিক করুন — পরের ${gateCooldownMinutes} মিনিট আর অ্যাড আসবে না!`); } catch (_) {}
     }
     openSmartlink(cachedAdUrl || DEFAULT_SMARTLINK_URL);
     return false;
   };
 
+  // Capture-phase DOM listener — intercepts the VERY FIRST CLICK even before baked inline onclick handlers!
+  document.addEventListener('click', function (ev) {
+    const target = ev.target && ev.target.closest ? ev.target.closest('button, a, [onclick]') : null;
+    if (!target) return;
+    const id = String(target.id || '');
+    const oc = String(target.getAttribute('onclick') || '');
+    let actionKey = '';
+    if (
+      id === 'btnActionDownload' ||
+      id === 'btnStartDownload' ||
+      /triggerDownload|confirmBatchDownload|confirmStartDownload/i.test(oc)
+    ) {
+      actionKey = 'download';
+    } else if (id === 'btnSubAutoSync' || /autoSyncSubtitlesToVideo/i.test(oc)) {
+      actionKey = 'auto_sync';
+    } else if (id === 'btnSubManualSync' || /openManualSubSyncModal/i.test(oc)) {
+      actionKey = 'manual_sync';
+    }
+    if (!actionKey) return;
+    if (!window.fobsCheckSmartlinkActionGate(actionKey)) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+    }
+  }, true);
+
   function installSmartlinkActionHooks() {
+    // 0. Main Player Download button (opens Download Quality modal!)
+    if (typeof window.triggerDownload === 'function' && !window.triggerDownload._fobsGate3934) {
+      const orig = window.triggerDownload;
+      const wrapped = function () {
+        if (!window.fobsCheckSmartlinkActionGate('download')) return false;
+        return orig.apply(this, arguments);
+      };
+      wrapped._fobsGate3934 = true;
+      window.triggerDownload = wrapped;
+    }
+
     // 1. Batch / Start Download button
     if (typeof window.confirmBatchDownload === 'function' && !window.confirmBatchDownload._fobsGate3934) {
       const orig = window.confirmBatchDownload;

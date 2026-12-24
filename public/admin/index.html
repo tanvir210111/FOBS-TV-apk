@@ -1547,10 +1547,20 @@
                 <span>যতবার অ্যাপে ঢুকবেন + প্রতি ২০ মিনিট পরপর পপআপ আসবে</span>
               </label>
 
-              <label style="display:flex; align-items:center; gap:9px; font-size:12px; color:#94a3b8; cursor:pointer;">
+              <label style="display:flex; align-items:center; gap:9px; font-size:12px; color:#94a3b8; cursor:pointer; margin-bottom:14px;">
                 <input type="checkbox" id="adsPopupRegenerateId" style="width:15px; height:15px; accent-color:#fbbf24;">
                 <span>সব ইউজারের কাছে নতুনভাবে দেখান (Reset cooldown)</span>
               </label>
+
+              <div style="padding:12px; border-radius:10px; background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.3);">
+                <label style="display:flex; align-items:center; gap:9px; font-size:12.5px; font-weight:700; color:#34d399; cursor:pointer; margin-bottom:8px;">
+                  <input type="checkbox" id="actionGateEnabled" checked style="width:16px; height:16px; accent-color:#10b981;">
+                  <span>Download / Auto Sync / Manual Sync Ad Gate (2-Click)</span>
+                </label>
+                <label style="display:block; font-size:11.5px; color:#cbd5e1; margin-bottom:5px; font-weight:600;">Download / Sync Gate Timer (Minutes)</label>
+                <input type="number" id="actionGateCooldownMinutes" class="custom-select" value="7" min="1" max="1440" style="width:100%;">
+                <div style="font-size:10.5px; color:#94a3b8; margin-top:4px;">Ads Pop Up থেকে আলাদা টাইমার — ১ম ক্লিকে অ্যাড, ব্যাক করে ২য় ক্লিকে কাজ হবে।</div>
+              </div>
             </div>
           </div>
 
@@ -4376,7 +4386,7 @@
   </div>
 
   <!-- SCRIPTS -->
-  <script src="/admin/admin.js?v=5.2.7"></script>
+  <script src="/admin/admin.js?v=5.2.8"></script>
 </body>
 
 </html>

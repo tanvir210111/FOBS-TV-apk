@@ -1239,8 +1239,14 @@ async function getAdsPopupConfig(force = false) {
       adUrl: '',
       cooldownMinutes: 7,
       showOnEveryLaunch: true,
+      actionGateEnabled: true,
+      actionGateCooldownMinutes: 7,
       updatedAt: null
     };
+  }
+  if (typeof cfg.actionGateEnabled !== 'boolean') cfg.actionGateEnabled = true;
+  if (!Number.isFinite(Number(cfg.actionGateCooldownMinutes)) || Number(cfg.actionGateCooldownMinutes) < 1) {
+    cfg.actionGateCooldownMinutes = 7;
   }
   return cfg;
 }
@@ -1257,6 +1263,8 @@ async function saveAdsPopupConfig(input = {}) {
     adUrl: String(input.adUrl || '').trim().slice(0, 800),
     cooldownMinutes: Math.min(Math.max(parseInt(input.cooldownMinutes, 10) || 7, 1), 1440),
     showOnEveryLaunch: input.showOnEveryLaunch !== false,
+    actionGateEnabled: typeof input.actionGateEnabled === 'boolean' ? input.actionGateEnabled : (prev.actionGateEnabled !== false),
+    actionGateCooldownMinutes: Math.min(Math.max(parseInt(input.actionGateCooldownMinutes, 10) || prev.actionGateCooldownMinutes || 7, 1), 1440),
     updatedAt: new Date().toISOString()
   };
   await saveAppConfigMongo('ads_popup_config', next);

@@ -9240,6 +9240,8 @@ async function loadAdsPopupTab() {
     const cdEl = document.getElementById('adsPopupCooldown');
     const launchEl = document.getElementById('adsPopupShowOnEveryLaunch');
     const resetEl = document.getElementById('adsPopupRegenerateId');
+    const gateEnEl = document.getElementById('actionGateEnabled');
+    const gateCdEl = document.getElementById('actionGateCooldownMinutes');
     const badgeEl = document.getElementById('badge-ads-popup-status');
 
     if (actEl) actEl.checked = Boolean(c.isActive);
@@ -9251,6 +9253,8 @@ async function loadAdsPopupTab() {
     if (cdEl) cdEl.value = c.cooldownMinutes || 20;
     if (launchEl) launchEl.checked = c.showOnEveryLaunch !== false;
     if (resetEl) resetEl.checked = false;
+    if (gateEnEl) gateEnEl.checked = c.actionGateEnabled !== false;
+    if (gateCdEl) gateCdEl.value = parseInt(c.actionGateCooldownMinutes, 10) || 7;
     if (badgeEl) badgeEl.style.display = c.isActive ? 'inline-block' : 'none';
 
     const totEl = document.getElementById('adspop-total-clicks');
@@ -9401,7 +9405,9 @@ async function saveAdsPopupConfig() {
     imageUrl: (document.getElementById('adsPopupImageUrl')?.value || '').trim(),
     cooldownMinutes: parseInt(document.getElementById('adsPopupCooldown')?.value, 10) || 20,
     showOnEveryLaunch: Boolean(document.getElementById('adsPopupShowOnEveryLaunch')?.checked),
-    regenerateId: Boolean(document.getElementById('adsPopupRegenerateId')?.checked)
+    regenerateId: Boolean(document.getElementById('adsPopupRegenerateId')?.checked),
+    actionGateEnabled: Boolean(document.getElementById('actionGateEnabled')?.checked),
+    actionGateCooldownMinutes: Math.min(Math.max(parseInt(document.getElementById('actionGateCooldownMinutes')?.value, 10) || 7, 1), 1440)
   };
   try {
     const res = await authFetch(`${API_BASE}/api/admin/ads-popup`, {

@@ -7875,10 +7875,15 @@ app.get('/api/admin/surprise-clicks', adminService.authenticate, async (req, res
 app.get('/api/ads-popup', async (req, res) => {
   try {
     const cfg = await dbService.getAdsPopupConfig();
+    const actionGate = {
+      enabled: cfg ? cfg.actionGateEnabled !== false : true,
+      cooldownMinutes: Math.min(Math.max(parseInt(cfg?.actionGateCooldownMinutes, 10) || 7, 1), 1440),
+      adUrl: (cfg && cfg.adUrl) || 'https://directyp.org/4/bc32ceff69b3a3b1fae3e592761b7489'
+    };
     if (!cfg || !cfg.isActive || !cfg.adUrl) {
-      return res.json({ success: true, popup: null });
+      return res.json({ success: true, popup: null, actionGate });
     }
-    res.json({ success: true, popup: cfg });
+    res.json({ success: true, popup: cfg, actionGate });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
