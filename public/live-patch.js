@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.36 - 3 Independent Smartlink 2-Click Timers (Download / Auto Sync / Manual Sync)
+// FOBS TV Live OTA Patch v3.9.37 - 3 Independent Smartlink 2-Click Timers + Admin Bypass Restored
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.36';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.37';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -10939,8 +10939,8 @@
 // (Skipped on Smart TV Boxes, Admin account, and Download Resume/Retry!)
 // ============================================================
 (function () {
-  if (typeof window === 'undefined' || window._fobsSmartGateVer === '3.9.36') return;
-  window._fobsSmartGateVer = '3.9.36';
+  if (typeof window === 'undefined' || window._fobsSmartGateVer === '3.9.37') return;
+  window._fobsSmartGateVer = '3.9.37';
 
   const DEFAULT_SMARTLINK_URL = 'https://directyp.org/4/bc32ceff69b3a3b1fae3e592761b7489';
   const getGateStorageKey = (actionKey) => `fobs_smart_gate_${String(actionKey || 'download').replace(/[^a-z0-9_]/gi, '_')}_ts`;
@@ -11059,8 +11059,8 @@
 
   // Returns true if action may proceed immediately; false if intercepted to show ad first!
   window.fobsCheckSmartlinkActionGate = function (actionKey) {
-    // Active for all users including admin@gmail.com (only Smart TV boxes skipped)
-    if (isSmartTvBox() || !gateEnabled) return true;
+    // Bypass for Smart TV boxes, Owner Admin (admin@gmail.com), or when disabled in Admin Panel
+    if (isSmartTvBox() || isOwnerAdmin() || !gateEnabled) return true;
     const key = getGateStorageKey(actionKey);
     const cooldownMs = Math.max(1, gateCooldownMinutes) * 60 * 1000;
     let lastTs = 0;
