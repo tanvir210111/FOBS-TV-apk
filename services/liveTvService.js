@@ -5,9 +5,11 @@
  */
 
 const axios = require('axios');
+const https = require('https');
 
 const IPTV_ORG_BASE = 'https://iptv-org.github.io/iptv';
 const FAMELACK_BASE = 'https://raw.githubusercontent.com/famelack/famelack-data/main/tv/raw';
+const liveProbeHttpsAgent = new https.Agent({ keepAlive: true, rejectUnauthorized: false, maxSockets: 40 });
 
 class LiveTVService {
   constructor() {
@@ -547,6 +549,100 @@ class LiveTVService {
     }
 
     return allChannels;
+  }
+
+  async probeLiveStream(url, extraHeaders = {}, timeoutMs = 4000) {
+    const clean = String(url || '').trim();
+    if (!clean || !/^https?:\/\//i.test(clean)) return false;
+    if (!this._healthCache) this._healthCache = new Map();
+    const hit = this._healthCache.get(clean);
+    if (hit && hit.expireAt > Date.now()) return hit.ok;
+
+    let ok = false;
+    try {
+      const r = await axios.get(clean, {
+        timeout: timeoutMs,
+        httpsAgent: liveProbeHttpsAgent,
+        maxRedirects: 4,
+        responseType: 'stream',
+        validateStatus: () => true,
+        headers: {
+          'User-Agent': 'VLC/3.0.18 LibVLC/3.0.18',
+          'Accept': '*/*',
+          ...extraHeaders
+        }
+      });
+      ok = r.status >= 200 && r.status < 400;
+      if (ok && /\.m3u8(\?|$|#)/i.test(clean)) {
+        const sample = await new Promise((resolve) => {
+          let buf = '';
+          const tm = setTimeout(() => { try { r.data.destroy(); } catch (_) {} resolve(buf); }, 2500);
+          r.data.on('data', (chunk) => {
+            buf += chunk.toString('utf8');
+            if (buf.length >= 64) { clearTimeout(tm); try { r.data.destroy(); } catch (_) {} resolve(buf); }
+          });
+          r.data.on('end', () => { clearTimeout(tm); resolve(buf); });
+          r.data.on('error', () => { clearTimeout(tm); resolve(buf); });
+        });
+        if (sample && !/#EXTM3U/i.test(sample) && /<html|not found|forbidden|denied/i.test(sample)) {
+          ok = false;
+        }
+      } else if (r.data && typeof r.data.destroy === 'function') {
+        r.data.destroy();
+      }
+    } catch (_) {
+      ok = false;
+    }
+
+    this._healthCache.set(clean, {
+      ok,
+      expireAt: Date.now() + (ok ? 12 * 60 * 1000 : 8 * 60 * 1000)
+    });
+    return ok;
+  }
+
+  async filterHealthyLiveChannels(channels) {
+    const list = Array.isArray(channels) ? channels : [];
+    if (list.length === 0) return [];
+    const CONCURRENCY = 20;
+    const healthy = [];
+
+    for (let i = 0; i < list.length; i += CONCURRENCY) {
+      const batch = list.slice(i, i + CONCURRENCY);
+      const checked = await Promise.all(batch.map(async (ch) => {
+        if (!ch) return null;
+        const candidates = [];
+        const pushCand = (srv) => {
+          const u = typeof srv === 'string' ? srv : (srv?.url || '');
+          if (u && /^https?:\/\//i.test(u) && !candidates.some(x => x.url === u)) {
+            candidates.push(typeof srv === 'string' ? { name: `Server ${candidates.length + 1}`, url: u, isDirect: true } : { ...srv, url: u });
+          }
+        };
+        if (ch.streamUrl) pushCand({ name: 'Server 1', url: ch.streamUrl, isDirect: true });
+        if (Array.isArray(ch.servers)) ch.servers.forEach(pushCand);
+        if (candidates.length === 0) return null;
+
+        const extraHdrs = {};
+        if (ch.referer) extraHdrs['Referer'] = ch.referer;
+        if (ch.userAgent) extraHdrs['User-Agent'] = ch.userAgent;
+
+        const probes = await Promise.all(candidates.map(c => this.probeLiveStream(c.url, extraHdrs, 3800)));
+        const workingServers = candidates
+          .filter((_, idx) => probes[idx])
+          .map((srv, idx) => ({ ...srv, name: idx === 0 ? 'Server 1 (Live HD)' : `Server ${idx + 1}` }));
+
+        if (workingServers.length === 0) return null;
+        return {
+          ...ch,
+          streamUrl: workingServers[0].url,
+          servers: workingServers
+        };
+      }));
+      for (const item of checked) {
+        if (item) healthy.push(item);
+      }
+    }
+    return healthy;
   }
 
   /**

@@ -1683,37 +1683,65 @@ app.get('/api/content', async (req, res) => {
     }
     if (data.liveTv) data.liveTv.forEach(t => t.type = 'liveTv');
     // Merge live auto-updating Rangdhonu Sports & IPTV-ORG channels from NON-BLOCKING background cache (0ms latency!)
+    // + automatic health check every 10 minutes so dead 403/404/503 channels are hidden automatically!
     if (!global._fobsBgLiveTvInit) {
       global._fobsBgLiveTvInit = true;
       global._fobsBgRangdhonuSports = [];
       global._fobsBgIptvDynamic = [];
-      const refreshBgLiveTv = () => {
-        liveTvService.getRangdhonuLiveSports().then(arr => {
-          if (Array.isArray(arr) && arr.length > 0) {
-            global._fobsBgRangdhonuSports = arr;
-            _contentApiCache.lite = null;
+      global._fobsBgLiveTvDeadUrls = new Set();
+      global._fobsBgHealthyLiveTv = null;
+      const refreshBgLiveTv = async () => {
+        try {
+          const [rangArr, iptvArr] = await Promise.all([
+            liveTvService.getRangdhonuLiveSports().catch(() => []),
+            liveTvService.getDynamicIptvOrgChannels().catch(() => [])
+          ]);
+          if (Array.isArray(rangArr) && rangArr.length > 0) {
+            const healthyRang = await liveTvService.filterHealthyLiveChannels(rangArr);
+            global._fobsBgRangdhonuSports = healthyRang;
           }
-        }).catch(() => {});
-        liveTvService.getDynamicIptvOrgChannels().then(arr => {
-          if (Array.isArray(arr) && arr.length > 0) {
-            global._fobsBgIptvDynamic = arr;
-            _contentApiCache.lite = null;
+          if (Array.isArray(iptvArr) && iptvArr.length > 0) {
+            global._fobsBgIptvDynamic = iptvArr;
           }
-        }).catch(() => {});
+          // Health-check combined Live TV list (base + rangdhonu + iptv) in background
+          const curData = getContentData();
+          let combined = Array.isArray(curData?.liveTv)
+            ? curData.liveTv.filter(ch => ch && !String(ch.id || '').startsWith('rangdhonu-') && !String(ch.id || '').startsWith('iptv-'))
+            : [];
+          if (global._fobsBgRangdhonuSports.length > 0) {
+            combined = [...global._fobsBgRangdhonuSports, ...combined];
+          }
+          if (global._fobsBgIptvDynamic.length > 0) {
+            combined = liveTvService.mergeLiveTvChannelsWithServers(combined, global._fobsBgIptvDynamic);
+          }
+          const healthyAll = await liveTvService.filterHealthyLiveChannels(combined);
+          if (Array.isArray(healthyAll) && healthyAll.length >= 20) {
+            global._fobsBgHealthyLiveTv = healthyAll;
+            _contentApiCache.lite = null;
+            _contentApiCache.full = null;
+            console.log(`[LiveTV Health] Verified ${healthyAll.length}/${combined.length} playable Live TV & Sports channels.`);
+          }
+        } catch (ltErr) {
+          console.warn('[LiveTV Health] Refresh warning:', ltErr.message);
+        }
       };
       setTimeout(refreshBgLiveTv, 1500);
-      setInterval(refreshBgLiveTv, 30 * 60 * 1000);
+      setInterval(refreshBgLiveTv, 10 * 60 * 1000);
     }
     try {
-      const rangdhonuSports = global._fobsBgRangdhonuSports || [];
-      if (Array.isArray(rangdhonuSports) && rangdhonuSports.length > 0) {
-        const baseLive = Array.isArray(data.liveTv) ? data.liveTv.filter(ch => !String(ch?.id || '').startsWith('rangdhonu-')) : [];
-        data.liveTv = [...rangdhonuSports, ...baseLive];
-      }
-      const iptvDynamic = global._fobsBgIptvDynamic || [];
-      if (Array.isArray(iptvDynamic) && iptvDynamic.length > 0) {
-        const baseLive = Array.isArray(data.liveTv) ? data.liveTv.filter(ch => !String(ch?.id || '').startsWith('iptv-')) : [];
-        data.liveTv = liveTvService.mergeLiveTvChannelsWithServers(baseLive, iptvDynamic);
+      if (Array.isArray(global._fobsBgHealthyLiveTv) && global._fobsBgHealthyLiveTv.length > 0) {
+        data.liveTv = global._fobsBgHealthyLiveTv;
+      } else {
+        const rangdhonuSports = global._fobsBgRangdhonuSports || [];
+        if (Array.isArray(rangdhonuSports) && rangdhonuSports.length > 0) {
+          const baseLive = Array.isArray(data.liveTv) ? data.liveTv.filter(ch => !String(ch?.id || '').startsWith('rangdhonu-')) : [];
+          data.liveTv = [...rangdhonuSports, ...baseLive];
+        }
+        const iptvDynamic = global._fobsBgIptvDynamic || [];
+        if (Array.isArray(iptvDynamic) && iptvDynamic.length > 0) {
+          const baseLive = Array.isArray(data.liveTv) ? data.liveTv.filter(ch => !String(ch?.id || '').startsWith('iptv-')) : [];
+          data.liveTv = liveTvService.mergeLiveTvChannelsWithServers(baseLive, iptvDynamic);
+        }
       }
     } catch (_) {}
 
@@ -4340,9 +4368,10 @@ app.all('/api/live-proxy', async (req, res) => {
     const isM3u8Request = targetUrl.includes('.m3u8') || (req.headers.accept && req.headers.accept.includes('mpegurl'));
 
     if (isM3u8Request) {
-      // Fetch M3U8 text and rewrite relative segment URLs to proxied HTTPS URLs
+      // Fetch M3U8 text and rewrite relative segment URLs & URI="..." attributes to proxied HTTPS URLs
       const m3u8Resp = await axios.get(targetUrl, {
         headers: upstreamHeaders,
+        httpsAgent: streamHttpsAgent,
         timeout: 10000,
         maxRedirects: 5,
         responseType: 'text',
@@ -4361,17 +4390,21 @@ app.all('/api/live-proxy', async (req, res) => {
       const host = req.headers['x-forwarded-host'] || req.get('host') || 'fobstv.duckdns.org';
       const proxyBase = `${protocol}://${host}/api/live-proxy?url=`;
 
+      const toProxyUrl = (raw) => {
+        let segUrl = raw;
+        if (raw.startsWith('/')) segUrl = `${finalOrigin}${raw}`;
+        else if (!raw.startsWith('http')) segUrl = `${finalOrigin}${finalBasePath}${raw}`;
+        return `${proxyBase}${encodeURIComponent(segUrl)}`;
+      };
+
       const lines = String(m3u8Resp.data).split('\n');
       const rewritten = lines.map(line => {
         const trimmed = line.trim();
-        if (!trimmed || trimmed.startsWith('#')) return line;
-        let segUrl = trimmed;
-        if (trimmed.startsWith('/')) {
-          segUrl = `${finalOrigin}${trimmed}`;
-        } else if (!trimmed.startsWith('http')) {
-          segUrl = `${finalOrigin}${finalBasePath}${trimmed}`;
+        if (!trimmed) return line;
+        if (trimmed.startsWith('#')) {
+          return line.replace(/URI="([^"]+)"/gi, (_, u) => `URI="${toProxyUrl(u)}"`);
         }
-        return `${proxyBase}${encodeURIComponent(segUrl)}`;
+        return toProxyUrl(trimmed);
       }).join('\n');
 
       return res.send(rewritten);
@@ -4379,6 +4412,7 @@ app.all('/api/live-proxy', async (req, res) => {
       // Continuous TS stream or individual TS segment: stream directly to client
       const streamResp = await axios.get(targetUrl, {
         headers: upstreamHeaders,
+        httpsAgent: streamHttpsAgent,
         timeout: 15000,
         maxRedirects: 5,
         responseType: 'stream',
@@ -4391,9 +4425,9 @@ app.all('/api/live-proxy', async (req, res) => {
         res.setHeader('Content-Length', streamResp.headers['content-length']);
       }
 
-      req.on('close', () => {
-        try { streamResp.data.destroy(); } catch (_) { }
-      });
+      const stopUp = () => { try { streamResp.data.destroy(); } catch (_) {} };
+      req.on('aborted', stopUp);
+      res.on('close', () => { if (!res.writableEnded) stopUp(); });
 
       streamResp.data.pipe(res);
     }
@@ -5331,7 +5365,11 @@ async function pipeParallelRangeDownload(req, res, initialResponse, initialUrl, 
     for (let i = writeIdx; i < chunks.length && inflight.size < concurrency && (i - writeIdx) < 4; i++) {
       if (!inflight.has(i)) {
         const c = chunks[i];
-        inflight.set(i, fetchChunkBuffer(c.start, c.end));
+        const p = fetchChunkBuffer(c.start, c.end);
+        // Attach immediate no-op rejection handler so aborting remaining prefetches on client close
+        // NEVER triggers Node.js unhandledRejection / PM2 circular-JSON worker crash!
+        p.catch(() => {});
+        inflight.set(i, p);
       }
     }
   };
