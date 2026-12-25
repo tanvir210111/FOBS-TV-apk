@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.39 - Server Maintenance Notice + 4 Separate Ad Timers
+// FOBS TV Live OTA Patch v3.9.40 - Admin Bypass for Server Maintenance + 4 Separate Ad Timers
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.39';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.40';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -11283,7 +11283,7 @@
 
     overlay.innerHTML = `
       <div style="width:100%;max-width:430px;background:linear-gradient(160deg,rgba(15,23,42,0.96),rgba(10,15,30,0.98));border:1px solid rgba(244,63,94,0.38);border-radius:22px;padding:28px 24px 24px;box-shadow:0 24px 70px rgba(0,0,0,0.75),0 0 40px rgba(244,63,94,0.14);text-align:center;">
-        <div style="width:68px;height:68px;margin:0 auto 16px;border-radius:20px;background:rgba(244,63,94,0.14);border:1px solid rgba(244,63,94,0.4);display:flex;align-items:center;justify-content:center;font-size:30px;color:#fb7185;">
+        <div id="fobsMaintIconTrigger" style="width:68px;height:68px;margin:0 auto 16px;border-radius:20px;background:rgba(244,63,94,0.14);border:1px solid rgba(244,63,94,0.4);display:flex;align-items:center;justify-content:center;font-size:30px;color:#fb7185;user-select:none;">
           <i class="fa-solid fa-server"></i>
         </div>
         <div style="display:inline-block;padding:4px 12px;border-radius:999px;background:rgba(244,63,94,0.16);border:1px solid rgba(244,63,94,0.35);color:#fda4af;font-size:11px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;margin-bottom:10px;">
@@ -11305,6 +11305,40 @@
     if (titleEl) titleEl.textContent = title;
     if (msgEl) msgEl.textContent = message;
     if (btnTextEl) btnTextEl.textContent = alreadyNotified ? 'Subscribed ✓ (We will notify you)' : btnText;
+
+    // Secret 5-tap on server icon lets Admin sign in and bypass maintenance on any device/APK
+    const iconEl = document.getElementById('fobsMaintIconTrigger');
+    if (iconEl) {
+      let taps = 0;
+      let tapTimer = null;
+      iconEl.addEventListener('click', async () => {
+        taps++;
+        clearTimeout(tapTimer);
+        tapTimer = setTimeout(() => { taps = 0; }, 1500);
+        if (taps >= 5) {
+          taps = 0;
+          const pwd = window.prompt('Admin Password:');
+          if (!pwd) return;
+          try {
+            const loginRes = await fetch(`${getApiBase()}/api/admin/login`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ password: pwd })
+            });
+            const loginData = await loginRes.json();
+            if (loginData && loginData.success && loginData.token) {
+              try {
+                localStorage.setItem('fobs_admin_jwt', loginData.token);
+                sessionStorage.setItem('fobs_admin_jwt', loginData.token);
+              } catch (_) {}
+              removeMaintenanceOverlay();
+            } else {
+              window.alert('Invalid admin password');
+            }
+          } catch (_) {}
+        }
+      });
+    }
 
     const btn = document.getElementById('fobsMaintNotifyBtn');
     if (btn && !alreadyNotified) {
@@ -11346,7 +11380,10 @@
 
   async function checkServerMaintenance() {
     try {
-      const res = await fetch(`${getApiBase()}/api/server-maintenance?_t=${Date.now()}`, { cache: 'no-store' });
+      let adminJwt = '';
+      try { adminJwt = localStorage.getItem('fobs_admin_jwt') || sessionStorage.getItem('fobs_admin_jwt') || ''; } catch (_) {}
+      const headers = adminJwt ? { Authorization: `Bearer ${adminJwt}` } : {};
+      const res = await fetch(`${getApiBase()}/api/server-maintenance?_t=${Date.now()}`, { cache: 'no-store', headers });
       const data = await res.json();
       const m = data && data.maintenance;
       if (m && m.isActive) {

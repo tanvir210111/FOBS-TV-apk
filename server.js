@@ -7875,7 +7875,7 @@ app.get('/api/admin/surprise-clicks', adminService.authenticate, async (req, res
 app.get('/api/ads-popup', async (req, res) => {
   try {
     const maint = await dbService.getServerMaintenanceConfig();
-    if (maint && maint.isActive) {
+    if (maint && maint.isActive && !adminService.isAdminRequest(req)) {
       return res.json({
         success: true,
         popup: null,
@@ -7968,6 +7968,12 @@ app.get('/api/server-maintenance', async (req, res) => {
   try {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     const maintenance = await dbService.getServerMaintenanceConfig();
+    if (maintenance && maintenance.isActive && adminService.isAdminRequest(req)) {
+      return res.json({
+        success: true,
+        maintenance: { ...maintenance, isActive: false, bypassedForAdmin: true }
+      });
+    }
     res.json({ success: true, maintenance });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

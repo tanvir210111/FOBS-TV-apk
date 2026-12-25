@@ -1156,6 +1156,20 @@ class AdminService {
     return { success: true, token, expires: '7 days' };
   }
 
+  isAdminRequest(req) {
+    try {
+      const authHeader = req?.headers?.['authorization'];
+      const token = (authHeader && authHeader.split(' ')[1])
+        ? authHeader.split(' ')[1]
+        : (req?.headers?.['x-admin-token'] || req?.cookies?.adminToken || req?.query?.admin_token || '');
+      if (!token) return false;
+      const decoded = jwt.verify(token, JWT_SECRET);
+      return Boolean(decoded && decoded.role === 'admin');
+    } catch (_) {
+      return false;
+    }
+  }
+
   /**
    * Express middleware for protecting admin routes
    */
