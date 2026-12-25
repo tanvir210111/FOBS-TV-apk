@@ -124,8 +124,26 @@ function extractMovieBoxExpiry(urlStr) {
   return null;
 }
 
+function isDummyMovieBoxStream(stOrUrl) {
+  if (!stOrUrl) return true;
+  const u = typeof stOrUrl === 'string' ? stOrUrl : (stOrUrl.url || stOrUrl.streamUrl || '');
+  if (!u || /macdn\.aoneroom\.com\/other\//i.test(u) || /80da52722ee7de7a4303290af6783424\.mp4/i.test(u)) {
+    return true;
+  }
+  if (typeof stOrUrl === 'object') {
+    const dur = parseInt(stOrUrl.duration, 10) || 0;
+    const sz = parseInt(stOrUrl.size, 10) || 0;
+    const resStr = String(stOrUrl.resolutions || stOrUrl.resolution || '').trim();
+    if (dur > 0 && dur <= 45 && sz > 0 && sz < 5 * 1024 * 1024 && !resStr) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function isMovieBoxUrlExpired(urlStr) {
   if (!urlStr || typeof urlStr !== 'string') return true;
+  if (isDummyMovieBoxStream(urlStr)) return true;
   const expMs = extractMovieBoxExpiry(urlStr);
   if (expMs) {
     // If expired or expires within 10 minutes, treat as expired to prevent 403
@@ -867,9 +885,14 @@ class MovieBoxService {
         throw new Error('No streams');
       }
 
+      const realStreams = data.streams.filter(st => !isDummyMovieBoxStream(st));
+      if (realStreams.length === 0) {
+        throw new Error('Only dummy MovieBox promo stream returned');
+      }
+
       // Prefer unlocked streams and H.264 over HEVC
-      const unlocked = data.streams.filter(st => !st.vipLocked);
-      const candidateStreams = unlocked.length > 0 ? unlocked : data.streams;
+      const unlocked = realStreams.filter(st => !st.vipLocked);
+      const candidateStreams = unlocked.length > 0 ? unlocked : realStreams;
 
       // Sort by resolution descending, preferring H.264 if same resolution
       const sortedDesc = [...candidateStreams].sort((a, b) => {
@@ -973,8 +996,13 @@ class MovieBoxService {
         throw new Error('No downloads');
       }
 
+      const realDownloads = data.downloads.filter(d => !isDummyMovieBoxStream(d));
+      if (realDownloads.length === 0) {
+        throw new Error('Only dummy MovieBox promo download returned');
+      }
+
       // Keep all downloads across all resolutions (360p, 480p, 720p, 1080p)
-      const sortedDownloads = [...data.downloads].sort((a, b) => (b.resolution || 0) - (a.resolution || 0));
+      const sortedDownloads = [...realDownloads].sort((a, b) => (b.resolution || 0) - (a.resolution || 0));
       // Auto-detect lowest available resolution (360p/480p) for buffer-free instant start
       const fastStart = sortedDownloads.find(d => d.resolution === 360)
         || sortedDownloads.find(d => d.resolution === 480)
