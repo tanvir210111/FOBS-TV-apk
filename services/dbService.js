@@ -3439,7 +3439,8 @@ module.exports = {
   presenceEmitter,
   userPresenceMap,
   isMongoConnected: () => isMongoConnected,
-  isRedisConnected: () => isRedisConnected
+  isRedisConnected: () => isRedisConnected,
+  getRedis: () => (isRedisConnected && redis ? redis : null)
 };
 
 

@@ -1574,6 +1574,7 @@ app.get('/api/content', async (req, res) => {
     } catch (e) { }
 
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('Access-Control-Expose-Headers', 'ETag');
 
     const isLite = req.query.lite === '1' || req.query.lite === 'true';
 
@@ -2309,6 +2310,7 @@ app.all(['/api/hdhub4u/stream', '/api/hdhub4u/stream/master.m3u8'], async (req, 
 
     res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('Access-Control-Expose-Headers', 'ETag');
     res.setHeader('X-Accel-Buffering', 'no');
     if (req.method === 'HEAD') return res.end();
     return res.send(rewritten);
@@ -4385,6 +4387,7 @@ app.all('/api/live-proxy', async (req, res) => {
 
       res.setHeader('Content-Type', 'application/vnd.apple.mpegurl');
       res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('Access-Control-Expose-Headers', 'ETag');
 
       const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'https';
       const host = req.headers['x-forwarded-host'] || req.get('host') || 'fobstv.duckdns.org';
@@ -4443,6 +4446,7 @@ app.all('/api/live-proxy', async (req, res) => {
 app.get('/api/running-notices/active', (req, res) => {
   try {
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('Access-Control-Expose-Headers', 'ETag');
     const userId = req.query.userId || req.headers['x-user-id'] || req.ip;
     const result = adminService.getActiveRunningNotice(userId);
     res.json(result);
@@ -7526,6 +7530,7 @@ app.get('/api/subtitles/ai-translate', async (req, res) => {
     const vtt = await subtitleService.getOrTranslateToBangla(resolvedSubUrl, `ai_${title || 'sub'}_s${season || 0}_e${episode || 0}`, { subjectId, detailPath, season, episode, title });
     res.setHeader('Content-Type', 'text/vtt; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('Access-Control-Expose-Headers', 'ETag');
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Expires', '0');
     res.send(vtt);
@@ -9255,6 +9260,7 @@ app.get('/api/catalog-version', (req, res) => {
 app.get('/api/mbsports/matches', async (req, res) => {
   try {
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('Access-Control-Expose-Headers', 'ETag');
     const matches = await liveTvService.getMovieBoxLiveSports();
     res.json({ success: true, matches, serverTime: Date.now() });
   } catch (err) {

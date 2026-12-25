@@ -15,6 +15,15 @@ const https = require('https');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+let _dbServiceRef = null;
+function getSharedRedis() {
+  try {
+    if (!_dbServiceRef) _dbServiceRef = require('./dbService');
+    return typeof _dbServiceRef.getRedis === 'function' ? _dbServiceRef.getRedis() : null;
+  } catch (_) {
+    return null;
+  }
+}
 
 const STREAM_CACHE_FILE = path.join(__dirname, '..', 'data', 'moviebox_stream_cache.json');
 
@@ -1074,6 +1083,7 @@ class MovieBoxService {
       this.cache.delete(cacheKey);
       this.detailCache.delete(`detail_${cleanId}`);
       this.detailPathMap.delete(cleanId);
+      try { const r = getSharedRedis(); if (r) r.del(`fobs:mb:${cacheKey}`).catch(() => {}); } catch (_) {}
     } else {
       let cached = this.cache.get(cacheKey);
       if (cached && cached.expireAt > Date.now()) {
@@ -1087,6 +1097,27 @@ class MovieBoxService {
           }
         }
       }
+      // Cross-worker Redis cache lookup (<1ms) so all 8 PM2 workers share resolved streams
+      try {
+        const r = getSharedRedis();
+        if (r) {
+          const rawR = await Promise.race([
+            r.get(`fobs:mb:${cacheKey}`),
+            new Promise(res => setTimeout(() => res(null), 150))
+          ]);
+          if (rawR) {
+            const parsedR = JSON.parse(rawR);
+            if (parsedR && parsedR.expireAt > Date.now() && parsedR.data && !isMovieBoxUrlExpired(parsedR.data.streamUrl)) {
+              const needsCaptions = options && (options.requireCaptions || options.needCaptions);
+              const hasCaptions = Array.isArray(parsedR.data.captions) && parsedR.data.captions.length > 0;
+              if (!needsCaptions || hasCaptions) {
+                this.cache.set(cacheKey, parsedR);
+                return parsedR.data;
+              }
+            }
+          }
+        }
+      } catch (_) {}
     }
 
     if (!this.inFlightRequests) this.inFlightRequests = new Map();
@@ -1162,10 +1193,18 @@ class MovieBoxService {
               cacheTtl = timeUntilExp;
             }
           }
-          this.cache.set(cacheKey, {
+          const cacheEntry = {
             data: result,
             expireAt: Date.now() + Math.max(cacheTtl, 5 * 60 * 1000)
-          });
+          };
+          this.cache.set(cacheKey, cacheEntry);
+          try {
+            const r = getSharedRedis();
+            if (r) {
+              const ttlSec = Math.max(Math.floor((cacheEntry.expireAt - Date.now()) / 1000), 300);
+              r.set(`fobs:mb:${cacheKey}`, JSON.stringify(cacheEntry), 'EX', ttlSec).catch(() => {});
+            }
+          } catch (_) {}
           this._saveDiskCache();
           return result;
         }
@@ -1180,8 +1219,9 @@ class MovieBoxService {
             timeout: 5000
           });
           const data = res.data?.data;
-          if (data && data.downloads && data.downloads.length > 0) {
-            const sortedDownloads = [...data.downloads].sort((a, b) => (b.resolution || 0) - (a.resolution || 0));
+          const realLegacy = (data && Array.isArray(data.downloads)) ? data.downloads.filter(d => !isDummyMovieBoxStream(d)) : [];
+          if (realLegacy.length > 0) {
+            const sortedDownloads = [...realLegacy].sort((a, b) => (b.resolution || 0) - (a.resolution || 0));
             const best = sortedDownloads.find(d => (d.resolution === 480 || d.resolution === 360))
               || sortedDownloads.find(d => d.resolution === 720)
               || sortedDownloads[sortedDownloads.length - 1];

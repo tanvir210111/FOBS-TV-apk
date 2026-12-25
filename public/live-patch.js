@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.40 - Admin Bypass for Server Maintenance + 4 Separate Ad Timers
+// FOBS TV Live OTA Patch v3.9.41 - ETag 304 Content Cache + Admin Bypass + 4 Separate Ad Timers
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.40';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.41';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -9348,13 +9348,37 @@
     return b;
   }
 
-  // 1. Transparently upgrade /api/content -> /api/content?lite=1 for ALL installed APKs
+  // 1. Transparently upgrade /api/content -> /api/content?lite=1 + ETag 304 Cache API for ALL installed APKs
   if (typeof window.fetch === 'function' && !window.fetch._fobsLiteIntercepted) {
     const origFetch = window.fetch.bind(window);
-    const wrappedFetch = function (input, init) {
+    const wrappedFetch = async function (input, init) {
       try {
-        if (typeof input === 'string' && /\/api\/content(\?|$)/i.test(input) && !/[?&](?:lite|full)=/i.test(input)) {
-          input = input + (input.includes('?') ? '&lite=1' : '?lite=1');
+        if (typeof input === 'string' && /\/api\/content(\?|$)/i.test(input)) {
+          if (!/[?&](?:lite|full)=/i.test(input)) {
+            input = input + (input.includes('?') ? '&lite=1' : '?lite=1');
+          }
+          // Strip cache-busting _t=... so server ETag 304 works
+          const cleanUrl = input.replace(/([?&])_t=\d+&?/g, '$1').replace(/[?&]$/, '');
+          if (typeof window.caches !== 'undefined' && (!init || !init.method || init.method.toUpperCase() === 'GET')) {
+            try {
+              const cache = await window.caches.open('fobs-content-cache-v1');
+              const cachedResp = await cache.match(cleanUrl);
+              const cachedEtag = cachedResp ? cachedResp.headers.get('ETag') : null;
+              const nextInit = { ...(init || {}), headers: { ...((init && init.headers) || {}) } };
+              if (cachedEtag) nextInit.headers['If-None-Match'] = cachedEtag;
+              const netResp = await origFetch(cleanUrl, nextInit);
+              if (netResp.status === 304 && cachedResp) {
+                return cachedResp.clone();
+              }
+              if (netResp.ok) {
+                cache.put(cleanUrl, netResp.clone()).catch(() => {});
+              }
+              return netResp;
+            } catch (_) {
+              return origFetch(cleanUrl, init);
+            }
+          }
+          input = cleanUrl;
         }
       } catch (_) {}
       return origFetch(input, init);
