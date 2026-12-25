@@ -3039,7 +3039,8 @@ class AdminService {
             se: seNum,
             title: `Season ${seNum}`,
             releasedMaxEp: mEp || 1,
-            plannedMaxEp: mEp || 1
+            plannedMaxEp: mEp || 1,
+            hasMbEpisodes: mEp > 0
           });
         }
       }
@@ -3095,8 +3096,10 @@ class AdminService {
 
       finalSeasons = sortedSeasons.map(s => {
         const seNum = s.se;
-        // Generate all planned episodes so full seasons (e.g. 9 or 16 eps) are ready to stream
-        const maxEp = Math.max(parseInt(s.plannedMaxEp, 10) || 0, parseInt(s.releasedMaxEp, 10) || 0, 1);
+        // Prefer actual playable MovieBox episode count when available so TMDb split-episode counts (e.g. 48 vs 24) don't invent broken episodes
+        const maxEp = (s.hasMbEpisodes && s.releasedMaxEp > 0)
+          ? parseInt(s.releasedMaxEp, 10)
+          : Math.max(parseInt(s.plannedMaxEp, 10) || 0, parseInt(s.releasedMaxEp, 10) || 0, 1);
         const eps = [];
         for (let ep = 1; ep <= maxEp; ep++) {
           const epUrl = sId ? `/api/moviebox/stream?id=${sId}&path=${encodeURIComponent(dPath)}&se=${seNum}&ep=${ep}` : '';
@@ -3765,6 +3768,10 @@ class AdminService {
     series.views = series.views !== undefined ? parseInt(series.views, 10) : 1250;
     series.isCustom = true;
     series.type = 'series';
+    if (existingSeries) {
+      if (!series.subjectId && existingSeries.subjectId) series.subjectId = existingSeries.subjectId;
+      if (!series.detailPath && existingSeries.detailPath) series.detailPath = existingSeries.detailPath;
+    }
     if (existingSeries && Array.isArray(existingSeries.seasons) && existingSeries.seasons.length > 0) {
       if (!Array.isArray(series.seasons) || series.seasons.length === 0) {
         series.seasons = existingSeries.seasons;

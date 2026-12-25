@@ -7874,6 +7874,19 @@ app.get('/api/admin/surprise-clicks', adminService.authenticate, async (req, res
 // ============================================================
 app.get('/api/ads-popup', async (req, res) => {
   try {
+    const maint = await dbService.getServerMaintenanceConfig();
+    if (maint && maint.isActive) {
+      return res.json({
+        success: true,
+        popup: null,
+        actionGate: {
+          adUrl: '',
+          download: { enabled: false, cooldownMinutes: 7 },
+          auto_sync: { enabled: false, cooldownMinutes: 7 },
+          manual_sync: { enabled: false, cooldownMinutes: 7 }
+        }
+      });
+    }
     const cfg = await dbService.getAdsPopupConfig();
     const clampM = (v) => Math.min(Math.max(parseInt(v, 10) || 7, 1), 1440);
     const actionGate = {
@@ -7942,6 +7955,58 @@ app.post('/api/admin/ads-popup', adminService.authenticate, async (req, res) => 
       return res.status(400).json({ success: false, error: 'Ads Pop Up চালু করতে সঠিক http/https অ্যাড লিংক দিন' });
     }
     const config = await dbService.saveAdsPopupConfig(body);
+    res.json({ success: true, config });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ============================================================
+// SERVER MAINTENANCE / APP OFF NOTICE & NOTIFY ME CLICK TRACKING
+// ============================================================
+app.get('/api/server-maintenance', async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    const maintenance = await dbService.getServerMaintenanceConfig();
+    res.json({ success: true, maintenance });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/server-maintenance/notify', async (req, res) => {
+  try {
+    const b = req.body || {};
+    const ip = (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').toString().split(',')[0].trim();
+    const ua = (req.headers['user-agent'] || '').toString();
+    const recorded = await dbService.recordServerNotifyClick({
+      userId: b.userId || 'guest',
+      userName: b.userName || 'Guest Viewer',
+      userEmail: b.userEmail || '',
+      device: b.device || (/Android TV|Leanback|SmartTV|MiBOX/i.test(ua) ? 'Smart TV' : (/Electron|FOBS-TV-PC/i.test(ua) ? 'PC App' : (/Android/i.test(ua) ? 'Mobile APK' : 'Web'))),
+      ip
+    });
+    res.json({ success: true, recorded });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/admin/server-maintenance', adminService.authenticate, async (req, res) => {
+  try {
+    const [config, stats] = await Promise.all([
+      dbService.getServerMaintenanceConfig(),
+      dbService.getServerNotifyStats(5000)
+    ]);
+    res.json({ success: true, config, stats });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/server-maintenance', adminService.authenticate, async (req, res) => {
+  try {
+    const config = await dbService.saveServerMaintenanceConfig(req.body || {});
     res.json({ success: true, config });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

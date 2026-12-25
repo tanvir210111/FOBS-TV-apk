@@ -1205,6 +1205,8 @@ async function getSurpriseClicks(limit = 500) {
 
 const ADS_POPUP_FILE = path.join(__dirname, '..', 'data', 'ads_popup.local.json');
 const ADS_POPUP_CLICKS_FILE = path.join(__dirname, '..', 'data', 'ads_popup_clicks.local.json');
+const SERVER_MAINTENANCE_FILE = path.join(__dirname, '..', 'data', 'server_maintenance.local.json');
+const SERVER_NOTIFY_CLICKS_FILE = path.join(__dirname, '..', 'data', 'server_notify_clicks.local.json');
 const AdsPopupClickSchema = new mongoose.Schema({
   popupId: { type: String, index: true },
   userId: { type: String, index: true },
@@ -1380,6 +1382,116 @@ async function getAdsPopupStats(limit = 5000) {
     if (Number.isFinite(t) && t >= bdDayStartUtcMs) todayBySource[s]++;
   }
   return { totalClicks: Math.max(totalClicks, clicks.length), todayClicks, bySource, todayBySource, clicks };
+}
+
+async function getServerMaintenanceConfig() {
+  let cfg = null;
+  if (isMongoConnected && AppConfig) {
+    cfg = await getAppConfigMongo('server_maintenance_config').catch(() => null);
+  }
+  if (!cfg) {
+    try {
+      if (fs.existsSync(SERVER_MAINTENANCE_FILE)) {
+        cfg = JSON.parse(fs.readFileSync(SERVER_MAINTENANCE_FILE, 'utf8') || 'null');
+      }
+    } catch (_) {}
+  }
+  if (!cfg || typeof cfg !== 'object') {
+    cfg = {
+      isActive: true,
+      title: 'Server Maintenance',
+      message: 'সার্ভারের সমস্যার কারণে অ্যাপটি সাময়িকভাবে বন্ধ রয়েছে। আমাদের টিম সমস্যা সমাধানে কাজ করছে। খুব শীঘ্রই আবার চালু হবে, সাথেই থাকুন।',
+      buttonText: 'Notify Me When Server Is Ready',
+      updatedAt: new Date().toISOString()
+    };
+  }
+  return {
+    isActive: Boolean(cfg.isActive),
+    title: String(cfg.title || 'Server Maintenance').trim(),
+    message: String(cfg.message || 'সার্ভারের সমস্যার কারণে অ্যাপটি সাময়িকভাবে বন্ধ রয়েছে। খুব শীঘ্রই আবার চালু হবে।').trim(),
+    buttonText: String(cfg.buttonText || 'Notify Me When Server Is Ready').trim(),
+    updatedAt: cfg.updatedAt || null
+  };
+}
+
+async function saveServerMaintenanceConfig(input = {}) {
+  const prev = await getServerMaintenanceConfig();
+  const next = {
+    isActive: typeof input.isActive === 'boolean' ? input.isActive : Boolean(prev.isActive),
+    title: String(input.title || prev.title || 'Server Maintenance').trim().slice(0, 140),
+    message: String(input.message || prev.message || '').trim().slice(0, 800),
+    buttonText: String(input.buttonText || prev.buttonText || 'Notify Me When Server Is Ready').trim().slice(0, 80),
+    updatedAt: new Date().toISOString()
+  };
+  await saveAppConfigMongo('server_maintenance_config', next);
+  try {
+    fs.writeFileSync(SERVER_MAINTENANCE_FILE, JSON.stringify(next, null, 2), 'utf8');
+  } catch (_) {}
+  return next;
+}
+
+async function recordServerNotifyClick(entry = {}) {
+  const doc = {
+    userId: String(entry.userId || 'guest').slice(0, 120),
+    userName: String(entry.userName || 'Guest Viewer').slice(0, 120),
+    userEmail: String(entry.userEmail || '').slice(0, 160),
+    device: String(entry.device || 'App').slice(0, 80),
+    ip: String(entry.ip || '').slice(0, 80),
+    clickedAt: new Date().toISOString()
+  };
+  let arr = [];
+  if (isMongoConnected && AppConfig) {
+    const mongoArr = await getAppConfigMongo('server_notify_clicks').catch(() => null);
+    if (Array.isArray(mongoArr)) arr = mongoArr;
+  }
+  if (arr.length === 0) {
+    try {
+      if (fs.existsSync(SERVER_NOTIFY_CLICKS_FILE)) {
+        const raw = JSON.parse(fs.readFileSync(SERVER_NOTIFY_CLICKS_FILE, 'utf8') || '[]');
+        if (Array.isArray(raw)) arr = raw;
+      }
+    } catch (_) {}
+  }
+  arr.unshift(doc);
+  if (arr.length > 5000) arr = arr.slice(0, 5000);
+  try {
+    fs.writeFileSync(SERVER_NOTIFY_CLICKS_FILE, JSON.stringify(arr, null, 2), 'utf8');
+  } catch (_) {}
+  await saveAppConfigMongo('server_notify_clicks', arr).catch(() => {});
+  return doc;
+}
+
+async function getServerNotifyStats(limit = 5000) {
+  let clicks = [];
+  if (isMongoConnected && AppConfig) {
+    const mongoArr = await getAppConfigMongo('server_notify_clicks').catch(() => null);
+    if (Array.isArray(mongoArr)) clicks = mongoArr;
+  }
+  if (clicks.length === 0) {
+    try {
+      if (fs.existsSync(SERVER_NOTIFY_CLICKS_FILE)) {
+        const raw = JSON.parse(fs.readFileSync(SERVER_NOTIFY_CLICKS_FILE, 'utf8') || '[]');
+        if (Array.isArray(raw)) clicks = raw;
+      }
+    } catch (_) {}
+  }
+  const bdOffsetMs = 6 * 60 * 60 * 1000;
+  const nowBd = new Date(Date.now() + bdOffsetMs);
+  const bdDayStartUtcMs = Date.UTC(nowBd.getUTCFullYear(), nowBd.getUTCMonth(), nowBd.getUTCDate()) - bdOffsetMs;
+  const uniqueKeys = new Set();
+  let todayClicks = 0;
+  for (const c of clicks) {
+    const k = (c.userEmail || (c.userId && c.userId !== 'guest' ? c.userId : '') || `${c.ip || ''}_${c.device || ''}`).toLowerCase();
+    if (k) uniqueKeys.add(k);
+    const t = new Date(c.clickedAt).getTime();
+    if (Number.isFinite(t) && t >= bdDayStartUtcMs) todayClicks++;
+  }
+  return {
+    totalClicks: clicks.length,
+    uniqueUsers: uniqueKeys.size,
+    todayClicks,
+    clicks: clicks.slice(0, limit)
+  };
 }
 
 async function hydrateAppConfigsFromMongo() {
@@ -3312,6 +3424,10 @@ module.exports = {
   saveAdsPopupConfig,
   recordAdsPopupClick,
   getAdsPopupStats,
+  getServerMaintenanceConfig,
+  saveServerMaintenanceConfig,
+  recordServerNotifyClick,
+  getServerNotifyStats,
   presenceEmitter,
   userPresenceMap,
   isMongoConnected: () => isMongoConnected,

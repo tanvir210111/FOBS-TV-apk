@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.38 - 4 Separate Ad Timers (Pop Up / Download / Auto Sync / Manual Sync)
+// FOBS TV Live OTA Patch v3.9.39 - Server Maintenance Notice + 4 Separate Ad Timers
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.38';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.39';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -8854,6 +8854,7 @@
   }
 
   function evaluateAndShowAdsPopup() {
+    if (window.__fobsMaintenanceActive) return;
     if (latestPopupCfg && shouldShowPopupNow(latestPopupCfg)) {
       showAdsPopupOverlay(latestPopupCfg);
     }
@@ -11184,4 +11185,187 @@
   setTimeout(installSmartlinkActionHooks, 2200);
   setTimeout(installSmartlinkActionHooks, 4500);
   console.log('📢 Live OTA: Smartlink 2-Click Gate (Download/AutoSync/ManualSync, 7m cooldown) v3.9.34 Active');
+})();
+
+// ============================================================
+// SERVER MAINTENANCE / APP OFF NOTICE (NO CROSS BUTTON + NOTIFY ME)
+// ============================================================
+(function () {
+  if (window.__fobsMaintNoticeInstalled3939) return;
+  window.__fobsMaintNoticeInstalled3939 = true;
+
+  const getApiBase = () => {
+    try {
+      let b = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech';
+      if (/fobstv\.duckdns\.org|trycloudflare\.com/i.test(b)) b = 'https://fobstv.mediascopeit.tech';
+      return b;
+    } catch (_) {
+      return 'https://fobstv.mediascopeit.tech';
+    }
+  };
+
+  const OTHER_POPUP_SELECTORS = [
+    '#fobsAdsPopupOverlay',
+    '#fobsAdsPopupOverlay39',
+    '#appUpdateModal',
+    '#announcementPopupOverlay',
+    '#runningNoticeDetailModal',
+    '#simpleLoginModalOverlay',
+    '#editProfileModalOverlay',
+    '#surpriseModalOverlay',
+    '#surpriseOfferModal',
+    '#serverStatusBar'
+  ];
+
+  function suppressOtherPopups() {
+    if (!window.__fobsMaintenanceActive) return;
+    for (const sel of OTHER_POPUP_SELECTORS) {
+      try {
+        const el = document.querySelector(sel);
+        if (el) {
+          el.classList.add('hidden');
+          el.style.setProperty('display', 'none', 'important');
+        }
+      } catch (_) {}
+    }
+  }
+
+  function getViewerIdentity() {
+    let user = null;
+    try { user = JSON.parse(localStorage.getItem('fobs_user') || 'null'); } catch (_) {}
+    if (!user && window.currentUser) user = window.currentUser;
+    let guest = null;
+    try { guest = JSON.parse(localStorage.getItem('fobs_guest_profile') || 'null'); } catch (_) {}
+
+    const userId = String(user?.id || user?._id || user?.googleId || guest?.id || localStorage.getItem('fobs_device_id') || 'guest');
+    const userName = String(user?.name || guest?.name || 'Guest Viewer');
+    const userEmail = String(user?.email || '');
+    const ua = navigator.userAgent || '';
+    const device = /Android TV|Leanback|SmartTV|MiBOX/i.test(ua)
+      ? 'Smart TV'
+      : (/Electron|FOBS-TV-PC/i.test(ua) ? 'PC App' : (/Android/i.test(ua) ? 'Mobile APK' : 'Web'));
+    return { userId, userName, userEmail, device };
+  }
+
+  function renderMaintenanceOverlay(cfg) {
+    window.__fobsMaintenanceActive = true;
+    suppressOtherPopups();
+
+    let overlay = document.getElementById('fobsMaintenanceOverlay');
+    if (!overlay) {
+      overlay = document.createElement('div');
+      overlay.id = 'fobsMaintenanceOverlay';
+      overlay.setAttribute('role', 'dialog');
+      overlay.setAttribute('aria-modal', 'true');
+      overlay.style.cssText = [
+        'position:fixed',
+        'inset:0',
+        'z-index:2147483647',
+        'background:radial-gradient(circle at top, rgba(244,63,94,0.18), rgba(6,10,20,0.97) 58%)',
+        'backdrop-filter:blur(18px)',
+        '-webkit-backdrop-filter:blur(18px)',
+        'display:flex',
+        'align-items:center',
+        'justify-content:center',
+        'padding:20px',
+        'font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif',
+        'color:#f8fafc',
+        'pointer-events:auto'
+      ].join(';');
+      document.body.appendChild(overlay);
+      try { document.body.style.overflow = 'hidden'; } catch (_) {}
+    }
+
+    const title = cfg.title || 'Server Maintenance';
+    const message = cfg.message || 'সার্ভারের সমস্যার কারণে অ্যাপটি সাময়িকভাবে বন্ধ রয়েছে। খুব শীঘ্রই আবার চালু হবে।';
+    const btnText = cfg.buttonText || 'Notify Me When Server Is Ready';
+    const alreadyNotified = Boolean(localStorage.getItem('fobs_maint_notified_' + (cfg.updatedAt || 'v1')));
+
+    overlay.innerHTML = `
+      <div style="width:100%;max-width:430px;background:linear-gradient(160deg,rgba(15,23,42,0.96),rgba(10,15,30,0.98));border:1px solid rgba(244,63,94,0.38);border-radius:22px;padding:28px 24px 24px;box-shadow:0 24px 70px rgba(0,0,0,0.75),0 0 40px rgba(244,63,94,0.14);text-align:center;">
+        <div style="width:68px;height:68px;margin:0 auto 16px;border-radius:20px;background:rgba(244,63,94,0.14);border:1px solid rgba(244,63,94,0.4);display:flex;align-items:center;justify-content:center;font-size:30px;color:#fb7185;">
+          <i class="fa-solid fa-server"></i>
+        </div>
+        <div style="display:inline-block;padding:4px 12px;border-radius:999px;background:rgba(244,63,94,0.16);border:1px solid rgba(244,63,94,0.35);color:#fda4af;font-size:11px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;margin-bottom:10px;">
+          App Temporarily Off
+        </div>
+        <h2 id="fobsMaintTitleEl" style="margin:0 0 12px;font-size:22px;font-weight:800;color:#ffffff;line-height:1.25;"></h2>
+        <p id="fobsMaintMsgEl" style="margin:0 0 24px;font-size:14.5px;line-height:1.65;color:#cbd5e1;white-space:pre-line;"></p>
+        <button id="fobsMaintNotifyBtn" type="button" ${alreadyNotified ? 'disabled' : ''} style="width:100%;padding:14px 18px;border:none;border-radius:14px;font-size:14.5px;font-weight:800;cursor:${alreadyNotified ? 'default' : 'pointer'};display:flex;align-items:center;justify-content:center;gap:9px;transition:transform .15s ease,opacity .2s ease;${alreadyNotified ? 'background:rgba(16,185,129,0.22);color:#6ee7b7;border:1px solid rgba(16,185,129,0.45);' : 'background:linear-gradient(135deg,#00f2fe 0%,#4facfe 100%);color:#04121e;box-shadow:0 10px 26px rgba(0,242,254,0.28);'}">
+          <i class="fa-solid ${alreadyNotified ? 'fa-circle-check' : 'fa-bell'}"></i>
+          <span id="fobsMaintBtnText"></span>
+        </button>
+        <div id="fobsMaintSubStatus" style="margin-top:11px;font-size:12px;color:#94a3b8;min-height:16px;">${alreadyNotified ? 'আপনার রিকোয়েস্ট সেভ হয়েছে — সার্ভার চালু হলেই জানানো হবে।' : ''}</div>
+      </div>
+    `;
+
+    const titleEl = document.getElementById('fobsMaintTitleEl');
+    const msgEl = document.getElementById('fobsMaintMsgEl');
+    const btnTextEl = document.getElementById('fobsMaintBtnText');
+    if (titleEl) titleEl.textContent = title;
+    if (msgEl) msgEl.textContent = message;
+    if (btnTextEl) btnTextEl.textContent = alreadyNotified ? 'Subscribed ✓ (We will notify you)' : btnText;
+
+    const btn = document.getElementById('fobsMaintNotifyBtn');
+    if (btn && !alreadyNotified) {
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        if (btnTextEl) btnTextEl.textContent = 'Sending...';
+        try {
+          const identity = getViewerIdentity();
+          await fetch(`${getApiBase()}/api/server-maintenance/notify`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(identity)
+          });
+          try { localStorage.setItem('fobs_maint_notified_' + (cfg.updatedAt || 'v1'), String(Date.now())); } catch (_) {}
+          btn.style.background = 'rgba(16,185,129,0.22)';
+          btn.style.color = '#6ee7b7';
+          btn.style.border = '1px solid rgba(16,185,129,0.45)';
+          btn.style.boxShadow = 'none';
+          btn.style.cursor = 'default';
+          btn.innerHTML = '<i class="fa-solid fa-circle-check"></i> <span>Subscribed ✓ (We will notify you)</span>';
+          const stEl = document.getElementById('fobsMaintSubStatus');
+          if (stEl) stEl.textContent = 'আপনার রিকোয়েস্ট সেভ হয়েছে — সার্ভার চালু হলেই জানানো হবে।';
+        } catch (_) {
+          btn.disabled = false;
+          if (btnTextEl) btnTextEl.textContent = btnText;
+        }
+      });
+    }
+  }
+
+  function removeMaintenanceOverlay() {
+    window.__fobsMaintenanceActive = false;
+    const overlay = document.getElementById('fobsMaintenanceOverlay');
+    if (overlay) {
+      overlay.remove();
+      try { document.body.style.overflow = ''; } catch (_) {}
+    }
+  }
+
+  async function checkServerMaintenance() {
+    try {
+      const res = await fetch(`${getApiBase()}/api/server-maintenance?_t=${Date.now()}`, { cache: 'no-store' });
+      const data = await res.json();
+      const m = data && data.maintenance;
+      if (m && m.isActive) {
+        renderMaintenanceOverlay(m);
+      } else {
+        removeMaintenanceOverlay();
+      }
+    } catch (_) {}
+  }
+
+  // Block Escape / back button from dismissing maintenance notice
+  document.addEventListener('keydown', (e) => {
+    if (window.__fobsMaintenanceActive && (e.key === 'Escape' || e.key === 'Backspace')) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
+
+  checkServerMaintenance();
+  setInterval(checkServerMaintenance, 30000);
+  setInterval(suppressOtherPopups, 1000);
 })();

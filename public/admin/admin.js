@@ -114,7 +114,7 @@ function showApp() {
     'appcontrol', 'ai-assistant', 'latest-mb', 'official-mb', 'mb-home-feed', 'sub-sync-logs', 'organize', 'curator',
     'ongoing', 'upcoming', 'bangla-subtitle', 'fobs-special',
     'hdhub4u-feed', 'hdhub4u-extractor',
-    'rtally-feed', 'surprise-clicks', 'ads-popup'
+    'rtally-feed', 'surprise-clicks', 'ads-popup', 'server-maintenance'
   ];
   if (initialHash && validTabs.includes(initialHash)) {
     switchAdminTab(initialHash);
@@ -285,6 +285,7 @@ function switchAdminTab(tabName) {
     'rtally-feed': { title: 'Rtally Latest Feed', sub: 'Auto-renewing HubCloud / VCloud movies & series from rtally.site (1-Click Import)' },
     'surprise-clicks': { title: 'Surprise Clicks Tracker', sub: 'Monitor viewer clicks on the Click For Surprise button across Mobile, TV & PC' },
     'ads-popup': { title: 'Ads Pop Up Manager', sub: 'Configure mandatory click-to-close ads popup (repeats every 20m & on app entry)' },
+    'server-maintenance': { title: 'Server Off / Maintenance Notice', sub: 'Block app with non-dismissible server notice & track Notify Me clicks' },
     'sub-sync-logs': { title: 'Auto & Manual Sync Logs', sub: 'See which user synced which drama/movie and exact seconds shifted' },
     importer: { title: 'MovieBox 1-Click Importer', sub: 'Import trending titles with auto-renewing streams' },
     curator: { title: 'Top 30 Trending & Ranking Curator', sub: 'Manually sort and rank Top 30 Movies, Series, Anime & Home Screen in FOBS TV' },
@@ -360,6 +361,9 @@ function switchAdminTab(tabName) {
       break;
     case 'ads-popup':
       loadAdsPopupTab();
+      break;
+    case 'server-maintenance':
+      loadServerMaintenanceTab();
       break;
     case 'users':
       loadUsers();
@@ -991,6 +995,10 @@ window.syncSeriesCategoryFromIndustry = syncSeriesCategoryFromIndustry;
 function openAddSeriesModal() {
   document.getElementById('series-form').reset();
   document.getElementById('series-id').value = '';
+  if (document.getElementById('series-subject-id')) document.getElementById('series-subject-id').value = '';
+  if (document.getElementById('series-detail-path')) document.getElementById('series-detail-path').value = '';
+  state.lastDetectedSeriesSeasons = null;
+  renderSeriesEpisodesPreview([]);
   if (document.getElementById('series-industry')) document.getElementById('series-industry').value = 'Korean';
   if (document.getElementById('series-category')) document.getElementById('series-category').value = 'Korean Series';
   document.getElementById('series-modal-title').innerHTML = '<i class="fa-solid fa-tv"></i> Add New Series';
@@ -1030,7 +1038,20 @@ function openEditSeriesModal(id) {
   const series = state.series.find(s => s.id === id);
   if (!series) return;
 
+  state.lastDetectedSeriesSeasons = null;
+  renderSeriesEpisodesPreview([]);
+
+  const fallbackSubId = (!series.subjectId && /^mb-s-(\d+)$/.test(String(series.id || '')))
+    ? String(series.id).replace('mb-s-', '')
+    : '';
+  let fallbackPath = '';
+  if (!series.detailPath && series.streamUrl && series.streamUrl.includes('path=')) {
+    try { fallbackPath = decodeURIComponent((series.streamUrl.match(/[?&]path=([^&]+)/) || [])[1] || ''); } catch (_) {}
+  }
+
   document.getElementById('series-id').value = series.id || '';
+  if (document.getElementById('series-subject-id')) document.getElementById('series-subject-id').value = series.subjectId || fallbackSubId || '';
+  if (document.getElementById('series-detail-path')) document.getElementById('series-detail-path').value = series.detailPath || fallbackPath || '';
   document.getElementById('series-title').value = series.title || '';
   document.getElementById('series-year').value = series.year || '';
   document.getElementById('series-rating').value = series.rating || series.imdbRating || '';
@@ -9413,6 +9434,77 @@ async function loadAdsPopupTab() {
 
     _lastAdsPopupClicks = Array.isArray(stats.clicks) ? stats.clicks : [];
     selectAdsPopupSourceFilter(_activeAdsSourceFilter);
+  } catch (err) {
+    showToast(`❌ ${err.message}`, 'error');
+  }
+}
+
+async function loadServerMaintenanceTab() {
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/server-maintenance`);
+    const data = await res.json();
+    if (!data || !data.success) throw new Error(data?.error || 'Failed to load Server Maintenance config');
+    const c = data.config || {};
+    const stats = data.stats || {};
+
+    const activeEl = document.getElementById('maintActive');
+    const titleEl = document.getElementById('maintTitle');
+    const msgEl = document.getElementById('maintMessage');
+    const btnEl = document.getElementById('maintButtonText');
+    if (activeEl) activeEl.checked = Boolean(c.isActive);
+    if (titleEl) titleEl.value = c.title || 'Server Maintenance';
+    if (msgEl) msgEl.value = c.message || '';
+    if (btnEl) btnEl.value = c.buttonText || 'Notify Me When Server Is Ready';
+
+    const badge = document.getElementById('badge-maint-status');
+    if (badge) badge.style.display = c.isActive ? 'inline-block' : 'none';
+
+    const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    setTxt('maint-total-clicks', stats.totalClicks ?? 0);
+    setTxt('maint-unique-users', stats.uniqueUsers ?? 0);
+    setTxt('maint-today-clicks', stats.todayClicks ?? 0);
+
+    const tbody = document.getElementById('maint-clicks-tbody');
+    const clicks = Array.isArray(stats.clicks) ? stats.clicks : [];
+    if (tbody) {
+      if (clicks.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#64748b; padding:18px;">এখনো কেউ ক্লিক করেনি।</td></tr>';
+      } else {
+        tbody.innerHTML = clicks.map((ck, idx) => `
+          <tr>
+            <td>${idx + 1}</td>
+            <td style="font-weight:700; color:#f8fafc;">${escapeHtml(ck.userName || 'Guest Viewer')}</td>
+            <td style="font-size:12px; color:#94a3b8;">${escapeHtml(ck.userEmail || ck.userId || 'guest')}</td>
+            <td><span class="badge-tag">${escapeHtml(ck.device || 'App')}</span></td>
+            <td style="font-size:12px; color:#64748b;">${escapeHtml(ck.ip || '-')}</td>
+            <td style="font-size:12px; color:#cbd5e1;">${ck.clickedAt ? new Date(ck.clickedAt).toLocaleString() : '-'}</td>
+          </tr>
+        `).join('');
+      }
+    }
+  } catch (err) {
+    showToast(`❌ ${err.message}`, 'error');
+  }
+}
+
+async function saveServerMaintenanceConfig() {
+  const payload = {
+    isActive: Boolean(document.getElementById('maintActive')?.checked),
+    title: (document.getElementById('maintTitle')?.value || 'Server Maintenance').trim(),
+    message: (document.getElementById('maintMessage')?.value || '').trim(),
+    buttonText: (document.getElementById('maintButtonText')?.value || 'Notify Me When Server Is Ready').trim()
+  };
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/server-maintenance`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!data || !data.success) throw new Error(data?.error || 'Save failed');
+    const badge = document.getElementById('badge-maint-status');
+    if (badge) badge.style.display = data.config?.isActive ? 'inline-block' : 'none';
+    showToast(data.config?.isActive ? '🔴 App Off (Server Maintenance Notice) চালু করা হয়েছে!' : '🟢 App চালু করা হয়েছে (Maintenance Off)', 'success');
   } catch (err) {
     showToast(`❌ ${err.message}`, 'error');
   }
