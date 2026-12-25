@@ -1384,7 +1384,12 @@ async function getAdsPopupStats(limit = 5000) {
   return { totalClicks: Math.max(totalClicks, clicks.length), todayClicks, bySource, todayBySource, clicks };
 }
 
+let _maintCfgCache = { data: null, expiresAt: 0 };
+
 async function getServerMaintenanceConfig() {
+  if (_maintCfgCache.data && _maintCfgCache.expiresAt > Date.now()) {
+    return _maintCfgCache.data;
+  }
   let cfg = null;
   if (isMongoConnected && AppConfig) {
     cfg = await getAppConfigMongo('server_maintenance_config').catch(() => null);
@@ -1405,13 +1410,15 @@ async function getServerMaintenanceConfig() {
       updatedAt: new Date().toISOString()
     };
   }
-  return {
+  const result = {
     isActive: Boolean(cfg.isActive),
     title: String(cfg.title || 'Server Maintenance').trim(),
     message: String(cfg.message || 'সার্ভারের সমস্যার কারণে অ্যাপটি সাময়িকভাবে বন্ধ রয়েছে। খুব শীঘ্রই আবার চালু হবে।').trim(),
     buttonText: String(cfg.buttonText || 'Notify Me When Server Is Ready').trim(),
     updatedAt: cfg.updatedAt || null
   };
+  _maintCfgCache = { data: result, expiresAt: Date.now() + 30000 };
+  return result;
 }
 
 async function saveServerMaintenanceConfig(input = {}) {
@@ -1423,6 +1430,7 @@ async function saveServerMaintenanceConfig(input = {}) {
     buttonText: String(input.buttonText || prev.buttonText || 'Notify Me When Server Is Ready').trim().slice(0, 80),
     updatedAt: new Date().toISOString()
   };
+  _maintCfgCache = { data: next, expiresAt: Date.now() + 30000 };
   await saveAppConfigMongo('server_maintenance_config', next);
   try {
     fs.writeFileSync(SERVER_MAINTENANCE_FILE, JSON.stringify(next, null, 2), 'utf8');

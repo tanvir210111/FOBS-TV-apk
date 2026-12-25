@@ -1793,8 +1793,8 @@ app.get('/api/content', async (req, res) => {
       }
     }
 
-    // Optimization: Streamline episodes across series seasons without deleting multi-season episodes
-    if (Array.isArray(data.series)) {
+    // Optimization: Skip heavy per-episode streamUrl reconstruction when building ?lite=1 catalog
+    if (!isLite && Array.isArray(data.series)) {
       data.series.forEach(s => {
         if (Array.isArray(s.seasons) && s.seasons.length > 0) {
           s.seasons = s.seasons.map(sea => {
@@ -9786,5 +9786,13 @@ setTimeout(async () => {
     }
   } catch (_) { }
 }, 5000);
+
+// Pre-warm /api/content?lite=1 cache per worker 2.5s after boot so first user hits ~25ms instead of 3.8s
+setTimeout(() => {
+  try {
+    const http = require('http');
+    http.get(`http://127.0.0.1:${PORT}/api/content?lite=1`, { headers: { 'Accept-Encoding': 'gzip' } }, r => r.resume()).on('error', () => {});
+  } catch (_) {}
+}, 2500);
 
 module.exports = app;
