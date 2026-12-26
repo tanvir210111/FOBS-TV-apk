@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.41 - ETag 304 Content Cache + Admin Bypass + 4 Separate Ad Timers
+// FOBS TV Live OTA Patch v3.9.42 - Batch Download Queue Watchdog & Unblock Start Button + ETag 304
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.41';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.42';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -2380,6 +2380,9 @@
     window.onNativeDownloadError = function (id, err) {
       let autoRetryId = null;
       try {
+        if (window.activeDownloadTasks && window.activeDownloadTasks[id]) {
+          delete window.activeDownloadTasks[id];
+        }
         const downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
         const item = downloads.find(d => d && (d.id === id || String(id).includes(d.id)));
         if (item && item.status !== 'paused') {
@@ -2399,6 +2402,7 @@
           localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
         }
       } catch (_) {}
+      if (window.fobsDownloadQueue) window.fobsDownloadQueue.isProcessing = false;
       if (typeof window.renderDownloadsList === 'function') window.renderDownloadsList();
       if (autoRetryId) {
         setTimeout(() => {
@@ -2407,7 +2411,7 @@
         return;
       }
       if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.processNext === 'function') {
-        setTimeout(() => window.fobsDownloadQueue.processNext(), 1000);
+        setTimeout(() => window.fobsDownloadQueue.processNext(), 800);
       }
     };
   }
@@ -4368,6 +4372,9 @@
     window.onNativeDownloadError = function (id, err) {
       let autoRetryId = null;
       try {
+        if (window.activeDownloadTasks && window.activeDownloadTasks[id]) {
+          delete window.activeDownloadTasks[id];
+        }
         const downloads = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
         const item = downloads.find(d => d && (d.id === id || String(id).includes(d.id)));
         if (item && item.status !== 'paused') {
@@ -4387,6 +4394,7 @@
           localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
         }
       } catch (_) {}
+      if (window.fobsDownloadQueue) window.fobsDownloadQueue.isProcessing = false;
       if (typeof window.renderDownloadsList === 'function') window.renderDownloadsList();
       if (autoRetryId) {
         setTimeout(() => {
@@ -4395,7 +4403,7 @@
         return;
       }
       if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.processNext === 'function') {
-        setTimeout(() => window.fobsDownloadQueue.processNext(), 1000);
+        setTimeout(() => window.fobsDownloadQueue.processNext(), 800);
       }
     };
   }
@@ -6255,28 +6263,54 @@
       window.onNativeDownloadComplete._hdhubVer = '3.8.2';
     }
 
-    // Completely override fobsDownloadQueue.processNext so Episode 2, 3, 4 ALWAYS run through window.downloadMedia (never baked app.js lexical downloadMedia!)
-    if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.processNext === 'function' && window.fobsDownloadQueue._hdhubLockVer !== '3.8.2') {
+    // Completely override fobsDownloadQueue.processNext so Episode 2, 3, 4...16 ALWAYS run reliably with stale-lock recovery
+    if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.processNext === 'function' && window.fobsDownloadQueue._hdhubLockVer !== '3.9.42') {
       window.fobsDownloadQueue.processNext = async function () {
         try {
           const list = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+          let changed = false;
+          const now = Date.now();
+          // Recover any stale 'downloading' items that stalled without activity so the rest of the queue never deadlocks
+          for (const d of list) {
+            if (!d || d.status !== 'downloading' || d.paused) continue;
+            const isHdhub = String(d.url || '').includes('/api/hdhub4u/') || String(d.mediaId || '').startsWith('hdhub-') || d.options?.isHdhub;
+            const staleMs = isHdhub ? 300000 : 45000;
+            if (now - (d._lastActivity || 0) >= staleMs) {
+              const rCount = Number(d._staleRecoveries || 0);
+              if (rCount < 2) {
+                d._staleRecoveries = rCount + 1;
+                d.status = 'queued';
+                d.statusText = `Re-queued (${d._staleRecoveries}/2)...`;
+              } else {
+                d.status = 'failed';
+                d.failed = true;
+                d.statusText = 'Stalled • Tap Retry';
+              }
+              changed = true;
+            }
+          }
+          if (changed) {
+            try { localStorage.setItem('fobs_downloads', JSON.stringify(list)); } catch (_) {}
+            if (typeof window.renderDownloadsList === 'function') window.renderDownloadsList();
+          }
+
           const activeTasks = window.activeDownloadTasks || {};
           const isJsActive = Object.values(activeTasks).some(t => t && t.isDownloading && !t.isPaused);
           const activeItem = list.find(d => {
             if (!d || d.status !== 'downloading' || d.paused) return false;
             const isHdhub = String(d.url || '').includes('/api/hdhub4u/') || String(d.mediaId || '').startsWith('hdhub-') || d.options?.isHdhub;
-            return (Date.now() - (d._lastActivity || 0) < (isHdhub ? 900000 : 60000));
+            return (now - (d._lastActivity || 0) < (isHdhub ? 300000 : 45000));
           });
           if (isJsActive || activeItem) return;
 
-          if (this.isProcessing && (Date.now() - (this._lastProcessStart || 0) < 15000)) return;
+          if (this.isProcessing && (now - (this._lastProcessStart || 0) < 12000)) return;
           const nextQueued = list.find(d => d && d.status === 'queued');
           if (!nextQueued) {
             this.isProcessing = false;
             return;
           }
           this.isProcessing = true;
-          this._lastProcessStart = Date.now();
+          this._lastProcessStart = now;
           const nextOpts = {
             ...(nextQueued.options || {}),
             estimatedBytes: Number(nextQueued.totalBytes || nextQueued.options?.estimatedBytes || 0)
@@ -6288,8 +6322,20 @@
           this.isProcessing = false;
         }
       };
-      window.fobsDownloadQueue._hdhubLockVer = '3.8.2';
+      window.fobsDownloadQueue._hdhubLockVer = '3.9.42';
       window.fobsDownloadQueue._hdhubLockPatched = true;
+
+      if (!window._fobsDlQueueWatchdog3942) {
+        window._fobsDlQueueWatchdog3942 = setInterval(() => {
+          try {
+            if (!window.fobsDownloadQueue || typeof window.fobsDownloadQueue.processNext !== 'function') return;
+            const list = JSON.parse(localStorage.getItem('fobs_downloads') || '[]');
+            if (list.some(d => d && (d.status === 'queued' || (d.status === 'downloading' && !d.paused && Date.now() - (d._lastActivity || 0) >= 45000)))) {
+              window.fobsDownloadQueue.processNext();
+            }
+          } catch (_) {}
+        }, 5000);
+      }
     }
 
     // Ensure offline playback fetches AI Bangla BSub even when ESub (.en.vtt) is already saved locally
@@ -11125,8 +11171,7 @@
     let actionKey = '';
     if (
       id === 'btnActionDownload' ||
-      id === 'btnStartDownload' ||
-      /triggerDownload|confirmBatchDownload|confirmStartDownload/i.test(oc)
+      /triggerDownload/i.test(oc)
     ) {
       actionKey = 'download';
     } else if (id === 'btnSubAutoSync' || /autoSyncSubtitlesToVideo/i.test(oc)) {
@@ -11154,18 +11199,8 @@
       window.triggerDownload = wrapped;
     }
 
-    // 1. Batch / Start Download button
-    if (typeof window.confirmBatchDownload === 'function' && !window.confirmBatchDownload._fobsGate3934) {
-      const orig = window.confirmBatchDownload;
-      const wrapped = function () {
-        if (!window.fobsCheckSmartlinkActionGate('download')) return false;
-        return orig.apply(this, arguments);
-      };
-      wrapped._fobsGate3934 = true;
-      wrapped._hdhubVer = orig._hdhubVer;
-      window.confirmBatchDownload = wrapped;
-      window.confirmStartDownload = wrapped;
-    }
+    // 1. Batch / Start Download button: never block after user already selected episodes inside the modal!
+    // (Download gate remains on #btnActionDownload / triggerDownload)
 
     // 2. Single / direct downloadMedia (skip resumeExistingId so Resume/Retry never triggers ads!)
     if (typeof window.downloadMedia === 'function' && !window.downloadMedia._fobsGate3934) {
