@@ -12762,6 +12762,13 @@ function openDetailsSheet(customMedia = null) {
       ${genre ? `<div style="font-size:12.5px; color:#94a3b8; margin-top:8px;"><strong style="color:#e2e8f0;">Genres:</strong> ${safeText(genre)}</div>` : ''}
       ${(() => {
         if (!isSer) return '';
+        if (!m._seasonInfoFetched && !m.tmdbSeasonSummary && !(Array.isArray(m.seasons) && m.seasons.length > 0)) {
+          return `
+            <div style="margin-top:12px; padding:10px 12px; border-radius:10px; background:rgba(15,23,42,0.75); border:1px solid rgba(56,189,248,0.22); font-size:12px; color:#94a3b8; box-sizing:border-box; max-width:100%;">
+              <i class="fa-solid fa-spinner fa-spin" style="color:#38bdf8; margin-right:6px;"></i> সিজন ও এপিসোড তথ্য লোড হচ্ছে, একটু অপেক্ষা করুন...
+            </div>
+          `;
+        }
         const seaList = Array.isArray(m.seasons) ? m.seasons : [];
         const relPerSea = seaList.length
           ? seaList.map(s => `S${s.seasonNumber || s.season || 1}:${s.episodesCount || (Array.isArray(s.episodes) ? s.episodes.length : 0)}`).join(', ')

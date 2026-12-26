@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.44 - Season & Episode Info Card + Meta Line Wrap Fix
+// FOBS TV Live OTA Patch v3.9.45 - Loading Placeholder Fix + Season & Episode Info + Meta Wrap
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.44';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.45';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -9796,8 +9796,22 @@
       } catch (_) {}
     }
     // 1. Fix closeDetailsSheet & openDetailsSheet so 2nd+ clicks ALWAYS open & show real full info
-    if (!window._fobsDetailsSheetPatched3944) {
-      window._fobsDetailsSheetPatched3944 = true;
+    if (!window._fobsDetailsSheetPatched3945) {
+      window._fobsDetailsSheetPatched3945 = true;
+      // Clear hardcoded "Epic - First Semester [Hindi]" placeholder immediately on player open
+      if (typeof window.openPlayer === 'function' && !window.openPlayer._fobsClearEpic3945) {
+        const origOpenPlayer3945 = window.openPlayer;
+        window.openPlayer = function (media) {
+          try {
+            const tEl = document.getElementById('playerMediaTitle');
+            const mEl = document.getElementById('playerMediaMeta');
+            if (tEl) tEl.textContent = (media && media.title) ? media.title : 'লোড হচ্ছে...';
+            if (mEl && (!media || !media.title)) mEl.innerHTML = '<span>তথ্য লোড হচ্ছে, একটু অপেক্ষা করুন...</span>';
+          } catch (_) {}
+          return origOpenPlayer3945.apply(this, arguments);
+        };
+        window.openPlayer._fobsClearEpic3945 = true;
+      }
 
       window.closeDetailsSheet = function (e) {
         if (e && e.target !== document.getElementById('moreDetailsOverlay') && !e.target.closest('.sheet-close-btn')) {
@@ -9876,6 +9890,13 @@
             ${genre ? `<div style="font-size:12.5px; color:#94a3b8; margin-top:8px; overflow-wrap:anywhere; word-break:break-word;"><strong style="color:#e2e8f0;">Genres:</strong> ${safeText(genre)}</div>` : ''}
             ${(() => {
               if (!isSer) return '';
+              if (!m._seasonInfoFetched) {
+                return `
+                  <div style="margin-top:12px; padding:10px 12px; border-radius:10px; background:rgba(15,23,42,0.75); border:1px solid rgba(56,189,248,0.22); font-size:12px; color:#94a3b8; box-sizing:border-box; max-width:100%;">
+                    <i class="fa-solid fa-spinner fa-spin" style="color:#38bdf8; margin-right:6px;"></i> সিজন ও এপিসোড তথ্য লোড হচ্ছে, একটু অপেক্ষা করুন...
+                  </div>
+                `;
+              }
               const seaList = Array.isArray(m.seasons) ? m.seasons : [];
               const relPerSea = seaList.length
                 ? seaList.map(s => `S${s.seasonNumber || s.season || 1}:${s.episodesCount || (Array.isArray(s.episodes) ? s.episodes.length : 0)}`).join(', ')
