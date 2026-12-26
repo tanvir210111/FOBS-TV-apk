@@ -12773,7 +12773,7 @@ function openDetailsSheet(customMedia = null) {
         const statusLbl = m.tmdbStatus || (m.isOngoing ? 'Ongoing' : 'Completed');
         if (!relTotal && !totSummary) return '';
         return `
-          <div style="margin-top:12px; padding:10px 12px; border-radius:10px; background:rgba(15,23,42,0.75); border:1px solid rgba(56,189,248,0.22); font-size:12px; line-height:1.55; color:#cbd5e1;">
+          <div style="margin-top:12px; padding:10px 12px; border-radius:10px; background:rgba(15,23,42,0.75); border:1px solid rgba(56,189,248,0.22); font-size:12px; line-height:1.55; color:#cbd5e1; box-sizing:border-box; max-width:100%; overflow-wrap:anywhere; word-break:break-word;">
             <div style="font-weight:700; color:#38bdf8; margin-bottom:4px; display:flex; justify-content:space-between; align-items:center;">
               <span><i class="fa-solid fa-layer-group"></i> Season &amp; Episode Info</span>
               <span style="font-size:11px; padding:1px 7px; border-radius:999px; background:${statusLbl === 'Ongoing' ? 'rgba(16,185,129,0.18)' : 'rgba(245,158,11,0.18)'}; color:${statusLbl === 'Ongoing' ? '#34d399' : '#fbbf24'};">${safeText(statusLbl)}</span>

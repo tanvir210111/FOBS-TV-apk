@@ -9864,8 +9864,32 @@
               </div>
             </div>
             <div class="details-section-label">Info</div>
-            <div class="details-overview-text">${safeText(desc)}</div>
-            ${genre ? `<div style="font-size:12.5px; color:#94a3b8; margin-top:8px;"><strong style="color:#e2e8f0;">Genres:</strong> ${safeText(genre)}</div>` : ''}
+            <div class="details-overview-text" style="overflow-wrap:anywhere; word-break:break-word;">${safeText(desc)}</div>
+            ${genre ? `<div style="font-size:12.5px; color:#94a3b8; margin-top:8px; overflow-wrap:anywhere; word-break:break-word;"><strong style="color:#e2e8f0;">Genres:</strong> ${safeText(genre)}</div>` : ''}
+            ${(() => {
+              if (!isSer) return '';
+              const seaList = Array.isArray(m.seasons) ? m.seasons : [];
+              const relPerSea = seaList.length
+                ? seaList.map(s => `S${s.seasonNumber || s.season || 1}:${s.episodesCount || (Array.isArray(s.episodes) ? s.episodes.length : 0)}`).join(', ')
+                : '';
+              const relTotal = seaList.reduce((a, s) => a + (s.episodesCount || (Array.isArray(s.episodes) ? s.episodes.length : 0)), 0) || m.episodesCount || m.totalEpisodes || 0;
+              const totSea = m.tmdbTotalSeasons || seaList.length || m.seasonsCount || 1;
+              const totSummary = m.tmdbSeasonSummary || relPerSea;
+              const lastAir = m.tmdbLastAired && m.tmdbLastAired !== '-' ? m.tmdbLastAired : '';
+              const statusLbl = m.tmdbStatus || (m.isOngoing ? 'Ongoing' : 'Completed');
+              if (!relTotal && !totSummary) return '';
+              return `
+                <div style="margin-top:12px; padding:10px 12px; border-radius:10px; background:rgba(15,23,42,0.75); border:1px solid rgba(56,189,248,0.22); font-size:12px; line-height:1.55; color:#cbd5e1; box-sizing:border-box; max-width:100%; overflow-wrap:anywhere; word-break:break-word;">
+                  <div style="font-weight:700; color:#38bdf8; margin-bottom:4px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <span><i class="fa-solid fa-layer-group"></i> Season &amp; Episode Info</span>
+                    <span style="font-size:11px; padding:1px 7px; border-radius:999px; background:${statusLbl === 'Ongoing' ? 'rgba(16,185,129,0.18)' : 'rgba(245,158,11,0.18)'}; color:${statusLbl === 'Ongoing' ? '#34d399' : '#fbbf24'};">${safeText(statusLbl)}</span>
+                  </div>
+                  ${totSummary ? `<div><strong style="color:#e2e8f0;">Total (${totSea} Season${totSea > 1 ? 's' : ''}):</strong> ${safeText(totSummary)}</div>` : ''}
+                  <div><strong style="color:#e2e8f0;">Released on App:</strong> ${relTotal} Ep${relTotal === 1 ? '' : 's'}${relPerSea ? ` (${safeText(relPerSea)})` : ''}</div>
+                  ${lastAir ? `<div><strong style="color:#e2e8f0;">Latest Aired:</strong> ${safeText(lastAir)}</div>` : ''}
+                </div>
+              `;
+            })()}
             ${cast.length > 0 ? `
               <div class="details-section-label">Starring (${cast.length})</div>
               <div class="starring-scroll-row">
