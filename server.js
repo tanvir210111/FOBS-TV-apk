@@ -7434,6 +7434,13 @@ app.get('/api/subtitles/download', async (req, res) => {
       subVtt = `WEBVTT\n\n1\n00:00:01.000 --> 00:00:05.000\n[${title || 'Media'} - ${isBn ? 'বাংলা সাবটাইটেল' : 'English Subtitle'}]`;
     }
 
+    // Replace any MovieBox branding/watermarks inside subtitle text with FOBS TV
+    if (typeof subVtt === 'string' && subVtt) {
+      subVtt = subVtt
+        .replace(/https?:\/\/(?:www\.)?(?:official)?moviebox[^\s<"']*/gi, 'FOBS TV')
+        .replace(/\bmovie\s*box\b/gi, 'FOBS TV');
+    }
+
     // If client requested JSON
     if (req.query.json === '1' || req.query.format === 'json' || req.headers.accept?.includes('application/json')) {
       const cues = subtitleService.parseCues(subVtt);
@@ -9407,6 +9414,14 @@ app.get('/api/media-info/:type/:id', (req, res) => {
       duration: item.duration || '',
       seasonsCount: item.seasonsCount || (Array.isArray(item.seasons) ? item.seasons.length : 0),
       episodesCount: item.episodesCount || item.totalEpisodes || (Array.isArray(item.episodes) ? item.episodes.length : 0),
+      seasons: Array.isArray(item.seasons) ? item.seasons.map(s => ({
+        seasonNumber: s.seasonNumber || s.season || 1,
+        episodesCount: s.episodesCount || (Array.isArray(s.episodes) ? s.episodes.length : 0)
+      })) : [],
+      tmdbTotalSeasons: item.tmdbTotalSeasons || 0,
+      tmdbSeasonSummary: item.tmdbSeasonSummary || '',
+      tmdbLastAired: item.tmdbLastAired || '',
+      tmdbStatus: item.tmdbStatus || '',
       poster: item.poster || item.cover || '',
       backdrop: item.backdrop || item.poster || '',
       description: item.description || item.overview || '',

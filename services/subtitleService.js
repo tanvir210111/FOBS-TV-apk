@@ -330,15 +330,15 @@ class SubtitleService {
           const code = isBangla ? 'bn' : 'en';
           const isAiSub = cap.url && cap.url.includes('/msubt/');
           const label = isBangla
-            ? (isAiSub ? 'Bangla (বাংলা) - MovieBox AI Sub' : 'Bangla (বাংলা) - Official Sub')
-            : (isAiSub ? 'English - MovieBox AI Sub' : 'English - Official Sub');
+            ? (isAiSub ? 'Bangla (বাংলা) - FOBS TV AI Sub' : 'Bangla (বাংলা) - Official Sub')
+            : (isAiSub ? 'English - FOBS TV AI Sub' : 'English - Official Sub');
 
           if (!availableSubtitles.some(s => s.url === cap.url)) {
             availableSubtitles.unshift({
               id: `mb_${code}_${availableSubtitles.length + 1}`,
               language: label,
               langCode: code,
-              source: isAiSub ? 'MovieBox (AI)' : 'MovieBox (Official)',
+              source: isAiSub ? 'FOBS TV (AI)' : 'FOBS TV (Official)',
               url: cap.url,
               downloadUrl: cap.url,
               format: (cap.url && (cap.url.includes('.srt') || cap.url.endsWith('.srt'))) ? 'srt' : 'vtt',
@@ -516,10 +516,10 @@ class SubtitleService {
             if (isEn || isBn) {
               const item = {
                 id: `mb_sub_${cleanSubjectId}_${idx}`,
-                title: `${cleanTitle} - MovieBox Official (${isBn ? 'বাংলা' : 'English'})`,
+                title: `${cleanTitle} - FOBS TV Official (${isBn ? 'বাংলা' : 'English'})`,
                 language: isBn ? 'Bangla (বাংলা)' : 'English',
                 langCode: isBn ? 'bn' : 'en',
-                source: 'MovieBox / CDN',
+                source: 'FOBS TV / CDN',
                 url: cap.url,
                 downloadUrl: cap.url,
                 format: cap.url && cap.url.endsWith('.srt') ? 'srt' : 'vtt'

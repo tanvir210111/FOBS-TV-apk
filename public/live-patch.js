@@ -1,6 +1,6 @@
 // FOBS TV Live OTA Patch v3.9.42 - Batch Download Queue Watchdog & Unblock Start Button + ETag 304
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.42';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.43';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -9788,8 +9788,8 @@
 
   function patchDetailsSheetAndHistory() {
     // 1. Fix closeDetailsSheet & openDetailsSheet so 2nd+ clicks ALWAYS open & show real full info
-    if (!window._fobsDetailsSheetPatched3920) {
-      window._fobsDetailsSheetPatched3920 = true;
+    if (!window._fobsDetailsSheetPatched3943) {
+      window._fobsDetailsSheetPatched3943 = true;
 
       window.closeDetailsSheet = function (e) {
         if (e && e.target !== document.getElementById('moreDetailsOverlay') && !e.target.closest('.sheet-close-btn')) {
@@ -9908,7 +9908,7 @@
         };
 
         renderBody(media);
-        const needsRich = !media._richInfoLoaded && (!media.description || String(media.description).endsWith('…') || !(Array.isArray(media.cast) && media.cast.length > 0));
+        const needsRich = !media._seasonInfoFetched || (!media._richInfoLoaded && (!media.description || String(media.description).endsWith('…') || !(Array.isArray(media.cast) && media.cast.length > 0)));
         if (needsRich && media.id) {
           const mType = (media.type === 'series' || Array.isArray(media.seasons) || String(media.id).startsWith('mb-s-') || String(media.id).startsWith('rtally-s-')) ? 'series' : 'movie';
           fetch(`${getApiBaseSafe()}/api/media-info/${mType}/${encodeURIComponent(media.id)}`)
@@ -9919,7 +9919,15 @@
                 if (info.cast && info.cast.length) media.cast = info.cast;
                 if (info.genre && !media.genre) media.genre = info.genre;
                 if (info.country && !media.country) media.country = info.country;
+                if (info.tmdbTotalSeasons) media.tmdbTotalSeasons = info.tmdbTotalSeasons;
+                if (info.tmdbSeasonSummary) media.tmdbSeasonSummary = info.tmdbSeasonSummary;
+                if (info.tmdbLastAired) media.tmdbLastAired = info.tmdbLastAired;
+                if (info.tmdbStatus) media.tmdbStatus = info.tmdbStatus;
+                if (Array.isArray(info.seasons) && info.seasons.length && (!Array.isArray(media.seasons) || !media.seasons.length)) {
+                  media.seasons = info.seasons;
+                }
                 media._richInfoLoaded = true;
+                media._seasonInfoFetched = true;
                 if (overlay.classList.contains('open')) renderBody(media);
               }
             })

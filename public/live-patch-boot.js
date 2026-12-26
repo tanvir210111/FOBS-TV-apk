@@ -1,6 +1,6 @@
 // FOBS TV Live OTA Bootstrapper v3.0.0 (<2KB: immune to 3.2s APK timeout)
 (function () {
-  var VER = '3.5.6';
+  var VER = '3.5.7';
   window.FOBS_LIVE_PATCH_VERSION = VER;
   var BASE = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL) ? API_BASE_URL : 'https://fobstv.mediascopeit.tech';
   if (BASE.indexOf('fobstv.duckdns.org') !== -1) BASE = 'https://fobstv.mediascopeit.tech';
