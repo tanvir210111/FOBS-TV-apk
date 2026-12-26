@@ -249,7 +249,7 @@ function normalizeCatalog(raw) {
  * Ironclad Deep Union Merge for Series & Episodes
  * Guarantees that episodes, seasons, subtitles, and streams can NEVER be truncated, downgraded, or wiped.
  */
-function isForeignSeriesEpisode(seriesId, ep) {
+function isForeignSeriesEpisode(seriesId, ep, extraSid = '') {
   if (!ep || typeof ep !== 'object') return true;
   const sidStr = String(seriesId || '');
   const u = String(ep.streamUrl || ep.directStreamUrl || ep.url || '');
@@ -278,10 +278,12 @@ function isForeignSeriesEpisode(seriesId, ep) {
   const m = sidStr.match(/^mb-s-(.+)$/);
   if (!m) return false;
   const ownSid = m[1];
+  const altSid = extraSid ? String(extraSid).trim() : '';
+  const isOwnSid = (val) => val === ownSid || (altSid && val === altSid);
   const idM = u.match(/[?&]id=([^&]+)/);
-  if (idM && idM[1] && decodeURIComponent(idM[1]) !== ownSid) return true;
+  if (idM && idM[1] && !isOwnSid(decodeURIComponent(idM[1]))) return true;
   const eidM = eid.match(/(?:^|_)mb-s-(.+?)_s\d+_e\d+/i);
-  if (eidM && eidM[1] && eidM[1] !== ownSid) return true;
+  if (eidM && eidM[1] && !isOwnSid(eidM[1])) return true;
   // Block hardcoded Attack on Titan multiembed bleed into any non-AOT series
   if (/multiembed\.mov\/\?video_id=1429\b/i.test(u) && ownSid !== 'aot-hindi') return true;
   if (/\/api\/rtally\//i.test(u)) return true;
@@ -310,8 +312,9 @@ function deepMergeSeries(existing, incoming) {
     return Array.isArray(obj?.seasons) && obj.seasons.some(sea => checkArr(sea?.episodes));
   };
   const rejectLegacyBcdn = isMbSeries && (hasMbStreamUrl(existing) || hasMbStreamUrl(incoming));
+  const ownSubjectId = merged.subjectId || existing.subjectId || incoming.subjectId || '';
   const isBadSeriesEp = (ep, expectedSeasonNum) => {
-    if (isForeignSeriesEpisode(targetSeriesId, ep)) return true;
+    if (isForeignSeriesEpisode(targetSeriesId, ep, ownSubjectId)) return true;
     const u = String(ep?.streamUrl || ep?.url || '');
     if (rejectLegacyBcdn && /bcdnxw\.hakunaymatata\.com/i.test(u)) return true;
     if (isMbSeries && expectedSeasonNum) {
