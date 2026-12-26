@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.42 - Batch Download Queue Watchdog & Unblock Start Button + ETag 304
+// FOBS TV Live OTA Patch v3.9.44 - Season & Episode Info Card + Meta Line Wrap Fix
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.43';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.44';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -9787,9 +9787,17 @@
   }
 
   function patchDetailsSheetAndHistory() {
+    if (!document.getElementById('fobsMetaWrapFix3944')) {
+      try {
+        const st = document.createElement('style');
+        st.id = 'fobsMetaWrapFix3944';
+        st.textContent = '.media-meta-line{flex-wrap:wrap!important;white-space:normal!important;overflow:visible!important;}.details-sheet-scroll{overflow-x:hidden!important;box-sizing:border-box!important;}.details-media-meta-wrap{min-width:0!important;flex:1!important;}.details-meta-line{flex-wrap:wrap!important;}';
+        document.head.appendChild(st);
+      } catch (_) {}
+    }
     // 1. Fix closeDetailsSheet & openDetailsSheet so 2nd+ clicks ALWAYS open & show real full info
-    if (!window._fobsDetailsSheetPatched3943) {
-      window._fobsDetailsSheetPatched3943 = true;
+    if (!window._fobsDetailsSheetPatched3944) {
+      window._fobsDetailsSheetPatched3944 = true;
 
       window.closeDetailsSheet = function (e) {
         if (e && e.target !== document.getElementById('moreDetailsOverlay') && !e.target.closest('.sheet-close-btn')) {
