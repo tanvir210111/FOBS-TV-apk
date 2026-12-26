@@ -1,6 +1,6 @@
-// FOBS TV Live OTA Patch v3.9.45 - Loading Placeholder Fix + Season & Episode Info + Meta Wrap
+// FOBS TV Live OTA Patch v3.9.46 - Clean Player Reset (No Previous Media Flash) + Season Info
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '3.9.45';
+  window.FOBS_LIVE_PATCH_VERSION = '3.9.46';
   try {
     if (typeof window.API_BASE_URL === 'string' && /trycloudflare\.com|fobstv\.duckdns\.org/i.test(window.API_BASE_URL)) {
       window.API_BASE_URL = 'https://fobstv.mediascopeit.tech';
@@ -9493,11 +9493,26 @@
               overlay.classList.add('open');
               document.body.classList.add('player-open');
             }
-            const titleEl = document.getElementById('playerTitle') || document.querySelector('#playerOverlay .player-title');
-            if (titleEl && media.title) titleEl.textContent = media.title;
+            const titleEl = document.getElementById('playerMediaTitle') || document.getElementById('playerTitle') || document.querySelector('#playerOverlay .player-title');
+            if (titleEl) titleEl.textContent = (media && media.title) ? media.title : 'লোড হচ্ছে...';
+            const metaEl = document.getElementById('playerMediaMeta');
+            if (metaEl) metaEl.innerHTML = '<span>তথ্য লোড হচ্ছে, একটু অপেক্ষা করুন...</span>';
+            const epRow = document.getElementById('episodesListRow');
+            if (epRow) epRow.innerHTML = '<div style="padding:8px 4px;font-size:12px;color:#94a3b8;">এপিসোড লোড হচ্ছে, একটু অপেক্ষা করুন...</div>';
+            const subOv = document.getElementById('customSubtitleOverlay');
+            if (subOv) subOv.style.display = 'none';
+            const subTxt = document.getElementById('customSubtitleCueText');
+            if (subTxt) subTxt.textContent = '';
+            const ptTime = document.getElementById('portraitTimeDisplay');
+            if (ptTime) ptTime.textContent = '00:00/00:00';
+            const lsCur = document.getElementById('lsCurrentTime');
+            if (lsCur) lsCur.textContent = '00:00';
+            const lsDur = document.getElementById('lsTotalDuration');
+            if (lsDur) lsDur.textContent = '00:00';
             const vp = document.getElementById('mainVideoPlayer');
             const posterImg = media.backdrop || media.cover || media.poster || '';
             if (vp) {
+              try { vp.pause(); vp.removeAttribute('src'); vp.load(); } catch (_) {}
               if (posterImg) vp.setAttribute('poster', posterImg);
               vp.autoplay = true;
               vp.playsInline = true;
@@ -9796,8 +9811,8 @@
       } catch (_) {}
     }
     // 1. Fix closeDetailsSheet & openDetailsSheet so 2nd+ clicks ALWAYS open & show real full info
-    if (!window._fobsDetailsSheetPatched3945) {
-      window._fobsDetailsSheetPatched3945 = true;
+    if (!window._fobsDetailsSheetPatched3946) {
+      window._fobsDetailsSheetPatched3946 = true;
       // Clear hardcoded "Epic - First Semester [Hindi]" placeholder immediately on player open
       if (typeof window.openPlayer === 'function' && !window.openPlayer._fobsClearEpic3945) {
         const origOpenPlayer3945 = window.openPlayer;
