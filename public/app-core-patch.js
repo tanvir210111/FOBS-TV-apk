@@ -1665,28 +1665,15 @@
           if (window._fobsPlayGen !== playGen) return;
         }
         if (url && !String(url).startsWith('bili://') && !String(url).includes('.m3u8')) {
-          window._fobsSecondVidWatchdog = setTimeout(async () => {
+          window._fobsSecondVidWatchdog = setTimeout(() => {
             if (window._fobsPlayGen !== playGen) return;
             const v = document.getElementById('mainVideoPlayer');
             const po = document.getElementById('playerOverlay');
             if (!v || !po || !po.classList.contains('open')) return;
-            if (v.readyState < 1 || v.currentTime < 0.05) {
-              try {
-                const src = v.currentSrc || v.src || String(url);
-                if (src.includes('/api/moviebox/stream')) {
-                  const jUrl = src + (src.includes('?') ? '&' : '?') + 'json=1';
-                  const r = await fetch(jUrl, { cache: 'no-store' });
-                  const d = await r.json();
-                  if (window._fobsPlayGen !== playGen) return;
-                  if (d && d.streamUrl && v.readyState < 1) {
-                    v.src = d.streamUrl;
-                    v.load();
-                    v.play().catch(() => {});
-                  }
-                }
-              } catch (_) {}
+            if (v.paused && v.readyState >= 2) {
+              v.play().catch(() => {});
             }
-          }, 4500);
+          }, 2500);
         }
         return _origPlayStream.apply(this, arguments);
       };
@@ -4824,6 +4811,8 @@
         if (curVar !== 'original' && window.findPairedMedia(media, 'Original audio')) dyn.push('Original audio');
         if (dyn.length > 1) {
           media.audioTracks = [...new Set(dyn)];
+        } else {
+          delete media.audioTracks;
         }
         return origRenderAudio.apply(this, arguments);
       };
@@ -9515,13 +9504,48 @@
       const origOpen = window.openPlayer;
       const wrappedOpen = function (media) {
         const args = Array.from(arguments);
+        const reqToken = `${media?.id || ''}_${Date.now()}`;
+        window._fobsInstantOpenToken = reqToken;
+        window._fobsPlayGen = (window._fobsPlayGen || 0) + 1;
+        window._fobsVideoStartingUntil = Date.now() + 3500;
+        if (window._fobsSecondVidWatchdog) {
+          clearTimeout(window._fobsSecondVidWatchdog);
+          window._fobsSecondVidWatchdog = null;
+        }
+        try {
+          if (window.activeHlsPlayer && typeof window.activeHlsPlayer.destroy === 'function') {
+            window.activeHlsPlayer.destroy();
+            window.activeHlsPlayer = null;
+          }
+          if (window.appState) {
+            window.appState.currentAudioTrack = null;
+            window.appState.hlsAudioOptions = [];
+          }
+          const vpReset = document.getElementById('mainVideoPlayer');
+          if (vpReset) {
+            vpReset._ignoreErrors = true;
+            try { vpReset.pause(); vpReset.removeAttribute('src'); vpReset.load(); } catch (_) {}
+            const pImg = (media && (media.backdrop || media.cover || media.poster)) || '';
+            if (pImg) vpReset.setAttribute('poster', pImg);
+            vpReset.autoplay = true;
+            vpReset.playsInline = true;
+            vpReset.preload = 'auto';
+          }
+          const tEl = document.getElementById('playerMediaTitle') || document.getElementById('playerTitle');
+          if (tEl) tEl.textContent = (media && media.title) ? media.title : 'লোড হচ্ছে...';
+          const mEl = document.getElementById('playerMediaMeta');
+          if (mEl) mEl.innerHTML = '<span>তথ্য লোড হচ্ছে, একটু অপেক্ষা করুন...</span>';
+          const subOv = document.getElementById('customSubtitleOverlay');
+          if (subOv) subOv.style.display = 'none';
+          const subTxt = document.getElementById('customSubtitleCueText');
+          if (subTxt) subTxt.textContent = '';
+          const ptTime = document.getElementById('portraitTimeDisplay');
+          if (ptTime) ptTime.textContent = '00:00/00:00';
+        } catch (_) {}
+
         const isSeries = media && (media.type === 'series' || Array.isArray(media.seasons) || String(media.id || '').startsWith('mb-s-'));
         const needsHydrate = isSeries && (media._isLite || !(Array.isArray(media.episodes) && media.episodes.length > 0));
         if (needsHydrate) {
-          // Open #playerOverlay IMMEDIATELY (0ms!) + pre-warm Ep 1 stream in parallel while episodes hydrate
-          const reqToken = `${media.id || ''}_${Date.now()}`;
-          window._fobsInstantOpenToken = reqToken;
-          window._fobsVideoStartingUntil = Date.now() + 3500;
           try {
             const overlay = document.getElementById('playerOverlay');
             if (overlay) {
@@ -9529,37 +9553,17 @@
               overlay.classList.add('open');
               document.body.classList.add('player-open');
             }
-            const titleEl = document.getElementById('playerMediaTitle') || document.getElementById('playerTitle') || document.querySelector('#playerOverlay .player-title');
-            if (titleEl) titleEl.textContent = (media && media.title) ? media.title : 'লোড হচ্ছে...';
-            const metaEl = document.getElementById('playerMediaMeta');
-            if (metaEl) metaEl.innerHTML = '<span>তথ্য লোড হচ্ছে, একটু অপেক্ষা করুন...</span>';
             const epRow = document.getElementById('episodesListRow');
             if (epRow) epRow.innerHTML = '<div style="padding:8px 4px;font-size:12px;color:#94a3b8;">এপিসোড লোড হচ্ছে, একটু অপেক্ষা করুন...</div>';
-            const subOv = document.getElementById('customSubtitleOverlay');
-            if (subOv) subOv.style.display = 'none';
-            const subTxt = document.getElementById('customSubtitleCueText');
-            if (subTxt) subTxt.textContent = '';
-            const ptTime = document.getElementById('portraitTimeDisplay');
-            if (ptTime) ptTime.textContent = '00:00/00:00';
             const lsCur = document.getElementById('lsCurrentTime');
             if (lsCur) lsCur.textContent = '00:00';
             const lsDur = document.getElementById('lsTotalDuration');
             if (lsDur) lsDur.textContent = '00:00';
-            const vp = document.getElementById('mainVideoPlayer');
-            const posterImg = media.backdrop || media.cover || media.poster || '';
-            if (vp) {
-              try { vp.pause(); vp.removeAttribute('src'); vp.load(); } catch (_) {}
-              if (posterImg) vp.setAttribute('poster', posterImg);
-              vp.autoplay = true;
-              vp.playsInline = true;
-              vp.preload = 'auto';
-              // Warm MovieBox Ep 1 direct Range bytes=0-1 so VPS stream cache is hot in 10ms
-              const subId = media.subjectId || String(media.id || '').replace(/^mb-s-/, '');
-              if (subId && /^\d+$/.test(subId)) {
-                const dp = media.detailPath ? `&path=${encodeURIComponent(media.detailPath)}` : '';
-                const warmUrl = `${getApiBaseSafe()}/api/moviebox/stream?id=${encodeURIComponent(subId)}${dp}&se=1&ep=1`;
-                fetch(warmUrl, { headers: { Range: 'bytes=0-1' }, cache: 'no-store' }).catch(() => {});
-              }
+            const subId = media.subjectId || String(media.id || '').replace(/^mb-s-/, '');
+            if (subId && /^\d+$/.test(subId)) {
+              const dp = media.detailPath ? `&path=${encodeURIComponent(media.detailPath)}` : '';
+              const warmUrl = `${getApiBaseSafe()}/api/moviebox/stream?id=${encodeURIComponent(subId)}${dp}&se=1&ep=1`;
+              fetch(warmUrl, { headers: { Range: 'bytes=0-1' }, cache: 'no-store' }).catch(() => {});
             }
             const loader = document.getElementById('videoLoader');
             if (loader) loader.classList.add('active');
@@ -9567,7 +9571,7 @@
 
           Promise.race([
             hydrateLiteSeriesIfNeeded(media),
-            new Promise(r => setTimeout(() => r(media), 3500))
+            new Promise(r => setTimeout(() => r(media), 1800))
           ]).then(() => {
             if (window._fobsInstantOpenToken !== reqToken) return;
             const ov = document.getElementById('playerOverlay');
@@ -9576,16 +9580,6 @@
           });
           return;
         }
-        // For Movies & already-hydrated Series: mark high-priority video start window & ensure autoplay
-        window._fobsVideoStartingUntil = Date.now() + 3500;
-        try {
-          const vp = document.getElementById('mainVideoPlayer');
-          if (vp) {
-            vp.autoplay = true;
-            vp.playsInline = true;
-            vp.preload = 'auto';
-          }
-        } catch (_) {}
         return origOpen.apply(this, args);
       };
       wrappedOpen._fobsLiteSeriesWrapped = true;

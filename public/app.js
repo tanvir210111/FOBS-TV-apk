@@ -17362,16 +17362,16 @@ function renderAudioTrackOptions(media) {
   const isDistinctAudioServer = (s) => {
     if (!s || !s.url) return false;
     const a = (s.audio || s.name || '').toLowerCase();
-    const wantsOther = curVariant !== 'original' ? /orig|korean|english|japanese/i.test(a) : /hindi|bangla/i.test(a);
+    const wantsOther = curVariant !== 'original' ? /\b(orig|original|english|korean|japanese|chinese|thai|turkish)\b/i.test(a) : /\b(hindi|bangla|urdu)\b/i.test(a);
     if (!wantsOther) return false;
     const sIdM = String(s.url).match(/[?&]id=(\d{15,21})/);
     if (ownSid && sIdM && sIdM[1] === ownSid) return false;
     return true;
   };
-  const hasMultiAudioServers = Array.isArray(media.servers) && media.servers.some(isDistinctAudioServer);
-
-  const curEp = appState.currentEpisode;
-  const hasEpMultiServers = curEp && Array.isArray(curEp.servers) && curEp.servers.some(isDistinctAudioServer);
+  const distinctServers = [
+    ...(Array.isArray(media.servers) ? media.servers.filter(isDistinctAudioServer) : []),
+    ...(curEp && Array.isArray(curEp.servers) ? curEp.servers.filter(isDistinctAudioServer) : [])
+  ];
 
   // 0. Priority: Live HLS Multi-Audio Tracks / HDHub4u Audio Tracks
   const hlsOpts = (Array.isArray(appState.hlsAudioOptions) && appState.hlsAudioOptions.length > 0)
@@ -17382,21 +17382,21 @@ function renderAudioTrackOptions(media) {
     : (Array.isArray(media._hdhubInfoCache?.audioTracks) ? media._hdhubInfoCache.audioTracks.map(a => a.name || a.label) : []);
 
   let tracks = [];
-  const audiosArr = Array.isArray(media.audioTracks) ? media.audioTracks : (Array.isArray(media.audios) ? media.audios : []);
   if (hlsOpts.length > 0) {
     tracks = [...hlsOpts];
   } else if (cachedHdhubTracks.length > 0) {
     tracks = [...cachedHdhubTracks];
-  } else if (dynamicTracks.length > 1) {
-    tracks = dynamicTracks;
-  } else if (hasMultiAudioServers || hasEpMultiServers) {
-    tracks = ['Hindi dub', 'Original audio'];
-  } else if (audiosArr.length > 1) {
-    tracks = isHdhub4uMedia(media)
-      ? audiosArr.map(t => String(t).replace(/\s*\(5\.1\)/gi, '').trim())
-      : audiosArr.map(t => /bangla|bengali/i.test(t) ? 'Bangla dub' : (/hindi/i.test(t) ? 'Hindi dub' : (/orig/i.test(t) ? 'Original audio' : t)));
   } else {
-    tracks = [currentTrackLabel];
+    tracks = [...dynamicTracks];
+    if (distinctServers.length > 0) {
+      distinctServers.forEach(s => {
+        const a = String(s.audio || s.name || '').toLowerCase();
+        if (/bangla|bengali/i.test(a)) tracks.push('Bangla dub');
+        else if (/urdu/i.test(a)) tracks.push('Urdu dub');
+        else if (/hindi/i.test(a)) tracks.push('Hindi dub');
+        else if (/orig|english|korean|japanese|chinese|thai|turkish/i.test(a)) tracks.push('Original audio');
+      });
+    }
   }
 
   // Remove duplicates
@@ -17443,7 +17443,7 @@ function renderAudioTrackOptions(media) {
 }
 
 // Unified Audio Track Switcher (MovieBox style: switches to the exact file of that audio track)
-function switchAudioTrack(lang) {
+async function switchAudioTrack(lang) {
   if (appState.currentAudioTrack === lang) {
     showToast(`Audio Track already set to: ${lang}`);
     return;
@@ -17554,6 +17554,20 @@ function switchAudioTrack(lang) {
   if (pairedItem) {
     console.log(`[Audio Track Switch] Found paired item for "${lang}":`, pairedItem.title, pairedItem.id);
     if (isSeries) {
+      if (pairedItem._isLite || !(Array.isArray(pairedItem.episodes) && pairedItem.episodes.length > 0)) {
+        try {
+          const epRes = await fetch(`${API_BASE_URL}/api/series/${encodeURIComponent(pairedItem.id)}/episodes`, { cache: 'no-store' });
+          if (epRes && epRes.ok) {
+            const epData = await epRes.json();
+            if (epData && epData.ok) {
+              if (Array.isArray(epData.seasons) && epData.seasons.length > 0) pairedItem.seasons = epData.seasons;
+              if (Array.isArray(epData.episodes) && epData.episodes.length > 0) pairedItem.episodes = epData.episodes;
+              if (epData.totalEpisodes) pairedItem.totalEpisodes = epData.totalEpisodes;
+              delete pairedItem._isLite;
+            }
+          }
+        } catch (_) {}
+      }
       const curEpNum = appState.currentEpisode?.episodeNumber || appState.currentEpisode?.number || (appState.currentEpisodeIndex !== undefined ? appState.currentEpisodeIndex + 1 : 1);
       const newSeasonEps = getActiveSeasonEpisodes(pairedItem);
       const matchedEp = newSeasonEps.find(e => (e.episode ?? e.episodeNumber ?? e.number) === curEpNum);

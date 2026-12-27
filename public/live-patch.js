@@ -1,9 +1,9 @@
-// FOBS TV Live OTA Patch v4.0.3 - Force Re-Login, Video-Click Sign-In & Clean Login Copy
+// FOBS TV Live OTA Patch v4.0.4 - Playback Reset, Dynamic Audio Tracks, Paired Hydration & Video-Click Sign-In
 // All previous OTA fixes (through v3.9.46) are compiled inside public/app-core-patch.js.
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '4.0.3';
-  if (window._fobsForceReloginVer === '4.0.3') return;
-  window._fobsForceReloginVer = '4.0.3';
+  window.FOBS_LIVE_PATCH_VERSION = '4.0.4';
+  if (window._fobsForceReloginVer === '4.0.4') return;
+  window._fobsForceReloginVer = '4.0.4';
 
   const SESSION_KEYS = ['fobs_user', 'user', 'fobs_token', 'token', 'fobs_auth_token', 'authToken', 'fobs_tv_user'];
 
@@ -74,19 +74,113 @@
   } catch (_) {}
 
   // 2. Intercept video click / playback until user signs in with a real profile photo
+  // AND ensure previous media/audio/video state is completely reset before playing new media
+  function resetPlayerMediaState404(media) {
+    try {
+      window._fobsPlayGen = (window._fobsPlayGen || 0) + 1;
+      if (window._fobsSecondVidWatchdog) {
+        clearTimeout(window._fobsSecondVidWatchdog);
+        window._fobsSecondVidWatchdog = null;
+      }
+      if (window.activeHlsPlayer && typeof window.activeHlsPlayer.destroy === 'function') {
+        window.activeHlsPlayer.destroy();
+        window.activeHlsPlayer = null;
+      }
+      if (window.appState) {
+        window.appState.currentAudioTrack = null;
+        window.appState.hlsAudioOptions = [];
+      }
+      const vp = document.getElementById('mainVideoPlayer');
+      if (vp) {
+        vp._ignoreErrors = true;
+        try { vp.pause(); vp.removeAttribute('src'); vp.load(); } catch (_) {}
+        const pImg = (media && (media.backdrop || media.cover || media.poster)) || '';
+        if (pImg) vp.setAttribute('poster', pImg);
+        vp.autoplay = true;
+        vp.playsInline = true;
+        vp.preload = 'auto';
+      }
+      const tEl = document.getElementById('playerMediaTitle') || document.getElementById('playerTitle');
+      if (tEl) tEl.textContent = (media && media.title) ? media.title : 'লোড হচ্ছে...';
+      const subOv = document.getElementById('customSubtitleOverlay');
+      if (subOv) subOv.style.display = 'none';
+      const subTxt = document.getElementById('customSubtitleCueText');
+      if (subTxt) subTxt.textContent = '';
+    } catch (_) {}
+  }
+
   function hookVideoAuthGuards() {
     cleanLoginModalCopy();
+
+    // Dynamic audio track cleanup: strip stale hardcoded audioTracks when only 1 track actually exists
+    if (typeof window.renderAudioTrackOptions === 'function' && !window.renderAudioTrackOptions._fobsDynAudio404) {
+      const origRenderAudio404 = window.renderAudioTrackOptions;
+      window.renderAudioTrackOptions = function (media) {
+        try {
+          if (media && media.type !== 'liveTv' && typeof window.findPairedMedia === 'function' && typeof window.getMediaAudioVariant === 'function') {
+            const v = window.getMediaAudioVariant(media);
+            const curLbl = v === 'bangla' ? 'Bangla dub' : (v === 'urdu' ? 'Urdu dub' : (v === 'hindi' ? 'Hindi dub' : 'Original audio'));
+            const dyn = [curLbl];
+            if (v !== 'hindi' && window.findPairedMedia(media, 'Hindi dub')) dyn.push('Hindi dub');
+            if (v !== 'bangla' && window.findPairedMedia(media, 'Bangla dub')) dyn.push('Bangla dub');
+            if (v !== 'urdu' && window.findPairedMedia(media, 'Urdu dub')) dyn.push('Urdu dub');
+            if (v !== 'original' && window.findPairedMedia(media, 'Original audio')) dyn.push('Original audio');
+            const isHdhub = media.source === 'hdhub4u' || String(media.id || '').startsWith('hdhub-');
+            const hasHls = Array.isArray(window.appState?.hlsAudioOptions) && window.appState.hlsAudioOptions.length > 0;
+            if (!isHdhub && !hasHls) {
+              media.audioTracks = [...new Set(dyn)];
+              media.audios = [...new Set(dyn)];
+            }
+          }
+        } catch (_) {}
+        return origRenderAudio404.apply(this, arguments);
+      };
+      window.renderAudioTrackOptions._fobsDynAudio404 = true;
+    }
+
+    // Hydrate paired series before switchAudioTrack runs so audio switching works on lite series
+    if (typeof window.switchAudioTrack === 'function' && !window.switchAudioTrack._fobsHydrateSwitch404) {
+      const origSwitch404 = window.switchAudioTrack;
+      window.switchAudioTrack = async function (lang) {
+        try {
+          const media = window.appState?.currentMedia;
+          if (media && typeof window.findPairedMedia === 'function') {
+            const paired = window.findPairedMedia(media, lang);
+            const isSer = paired && (paired.type === 'series' || Array.isArray(paired.seasons) || String(paired.id || '').startsWith('mb-s-'));
+            if (isSer && (paired._isLite || !(Array.isArray(paired.episodes) && paired.episodes.length > 0))) {
+              const base = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : window.API_BASE_URL) || 'https://fobstv.mediascopeit.tech';
+              const r = await fetch(`${base}/api/series/${encodeURIComponent(paired.id)}/episodes`, { cache: 'no-store' });
+              if (r && r.ok) {
+                const d = await r.json();
+                if (d && d.ok) {
+                  if (Array.isArray(d.seasons) && d.seasons.length > 0) paired.seasons = d.seasons;
+                  if (Array.isArray(d.episodes) && d.episodes.length > 0) paired.episodes = d.episodes;
+                  if (d.totalEpisodes) paired.totalEpisodes = d.totalEpisodes;
+                  delete paired._isLite;
+                }
+              }
+            }
+          }
+        } catch (_) {}
+        return origSwitch404.apply(this, arguments);
+      };
+      window.switchAudioTrack._fobsHydrateSwitch404 = true;
+    }
+
     ['openPlayer', 'openPlayerById', 'playStreamUrl'].forEach((fn) => {
-      if (typeof window[fn] === 'function' && !window[fn]._fobsAuthGuard402) {
+      if (typeof window[fn] === 'function' && !window[fn]._fobsAuthGuard404) {
         const origFn = window[fn];
-        window[fn] = function () {
+        window[fn] = function (firstArg) {
           if (!hasValidUserWithPhoto()) {
             promptSignInForVideo();
             return;
           }
+          if (fn === 'openPlayer' && firstArg && typeof firstArg === 'object') {
+            resetPlayerMediaState404(firstArg);
+          }
           return origFn.apply(this, arguments);
         };
-        window[fn]._fobsAuthGuard402 = true;
+        window[fn]._fobsAuthGuard404 = true;
       }
     });
   }
