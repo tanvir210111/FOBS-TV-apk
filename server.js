@@ -7361,6 +7361,7 @@ app.post('/api/reviews/:mediaId', authService.optionalAuthenticateToken, async (
     }
     const result = await dbService.upsertMediaReview(req.params.mediaId, {
       ...identity,
+      mode: b.mode || '',
       mediaTitle: b.mediaTitle || '',
       mediaType: b.mediaType || 'movie',
       rating: b.rating,
@@ -7383,6 +7384,7 @@ app.put('/api/reviews/:mediaId/:reviewId', authService.optionalAuthenticateToken
     const b = req.body || {};
     const result = await dbService.upsertMediaReview(req.params.mediaId, {
       ...identity,
+      mode: b.mode || '',
       mediaTitle: b.mediaTitle || '',
       mediaType: b.mediaType || 'movie',
       rating: b.rating,

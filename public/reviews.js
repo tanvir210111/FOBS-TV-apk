@@ -339,18 +339,28 @@
         ${sub.rewatch > 0 ? `<span class="rr-subavg-pill">Rewatch <b>${formatRating1(sub.rewatch)}</b></span>` : ''}
       </div>` : '';
 
+    const hasMyRating = Boolean(state.myReview && Number(state.myReview.rating) >= 1);
+    const hasMyReviewText = Boolean(state.myReview && (state.myReview.headline || state.myReview.text || state.myReview.imageUrl));
+    const totalRatings = Number(s.totalRatings ?? total) || 0;
+
     const writeBtnHtml = isTvMode()
-      ? `<div class="rr-tv-readonly-note"><i class="fa-solid fa-tv"></i> Read-only on TV — Write reviews on mobile</div>`
-      : `<button type="button" class="rr-write-btn" id="rrWriteBtn" onclick="window.openWriteReviewModal()">
-           <i class="fa-solid ${state.myReview ? 'fa-pen' : 'fa-pen-to-square'}"></i>
-           <span>${state.myReview ? `Edit Your Review (${formatRating1(state.myReview.rating)})` : 'Rate & Write Review'}</span>
-         </button>`;
+      ? `<div class="rr-tv-readonly-note"><i class="fa-solid fa-tv"></i> Read-only on TV — Rate &amp; review on mobile</div>`
+      : `<div class="rr-dual-actions">
+           <button type="button" class="rr-rate-btn" id="rrRateBtn" onclick="window.openRateOnlyModal()">
+             <i class="fa-solid fa-star"></i>
+             <span>${hasMyRating ? `Rated ${formatRating1(state.myReview.rating)}` : 'Rate'}</span>
+           </button>
+           <button type="button" class="rr-write-btn" id="rrWriteBtn" onclick="window.openWriteReviewModal()">
+             <i class="fa-solid ${hasMyReviewText ? 'fa-pen' : 'fa-pen-to-square'}"></i>
+             <span>${hasMyReviewText ? 'Edit Review' : 'Write Review'}</span>
+           </button>
+         </div>`;
 
     el.innerHTML = `
       <div class="rr-summary-top">
         <div class="rr-score-box">
-          <div class="rr-score-big" style="color:${avgColor};">${avgStr}<span class="rr-score-out">/10</span></div>
-          <div class="rr-score-meta">${total === 0 ? 'No ratings yet' : `${total} ${total === 1 ? 'Review' : 'Reviews'}`}</div>
+          <div class="rr-score-big" style="color:${avgColor};">${totalRatings > 0 ? avgStr : '—'}<span class="rr-score-out">/10</span></div>
+          <div class="rr-score-meta">${totalRatings === 0 ? 'No ratings yet' : `${totalRatings} ${totalRatings === 1 ? 'Rating' : 'Ratings'}`} · ${total} ${total === 1 ? 'Review' : 'Reviews'}</div>
         </div>
         <div class="rr-dist-box">${barsHtml}</div>
       </div>
@@ -435,12 +445,14 @@
       ? `<div class="rr-card-img-wrap" onclick="window.openReviewLightbox('${esc(r.id)}')"><img src="${esc(r.imageUrl)}" alt="Review photo" loading="lazy"></div>`
       : '';
 
-    const bodyInner = `
+    const hasRating = Number(r.rating) >= 1;
+    const hasReviewBody = Boolean(r.headline || r.text || r.imageUrl);
+    const bodyInner = hasReviewBody ? `
       ${r.headline ? `<div class="rr-card-headline">${esc(r.headline)}</div>` : ''}
       ${r.text ? `<div class="rr-card-text">${esc(r.text).replace(/\n/g, '<br>')}</div>` : ''}
-      ${imgHtml}`;
+      ${imgHtml}` : `<div class="rr-card-text" style="color:#94a3b8;font-style:italic;">Rated this title ${formatRating1(r.rating)}/10</div>`;
 
-    const bodyHtml = isSpoilerHidden
+    const bodyHtml = (isSpoilerHidden && hasReviewBody)
       ? `<div class="rr-spoiler-box" onclick="window.revealReviewSpoiler('${esc(r.id)}')">
            <div class="rr-spoiler-blur-preview">${bodyInner}</div>
            <div class="rr-spoiler-overlay">
@@ -451,7 +463,8 @@
       : bodyInner;
 
     const ownerMenu = (!tvReadOnly && r.isMine)
-      ? `<button type="button" class="rr-icon-act" title="Edit" onclick="window.openWriteReviewModal('${esc(r.id)}')"><i class="fa-solid fa-pen"></i></button>
+      ? `<button type="button" class="rr-icon-act" title="Edit Rating" onclick="window.openRateOnlyModal()"><i class="fa-solid fa-star" style="color:#facc15;"></i></button>
+         <button type="button" class="rr-icon-act" title="Edit Review" onclick="window.openWriteReviewModal()"><i class="fa-solid fa-pen"></i></button>
          <button type="button" class="rr-icon-act danger" title="Delete" onclick="window.deleteMyReview('${esc(r.id)}')"><i class="fa-solid fa-trash"></i></button>`
       : (!tvReadOnly ? `<button type="button" class="rr-icon-act" title="Report" onclick="window.reportReview('${esc(r.id)}')"><i class="fa-regular fa-flag"></i></button>` : '');
 
@@ -476,9 +489,7 @@
               <div class="rr-card-time">${esc(formatRelTime(r.createdAt))}${r.updatedAt && r.updatedAt !== r.createdAt ? ' · Edited' : ''}</div>
             </div>
           </div>
-          <div class="rr-card-rating" style="color:${rtColor}; border-color:${rtColor}55; background:${rtColor}14;">
-            <i class="fa-solid fa-star"></i> ${formatRating1(r.rating)}
-          </div>
+          ${hasRating ? `<div class="rr-card-rating" style="color:${rtColor}; border-color:${rtColor}55; background:${rtColor}14;"><i class="fa-solid fa-star"></i> ${formatRating1(r.rating)}</div>` : ''}
         </div>
 
         ${subChips ? `<div class="rr-card-subrow">${subChips}</div>` : ''}
@@ -760,7 +771,93 @@
     }
   }
 
-  // ---- Write / Edit Review Modal ----
+  // ---- 1. RATE ONLY Modal ----
+  function openRateOnlyModal() {
+    if (isTvMode()) {
+      toast('TV-তে রেটিং দেওয়া যায় না — মোবাইল অ্যাপ ব্যবহার করুন');
+      return;
+    }
+    if (!requireSignIn()) return;
+    const modal = document.getElementById('rateOnlyOverlay');
+    if (!modal) return;
+    const existing = state.myReview;
+    state.modalEditingId = existing ? existing.id : null;
+    state.modalRating = (existing && Number(existing.rating) >= 1) ? Number(existing.rating) : 8.5;
+
+    const titleEl = document.getElementById('roModalTitle');
+    if (titleEl) titleEl.innerHTML = `<i class="fa-solid fa-star" style="color:#facc15;"></i> ${existing && Number(existing.rating) >= 1 ? 'Update Your Rating' : 'Rate This Title'}`;
+
+    const slider = document.getElementById('wrRatingSlider');
+    if (slider) slider.value = formatRating1(state.modalRating);
+    updateWrRatingDisplay(state.modalRating);
+
+    const sr = (existing && existing.subRatings) || {};
+    ['story', 'acting', 'music', 'rewatch'].forEach(k => {
+      const inp = document.getElementById(`wrSub_${k}`);
+      if (inp) inp.value = Number(sr[k]) > 0 ? String(sr[k]) : '';
+    });
+
+    modal.style.display = 'flex';
+    modal.classList.add('open');
+  }
+
+  function closeRateOnlyModal(e) {
+    if (e && e.target !== document.getElementById('rateOnlyOverlay')) return;
+    const modal = document.getElementById('rateOnlyOverlay');
+    if (modal) {
+      modal.classList.remove('open');
+      modal.style.display = 'none';
+    }
+  }
+
+  async function submitRateOnly(evt) {
+    evt.preventDefault();
+    const viewer = requireSignIn();
+    if (!viewer) return;
+    const meta = resolveMediaMeta(state.mediaId || window.appState?.currentMedia);
+    if (!meta.id) return;
+
+    const btn = document.getElementById('roSubmitBtn');
+    if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving...'; }
+
+    const subRatings = {};
+    ['story', 'acting', 'music', 'rewatch'].forEach(k => {
+      const val = parseFloat(document.getElementById(`wrSub_${k}`)?.value || '0');
+      if (val >= 1 && val <= 10) subRatings[k] = Math.round(val * 10) / 10;
+    });
+
+    try {
+      const url = state.modalEditingId
+        ? `${getApiBase()}/api/reviews/${encodeURIComponent(meta.id)}/${encodeURIComponent(state.modalEditingId)}`
+        : `${getApiBase()}/api/reviews/${encodeURIComponent(meta.id)}`;
+      const res = await fetch(url, {
+        method: state.modalEditingId ? 'PUT' : 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          ...viewer,
+          mode: 'rate',
+          mediaTitle: meta.title,
+          mediaType: meta.type,
+          rating: state.modalRating,
+          subRatings
+        })
+      });
+      const data = await res.json();
+      if (data && data.success) {
+        closeRateOnlyModal();
+        toast('Rating saved!');
+        await loadMediaReviews(meta.id, { append: false });
+      } else {
+        toast((data && data.error) || 'Failed to save rating');
+      }
+    } catch (_) {
+      toast('Network error while saving rating');
+    } finally {
+      if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-star"></i> Save Rating'; }
+    }
+  }
+
+  // ---- 2. WRITE REVIEW ONLY Modal (No Rating Slider) ----
   function openWriteReviewModal() {
     if (isTvMode()) {
       toast('TV-তে রিভিউ লেখা যায় না — মোবাইল অ্যাপ ব্যবহার করুন');
@@ -772,16 +869,12 @@
 
     const existing = state.myReview;
     state.modalEditingId = existing ? existing.id : null;
-    state.modalRating = existing ? (Number(existing.rating) || 8.0) : 8.5;
     state.modalStatus = existing ? (existing.status || 'completed') : 'completed';
     state.modalImageData = existing ? (existing.imageUrl || '') : '';
 
+    const hasText = Boolean(existing && (existing.headline || existing.text || existing.imageUrl));
     const titleEl = document.getElementById('wrModalTitle');
-    if (titleEl) titleEl.textContent = existing ? 'Edit Your Review' : 'Rate & Write Review';
-
-    const slider = document.getElementById('wrRatingSlider');
-    if (slider) slider.value = formatRating1(state.modalRating);
-    updateWrRatingDisplay(state.modalRating);
+    if (titleEl) titleEl.innerHTML = `<i class="fa-solid fa-pen-to-square" style="color:#00f2fe;"></i> ${hasText ? 'Edit Your Review' : 'Write a Review'}`;
 
     const hEl = document.getElementById('wrHeadlineInput');
     if (hEl) hEl.value = existing ? (existing.headline || '') : '';
@@ -789,12 +882,6 @@
     if (tEl) tEl.value = existing ? (existing.text || '') : '';
     const spEl = document.getElementById('wrSpoilerCheck');
     if (spEl) spEl.checked = Boolean(existing && existing.isSpoiler);
-
-    const sr = (existing && existing.subRatings) || {};
-    ['story', 'acting', 'music', 'rewatch'].forEach(k => {
-      const inp = document.getElementById(`wrSub_${k}`);
-      if (inp) inp.value = Number(sr[k]) > 0 ? String(sr[k]) : '';
-    });
 
     setWrStatus(state.modalStatus);
     renderWrImagePreview();
@@ -896,24 +983,24 @@
     const meta = resolveMediaMeta(state.mediaId || window.appState?.currentMedia);
     if (!meta.id) return;
 
+    const headline = (document.getElementById('wrHeadlineInput')?.value || '').trim();
+    const text = (document.getElementById('wrTextInput')?.value || '').trim();
+    if (!headline && !text && !state.modalImageData) {
+      toast('দয়া করে রিভিউ লিখুন');
+      return;
+    }
+
     const btn = document.getElementById('wrSubmitBtn');
     if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving...'; }
 
-    const subRatings = {};
-    ['story', 'acting', 'music', 'rewatch'].forEach(k => {
-      const val = parseFloat(document.getElementById(`wrSub_${k}`)?.value || '0');
-      if (val >= 1 && val <= 10) subRatings[k] = Math.round(val * 10) / 10;
-    });
-
     const payload = {
       ...viewer,
+      mode: 'review',
       mediaTitle: meta.title,
       mediaType: meta.type,
-      rating: state.modalRating,
-      subRatings,
       status: state.modalStatus,
-      headline: (document.getElementById('wrHeadlineInput')?.value || '').trim(),
-      text: (document.getElementById('wrTextInput')?.value || '').trim(),
+      headline,
+      text,
       imageUrl: state.modalImageData,
       isSpoiler: Boolean(document.getElementById('wrSpoilerCheck')?.checked)
     };
@@ -963,6 +1050,9 @@
   window.deleteMyReview = deleteMyReview;
   window.reportReview = reportReview;
   window.openReviewLightbox = openReviewLightbox;
+  window.openRateOnlyModal = openRateOnlyModal;
+  window.closeRateOnlyModal = closeRateOnlyModal;
+  window.submitRateOnly = submitRateOnly;
   window.openWriteReviewModal = openWriteReviewModal;
   window.closeWriteReviewModal = closeWriteReviewModal;
   window.updateWrRatingDisplay = updateWrRatingDisplay;

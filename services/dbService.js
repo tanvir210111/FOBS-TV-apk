@@ -3589,16 +3589,20 @@ function buildReviewsSummary(allVisible) {
     };
   }
   let sum = 0;
+  let ratedCount = 0;
   const subSums = { story: 0, acting: 0, music: 0, rewatch: 0 };
   const subCnts = { story: 0, acting: 0, music: 0, rewatch: 0 };
   for (const r of allVisible) {
     const rt = Number(r.rating) || 0;
-    sum += rt;
-    if (rt >= 9) dist['9-10']++;
-    else if (rt >= 7) dist['7-8']++;
-    else if (rt >= 5) dist['5-6']++;
-    else if (rt >= 3) dist['3-4']++;
-    else dist['1-2']++;
+    if (rt >= 1) {
+      sum += rt;
+      ratedCount++;
+      if (rt >= 9) dist['9-10']++;
+      else if (rt >= 7) dist['7-8']++;
+      else if (rt >= 5) dist['5-6']++;
+      else if (rt >= 3) dist['3-4']++;
+      else dist['1-2']++;
+    }
     const sr = r.subRatings || {};
     ['story', 'acting', 'music', 'rewatch'].forEach(k => {
       const val = Number(sr[k]) || 0;
@@ -3607,15 +3611,16 @@ function buildReviewsSummary(allVisible) {
   }
   const distributionPct = {};
   Object.keys(dist).forEach(k => {
-    distributionPct[k] = Math.round((dist[k] / total) * 100);
+    distributionPct[k] = ratedCount > 0 ? Math.round((dist[k] / ratedCount) * 100) : 0;
   });
   const subAvg = {};
   ['story', 'acting', 'music', 'rewatch'].forEach(k => {
     subAvg[k] = subCnts[k] > 0 ? Math.round((subSums[k] / subCnts[k]) * 10) / 10 : 0;
   });
   return {
-    avgRating: Math.round((sum / total) * 10) / 10,
+    avgRating: ratedCount > 0 ? Math.round((sum / ratedCount) * 10) / 10 : 0,
     totalReviews: total,
+    totalRatings: ratedCount,
     distribution: dist,
     distributionPct,
     subAvg
@@ -3705,36 +3710,65 @@ async function upsertMediaReview(mediaId, payload = {}) {
   if (isUserBannedFromReviews(userId, payload.userEmail)) {
     throw new Error('You are currently restricted from posting reviews.');
   }
-  const rating = roundRating1(payload.rating);
-  if (!rating || rating < 1 || rating > 10) {
-    throw new Error('Rating must be between 1.0 and 10.0.');
-  }
-
+  const mode = String(payload.mode || '').toLowerCase(); // 'rate' | 'review' | ''
   const allRaw = await loadRawReviewsForMedia(cleanId);
   const existing = allRaw.find(r => r && String(r.userId) === userId && !r.isHidden);
   const nowIso = new Date().toISOString();
+
+  let rating = existing ? (Number(existing.rating) || 0) : 0;
+  if (mode === 'rate' || mode === '') {
+    const parsed = roundRating1(payload.rating);
+    if (!parsed || parsed < 1 || parsed > 10) {
+      throw new Error('Rating must be between 1.0 and 10.0.');
+    }
+    rating = parsed;
+  } else if (payload.rating !== undefined && payload.rating !== null && Number(payload.rating) >= 1) {
+    rating = Math.min(10, Math.max(1, roundRating1(payload.rating)));
+  }
+
   const allowedStatuses = ['watching', 'completed', 'dropped'];
-  const status = allowedStatuses.includes(String(payload.status || '').toLowerCase())
-    ? String(payload.status).toLowerCase()
-    : 'completed';
+  const status = (mode === 'rate' && existing)
+    ? (existing.status || 'completed')
+    : (allowedStatuses.includes(String(payload.status || '').toLowerCase())
+      ? String(payload.status).toLowerCase()
+      : (existing?.status || 'completed'));
 
   const subRaw = payload.subRatings || {};
-  const subRatings = {
-    story: normalizeOptionalSubRating(subRaw.story),
-    acting: normalizeOptionalSubRating(subRaw.acting),
-    music: normalizeOptionalSubRating(subRaw.music),
-    rewatch: normalizeOptionalSubRating(subRaw.rewatch)
-  };
+  const subRatings = (mode === 'review' && existing)
+    ? (existing.subRatings || { story: 0, acting: 0, music: 0, rewatch: 0 })
+    : {
+      story: normalizeOptionalSubRating(subRaw.story),
+      acting: normalizeOptionalSubRating(subRaw.acting),
+      music: normalizeOptionalSubRating(subRaw.music),
+      rewatch: normalizeOptionalSubRating(subRaw.rewatch)
+    };
+
+  const headline = (mode === 'rate')
+    ? (existing ? (existing.headline || '') : '')
+    : String(payload.headline || '').trim().slice(0, 120);
+  const text = (mode === 'rate')
+    ? (existing ? (existing.text || '') : '')
+    : String(payload.text || '').trim().slice(0, 3500);
+  const imageUrl = (mode === 'rate')
+    ? (existing ? (existing.imageUrl || '') : '')
+    : (payload.imageUrl !== undefined ? String(payload.imageUrl || '').slice(0, 400000) : (existing?.imageUrl || ''));
+  const isSpoiler = (mode === 'rate')
+    ? Boolean(existing && existing.isSpoiler)
+    : Boolean(payload.isSpoiler);
+
+  if (mode === 'review' && !headline && !text && !imageUrl) {
+    throw new Error('Please write your review text or headline.');
+  }
 
   const reviewObj = existing ? {
     ...existing,
     rating,
     subRatings,
     status,
-    headline: String(payload.headline || '').trim().slice(0, 120),
-    text: String(payload.text || '').trim().slice(0, 3500),
-    imageUrl: payload.imageUrl !== undefined ? String(payload.imageUrl || '').slice(0, 400000) : (existing.imageUrl || ''),
-    isSpoiler: Boolean(payload.isSpoiler),
+    headline,
+    text,
+    imageUrl,
+    isSpoiler,
     userName: String(payload.userName || existing.userName || 'Viewer').trim().slice(0, 80),
     userAvatar: String(payload.userAvatar || existing.userAvatar || '').trim().slice(0, 500),
     userEmail: String(payload.userEmail || existing.userEmail || '').trim().slice(0, 160),
@@ -3751,10 +3785,10 @@ async function upsertMediaReview(mediaId, payload = {}) {
     rating,
     subRatings,
     status,
-    headline: String(payload.headline || '').trim().slice(0, 120),
-    text: String(payload.text || '').trim().slice(0, 3500),
-    imageUrl: String(payload.imageUrl || '').slice(0, 400000),
-    isSpoiler: Boolean(payload.isSpoiler),
+    headline,
+    text,
+    imageUrl,
+    isSpoiler,
     reactions: { like: [], love: [], fire: [], haha: [], wow: [], sad: [] },
     comments: [],
     reports: [],

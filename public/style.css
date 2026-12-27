@@ -14718,3 +14718,24 @@ body:not(.fobs-pc-mode) .ls-vol-pill {
   justify-content: center;
   gap: 7px;
 }
+
+.rr-dual-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr;
+  gap: 8px;
+}
+
+.rr-rate-btn {
+  padding: 10px 12px;
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  border-radius: 10px;
+  background: rgba(250, 204, 21, 0.14);
+  color: #facc15;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
