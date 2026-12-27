@@ -659,18 +659,35 @@ public class NativeDownloadManager {
                 URL u = new URL(urlStr);
                 HttpURLConnection c = (HttpURLConnection) u.openConnection();
                 c.setConnectTimeout(25000);
-                c.setReadTimeout(50000);
+                c.setReadTimeout(65000); // Allow time for AI Bangla translation
+                c.setInstanceFollowRedirects(true);
                 c.setRequestProperty("User-Agent", "FOBS-TV-SubDownloader");
                 c.connect();
                 if (c.getResponseCode() == 200) {
-                    try (InputStream is = c.getInputStream();
-                         FileOutputStream fos = new FileOutputStream(destFile)) {
-                        byte[] buf = new byte[4096];
+                    java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+                    try (InputStream is = c.getInputStream()) {
+                        byte[] buf = new byte[8192];
                         int r;
                         while ((r = is.read(buf)) != -1) {
-                            fos.write(buf, 0, r);
+                            baos.write(buf, 0, r);
                         }
-                        fos.flush();
+                    }
+                    String text = baos.toString("UTF-8");
+                    if (text != null && text.trim().startsWith("{")) {
+                        try {
+                            JSONObject j = new JSONObject(text);
+                            if (j.has("vtt")) text = j.optString("vtt", "");
+                        } catch (Exception ignored) {}
+                    }
+                    // Reject empty or 1-line dummy placeholders so real subtitles can always sync!
+                    boolean isDummy = text == null || text.length() < 260
+                            || !text.contains("-->")
+                            || (text.length() < 600 && (text.contains("বাংলা সাবটাইটেল]") || text.contains("English Subtitle]") || text.contains("তৈরি হচ্ছে")));
+                    if (!isDummy) {
+                        try (FileOutputStream fos = new FileOutputStream(destFile)) {
+                            fos.write(text.getBytes(StandardCharsets.UTF_8));
+                            fos.flush();
+                        }
                     }
                 }
                 c.disconnect();

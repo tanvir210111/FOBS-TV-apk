@@ -300,13 +300,43 @@ window.closeSimpleLoginModal = closeSimpleLoginModal;
 
 let _simpleLoginAvatarData = '';
 
+function showSimpleLoginError(msg, fieldEl = null) {
+  const box = document.getElementById('simpleLoginErrorBox');
+  if (box) {
+    box.textContent = msg;
+    box.style.display = 'block';
+    try { box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
+  }
+  ['simpleLoginNameInput', 'simpleLoginEmailInput'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.borderColor = 'rgba(255,255,255,0.15)';
+  });
+  const circle = document.getElementById('simpleLoginAvatarCircle');
+  if (circle && !_simpleLoginAvatarData) circle.style.borderColor = 'rgba(0,242,254,0.65)';
+  if (fieldEl) {
+    fieldEl.style.borderColor = '#ff5252';
+    try { fieldEl.focus(); } catch (_) {}
+  }
+  if (typeof showToast === 'function') showToast(msg);
+}
+
+function clearSimpleLoginError() {
+  const box = document.getElementById('simpleLoginErrorBox');
+  if (box) { box.textContent = ''; box.style.display = 'none'; }
+  ['simpleLoginNameInput', 'simpleLoginEmailInput'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.borderColor = 'rgba(255,255,255,0.15)';
+  });
+}
+
 function handleSimpleLoginAvatarSelected(evt) {
   const file = evt && evt.target && evt.target.files && evt.target.files[0];
   if (!file) return;
   if (file.size > 5 * 1024 * 1024) {
-    showToast('⚠️ ছবিটি ৫MB-এর নিচে হতে হবে');
+    showSimpleLoginError('⚠️ ছবিটি ৫MB-এর নিচে হতে হবে!');
     return;
   }
+  clearSimpleLoginError();
   const reader = new FileReader();
   reader.onload = () => {
     const img = new Image();
@@ -339,32 +369,28 @@ function handleSimpleLoginAvatarSelected(evt) {
 window.handleSimpleLoginAvatarSelected = handleSimpleLoginAvatarSelected;
 
 async function submitSimpleLogin() {
+  clearSimpleLoginError();
   const nameInput = document.getElementById('simpleLoginNameInput');
   const emailInput = document.getElementById('simpleLoginEmailInput');
   const name = nameInput ? nameInput.value.trim() : '';
   let email = emailInput ? emailInput.value.trim() : '';
 
   if (!_simpleLoginAvatarData) {
-    showToast('⚠️ সাইন-ইন করতে অবশ্যই একটি প্রোফাইল ছবি আপলোড করুন!');
-    const circle = document.getElementById('simpleLoginAvatarCircle');
-    if (circle) circle.style.borderColor = '#ff5252';
+    showSimpleLoginError('⚠️ সাইন-ইন করতে অবশ্যই একটি প্রোফাইল ছবি আপলোড করুন!', document.getElementById('simpleLoginAvatarCircle'));
     return;
   }
   if (!name) {
-    showToast('⚠️ অনুগ্রহ করে আপনার নাম লিখুন');
-    nameInput?.focus();
+    showSimpleLoginError('⚠️ অনুগ্রহ করে আপনার নাম লিখুন!', nameInput);
     return;
   }
   if (!email) {
-    showToast('⚠️ অনুগ্রহ করে আপনার জিমেইল লিখুন');
-    emailInput?.focus();
+    showSimpleLoginError('⚠️ অনুগ্রহ করে আপনার জিমেইল লিখুন!', emailInput);
     return;
   }
 
   const cleanEmail = email.trim().toLowerCase();
   if (!cleanEmail.endsWith('@gmail.com') || cleanEmail === '@gmail.com') {
-    showToast('⚠️ ইমেইলের শেষে অবশ্যই @gmail.com থাকতে হবে!');
-    emailInput?.focus();
+    showSimpleLoginError('⚠️ ইমেইলের শেষে অবশ্যই @gmail.com থাকতে হবে! (যেমন: name@gmail.com)', emailInput);
     return;
   }
   email = cleanEmail;
@@ -409,7 +435,7 @@ async function submitSimpleLogin() {
         }, 300);
       }
     } else {
-      showToast(data.error || 'সাইন-ইন করতে সমস্যা হয়েছে');
+      showSimpleLoginError(`⚠️ ${data.error || 'সাইন-ইন করতে সমস্যা হয়েছে'}`);
     }
   } catch (err) {
     console.warn('Simple login backend request failed, using local fallback:', err);
@@ -14601,10 +14627,10 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
     const hdhubEnPath = hdhubImdbParam
       ? `/api/hdhub4u/subtitle.vtt?imdb=${encodeURIComponent(hdhubImdbParam)}&se=${options.season || 0}&ep=${options.episode || 0}&lang=en`
       : '';
-    const bnSubUrl = `${apiBase}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${dlSeason}&episode=${dlEpisode}&subjectId=${encodeURIComponent(dlSubjectId || hdhubImdbParam)}&detailPath=${encodeURIComponent(dlDetailPath)}${hdhubImdbParam ? `&imdb=${encodeURIComponent(hdhubImdbParam)}` : ''}${hdhubEnPath ? `&url=${encodeURIComponent(hdhubEnPath)}` : ''}&type=${dlIsSeries ? 'series' : 'movie'}&lang=bn`;
+    const bnSubUrl = `${apiBase}/api/subtitles/download?mediaId=${encodeURIComponent(mediaId || '')}&title=${encodeURIComponent(cleanT)}&season=${dlSeason}&episode=${dlEpisode}&subjectId=${encodeURIComponent(dlSubjectId || hdhubImdbParam)}&detailPath=${encodeURIComponent(dlDetailPath)}${hdhubImdbParam ? `&imdb=${encodeURIComponent(hdhubImdbParam)}` : ''}${hdhubEnPath ? `&url=${encodeURIComponent(hdhubEnPath)}` : ''}&type=${dlIsSeries ? 'series' : 'movie'}&lang=bn`;
     const enSubUrl = hdhubEnPath
       ? `${apiBase}${hdhubEnPath}`
-      : `${apiBase}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${dlSeason}&episode=${dlEpisode}&subjectId=${encodeURIComponent(dlSubjectId)}&detailPath=${encodeURIComponent(dlDetailPath)}&type=${dlIsSeries ? 'series' : 'movie'}&lang=en`;
+      : `${apiBase}/api/subtitles/download?mediaId=${encodeURIComponent(mediaId || '')}&title=${encodeURIComponent(cleanT)}&season=${dlSeason}&episode=${dlEpisode}&subjectId=${encodeURIComponent(dlSubjectId)}&detailPath=${encodeURIComponent(dlDetailPath)}&type=${dlIsSeries ? 'series' : 'movie'}&lang=en`;
 
     // Pre-warm AI Bangla subtitle cache in background while the video downloads so Java saves it instantaneously on completion
     try { fetch(`${bnSubUrl}&json=1`).catch(() => {}); } catch (_) {}
@@ -15907,17 +15933,18 @@ async function playDownloadedMedia(id) {
 
             const fetchSubJson = async (lang) => {
               try {
-                const u = `${apiBase}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${sNum}&episode=${eNum}&subjectId=${encodeURIComponent(subId || imdbParam)}&detailPath=${encodeURIComponent(dPath)}${imdbParam ? `&imdb=${encodeURIComponent(imdbParam)}` : ''}&type=${isSer ? 'series' : 'movie'}&lang=${lang}&json=1`;
+                const u = `${apiBase}/api/subtitles/download?mediaId=${encodeURIComponent(offlineItem?.mediaId || storedItem?.mediaId || '')}&title=${encodeURIComponent(cleanT)}&season=${sNum}&episode=${eNum}&subjectId=${encodeURIComponent(subId || imdbParam)}&detailPath=${encodeURIComponent(dPath)}${imdbParam ? `&imdb=${encodeURIComponent(imdbParam)}` : ''}&type=${isSer ? 'series' : 'movie'}&lang=${lang}&json=1`;
                 const r = await fetch(u);
                 if (r.ok) {
-                  const t = await r.text();
+                  let t = await r.text();
                   if (t.trim().startsWith('{')) {
                     try {
                       const j = JSON.parse(t);
-                      if (j.vtt && j.vtt.includes('-->')) return j.vtt;
+                      if (j.vtt) t = j.vtt;
                     } catch (_) {}
                   }
-                  if (t.includes('-->')) return t;
+                  const isDummy = !t || t.length < 260 || !t.includes('-->') || (t.length < 600 && /বাংলা সাবটাইটেল\]|English Subtitle\]|তৈরি হচ্ছে/i.test(t));
+                  if (!isDummy) return t;
                 }
               } catch (_) {}
               return '';
@@ -16264,17 +16291,18 @@ async function saveOfflineDualSubtitlesForDownload(downloadId, info = {}) {
     const fetchText = async (url, fallbackLang) => {
       const candidates = [];
       if (url && /^https?:\/\//i.test(url)) candidates.push(url.includes('json=') ? url : `${url}${url.includes('?') ? '&' : '?'}json=1`);
-      candidates.push(`${apiBase}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${sNum}&episode=${eNum}&subjectId=${encodeURIComponent(subId)}&detailPath=${encodeURIComponent(info.detailPath || '')}${imdb ? `&imdb=${encodeURIComponent(imdb)}` : ''}&type=${isSer ? 'series' : 'movie'}&lang=${fallbackLang}&json=1`);
+      candidates.push(`${apiBase}/api/subtitles/download?mediaId=${encodeURIComponent(info.mediaId || '')}&title=${encodeURIComponent(cleanT)}&season=${sNum}&episode=${eNum}&subjectId=${encodeURIComponent(subId)}&detailPath=${encodeURIComponent(info.detailPath || '')}${imdb ? `&imdb=${encodeURIComponent(imdb)}` : ''}&type=${isSer ? 'series' : 'movie'}&lang=${fallbackLang}&json=1`);
       for (const u of candidates) {
         try {
           const r = await fetch(u);
           if (!r.ok) continue;
-          const t = await r.text();
+          let t = await r.text();
           if (t.trim().startsWith('{')) {
             const j = JSON.parse(t);
-            if (j && j.vtt && j.vtt.includes('-->')) return j.vtt;
+            if (j && j.vtt) t = j.vtt;
           }
-          if (t.includes('-->')) return t;
+          const isDummy = !t || t.length < 260 || !t.includes('-->') || (t.length < 600 && /বাংলা সাবটাইটেল\]|English Subtitle\]|তৈরি হচ্ছে/i.test(t));
+          if (!isDummy) return t;
         } catch (_) {}
       }
       return '';

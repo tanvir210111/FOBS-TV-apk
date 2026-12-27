@@ -7602,7 +7602,7 @@ app.get('/api/subtitles/online', async (req, res) => {
 // 3. Download, decompress and parse subtitle into WebVTT text or structured cues
 app.get('/api/subtitles/download', async (req, res) => {
   try {
-    let { url, subsourceLink, title, season, episode, lang = 'bn', subjectId, detailPath, type, imdb } = req.query;
+    let { url, subsourceLink, title, season, episode, lang = 'bn', subjectId, detailPath, type, imdb, mediaId, itemId } = req.query;
 
     const cleanImdb = (() => {
       const candidates = [imdb, subjectId].map(v => String(v || '').trim().toLowerCase());
@@ -7617,14 +7617,48 @@ app.get('/api/subtitles/download', async (req, res) => {
     const epInt = parseInt(episode || '0', 10) || 0;
     let subVtt = '';
 
+    // 0. Always check Admin-uploaded FOBS Team Special / custom subtitles FIRST for requested episode!
+    if (typeof adminService.getCustomSubtitlesForMedia === 'function') {
+      try {
+        const resolvedItemId = String(itemId || mediaId || (subjectId ? `${type === 'series' ? 'mb-s-' : 'mb-m-'}${subjectId}` : '')).trim();
+        const customSubs = adminService.getCustomSubtitlesForMedia(resolvedItemId, subjectId || '', seInt, epInt);
+        if (Array.isArray(customSubs) && customSubs.length > 0) {
+          const picked = isBn
+            ? (customSubs.find(s => /^(bn|ben|bangla)/i.test(String(s.langCode || s.lang || '')))
+              || customSubs.find(s => /bangla|bengali|fobs\s*team\s*special/i.test(String(s.language || s.label || '')))
+              || customSubs.find(s => !/^(en|eng|english)/i.test(String(s.langCode || s.lang || ''))))
+            : (customSubs.find(s => /^(en|eng|english)/i.test(String(s.langCode || s.lang || '')))
+              || customSubs.find(s => /english/i.test(String(s.language || s.label || ''))));
+          const cUrl = picked ? (picked.url || picked.downloadUrl || '') : '';
+          if (cUrl) {
+            const relPath = decodeURIComponent(cUrl.split('?')[0]).replace(/^\/+/, '');
+            const publicRoot = path.resolve(__dirname, 'public');
+            const diskPath = path.resolve(publicRoot, relPath);
+            if (diskPath.startsWith(publicRoot + path.sep) && fs.existsSync(diskPath)) {
+              const rawText = fs.readFileSync(diskPath, 'utf8');
+              if (rawText && rawText.includes('-->')) {
+                subVtt = rawText.trim().startsWith('WEBVTT')
+                  ? rawText
+                  : subtitleService.convertSrtToVtt
+                    ? subtitleService.convertSrtToVtt(rawText)
+                    : ('WEBVTT\n\n' + rawText.replace(/\r\n/g, '\n').replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2'));
+              }
+            }
+          }
+        }
+      } catch (custErr) {
+        console.warn('Custom sub lookup in /api/subtitles/download warn:', custErr.message);
+      }
+    }
+
     // Handle subsourceLink directly or extracted from url
-    if (!subsourceLink && url && (url.includes('subsourceLink=') || url.includes('subsource.net'))) {
+    if (!subVtt && !subsourceLink && url && (url.includes('subsourceLink=') || url.includes('subsource.net'))) {
       const match = url.match(/[?&]subsourceLink=([^&]+)/);
       if (match) subsourceLink = decodeURIComponent(match[1]);
       else if (url.includes('subsource.net/subtitle/')) subsourceLink = url.replace(/^https?:\/\/subsource\.net\/subtitle\//, '');
     }
 
-    if (subsourceLink) {
+    if (!subVtt && subsourceLink) {
       try {
         const sResult = await subtitleService.downloadSubsourceByLink(subsourceLink, epInt);
         if (sResult && sResult.vtt && sResult.vtt.trim().length > 20) {
