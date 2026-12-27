@@ -12224,6 +12224,16 @@ function initVideoSurfaceAntiBlackout() {
   if (video._antiBlackoutAttached) return;
   video._antiBlackoutAttached = true;
 
+  video.style.backgroundColor = '#000000';
+  video.style.transform = 'translateZ(0)';
+  video.style.backfaceVisibility = 'hidden';
+
+  if ('requestVideoFrameCallback' in HTMLVideoElement.prototype) {
+    const onVideoFrame = () => {
+      if (!video.paused && !video.ended) {
+        if (video.style.backgroundColor !== '#000000') {
+          video.style.backgroundColor = '#000000';
+        }
         video.requestVideoFrameCallback(onVideoFrame);
       }
     };
