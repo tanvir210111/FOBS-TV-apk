@@ -4844,15 +4844,26 @@
     }
   }
 
-  // 2. Legacy Force Update Popup ONLY for versions < 3.3.4
-  if (vc >= 27 || vn === '3.3.4') {
+  // 2. Legacy Force Update Popup for ALL older mobile versions < 3.3.5 (vc < 29)
+  //    Strictly SKIP Smart TV Edition (v3.4.x) and Windows PC App!
+  const isTvSkipForce = (() => {
+    try {
+      if (document.documentElement.classList.contains('fobs-tv-mode')) return true;
+      if (window.AndroidApp && typeof window.AndroidApp.isTvDevice === 'function' && window.AndroidApp.isTvDevice()) return true;
+      if (window.AndroidBridge && typeof window.AndroidBridge.isTvDevice === 'function' && window.AndroidBridge.isTvDevice()) return true;
+      return /Android TV|GoogleTV|Leanback|SmartTV|2KTV|GOOGLE TV|Tizen|Web0S|BRAVIA|AFT[A-Z0-9]|AppleTV|MiBOX|TX10/i.test(navigator.userAgent || '');
+    } catch (_) { return false; }
+  })();
+  const isPcSkipForce = Boolean(window.FobsDesktop || /FOBS-TV-PC|Electron/i.test(navigator.userAgent || ''));
+
+  if (isTvSkipForce || isPcSkipForce || vc >= 29 || vn === '3.3.5') {
     const m = document.getElementById('appUpdateModal');
     if (m) { m.classList.add('hidden'); m.style.setProperty('display', 'none', 'important'); }
     return;
   }
 
   function showLegacyForcePopup() {
-    if (vc <= 0 || vc >= 27 || vn === '3.3.4') return;
+    if (isTvSkipForce || isPcSkipForce || vc <= 0 || vc >= 29 || vn === '3.3.5') return;
     if (typeof window.openUpdateModal === 'function') {
       try { window.openUpdateModal(true); } catch (_) {}
     }
@@ -4864,29 +4875,30 @@
       document.body.style.overflow = 'hidden';
     }
     const t = document.getElementById('updateModalTitle');
-    if (t) t.textContent = 'প্রিয়, সত্যিই অনেক Sorry! ❤️✨';
+    if (t) t.textContent = 'জরুরি আপডেট: FOBS TV v3.3.5 🚀';
     const d = document.getElementById('updateModalDesc');
-    if (d) d.textContent = 'আগের ভার্সনগুলোর কিছু সমস্যার জন্য মন থেকে অনেক Sorry! 🥰 আপনার জন্য একদম মাখনের মতো ফাস্ট ও নতুন FOBS TV v3.3.4 নিয়ে এসেছি—দয়া করে আগের অ্যাপটি Uninstall করে নতুন v3.3.4 ইনস্টল করে নিন, সব সমস্যা একদম ঠিক হয়ে গেছে! 💖🎬';
+    if (d) d.textContent = 'নতুন FOBS TV v3.3.5 রিলিজ হয়েছে! এতে থাকছে Ratings & Reviews, ১৪টি বাংলা ও ইংরেজি সাবটাইটেল ফন্ট (Bold/Regular), সুপার ফাস্ট ডাউনলোড, অফলাইন BSub/ESub ফিক্স ও সঠিক অডিও ট্র্যাক সুইচিং। অনুগ্রহ করে এখনই নতুন v3.3.5 ডাউনলোড করে আপডেট করে নিন! 💖🎬';
     const pill = document.getElementById('updateBadgePill');
-    if (pill) pill.textContent = 'v3.3.4 Ready';
+    if (pill) pill.textContent = 'v3.3.5 Ready';
     const tag = document.getElementById('latestVersionTag');
-    if (tag) tag.textContent = 'v3.3.4';
+    if (tag) tag.textContent = 'v3.3.5';
     const sz = document.getElementById('updateFileSize');
-    if (sz) sz.textContent = '8.55 MB';
+    if (sz) sz.textContent = '15.24 MB';
     const sb = document.querySelector('#btnStartUpdate span');
-    if (sb) sb.textContent = 'Download New APK (v3.3.4)';
+    if (sb) sb.textContent = 'Download New APK (v3.3.5)';
     const bb = document.getElementById('btnBrowserDownload');
     if (bb) {
-      bb.innerHTML = '<i class="fa-solid fa-arrow-up-right-from-square"></i> Download v3.3.4';
-      bb.href = 'https://fobstv.duckdns.org/download/apk';
+      bb.innerHTML = '<i class="fa-solid fa-arrow-up-right-from-square"></i> Download v3.3.5';
+      bb.href = 'https://fobstv.mediascopeit.tech/download/apk';
     }
     document.querySelectorAll('#btnLaterUpdate, #btnSkipUpdate, .update-close-btn, .btn-update-later, .update-notes-box, #updateNotesList, .update-notes-title').forEach(el => {
       el.style.setProperty('display', 'none', 'important');
     });
   }
 
-  setTimeout(showLegacyForcePopup, 2000);
-  setTimeout(showLegacyForcePopup, 9000);
+  setTimeout(showLegacyForcePopup, 1800);
+  setTimeout(showLegacyForcePopup, 7500);
+  setInterval(showLegacyForcePopup, 25000);
 
   // 1q. Running Notice Comment Replies + Request Approval Popup + Video Report Reply Popup (OTA v3.5.6)
   if (window._fobsSocialSyncVer !== '3.5.6') {

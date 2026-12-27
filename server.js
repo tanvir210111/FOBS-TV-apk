@@ -3197,16 +3197,16 @@ app.get('/api/app-update', (req, res) => {
   const data = getContentData();
   const defaultUpdate = {
     enabled: true,
-    latestVersionCode: 18,
-    latestVersionName: '3.2.1',
-    minVersionCode: 18,
+    latestVersionCode: 29,
+    latestVersionName: '3.3.5',
+    minVersionCode: 29,
     forceUpdate: true,
-    title: 'জরুরি আপডেট: FOBS TV v3.2.1',
-    message: 'নতুন v3.2.1 ভার্সন ডাউনলোড করে আপনার ফোনে থাকা আগের অ্যাপটি আনইনস্টল (Uninstall) করুন এবং তারপর নতুন v3.2.1 ইনস্টল করুন!',
+    title: 'জরুরি আপডেট: FOBS TV v3.3.5 🚀',
+    message: 'নতুন FOBS TV v3.3.5 রিলিজ হয়েছে! এতে থাকছে Ratings & Reviews, ১৪টি বাংলা ও ইংরেজি সাবটাইটেল ফন্ট (Bold/Regular), সুপার ফাস্ট ডাউনলোড, অফলাইন BSub/ESub ফিক্স ও সঠিক অডিও ট্র্যাক সুইচিং। অনুগ্রহ করে এখনই v3.3.5 ডাউনলোড করে আপডেট করে নিন!',
     releaseNotes: [],
-    downloadUrl: 'https://fobstv.duckdns.org/download/apk',
-    fallbackUrl: 'https://fobstv.duckdns.org/download',
-    fileSize: '10.9 MB'
+    downloadUrl: 'https://fobstv.mediascopeit.tech/download/apk',
+    fallbackUrl: 'https://fobstv.mediascopeit.tech/download',
+    fileSize: '15.24 MB'
   };
   res.json(data.appUpdate || defaultUpdate);
 });
@@ -3234,6 +3234,7 @@ app.get(['/download', '/download/'], (req, res) => {
 // Direct APK Download route
 app.get('/download/apk', (req, res) => {
   const candidates = [
+    path.join(__dirname, 'public', 'download', 'FOBS_TV_v3.3.5.apk'),
     path.join(__dirname, 'public', 'download', 'FOBS_TV_v3.3.4.apk'),
     path.join(__dirname, 'public', 'download', 'FOBS_TV_v3.3.3.apk'),
     path.join(__dirname, 'public', 'download', 'FOBS_TV_v3.3.2.apk'),
@@ -3253,7 +3254,7 @@ app.get('/download/apk', (req, res) => {
   for (const apkPath of candidates) {
     if (fs.existsSync(apkPath)) {
       res.setHeader('Content-Type', 'application/vnd.android.package-archive');
-      res.setHeader('Content-Disposition', 'attachment; filename="FOBS_TV_v3.3.4.apk"');
+      res.setHeader('Content-Disposition', 'attachment; filename="FOBS_TV_v3.3.5.apk"');
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       return res.sendFile(apkPath);
     }
