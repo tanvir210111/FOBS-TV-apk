@@ -6090,6 +6090,8 @@ function openPlayer(media, episodeIndex = null, resumeSeekTime = null) {
   appState.currentMedia = media;
   window.currentMedia = media;
   window.appState = appState;
+  document.body.classList.remove('is-offline-playback');
+  window._currentOfflineSeriesEpisodes = [];
   appState.streamSeekOffset = 0;
   appState.pendingSeekTime = null;
   appState.availableQualities = [];
@@ -6805,6 +6807,17 @@ function updateNextEpisodeBtnVisibility() {
 window.updateNextEpisodeBtnVisibility = updateNextEpisodeBtnVisibility;
 
 function playPreviousEpisode() {
+  if (document.body.classList.contains('is-offline-playback') && Array.isArray(window._currentOfflineSeriesEpisodes) && window._currentOfflineSeriesEpisodes.length > 0) {
+    const curId = appState.currentMedia?.offlineDownloadId;
+    const list = window._currentOfflineSeriesEpisodes;
+    const idx = list.findIndex(x => String(x.id) === String(curId));
+    if (idx > 0) {
+      playDownloadedMedia(list[idx - 1].id);
+    } else if (typeof showToast === 'function') {
+      showToast('এটাই ডাউনলোড করা প্রথম এপিসোড');
+    }
+    return;
+  }
   if (!appState.currentMedia) return;
   const episodes = getActiveSeasonEpisodes(appState.currentMedia);
   if (!episodes || !episodes.length) return;
@@ -6824,6 +6837,17 @@ function playPreviousEpisode() {
 window.playPreviousEpisode = playPreviousEpisode;
 
 function playNextEpisode() {
+  if (document.body.classList.contains('is-offline-playback') && Array.isArray(window._currentOfflineSeriesEpisodes) && window._currentOfflineSeriesEpisodes.length > 0) {
+    const curId = appState.currentMedia?.offlineDownloadId;
+    const list = window._currentOfflineSeriesEpisodes;
+    const idx = list.findIndex(x => String(x.id) === String(curId));
+    if (idx >= 0 && idx < list.length - 1) {
+      playDownloadedMedia(list[idx + 1].id);
+    } else if (typeof showToast === 'function') {
+      showToast('এটাই ডাউনলোড করা শেষ এপিসোড');
+    }
+    return;
+  }
   if (!appState.currentMedia) return;
   const episodes = getActiveSeasonEpisodes(appState.currentMedia);
   if (!episodes || !episodes.length) return;
@@ -12731,6 +12755,8 @@ function closePlayer() {
   exitFullscreenMode();
   document.body.classList.remove('player-open');
   document.body.classList.remove('is-livetv');
+  document.body.classList.remove('is-offline-playback');
+  window._currentOfflineSeriesEpisodes = [];
 
   if (videoPlayer) {
     try {
@@ -14446,6 +14472,22 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
       enSubUrl,
       JSON.stringify(currentItem)
     );
+    // Always fetch & persist BOTH BSub (bn) and ESub (en) locally right when downloading!
+    if (typeof saveOfflineDualSubtitlesForDownload === 'function') {
+      saveOfflineDualSubtitlesForDownload(downloadId, {
+        apiBase,
+        title,
+        mediaId,
+        season: options.season || 0,
+        episode: options.episode || 0,
+        subjectId: options.subjectId || '',
+        detailPath: options.detailPath || '',
+        imdb: hdhubImdbParam || '',
+        isSeries: !!options.isSeries,
+        bnSubUrl,
+        enSubUrl
+      });
+    }
     if (proxiedDownloadUrl.includes('/api/hdhub4u/') && !(currentItem.totalBytes > 0) && hdhubImdbParam) {
       fetch(`${apiBase}/api/hdhub4u/info?imdb=${encodeURIComponent(hdhubImdbParam)}&se=${options.season || 0}&ep=${options.episode || 0}&_t=${Date.now()}`)
         .then(r => r.ok ? r.json() : null)
@@ -14836,6 +14878,12 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
 
       bnVttText = bText || '';
       enVttText = eText || '';
+      if (window.AndroidApp && typeof window.AndroidApp.saveLocalSubtitle === 'function') {
+        try {
+          if (bnVttText) window.AndroidApp.saveLocalSubtitle(downloadId, 'bn', bnVttText);
+          if (enVttText) window.AndroidApp.saveLocalSubtitle(downloadId, 'en', enVttText);
+        } catch (_) {}
+      }
     } catch (subErr) {
       console.warn('Offline subtitle sync warning:', subErr.message);
     }
@@ -15439,6 +15487,7 @@ async function playDownloadedMedia(id) {
       playerOverlay.style.setProperty('display', 'flex', 'important');
       playerOverlay.classList.add('open');
       document.body.classList.add('player-open');
+      document.body.classList.add('is-offline-playback');
 
       if (window.innerWidth < 768 && window.innerWidth > window.innerHeight) {
         enterFullscreenMode({ skipRotate: true });
@@ -15561,11 +15610,25 @@ async function playDownloadedMedia(id) {
       subtitleState.availableTracks = offlineTracks;
       renderSubtitleLists();
 
-      const preferredTrack = offlineTracks.find(t => t.langCode === 'bn') || offlineTracks[0];
+      const preferredTrack = offlineTracks.find(t => t.langCode === 'bn') || offlineTracks.find(t => t.langCode === 'en') || offlineTracks[0];
       if (preferredTrack) {
         selectSubtitleTrack(preferredTrack.id);
       } else {
         selectSubtitleTrack('off');
+      }
+
+      // Render Dedicated Beautiful Offline Player UI + Downloaded Series Episodes List
+      try {
+        const dlSizeBytes = Number(offlineItem?.sizeBytes || offlineItem?.totalBytes || storedItem?.sizeBytes || storedItem?.totalBytes || 0);
+        renderOfflinePlayerView(
+          { ...offlineItem, id: offlineItem.id || id, isSeries, season: seNum || 1, episode: epNum || 1 },
+          qStyle,
+          dlSizeBytes,
+          offlineTracks,
+          preferredTrack ? preferredTrack.id : 'off'
+        );
+      } catch (offUiErr) {
+        console.warn('renderOfflinePlayerView warning:', offUiErr);
       }
 
       // Auto-sync missing offline subtitles (also fetches AI BSub even when ESub is already saved!)
@@ -15652,10 +15715,13 @@ async function playDownloadedMedia(id) {
               if (newTracks.length > 0) {
                 subtitleState.availableTracks = newTracks;
                 renderSubtitleLists();
-                const pref = newTracks.find(t => t.langCode === 'bn') || newTracks[0];
+                const pref = newTracks.find(t => t.langCode === 'bn') || newTracks.find(t => t.langCode === 'en') || newTracks[0];
                 if (pref && typeof selectSubtitleTrack === 'function') {
                   selectSubtitleTrack(pref.id);
                   if (nBn) showToast(`💬 অফলাইন সাবটাইটেল প্রস্তুত: ${pref.language}`);
+                }
+                if (typeof renderOfflineSubtitleCardOnly === 'function') {
+                  renderOfflineSubtitleCardOnly(newTracks, pref ? pref.id : 'off');
                 }
               }
             }
@@ -15673,6 +15739,306 @@ async function playDownloadedMedia(id) {
   showToast('⚠️ অফলাইন ভিডিও ফাইলটি মেমরিতে পাওয়া যায়নি। আবার ডাউনলোড করুন।');
 }
 window.playDownloadedMedia = playDownloadedMedia;
+
+// ============================================================
+// DEDICATED OFFLINE PLAYER HELPERS: DUAL SUB SAVING & SERIES LIST
+// ============================================================
+function cleanOfflineSeriesTitle(t) {
+  return String(t || '')
+    .replace(/\s*[-–:]\s*S\d+\s*(?:Ep|Episode)?\.?\s*\d+.*$/i, '')
+    .replace(/\s*[-–:]\s*(?:Ep|Episode)\.?\s*\d+.*$/i, '')
+    .replace(/\s+S\d+\s*[-–]\s*Episode\s*\d+.*$/i, '')
+    .replace(/\s*•\s*Ep\s*\d+.*$/i, '')
+    .replace(/\s*\(Downloaded\).*$/i, '')
+    .trim() || String(t || 'Series');
+}
+
+function getOfflineSeriesGroupKey(item) {
+  if (!item) return '';
+  if (item.seriesId) return 'sid:' + String(item.seriesId).toLowerCase();
+  const mid = String(item.mediaId || '').trim();
+  if (mid && !/(_s\d+_e\d+|_ep\d+)$/i.test(mid)) return 'mid:' + mid.toLowerCase();
+  const cleanedBase = mid.replace(/(_s\d+_e\d+|_ep\d+)$/i, '');
+  if (cleanedBase && cleanedBase !== mid) return 'mid:' + cleanedBase.toLowerCase();
+  return 'title:' + cleanOfflineSeriesTitle(item.title || '').toLowerCase().replace(/\s+/g, ' ');
+}
+
+function parseOfflineSeEp(item) {
+  let se = Number(item?.season || item?.options?.season || 0);
+  let ep = Number(item?.episode || item?.options?.episode || 0);
+  const t = String(item?.title || '');
+  if (!se) {
+    const m = t.match(/\bS(?:eason)?\.?\s*(\d+)/i);
+    if (m) se = parseInt(m[1], 10);
+  }
+  if (!ep) {
+    const m = t.match(/(?:Ep(?:isode)?\.?\s*|\bE)(\d+)/i);
+    if (m) ep = parseInt(m[1], 10);
+  }
+  return { se: se || 1, ep: ep || 0 };
+}
+
+function isOfflineEntryReady(d) {
+  if (!d || !d.id) return false;
+  if (window.AndroidApp && typeof window.AndroidApp.isLocalFileReady === 'function') {
+    try { if (window.AndroidApp.isLocalFileReady(d.id)) return true; } catch (_) {}
+  }
+  const st = String(d.status || '').toLowerCase();
+  return st === 'completed' || st === 'done' || st === 'ready' || Boolean(d.isCompleted) || Number(d.progress) >= 100;
+}
+
+function hasSavedOfflineSub(d, lang) {
+  if (!d) return false;
+  if (window.AndroidApp && typeof window.AndroidApp.getLocalSubtitle === 'function') {
+    try {
+      const txt = window.AndroidApp.getLocalSubtitle(d.id, lang) || '';
+      if (txt && txt.includes('-->')) return true;
+    } catch (_) {}
+  }
+  const f = lang === 'bn' ? (d.bnVttText || '') : (d.enVttText || '');
+  return Boolean(f && f.includes('-->'));
+}
+
+function getOfflineDownloadedSeriesEpisodes(currentItem) {
+  const all = (typeof getStoredDownloadsList === 'function') ? getStoredDownloadsList() : [];
+  const targetKey = getOfflineSeriesGroupKey(currentItem);
+  const targetTitleNorm = cleanOfflineSeriesTitle(currentItem?.title || '').toLowerCase();
+
+  const matches = all.filter(d => {
+    if (!d || !isOfflineEntryReady(d)) return false;
+    const isEpItem = Boolean(d.isSeries || d.episode || d.season || /\b(?:s\d+\s*e\d+|ep(?:isode)?\.?\s*\d+)/i.test(String(d.title || '')));
+    if (!isEpItem && String(d.id) !== String(currentItem?.id)) return false;
+    const k = getOfflineSeriesGroupKey(d);
+    const tNorm = cleanOfflineSeriesTitle(d.title || '').toLowerCase();
+    return (k && targetKey && k === targetKey) || (tNorm && targetTitleNorm && tNorm === targetTitleNorm);
+  });
+
+  return matches
+    .map(d => {
+      const seEp = parseOfflineSeEp(d);
+      return { ...d, _se: seEp.se, _ep: seEp.ep };
+    })
+    .sort((a, b) => (a._se - b._se) || (a._ep - b._ep) || String(a.title || '').localeCompare(String(b.title || '')));
+}
+
+function escapeOfflineHtml(s) {
+  return String(s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatOfflineSize(bytes) {
+  const b = Number(bytes) || 0;
+  if (b <= 0) return '';
+  if (b >= 1024 * 1024 * 1024) return `${(b / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+  return `${(b / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function renderOfflineSubtitleCardOnly(tracks, activeTrackId) {
+  const card = document.getElementById('offlineSubCard');
+  if (!card) return;
+  const hasBn = (tracks || []).some(t => t.langCode === 'bn');
+  const hasEn = (tracks || []).some(t => t.langCode === 'en');
+  const activeKey = activeTrackId === 'offline_bn' ? 'bn' : (activeTrackId === 'offline_en' ? 'en' : 'off');
+  window._lastOfflineSubTracks = tracks || [];
+
+  card.innerHTML = `
+    <div class="offline-section-label">
+      <span><i class="fa-solid fa-closed-captioning" style="color:#00f2fe;"></i> Offline Subtitles</span>
+      <span class="sub-note">${hasBn ? 'Default: BSub' : (hasEn ? 'ESub Ready' : 'No Sub Saved')}</span>
+    </div>
+    <div class="offline-sub-pills">
+      <button type="button" class="offline-sub-pill ${activeKey === 'bn' ? 'active' : ''}" ${hasBn ? '' : 'disabled'} onclick="window.switchOfflineSubtitle('bn')">
+        <span>BSub (বাংলা)</span>
+        <small>${hasBn ? 'Saved Offline' : 'Unavailable'}</small>
+      </button>
+      <button type="button" class="offline-sub-pill ${activeKey === 'en' ? 'active' : ''}" ${hasEn ? '' : 'disabled'} onclick="window.switchOfflineSubtitle('en')">
+        <span>ESub (English)</span>
+        <small>${hasEn ? 'Saved Offline' : 'Unavailable'}</small>
+      </button>
+      <button type="button" class="offline-sub-pill ${activeKey === 'off' ? 'active' : ''}" onclick="window.switchOfflineSubtitle('off')">
+        <span>Off</span>
+        <small>Hide Sub</small>
+      </button>
+    </div>`;
+}
+window.renderOfflineSubtitleCardOnly = renderOfflineSubtitleCardOnly;
+
+function switchOfflineSubtitle(langKey) {
+  const tracks = subtitleState.availableTracks || window._lastOfflineSubTracks || [];
+  if (langKey === 'off') {
+    if (typeof selectSubtitleTrack === 'function') selectSubtitleTrack('off');
+    renderOfflineSubtitleCardOnly(tracks, 'off');
+    showToast('সাবটাইটেল বন্ধ করা হয়েছে');
+    return;
+  }
+  const target = tracks.find(t => t.langCode === langKey);
+  if (!target) {
+    showToast(langKey === 'bn' ? 'এই ভিডিওতে BSub পাওয়া যায়নি' : 'এই ভিডিওতে ESub পাওয়া যায়নি');
+    return;
+  }
+  if (typeof selectSubtitleTrack === 'function') selectSubtitleTrack(target.id);
+  renderOfflineSubtitleCardOnly(tracks, target.id);
+  showToast(langKey === 'bn' ? '💬 BSub (বাংলা) চালু হয়েছে' : '💬 ESub (English) চালু হয়েছে');
+}
+window.switchOfflineSubtitle = switchOfflineSubtitle;
+
+function renderOfflinePlayerView(item, qStyle, sizeBytes, tracks, activeTrackId) {
+  const hero = document.getElementById('offlineHeroCard');
+  const actions = document.getElementById('offlineActionsBar');
+  const epSec = document.getElementById('offlineEpisodesSection');
+  if (!hero || !actions || !epSec) return;
+
+  const isSeries = Boolean(item.isSeries);
+  const seriesTitle = isSeries ? cleanOfflineSeriesTitle(item.title) : (item.title || 'Offline Video');
+  const sizeStr = formatOfflineSize(sizeBytes);
+  const safePoster = escapeOfflineHtml(item.poster || 'assets/fobs_logo.png');
+
+  hero.innerHTML = `
+    <img class="offline-hero-poster" src="${safePoster}" alt="" onerror="this.src='assets/fobs_logo.png'">
+    <div class="offline-hero-info">
+      <h2 class="offline-hero-title">${escapeOfflineHtml(seriesTitle)}</h2>
+      <div class="offline-badges-row">
+        <span class="offline-badge live"><i class="fa-solid fa-circle-check"></i> Offline</span>
+        <span class="offline-badge" style="background:${qStyle.bg};color:${qStyle.color};border:${qStyle.border};">${escapeOfflineHtml(qStyle.pixel)}</span>
+        ${isSeries ? `<span class="offline-badge ep"><i class="fa-solid fa-film"></i> S${item.season || 1} · Ep ${String(item.episode || 1).padStart(2, '0')}</span>` : ''}
+        ${sizeStr ? `<span class="offline-badge size"><i class="fa-regular fa-hard-drive"></i> ${sizeStr}</span>` : ''}
+      </div>
+    </div>`;
+
+  renderOfflineSubtitleCardOnly(tracks, activeTrackId);
+
+  actions.innerHTML = `
+    <button type="button" class="offline-act-btn" onclick="if(typeof enterFullscreenMode==='function') enterFullscreenMode();">
+      <i class="fa-solid fa-expand"></i><span>Fullscreen</span>
+    </button>
+    <button type="button" class="offline-act-btn" onclick="closePlayer(); if(typeof openDownloadsView==='function') openDownloadsView();">
+      <i class="fa-solid fa-folder-open"></i><span>Downloads</span>
+    </button>
+    <button type="button" class="offline-act-btn danger" onclick="deleteDownload('${escapeOfflineHtml(item.id)}', event); closePlayer();">
+      <i class="fa-solid fa-trash"></i><span>Delete</span>
+    </button>`;
+
+  const eps = isSeries ? getOfflineDownloadedSeriesEpisodes(item) : [];
+  window._currentOfflineSeriesEpisodes = eps;
+
+  // Update landscape center Prev/Next Episode buttons strictly from downloaded episodes
+  const prevBtn = document.getElementById('lsCenterPrevEpBtn');
+  const nextBtn = document.getElementById('lsCenterNextEpBtn');
+  const curIdx = eps.findIndex(x => String(x.id) === String(item.id));
+  if (prevBtn) {
+    prevBtn.style.display = eps.length > 1 ? 'flex' : 'none';
+    prevBtn.style.opacity = curIdx > 0 ? '1' : '0.4';
+  }
+  if (nextBtn) {
+    nextBtn.style.display = eps.length > 1 ? 'flex' : 'none';
+    nextBtn.style.opacity = (curIdx >= 0 && curIdx < eps.length - 1) ? '1' : '0.4';
+  }
+
+  if (eps.length > 0) {
+    epSec.style.display = 'block';
+    epSec.innerHTML = `
+      <div class="offline-section-label">
+        <span><i class="fa-solid fa-layer-group" style="color:#00f2fe;"></i> Downloaded Episodes</span>
+        <span class="sub-note">${eps.length} ${eps.length === 1 ? 'Episode' : 'Episodes'} Offline</span>
+      </div>
+      <div class="offline-ep-grid">
+        ${eps.map(ep => {
+          const isActive = String(ep.id) === String(item.id);
+          const epSize = formatOfflineSize(ep.sizeBytes || ep.totalBytes);
+          const bnOk = hasSavedOfflineSub(ep, 'bn');
+          const enOk = hasSavedOfflineSub(ep, 'en');
+          return `
+            <button type="button" class="offline-ep-card ${isActive ? 'active' : ''}" onclick="${isActive ? '' : `playDownloadedMedia('${escapeOfflineHtml(ep.id)}')`}">
+              <div class="offline-ep-card-top">
+                <span>S${ep._se} · Ep ${String(ep._ep || 1).padStart(2, '0')}</span>
+                ${isActive ? '<span class="offline-ep-playing-dot"><i class="fa-solid fa-play"></i></span>' : ''}
+              </div>
+              <div class="offline-ep-meta">
+                ${epSize ? `<span>${epSize}</span>` : ''}
+                ${bnOk ? '<span class="offline-sub-chip">BSub</span>' : ''}
+                ${enOk ? '<span class="offline-sub-chip en">ESub</span>' : ''}
+              </div>
+            </button>`;
+        }).join('')}
+      </div>`;
+  } else {
+    epSec.style.display = 'none';
+    epSec.innerHTML = '';
+  }
+}
+
+async function saveOfflineDualSubtitlesForDownload(downloadId, info = {}) {
+  try {
+    const apiBase = (info.apiBase || (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech').replace(/\/+$/, '');
+    const cleanT = cleanOfflineSeriesTitle(info.title || '').replace(/\[.*?\]|\(.*?\)/g, '').trim();
+    const sNum = Number(info.season) || 0;
+    const eNum = Number(info.episode) || 0;
+    const subId = info.subjectId || (info.mediaId ? String(info.mediaId).replace(/^mb-[sm]-/, '') : '');
+    const imdb = info.imdb || '';
+    const isSer = Boolean(info.isSeries || sNum || eNum);
+
+    const fetchText = async (url, fallbackLang) => {
+      const candidates = [];
+      if (url && /^https?:\/\//i.test(url)) candidates.push(url.includes('json=') ? url : `${url}${url.includes('?') ? '&' : '?'}json=1`);
+      candidates.push(`${apiBase}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${sNum}&episode=${eNum}&subjectId=${encodeURIComponent(subId)}&detailPath=${encodeURIComponent(info.detailPath || '')}${imdb ? `&imdb=${encodeURIComponent(imdb)}` : ''}&type=${isSer ? 'series' : 'movie'}&lang=${fallbackLang}&json=1`);
+      for (const u of candidates) {
+        try {
+          const r = await fetch(u);
+          if (!r.ok) continue;
+          const t = await r.text();
+          if (t.trim().startsWith('{')) {
+            const j = JSON.parse(t);
+            if (j && j.vtt && j.vtt.includes('-->')) return j.vtt;
+          }
+          if (t.includes('-->')) return t;
+        } catch (_) {}
+      }
+      return '';
+    };
+
+    const [bnVtt, enVtt] = await Promise.all([
+      fetchText(info.bnSubUrl, 'bn'),
+      fetchText(info.enSubUrl, 'en')
+    ]);
+
+    if (!bnVtt && !enVtt) return;
+
+    if (window.AndroidApp && typeof window.AndroidApp.saveLocalSubtitle === 'function') {
+      try {
+        if (bnVtt) window.AndroidApp.saveLocalSubtitle(downloadId, 'bn', bnVtt);
+        if (enVtt) window.AndroidApp.saveLocalSubtitle(downloadId, 'en', enVtt);
+      } catch (_) {}
+    }
+
+    try {
+      const list = (typeof getStoredDownloadsList === 'function') ? getStoredDownloadsList() : [];
+      const hit = list.find(d => d && String(d.id) === String(downloadId));
+      if (hit) {
+        if (bnVtt) hit.bnVttText = bnVtt;
+        if (enVtt) hit.enVttText = enVtt;
+        hit.vttText = bnVtt || enVtt;
+        localStorage.setItem('fobs_downloads', JSON.stringify(list));
+      }
+    } catch (_) {}
+
+    if (typeof getOfflineMedia === 'function' && typeof saveOfflineMedia === 'function') {
+      const rec = await getOfflineMedia(downloadId);
+      if (rec) {
+        if (bnVtt) rec.bnVttText = bnVtt;
+        if (enVtt) rec.enVttText = enVtt;
+        rec.vttText = bnVtt || enVtt;
+        await saveOfflineMedia(rec);
+      }
+    }
+  } catch (e) {
+    console.warn('saveOfflineDualSubtitlesForDownload warning:', e.message);
+  }
+}
+window.saveOfflineDualSubtitlesForDownload = saveOfflineDualSubtitlesForDownload;
 
 async function deleteDownload(id, e) {
   if (e) e.stopPropagation();
