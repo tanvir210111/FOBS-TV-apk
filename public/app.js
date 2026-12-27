@@ -531,6 +531,12 @@ function clearFobsAppCache() {
 }
 window.clearFobsAppCache = clearFobsAppCache;
 
+// Always disable browser/WebView automatic scroll restoration so app opens from top
+try {
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  window.scrollTo(0, 0);
+} catch (_) {}
+
 // FOBS TV Mobile Application Client Logic
 
 const BACKEND_URL = 'https://fobstv.mediascopeit.tech';
@@ -8657,22 +8663,36 @@ function renderDynamicQualityButtons(qualities, activeQuality) {
 window.renderDynamicQualityButtons = renderDynamicQualityButtons;
 
 function updateQualityPillsForMedia(media) {
-  if (typeof renderDynamicQualityButtons === 'function' && Array.isArray(appState.availableQualities) && appState.availableQualities.length > 0) {
-    renderDynamicQualityButtons(appState.availableQualities, appState.currentQuality || '480p');
+  let pool = [];
+  if (Array.isArray(appState.availableQualities) && appState.availableQualities.length > 0) {
+    pool = appState.availableQualities;
+  } else if (media) {
+    const curEpNum = appState.currentEpisode?.episode || appState.currentEpisode?.episodeNumber || appState.currentEpisode?.number || (appState.currentEpisodeIndex || 0) + 1;
+    if (Array.isArray(media._episodesInfo) && media._episodesInfo.length > 0) {
+      const epInfo = media._episodesInfo.find(e => Number(e.episode) === Number(curEpNum)) || media._episodesInfo[0];
+      if (epInfo && Array.isArray(epInfo.qualities) && epInfo.qualities.length > 0) pool = epInfo.qualities;
+    }
+    if (pool.length === 0 && Array.isArray(media.qualityDetails) && media.qualityDetails.length > 0) {
+      pool = media.qualityDetails;
+    }
+    if (pool.length === 0 && Array.isArray(media.qualities) && media.qualities.length > 0) {
+      pool = media.qualities;
+    }
+  }
+  if (typeof renderDynamicQualityButtons === 'function' && pool.length > 0) {
+    appState.availableQualities = pool;
+    renderDynamicQualityButtons(pool, appState.currentQuality || `${parseInt(typeof pool[0] === 'object' ? (pool[0].resolution || pool[0].label) : pool[0], 10) || 480}p`);
     return;
   }
   const qualityList = document.getElementById('lsQualityOptionsList');
   if (qualityList) {
     qualityList.innerHTML = `
-      <button class="ls-speed-option active" data-quality="480p" onclick="setLandscapeQuality('480p')">
-        <span>480P SD</span>
-      </button>
-      <button class="ls-speed-option" data-quality="auto" onclick="setLandscapeQuality('Auto')">
+      <button class="ls-speed-option active" data-quality="auto" onclick="setLandscapeQuality('Auto')">
         <span>Auto</span>
       </button>
     `;
   }
-  updateQualityDisplay(appState.currentQuality || '480p');
+  updateQualityDisplay(appState.currentQuality || 'Auto');
 }
 
 // ============================================================
@@ -13583,51 +13603,51 @@ function renderDownloadQualityTabs(media) {
   const container = document.getElementById('dlQualityTabs');
   if (!container) return;
 
-  const isHdhub = isHdhub4uMedia(media);
-  const isRtally = isRtallyMedia(media);
-  let tabs = [];
-  if (isHdhub || isRtally) {
-    const rawQuals = (window._hdhubQualitiesMediaId === media?.id && Array.isArray(appState.availableQualities) && appState.availableQualities.length > 0)
-      ? appState.availableQualities
-      : ((Array.isArray(media?._episodesInfo) && media._episodesInfo[0]?.qualities?.length > 0)
-        ? media._episodesInfo[0].qualities
-        : (Array.isArray(media?._rtallyInfoCache?.qualities) && media._rtallyInfoCache.qualities.length > 0
-          ? media._rtallyInfoCache.qualities
-          : (Array.isArray(media?._hdhubInfoCache?.qualities) && media._hdhubInfoCache.qualities.length > 0
-            ? media._hdhubInfoCache.qualities
-            : (Array.isArray(media?.qualityDetails) && media.qualityDetails.length > 0
-              ? media.qualityDetails
-              : (Array.isArray(media?.qualities) && media.qualities.length > 0 ? media.qualities : [])))));
+  const rawQuals = [];
 
-    const seen = new Set();
-    for (const q of rawQuals) {
-      const resNum = parseInt(typeof q === 'object' ? (q.resolution || q.quality || q.label) : q, 10);
-      if (!resNum || seen.has(resNum)) continue;
-      seen.add(resNum);
+  // Collect REAL available qualities dynamically across ALL sources (MovieBox, HDHub4u, Rtally, HLS)
+  if (Array.isArray(media?._episodesInfo) && media._episodesInfo.length > 0) {
+    for (const epInfo of media._episodesInfo) {
+      if (epInfo && Array.isArray(epInfo.qualities)) rawQuals.push(...epInfo.qualities);
+    }
+  }
+  if (rawQuals.length === 0 && appState.currentMedia?.id === media?.id && Array.isArray(appState.availableQualities) && appState.availableQualities.length > 0) {
+    rawQuals.push(...appState.availableQualities);
+  }
+  if (rawQuals.length === 0 && Array.isArray(media?._rtallyInfoCache?.qualities) && media._rtallyInfoCache.qualities.length > 0) {
+    rawQuals.push(...media._rtallyInfoCache.qualities);
+  }
+  if (rawQuals.length === 0 && Array.isArray(media?._hdhubInfoCache?.qualities) && media._hdhubInfoCache.qualities.length > 0) {
+    rawQuals.push(...media._hdhubInfoCache.qualities);
+  }
+  if (rawQuals.length === 0 && Array.isArray(media?.qualityDetails) && media.qualityDetails.length > 0) {
+    rawQuals.push(...media.qualityDetails);
+  }
+  if (rawQuals.length === 0 && Array.isArray(media?.qualities) && media.qualities.length > 0) {
+    rawQuals.push(...media.qualities);
+  }
+
+  const seen = new Map();
+  for (const q of rawQuals) {
+    const resNum = parseInt(typeof q === 'object' ? (q.resolution || q.quality || q.label) : q, 10);
+    if (!resNum || resNum < 144) continue;
+    const sizeStr = (typeof q === 'object' && q.sizeText) ? q.sizeText.replace(/^~/, '') : (typeof q === 'object' && q.sizeBytes > 0 ? `${(q.sizeBytes / (1024 * 1024)).toFixed(0)} MB` : '');
+    if (!seen.has(resNum) || (!seen.get(resNum).sub && sizeStr)) {
       const qKey = `${resNum}P`;
-      const sizeStr = (typeof q === 'object' && q.sizeText) ? q.sizeText.replace(/^~/, '') : (resNum >= 1080 ? 'Crisp' : (resNum >= 720 ? 'Standard' : 'Data Saver'));
       const iconHtml = resNum >= 1080
         ? '<i class="fa-solid fa-crown" style="color: #a855f7;"></i>'
         : (resNum >= 720
           ? '<i class="fa-solid fa-film" style="color: #00f2fe;"></i>'
           : '<i class="fa-solid fa-bolt" style="color: #f59e0b;"></i>');
       const tag = resNum >= 2160 ? '4K' : (resNum >= 1080 ? 'FHD' : (resNum >= 720 ? 'HD' : 'SD'));
-      tabs.push({ resNum, qKey, label: `${qKey} ${tag}`, sub: sizeStr, iconHtml });
+      seen.set(resNum, { resNum, qKey, label: `${qKey} ${tag}`, sub: sizeStr || (resNum >= 1080 ? 'Crisp' : (resNum >= 720 ? 'Standard' : 'Data Saver')), iconHtml });
     }
-    tabs.sort((a, b) => a.resNum - b.resNum);
   }
-
-  if (isHdhub && tabs.length === 0) {
-    container.innerHTML = `<span class="dl-q-tab active" style="opacity:0.8;pointer-events:none;"><i class="fa-solid fa-spinner fa-spin"></i> Detecting qualities...</span>`;
-    return;
-  }
+  const tabs = Array.from(seen.values()).sort((a, b) => a.resNum - b.resNum);
 
   if (tabs.length === 0) {
-    tabs = [
-      { resNum: 480, qKey: '480P', label: '480P SD', sub: 'Data Saver', iconHtml: '<i class="fa-solid fa-bolt" style="color: #f59e0b;"></i>' },
-      { resNum: 720, qKey: '720P', label: '720P HD', sub: 'Standard', iconHtml: '<i class="fa-solid fa-film" style="color: #00f2fe;"></i>' },
-      { resNum: 1080, qKey: '1080P', label: '1080P FHD', sub: 'Crisp', iconHtml: '<i class="fa-solid fa-crown" style="color: #a855f7;"></i>' }
-    ];
+    container.innerHTML = `<span class="dl-q-tab active" style="opacity:0.85;pointer-events:none;"><i class="fa-solid fa-spinner fa-spin"></i> Detecting qualities...</span>`;
+    return;
   }
 
   if (!tabs.some(t => t.qKey === currentDownloadQuality)) {
@@ -13699,6 +13719,10 @@ async function fetchExactEpisodesSizes(media, seasonNum) {
     const data = await res.json();
     if (data && data.ok && Array.isArray(data.episodes) && data.episodes.length > 0) {
       media._episodesInfo = data.episodes;
+      renderDownloadQualityTabs(media);
+      if (typeof updateQualityPillsForMedia === 'function' && appState.currentMedia?.id === media.id) {
+        updateQualityPillsForMedia(media);
+      }
       if (typeof window.filterDownloadEpisodesModal === 'function') {
         window.filterDownloadEpisodesModal();
       } else {
@@ -14403,6 +14427,31 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
 
   // High-performance Native Android Download Manager Route (10x faster, zero WebView freeze, direct disk stream)
   if (window.AndroidApp && typeof window.AndroidApp.startNativeDownload === 'function') {
+    // Strictly 1 active download at a time — any extra download joins the unlimited queue!
+    if (!resumeExistingId) {
+      const curList = getStoredDownloadsList();
+      const otherActive = curList.some(d => d && d.id !== downloadId && d.status === 'downloading' && !d.paused && (Date.now() - (d._lastActivity || 0) < 900000));
+      if (otherActive) {
+        fobsDownloadQueue.enqueue({
+          id: downloadId,
+          mediaId,
+          url,
+          title,
+          poster: poster || '',
+          quality: quality || '480P',
+          totalBytes: Number(options.estimatedBytes || 0),
+          season: options.season || 0,
+          episode: options.episode || 0,
+          isSeries: !!options.isSeries,
+          options,
+          status: 'queued',
+          statusText: 'Queued — Waiting...',
+          date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+        });
+        showToast(`📋 Queue-এ যোগ হয়েছে (আগেরটি শেষ হলে অটো শুরু হবে): "${title}"`);
+        return;
+      }
+    }
     const cleanSafeTitle = (title || 'video').replace(/[^a-zA-Z0-9_\-\u0980-\u09FF]/g, '_');
     const qNum = options.resolution || parseInt(quality, 10) || 480;
     let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
@@ -14500,7 +14549,7 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
       currentItem.failed = false;
     }
     currentItem._lastActivity = Date.now();
-    localStorage.setItem('fobs_downloads', JSON.stringify(downloads.slice(0, 300)));
+    localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
     renderDownloadsList();
 
     if (!resumeExistingId) {
@@ -14602,7 +14651,7 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
     currentItem.paused = false;
     if (options && Object.keys(options).length > 0) currentItem.options = options;
   }
-  localStorage.setItem('fobs_downloads', JSON.stringify(downloads.slice(0, 300)));
+  localStorage.setItem('fobs_downloads', JSON.stringify(downloads));
   renderDownloadsList();
 
   if (!resumeExistingId) {

@@ -6107,7 +6107,7 @@
             currentItem.failed = false;
           }
           currentItem._lastActivity = Date.now();
-          try { localStorage.setItem('fobs_downloads', JSON.stringify(downloads.slice(0, 300))); } catch (_) {}
+          try { localStorage.setItem('fobs_downloads', JSON.stringify(downloads)); } catch (_) {}
           if (typeof window.renderDownloadsList === 'function') window.renderDownloadsList();
           if (typeof window.showToast === 'function') {
             window.showToast(resumeExistingId ? `▶️ ডাউনলোড আবার শুরু হয়েছে: "${title}"` : `📥 অফলাইন ডাউনলোড শুরু হয়েছে: "${title}" (${quality})`);
@@ -9146,22 +9146,16 @@
       setTimeout(skipIntroImmediately, 450);
 
       const targetTab = resumeState.tab && resumeState.tab !== 'home' ? resumeState.tab : null;
-      const targetScroll = Number(resumeState.scrollY) || 0;
       const restorePos = () => {
         try {
           if (targetTab && typeof window.switchMainTab === 'function') {
             window.switchMainTab(targetTab);
           }
-          // Only restore scroll when online; offline cold launch should start cleanly at top!
-          if (navigator.onLine && targetScroll > 30) {
-            window.scrollTo(0, targetScroll);
-          } else if (!navigator.onLine) {
-            window.scrollTo(0, 0);
-          }
+          // Always open cleanly at TOP of page (never jump to bottom of homepage!)
+          window.scrollTo(0, 0);
         } catch (_) {}
       };
-      setTimeout(restorePos, 350);
-      setTimeout(restorePos, 1100);
+      setTimeout(restorePos, 200);
     }
   }
 
