@@ -4771,12 +4771,20 @@
     window._fobsMultiAudioPairingPatch = true;
     const getVariant = (item) => {
       if (!item) return 'original';
-      if (item.audioVariant) return item.audioVariant;
       const t = (item.title || '').toLowerCase();
-      const d = (item.dubLanguage || item.selectedAudio || '').toLowerCase();
-      if (item.isBangla === true || /bangla|bengali/i.test(t) || /bangla|bengali/i.test(d)) return 'bangla';
-      if (item.isUrdu === true || /\burdu\b/i.test(t) || /\burdu\b/i.test(d)) return 'urdu';
-      if (item.isHindi === true || /\bhindi\b/i.test(t) || /\bhindi\b/i.test(d)) return 'hindi';
+      const d = (item.dubLanguage || '').toLowerCase();
+      if (/\[[^\]]*(?:original|orig\s*audio)[^\]]*\]|\([^)]*(?:original|orig\s*audio)[^)]*\)/i.test(t)) return 'original';
+      if (/\[[^\]]*(?:bangla|bengali)[^\]]*\]|\([^)]*(?:bangla|bengali)[^)]*\)/i.test(t)) return 'bangla';
+      if (/\[[^\]]*\burdu\b[^\]]*\]|\([^)]*\burdu\b[^)]*\)/i.test(t)) return 'urdu';
+      if (/\[[^\]]*\bhindi\b[^\]]*\]|\([^)]*\bhindi\b[^)]*\)|\bhindi\s*dub/i.test(t)) return 'hindi';
+      if (/bangla|bengali/i.test(d)) return 'bangla';
+      if (/\burdu\b/i.test(d)) return 'urdu';
+      if (/\bhindi\b/i.test(d)) return 'hindi';
+      if (/original/i.test(d)) return 'original';
+      if (item.audioVariant) return item.audioVariant;
+      if (item.isBangla === true) return 'bangla';
+      if (item.isUrdu === true) return 'urdu';
+      if (item.isHindi === true) return 'hindi';
       return 'original';
     };
     const cleanTitle = (raw) => String(raw || '')

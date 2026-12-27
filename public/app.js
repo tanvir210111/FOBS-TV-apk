@@ -17258,12 +17258,21 @@ window.closeDownloadsView = closeDownloadsView;
 // Helper: Find paired language media item in catalog (Supports BOTH Movies and Series!)
 function getMediaAudioVariant(item) {
   if (!item) return 'original';
-  if (item.audioVariant) return item.audioVariant;
   const t = (item.title || '').toLowerCase();
-  const d = (item.dubLanguage || item.selectedAudio || '').toLowerCase();
-  if (item.isBangla === true || /bangla|bengali/i.test(t) || /bangla|bengali/i.test(d)) return 'bangla';
-  if (item.isUrdu === true || /\burdu\b/i.test(t) || /\burdu\b/i.test(d)) return 'urdu';
-  if (item.isHindi === true || /\bhindi\b/i.test(t) || /\bhindi\b/i.test(d)) return 'hindi';
+  const d = (item.dubLanguage || '').toLowerCase();
+  // Explicit title tags ALWAYS take priority over stale/poisoned audioVariant or isHindi flags!
+  if (/\[[^\]]*(?:original|orig\s*audio)[^\]]*\]|\([^)]*(?:original|orig\s*audio)[^)]*\)/i.test(t)) return 'original';
+  if (/\[[^\]]*(?:bangla|bengali)[^\]]*\]|\([^)]*(?:bangla|bengali)[^)]*\)/i.test(t)) return 'bangla';
+  if (/\[[^\]]*\burdu\b[^\]]*\]|\([^)]*\burdu\b[^)]*\)/i.test(t)) return 'urdu';
+  if (/\[[^\]]*\bhindi\b[^\]]*\]|\([^)]*\bhindi\b[^)]*\)|\bhindi\s*dub/i.test(t)) return 'hindi';
+  if (/bangla|bengali/i.test(d)) return 'bangla';
+  if (/\burdu\b/i.test(d)) return 'urdu';
+  if (/\bhindi\b/i.test(d)) return 'hindi';
+  if (/original/i.test(d)) return 'original';
+  if (item.audioVariant) return item.audioVariant;
+  if (item.isBangla === true) return 'bangla';
+  if (item.isUrdu === true) return 'urdu';
+  if (item.isHindi === true) return 'hindi';
   return 'original';
 }
 
@@ -17274,7 +17283,8 @@ function cleanMediaTitleForPairing(rawTitle) {
     .replace(/\b(season\s*\d+|s\d+(?:\s*-\s*s?\d+)?|v\d+)\b/gi, ' ')
     .replace(/[:\-–—.,'"`!?()\[\]]+/g, ' ')
     .replace(/\s+/g, ' ')
-    .trim().toLowerCase();
+    .trim().toLowerCase()
+    .replace(/^the\s+/i, '');
 }
 
 function findPairedMedia(media, targetLang) {
@@ -17346,17 +17356,22 @@ function renderAudioTrackOptions(media) {
   if (curVariant !== 'urdu' && findPairedMedia(media, 'Urdu dub')) dynamicTracks.push('Urdu dub');
   if (curVariant !== 'original' && findPairedMedia(media, 'Original audio')) dynamicTracks.push('Original audio');
 
-  // 2. Check if this media or episode has separate servers with different audios
-  const hasMultiAudioServers = Array.isArray(media.servers) && media.servers.some(s => {
+  // 2. Check if this media or episode has separate servers with DIFFERENT audio AND DIFFERENT underlying URLs/subjectIds
+  const ownSidMatch = String(media.subjectId || media.id || '').match(/(\d{15,21})/);
+  const ownSid = ownSidMatch ? ownSidMatch[1] : '';
+  const isDistinctAudioServer = (s) => {
+    if (!s || !s.url) return false;
     const a = (s.audio || s.name || '').toLowerCase();
-    return curVariant !== 'original' ? /orig|korean|english|japanese/i.test(a) : /hindi|bangla/i.test(a);
-  });
+    const wantsOther = curVariant !== 'original' ? /orig|korean|english|japanese/i.test(a) : /hindi|bangla/i.test(a);
+    if (!wantsOther) return false;
+    const sIdM = String(s.url).match(/[?&]id=(\d{15,21})/);
+    if (ownSid && sIdM && sIdM[1] === ownSid) return false;
+    return true;
+  };
+  const hasMultiAudioServers = Array.isArray(media.servers) && media.servers.some(isDistinctAudioServer);
 
   const curEp = appState.currentEpisode;
-  const hasEpMultiServers = curEp && Array.isArray(curEp.servers) && curEp.servers.some(s => {
-    const a = (s.audio || s.name || '').toLowerCase();
-    return curVariant !== 'original' ? /orig|korean|english|japanese/i.test(a) : /hindi|bangla/i.test(a);
-  });
+  const hasEpMultiServers = curEp && Array.isArray(curEp.servers) && curEp.servers.some(isDistinctAudioServer);
 
   // 0. Priority: Live HLS Multi-Audio Tracks / HDHub4u Audio Tracks
   const hlsOpts = (Array.isArray(appState.hlsAudioOptions) && appState.hlsAudioOptions.length > 0)
@@ -17538,18 +17553,25 @@ function switchAudioTrack(lang) {
   const pairedItem = findPairedMedia(media, lang);
   if (pairedItem) {
     console.log(`[Audio Track Switch] Found paired item for "${lang}":`, pairedItem.title, pairedItem.id);
-    appState.currentMedia = pairedItem;
-    appState.hlsAudioOptions = [];
-    appState.activeServerIndex = 0;
-
     if (isSeries) {
       const curEpNum = appState.currentEpisode?.episodeNumber || appState.currentEpisode?.number || (appState.currentEpisodeIndex !== undefined ? appState.currentEpisodeIndex + 1 : 1);
-      const curSeNum = appState.currentSeason || 1;
-
       const newSeasonEps = getActiveSeasonEpisodes(pairedItem);
-      const matchedEp = newSeasonEps.find(e => (e.episode ?? e.episodeNumber ?? e.number) === curEpNum) || newSeasonEps[Math.max(0, curEpNum - 1)] || newSeasonEps[0];
-      const matchedIdx = newSeasonEps.indexOf(matchedEp) >= 0 ? newSeasonEps.indexOf(matchedEp) : Math.max(0, curEpNum - 1);
+      const matchedEp = newSeasonEps.find(e => (e.episode ?? e.episodeNumber ?? e.number) === curEpNum);
+      if (!matchedEp) {
+        // Restore dropdown back to current media's real audio track (don't falsely jump to Ep 1!)
+        const realVar = getMediaAudioVariant(media);
+        const realLbl = realVar === 'bangla' ? 'Bangla dub' : (realVar === 'urdu' ? 'Urdu dub' : (realVar === 'hindi' ? 'Hindi dub' : 'Original audio'));
+        appState.currentAudioTrack = realLbl;
+        if (dubText) dubText.innerText = realLbl;
+        renderAudioTrackOptions(media);
+        showToast(`ℹ️ Episode ${curEpNum} "${lang}" ভার্সনে নেই (মোট ${newSeasonEps.length} এপিসোড আছে)`);
+        return;
+      }
+      const matchedIdx = newSeasonEps.indexOf(matchedEp);
 
+      appState.currentMedia = pairedItem;
+      appState.hlsAudioOptions = [];
+      appState.activeServerIndex = 0;
       appState.currentEpisode = matchedEp;
       appState.currentEpisodeIndex = matchedIdx;
       appState.currentEpisodeNumber = curEpNum;
@@ -17564,6 +17586,9 @@ function switchAudioTrack(lang) {
       const nextStream = getActiveEpisodeStream(matchedEp, lang);
       playStreamUrl(nextStream, null, curTime);
     } else {
+      appState.currentMedia = pairedItem;
+      appState.hlsAudioOptions = [];
+      appState.activeServerIndex = 0;
       // Movie — preserve user's selected quality AND respect exact source (MovieBox vs RTally vs HDHub vs Direct!)
       renderServerPills(pairedItem);
       renderAudioTrackOptions(pairedItem);
@@ -17602,8 +17627,10 @@ function switchAudioTrack(lang) {
     return;
   }
 
-  // 2. If no paired item, check if this media has servers with different audios
+  // 2. If no paired item, check if this media has a DISTINCT server (different subjectId/URL) with the target audio
   const activeObj = isSeries ? appState.currentEpisode : media;
+  const curOwnSidM = String(media.subjectId || media.id || '').match(/(\d{15,21})/);
+  const curOwnSid = curOwnSidM ? curOwnSidM[1] : '';
   if (activeObj && Array.isArray(activeObj.servers)) {
     const targetLower = String(lang || '').toLowerCase();
     const wantKey = /hindi/.test(targetLower) ? /hindi/i
@@ -17612,7 +17639,13 @@ function switchAudioTrack(lang) {
       : (/tamil/.test(targetLower) ? /tamil/i
       : (/telugu/.test(targetLower) ? /telugu/i
       : /orig|korean|english|japanese/i))));
-    const matchedServer = activeObj.servers.find(s => wantKey.test(`${s.audio || ''} ${s.name || ''}`));
+    const matchedServer = activeObj.servers.find(s => {
+      if (!s || !s.url) return false;
+      if (!wantKey.test(`${s.audio || ''} ${s.name || ''}`)) return false;
+      const sm = String(s.url).match(/[?&]id=(\d{15,21})/);
+      if (curOwnSid && sm && sm[1] === curOwnSid) return false;
+      return true;
+    });
     if (matchedServer && matchedServer.url) {
       console.log(`[Audio Track Switch] Found server for "${lang}":`, matchedServer.name, matchedServer.url);
       playStreamUrl(matchedServer.url, null, curTime);
@@ -17621,8 +17654,13 @@ function switchAudioTrack(lang) {
     }
   }
 
-  // 3. Fallback: single audio available only
-  showToast(`ℹ️ এই ভিডিওটিতে শুধুমাত্র ${appState.currentAudioTrack} উপলব্ধ রয়েছে`);
+  // 3. Fallback: restore real current audio track label (never falsely show switched label!)
+  const realVar = getMediaAudioVariant(media);
+  const realLbl = realVar === 'bangla' ? 'Bangla dub' : (realVar === 'urdu' ? 'Urdu dub' : (realVar === 'hindi' ? 'Hindi dub' : 'Original audio'));
+  appState.currentAudioTrack = realLbl;
+  if (dubText) dubText.innerText = realLbl;
+  renderAudioTrackOptions(media);
+  showToast(`ℹ️ এই ভিডিওটিতে শুধুমাত্র ${realLbl} উপলব্ধ রয়েছে`);
 }
 
 // Language / Dubbing Bottom Sheet Modal (Screenshot 2 & 5)
