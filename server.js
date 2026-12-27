@@ -8411,7 +8411,7 @@ app.get('/api/admin/content', adminService.authenticate, (req, res) => {
   const isFull = req.query.full === '1';
   if (!isFull) {
     const curMtime = typeof adminService.getContentFileMtimeMs === 'function' ? adminService.getContentFileMtimeMs() : 0;
-    if (_adminContentCache.payload && _adminContentCache.mtime === curMtime && (Date.now() - _adminContentCache.ts < 30000)) {
+    if (_adminContentCache.payload && _adminContentCache.mtime === curMtime && (Date.now() - _adminContentCache.ts < 120000)) {
       const acceptEnc = req.headers['accept-encoding'] || '';
       if (_adminContentCache.gzipBuffer && acceptEnc.includes('gzip')) {
         res.setHeader('Content-Encoding', 'gzip');

@@ -621,7 +621,11 @@ function tryRecoverEmailFromGoogleId(googleId, name) {
   return null;
 }
 
+let _userStatsCache = null;
 async function getUserStats() {
+  if (_userStatsCache && (Date.now() - _userStatsCache.ts < 15000)) {
+    return _userStatsCache.data;
+  }
   // Merge cross-worker Redis presence so all 8 PM2 workers see 100% of online users & live currentMedia
   if (isRedisConnected && redis) {
     try {
@@ -696,79 +700,30 @@ async function getUserStats() {
     } catch (e) {}
   }
 
-  // Self-Healing: Search for missing user emails across DB collections & local records
+  // Fast in-memory email healing (no per-user N+1 MongoDB queries!)
+  let healedAny = false;
   for (const u of rawRegisteredUsers) {
     let email = (u.email || u.userEmail || u.mail || '').trim().toLowerCase();
-    if (!email || !email.includes('@') || email === 'google user') {
-      // 1. Try finding in MongoDB User by exact name match
-      if (isMongoConnected && User && u.name && u.name !== 'Registered Member' && u.name !== 'User') {
-        try {
-          const matched = await User.findOne({
-            name: new RegExp('^' + u.name.trim() + '$', 'i'),
-            email: { $regex: /@/ }
-          }).lean();
-          if (matched && matched.email && matched.email.includes('@')) {
-            email = matched.email.trim().toLowerCase();
-            u.email = email;
-          }
-        } catch(e) {}
-      }
-
-      // 2. Try finding in Feedback collection
-      if ((!email || !email.includes('@')) && isMongoConnected && Feedback) {
-        try {
-          const fb = await Feedback.findOne({
-            $or: [
-              { googleId: u.googleId },
-              { name: new RegExp('^' + (u.name || '').trim() + '$', 'i') }
-            ],
-            email: { $regex: /@/ }
-          }).lean();
-          if (fb && fb.email && fb.email.includes('@')) {
-            email = fb.email.trim().toLowerCase();
-            u.email = email;
-          }
-        } catch(e) {}
-      }
-
-      // 3. Try finding in Report collection
-      if ((!email || !email.includes('@')) && isMongoConnected && Report) {
-        try {
-          const rep = await Report.findOne({
-            $or: [
-              { userId: u.googleId },
-              { userName: new RegExp('^' + (u.name || '').trim() + '$', 'i') }
-            ],
-            userEmail: { $regex: /@/ }
-          }).lean();
-          if (rep && rep.userEmail && rep.userEmail.includes('@')) {
-            email = rep.userEmail.trim().toLowerCase();
-            u.email = email;
-          }
-        } catch(e) {}
-      }
-
-      // 4. Try recovering email by matching MD5 hash of googleId with name permutations
-      if ((!email || !email.includes('@')) && u.googleId && u.name) {
-        try {
-          const recovered = tryRecoverEmailFromGoogleId(u.googleId, u.name);
-          if (recovered) {
-            email = recovered;
-            u.email = recovered;
-          }
-        } catch(e) {}
-      }
+    if ((!email || !email.includes('@') || email === 'google user') && u.googleId && u.name) {
+      try {
+        const recovered = tryRecoverEmailFromGoogleId(u.googleId, u.name);
+        if (recovered) {
+          email = recovered;
+          u.email = recovered;
+        }
+      } catch (e) {}
     }
-
-    // Persist healed email back to usersMap & Mongo
     if (email && email.includes('@') && email !== 'google user' && u.googleId) {
       u.email = email;
       const targetGid = u.googleId;
-      if (usersMap[targetGid]) {
+      if (usersMap[targetGid] && usersMap[targetGid].email !== email) {
         usersMap[targetGid].email = email;
-        try { saveLocalUsersMap(usersMap); } catch(e) {}
+        healedAny = true;
       }
     }
+  }
+  if (healedAny) {
+    try { saveLocalUsersMap(usersMap); } catch (e) {}
   }
 
   const rawDevices = Object.values(devicesMap);
@@ -955,7 +910,7 @@ async function getUserStats() {
   const compliantDevices = totalDevices;
   const outdatedDevices = 0;
 
-  return {
+  const result = {
     totalUsers,
     totalRegistered,
     totalDevices,
@@ -964,6 +919,8 @@ async function getUserStats() {
     devices: guestAudience,
     users: combinedList
   };
+  _userStatsCache = { ts: Date.now(), data: result };
+  return result;
 }
 
 let isMongoConnected = false;

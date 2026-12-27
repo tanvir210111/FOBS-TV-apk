@@ -401,30 +401,48 @@ function switchAdminTab(tabName) {
 // DASHBOARD OVERVIEW & STATS
 // ============================================================
 
+function applySidebarAndStatsBadges(stats) {
+  if (!stats || typeof stats !== 'object') return;
+  const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.innerText = val; };
+  setTxt('stat-movies', stats.totalMovies || 0);
+  setTxt('stat-series', stats.totalSeries || 0);
+  setTxt('stat-users', stats.totalUsers || 0);
+  setTxt('stat-views', (stats.totalViews || 0).toLocaleString());
+  setTxt('badge-movies-count', stats.totalMovies || 0);
+  setTxt('badge-series-count', stats.totalSeries || 0);
+  setTxt('badge-channels-count', stats.totalChannels || 0);
+  setTxt('badge-requests-count', stats.pendingRequests || 0);
+  setTxt('badge-users-count', stats.totalUsers || 0);
+  setTxt('stat-reports', stats.pendingReports || 0);
+  setTxt('badge-reports-count', stats.pendingReports || 0);
+}
+
 async function loadDashboardData() {
+  try {
+    const cachedRaw = localStorage.getItem('fobs_admin_stats_cache');
+    if (cachedRaw) {
+      const cached = JSON.parse(cachedRaw);
+      if (cached) applySidebarAndStatsBadges(cached);
+    }
+  } catch (_) {}
+
   try {
     const res = await authFetch(`${API_BASE}/api/admin/stats`);
     const data = await res.json();
     if (data.success && data.stats) {
       state.stats = data.stats;
-      document.getElementById('stat-movies').innerText = data.stats.totalMovies || 0;
-      document.getElementById('stat-series').innerText = data.stats.totalSeries || 0;
-      document.getElementById('stat-users').innerText = data.stats.totalUsers || 0;
-      document.getElementById('stat-views').innerText = (data.stats.totalViews || 0).toLocaleString();
-
-      document.getElementById('badge-movies-count').innerText = data.stats.totalMovies || 0;
-      document.getElementById('badge-series-count').innerText = data.stats.totalSeries || 0;
+      try { localStorage.setItem('fobs_admin_stats_cache', JSON.stringify(data.stats)); } catch (_) {}
+      applySidebarAndStatsBadges(data.stats);
       if (typeof loadSpecialSections === 'function') loadSpecialSections().catch(() => {});
-      document.getElementById('badge-channels-count').innerText = data.stats.totalChannels || 0;
-      document.getElementById('badge-requests-count').innerText = data.stats.pendingRequests || 0;
-      document.getElementById('badge-users-count').innerText = data.stats.totalUsers || 0;
-      if (document.getElementById('stat-reports')) document.getElementById('stat-reports').innerText = data.stats.pendingReports || 0;
-      if (document.getElementById('badge-reports-count')) document.getElementById('badge-reports-count').innerText = data.stats.pendingReports || 0;
 
-      document.getElementById('ram-usage').innerText = `${data.stats.memoryMb || 0} MB`;
-      const uptimeHours = Math.floor((data.stats.uptimeSeconds || 0) / 3600);
-      const uptimeMins = Math.floor(((data.stats.uptimeSeconds || 0) % 3600) / 60);
-      document.getElementById('status-uptime').innerText = `Uptime: ${uptimeHours}h ${uptimeMins}m`;
+      const ramEl = document.getElementById('ram-usage');
+      if (ramEl) ramEl.innerText = `${data.stats.memoryMb || 0} MB`;
+      const uptimeEl = document.getElementById('status-uptime');
+      if (uptimeEl) {
+        const uptimeHours = Math.floor((data.stats.uptimeSeconds || 0) / 3600);
+        const uptimeMins = Math.floor(((data.stats.uptimeSeconds || 0) % 3600) / 60);
+        uptimeEl.innerText = `Uptime: ${uptimeHours}h ${uptimeMins}m`;
+      }
     }
 
     loadOverviewPopupPreview();
@@ -555,6 +573,8 @@ async function loadMovies() {
     const res = await authFetch(`${API_BASE}/api/admin/content`);
     const data = await res.json();
     state.movies = data.movies || (data.data && data.data.movies) || [];
+    const mb = document.getElementById('badge-movies-count');
+    if (mb) mb.innerText = state.movies.length;
     updateCategoryDatalists();
     renderMoviesTable(state.movies);
   } catch (err) {
