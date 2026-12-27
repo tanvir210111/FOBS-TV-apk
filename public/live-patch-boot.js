@@ -1,6 +1,6 @@
 // FOBS TV Live OTA Bootstrapper v3.0.0 (<2KB: immune to 3.2s APK timeout)
 (function () {
-  var VER = '4.0.5';
+  var VER = '4.0.6';
   var APP_VER = '3.3.5';
   window.FOBS_LIVE_PATCH_VERSION = VER;
   var BASE = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL) ? API_BASE_URL : 'https://fobstv.mediascopeit.tech';
@@ -12,13 +12,21 @@
     var prevFetch = window.fetch.bind(window);
     window.fetch = function (input, init) {
       var u = typeof input === 'string' ? input : (input && input.url) || '';
-      if ((u.indexOf('/api/content') !== -1 || u.indexOf('/api/series/') !== -1) && (!init || !init.method || init.method.toUpperCase() === 'GET')) {
+      if ((u.indexOf('/api/content') !== -1 || u.indexOf('/api/series/') !== -1 || u.indexOf('/api/auth/') !== -1) && (!init || !init.method || init.method.toUpperCase() === 'GET' || u.indexOf('/api/auth/') !== -1)) {
         return new Promise(function (resolve, reject) {
           try {
             var xhr = new XMLHttpRequest();
-            xhr.open('GET', u, true);
+            xhr.open((init && init.method) ? init.method.toUpperCase() : 'GET', u, true);
             xhr.timeout = 60000;
-            xhr.setRequestHeader('Accept', 'application/json');
+            if (init && init.headers) {
+              try {
+                var h = init.headers;
+                if (typeof h.forEach === 'function') h.forEach(function (v, k) { xhr.setRequestHeader(k, v); });
+                else Object.keys(h).forEach(function (k) { xhr.setRequestHeader(k, h[k]); });
+              } catch (_) {}
+            } else {
+              xhr.setRequestHeader('Accept', 'application/json');
+            }
             xhr.onload = function () {
               if (xhr.status >= 200 && xhr.status < 300) {
                 resolve(new Response(xhr.responseText, { status: xhr.status, statusText: 'OK', headers: { 'Content-Type': 'application/json; charset=utf-8' } }));
@@ -30,7 +38,7 @@
               if (init.signal.aborted) { xhr.abort(); return reject(new DOMException('Aborted', 'AbortError')); }
               init.signal.addEventListener('abort', function () { try { xhr.abort(); } catch (_) {} }, { once: true });
             }
-            xhr.send();
+            xhr.send(init && init.body ? init.body : null);
           } catch (e) { prevFetch(input, init).then(resolve, reject); }
         });
       }

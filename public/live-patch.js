@@ -1,9 +1,9 @@
-// FOBS TV Live OTA Patch v4.0.5 - Fix Video Auto-Play Pause on Open + Dynamic Audio + Video-Click Sign-In
+// FOBS TV Live OTA Patch v4.0.6 - Save Pending Video on Sign-In + Auto-Play After Login
 // All previous OTA fixes (through v3.9.46) are compiled inside public/app-core-patch.js.
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '4.0.5';
-  if (window._fobsForceReloginVer === '4.0.5') return;
-  window._fobsForceReloginVer = '4.0.5';
+  window.FOBS_LIVE_PATCH_VERSION = '4.0.6';
+  if (window._fobsForceReloginVer === '4.0.6') return;
+  window._fobsForceReloginVer = '4.0.6';
 
   const SESSION_KEYS = ['fobs_user', 'user', 'fobs_token', 'token', 'fobs_auth_token', 'authToken', 'fobs_tv_user'];
 
@@ -55,7 +55,18 @@
     } catch (_) {}
   }
 
-  function promptSignInForVideo() {
+  function promptSignInForVideo(fnName, args) {
+    try {
+      if (window.appState) {
+        if (fnName === 'openPlayerById' && args && args[1]) {
+          window.appState.pendingOpenMedia = { type: args[0] || 'movie', id: args[1] };
+        } else if (fnName === 'openPlayer' && args && args[0] && typeof args[0] === 'object') {
+          window.appState.pendingOpenMedia = { media: args[0], episodeIndex: args[1] || 0 };
+        } else if (fnName === 'playStreamUrl' && args && args[0]) {
+          window.appState.pendingPlay = { url: args[0], audioIndex: args[1], seekTime: args[2] };
+        }
+      }
+    } catch (_) {}
     clearUserSession();
     cleanLoginModalCopy();
     if (typeof window.openSimpleLoginModal === 'function') {
@@ -177,11 +188,11 @@
     }
 
     ['openPlayer', 'openPlayerById', 'playStreamUrl'].forEach((fn) => {
-      if (typeof window[fn] === 'function' && !window[fn]._fobsAuthGuard404) {
+      if (typeof window[fn] === 'function' && !window[fn]._fobsAuthGuard406) {
         const origFn = window[fn];
         window[fn] = function (firstArg) {
           if (!hasValidUserWithPhoto()) {
-            promptSignInForVideo();
+            promptSignInForVideo(fn, arguments);
             return;
           }
           if (fn === 'openPlayer' && firstArg && typeof firstArg === 'object') {
@@ -189,7 +200,7 @@
           }
           return origFn.apply(this, arguments);
         };
-        window[fn]._fobsAuthGuard404 = true;
+        window[fn]._fobsAuthGuard406 = true;
       }
     });
   }
