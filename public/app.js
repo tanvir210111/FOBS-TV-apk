@@ -6090,6 +6090,7 @@ function openPlayer(media, episodeIndex = null, resumeSeekTime = null) {
   appState.currentMedia = media;
   window.currentMedia = media;
   window.appState = appState;
+  try { if (typeof setupVideoListeners === 'function') setupVideoListeners(); } catch (_) {}
   document.body.classList.remove('is-offline-playback');
   window._currentOfflineSeriesEpisodes = [];
   appState.streamSeekOffset = 0;
@@ -12214,6 +12215,36 @@ function initVideoSurfaceAntiBlackout() {
         video.requestVideoFrameCallback(onVideoFrame);
       }
     };
+    video.addEventListener('play', () => {
+      try { video.requestVideoFrameCallback(onVideoFrame); } catch (_) {}
+    });
+  }
+}
+
+// =============================================================
+// MASTER VIDEO PLAYER LISTENERS, GESTURES & PROGRESS SCRUBBING
+// (Restored header — previously accidentally spliced out!)
+// =============================================================
+function setupVideoListeners() {
+  if (window._fobsVideoListenersAttached) return;
+  const videoPlayer = document.getElementById('mainVideoPlayer');
+  const loader = document.getElementById('videoLoader');
+  if (!videoPlayer) return;
+  window._fobsVideoListenersAttached = true;
+
+  try { initVideoSurfaceAntiBlackout(); } catch (e) { console.warn('antiBlackout err:', e); }
+  try { setupLandscapeProgressScrubbing(); } catch (e) { console.warn('scrubbing err:', e); }
+  try { setupPlayerGestures(); } catch (e) { console.warn('gestures err:', e); }
+
+  const backBtn = document.getElementById('playerBackBtn');
+  if (backBtn) {
+    const onBack = (e) => {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      handlePlayerBackClick();
+    };
     backBtn.addEventListener('click', onBack);
     backBtn.addEventListener('touchend', onBack, { passive: false });
   }
@@ -12324,6 +12355,7 @@ function initVideoSurfaceAntiBlackout() {
 
   videoPlayer.addEventListener('pause', () => {
     setScreenWakeState(false);
+    syncPlayPauseIcons();
     if (typeof stopWatchTimeTracker === 'function') {
       stopWatchTimeTracker();
     }
@@ -12331,6 +12363,7 @@ function initVideoSurfaceAntiBlackout() {
 
   videoPlayer.addEventListener('ended', () => {
     setScreenWakeState(false);
+    syncPlayPauseIcons();
     if (typeof stopWatchTimeTracker === 'function') {
       stopWatchTimeTracker();
     }
@@ -12340,6 +12373,13 @@ function initVideoSurfaceAntiBlackout() {
     if (typeof stopLiveHeartbeat === 'function') {
       stopLiveHeartbeat();
     }
+    try {
+      const s = JSON.parse(localStorage.getItem('fobs_player_settings') || '{}');
+      if (s.autoNextEp !== false && typeof playNextEpisode === 'function') {
+        const isSer = appState.currentMedia && (appState.currentMedia.type === 'series' || appState.currentMedia.isSeries);
+        if (isSer) playNextEpisode();
+      }
+    } catch (_) {}
   });
 
   let stallRecoveryTimer = null;
@@ -15332,6 +15372,7 @@ async function playDownloadedMedia(id) {
       }
 
       // 1. Set currentMedia state BEFORE attaching src so all error handlers know it is offline
+      try { if (typeof setupVideoListeners === 'function') setupVideoListeners(); } catch (_) {}
       appState.currentMedia = {
         id: offlineItem.mediaId || offlineItem.id,
         offlineDownloadId: offlineItem.id || id,
