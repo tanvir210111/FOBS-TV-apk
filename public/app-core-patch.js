@@ -4786,16 +4786,19 @@
       .replace(/\s+/g, ' ')
       .trim().toLowerCase();
 
-    window.findPairedMedia = function (media, targetLang) {
-      if (!media || !media.title) return null;
-      const tl = String(targetLang || '').toLowerCase();
-      const targetVariant = /bangla|bengali/i.test(tl) ? 'bangla' : (/urdu/i.test(tl) ? 'urdu' : (/hindi/i.test(tl) ? 'hindi' : 'original'));
-      const curClean = cleanTitle(media.title);
-      const st = window.appState || {};
-      const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-'));
-      const list = isSeries ? (st.content?.series || []) : (st.content?.movies || []);
-      return list.find(item => item && item.id !== media.id && cleanTitle(item.title) === curClean && getVariant(item) === targetVariant) || null;
-    };
+    // Defer pairing directly to the upgraded window.findPairedMedia in app.js (supports V4/year/tags/IMDb pairing)
+    if (typeof window.findPairedMedia !== 'function') {
+      window.findPairedMedia = function (media, targetLang) {
+        if (!media || !media.title) return null;
+        const tl = String(targetLang || '').toLowerCase();
+        const targetVariant = /bangla|bengali/i.test(tl) ? 'bangla' : (/urdu/i.test(tl) ? 'urdu' : (/hindi/i.test(tl) ? 'hindi' : 'original'));
+        const curClean = cleanTitle(media.title);
+        const st = window.appState || {};
+        const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-'));
+        const list = isSeries ? (st.content?.series || []) : (st.content?.movies || []);
+        return list.find(item => item && item.id !== media.id && cleanTitle(item.title) === curClean && getVariant(item) === targetVariant) || null;
+      };
+    }
 
     const origRenderAudio = window.renderAudioTrackOptions;
     if (typeof origRenderAudio === 'function') {

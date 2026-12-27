@@ -12076,7 +12076,6 @@ function handleSinglePlayerTap() {
     resetLandscapeControlsTimer();
   } else {
     if (topHeader) topHeader.classList.add('controls-hidden');
-    if (ptBottom) ptBottom.classList.add('controls-hidden');
     if (lsControlsTimer) {
       clearTimeout(lsControlsTimer);
       lsControlsTimer = null;
@@ -17270,9 +17269,10 @@ function getMediaAudioVariant(item) {
 
 function cleanMediaTitleForPairing(rawTitle) {
   return String(rawTitle || '')
-    .replace(/\[.*?(?:hindi|bangla|bengali|urdu|orig|korean|english|dub|dual|cam).*?\]/gi, '')
-    .replace(/\(.*?(?:hindi|bangla|bengali|urdu|orig|korean|english|dub|dual|cam).*?\)/gi, '')
-    .replace(/\bS\d+(?:-S?\d+)?\b/gi, '')
+    .replace(/\[[^\]]*(?:hindi|bangla|bengali|urdu|orig|original|korean|english|tamil|telugu|japanese|chinese|dub|dubbed|dual|cam|hdtc|hdcam|hdrip|web-dl|webdl|bluray|brrip|4k|uhd|fhd|hd|sd|\d{3,4}p|v\d+|\bhi\b|\ben\b|\bbn\b)[^\]]*\]/gi, ' ')
+    .replace(/\([^)]*(?:hindi|bangla|bengali|urdu|orig|original|korean|english|tamil|telugu|japanese|chinese|dub|dubbed|dual|cam|hdtc|hdcam|hdrip|web-dl|webdl|bluray|brrip|4k|uhd|fhd|hd|sd|\d{3,4}p|\bv\d+\b|\b(19|20)\d{2}\b)[^)]*\)/gi, ' ')
+    .replace(/\b(season\s*\d+|s\d+(?:\s*-\s*s?\d+)?|v\d+)\b/gi, ' ')
+    .replace(/[:\-–—.,'"`!?()\[\]]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim().toLowerCase();
 }
@@ -17282,17 +17282,37 @@ function findPairedMedia(media, targetLang) {
   const tl = String(targetLang || '').toLowerCase();
   const targetVariant = /bangla|bengali/i.test(tl) ? 'bangla' : (/urdu/i.test(tl) ? 'urdu' : (/hindi/i.test(tl) ? 'hindi' : 'original'));
   const cleanCurTitle = cleanMediaTitleForPairing(media.title);
+  const curImdb = /^tt\d{6,}$/i.test(String(media.imdbId || '').trim()) ? String(media.imdbId).trim().toLowerCase() : '';
 
-  const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-'));
+  const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-')) || (media.id && media.id.startsWith('rtally-s-'));
   const catalogList = isSeries ? (appState.content?.series || []) : (appState.content?.movies || []);
 
-  const paired = catalogList.find(item => {
+  const matches = catalogList.filter(item => {
     if (!item || item.id === media.id) return false;
-    if (cleanMediaTitleForPairing(item.title) !== cleanCurTitle) return false;
-    return getMediaAudioVariant(item) === targetVariant;
+    if (getMediaAudioVariant(item) !== targetVariant) return false;
+    const itemClean = cleanMediaTitleForPairing(item.title);
+    const itemImdb = /^tt\d{6,}$/i.test(String(item.imdbId || '').trim()) ? String(item.imdbId).trim().toLowerCase() : '';
+    if (cleanCurTitle && itemClean === cleanCurTitle) return true;
+    if (curImdb && itemImdb && curImdb === itemImdb) return true;
+    return false;
   });
 
-  return paired || null;
+  if (matches.length === 0) return null;
+  // Prefer MovieBox / working live stream sources, then newest/highest views
+  matches.sort((a, b) => {
+    const score = (x) => {
+      const id = String(x.id || '');
+      const u = String(x.streamUrl || '');
+      if (id.startsWith('mb-') || u.includes('/api/moviebox/stream')) return 3;
+      if (id.startsWith('rtally-') || u.includes('/api/rtally/stream')) return 2;
+      if (id.startsWith('hdhub-') || u.includes('/api/hdhub4u/stream')) return 1;
+      return 0;
+    };
+    const sd = score(b) - score(a);
+    if (sd !== 0) return sd;
+    return (Number(b.views) || 0) - (Number(a.views) || 0);
+  });
+  return matches[0];
 }
 window.findPairedMedia = findPairedMedia;
 
@@ -17519,6 +17539,8 @@ function switchAudioTrack(lang) {
   if (pairedItem) {
     console.log(`[Audio Track Switch] Found paired item for "${lang}":`, pairedItem.title, pairedItem.id);
     appState.currentMedia = pairedItem;
+    appState.hlsAudioOptions = [];
+    appState.activeServerIndex = 0;
 
     if (isSeries) {
       const curEpNum = appState.currentEpisode?.episodeNumber || appState.currentEpisode?.number || (appState.currentEpisodeIndex !== undefined ? appState.currentEpisodeIndex + 1 : 1);
@@ -17536,25 +17558,44 @@ function switchAudioTrack(lang) {
       renderServerPills(pairedItem);
       renderAudioTrackOptions(pairedItem);
       if (typeof syncPlayerTitles === 'function') syncPlayerTitles();
+      window.currentMedia = pairedItem;
+      if (typeof window.loadMediaReviews === 'function') window.loadMediaReviews(pairedItem);
 
       const nextStream = getActiveEpisodeStream(matchedEp, lang);
       playStreamUrl(nextStream, null, curTime);
     } else {
-      // Movie — preserve user's selected quality instead of hardcoding 480p!
+      // Movie — preserve user's selected quality AND respect exact source (MovieBox vs RTally vs HDHub vs Direct!)
       renderServerPills(pairedItem);
       renderAudioTrackOptions(pairedItem);
       if (typeof syncPlayerTitles === 'function') syncPlayerTitles();
       window.currentMedia = pairedItem;
       if (typeof window.loadMediaReviews === 'function') window.loadMediaReviews(pairedItem);
 
-      const sId = pairedItem.subjectId || pairedItem.mbSubjectId || (pairedItem.id && pairedItem.id.startsWith('mb-m-') ? pairedItem.id.replace('mb-m-', '').replace(/-hindi$/, '') : null);
+      const pId = String(pairedItem.id || '');
+      const rawUrl = String(pairedItem.streamUrl || pairedItem.directStreamUrl || pairedItem.servers?.[0]?.url || '');
+      const isPairedMb = pId.startsWith('mb-m-') || rawUrl.includes('/api/moviebox/stream');
+      const sId = isPairedMb
+        ? (pairedItem.subjectId || pairedItem.mbSubjectId || (pId.startsWith('mb-m-') ? pId.replace('mb-m-', '').replace(/-hindi$/, '') : null))
+        : null;
       const dPath = pairedItem.detailPath || pairedItem.mbDetailPath || '';
       const qKeep = parseInt(appState.currentQuality || '480', 10) || 480;
-      const nextStream = sId 
-        ? `/api/moviebox/stream?id=${sId}&path=${encodeURIComponent(dPath)}&se=0&ep=0&q=${qKeep}`
-        : (pairedItem.streamUrl || pairedItem.directStreamUrl || pairedItem.servers?.[0]?.url);
+      let nextStream = '';
+      if (sId && /^\d{15,21}$/.test(String(sId).trim())) {
+        nextStream = `/api/moviebox/stream?id=${encodeURIComponent(String(sId).trim())}&path=${encodeURIComponent(dPath)}&se=0&ep=0&q=${qKeep}`;
+      } else if (rawUrl.includes('/api/rtally/stream')) {
+        nextStream = rawUrl.includes('q=')
+          ? rawUrl.replace(/([?&])q=\d+/i, `$1q=${qKeep}`)
+          : `${rawUrl}${rawUrl.includes('?') ? '&' : '?'}q=${qKeep}`;
+      } else if (rawUrl) {
+        nextStream = rawUrl;
+      }
 
-      playStreamUrl(nextStream, null, curTime);
+      if (nextStream) {
+        playStreamUrl(nextStream, null, curTime);
+      } else {
+        showToast(`⚠️ এই অডিও ট্র্যাকের স্ট্রিম লিংক পাওয়া যায়নি`);
+        return;
+      }
     }
 
     showToast(`🔄 Audio switched to: ${lang} 🎧`);

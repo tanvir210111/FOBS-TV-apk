@@ -423,11 +423,16 @@ async function resolveSingleHostUrl(hostUrl) {
     target = hcMatch[0];
   }
 
-  // 2. HubCloud -> extract gamerxyt.com/hubcloud.php?... link
+  // 2. HubCloud -> extract gamerxyt.com/hubcloud.php?... OR hubcloud.mov/box/<id>?t=<token>
   if (/hubcloud\./i.test(target)) {
     const hcHtml = await fetchText(target, {}, 9000);
     const gxMatch = hcHtml.match(/https?:\/\/[^\s"'<>]*hubcloud\.php\?[^\s"'<>]+/i);
-    const step2Url = gxMatch ? gxMatch[0] : null;
+    const boxTokenMatch = hcHtml.match(/https?:\/\/[^\s"'<>]*hubcloud\.[^\s"'<>]+\?t=[a-zA-Z0-9]+/i)
+      || hcHtml.match(/href=["'](\?t=[a-zA-Z0-9]+)["']/i);
+    let step2Url = gxMatch ? gxMatch[0] : null;
+    if (!step2Url && boxTokenMatch) {
+      step2Url = boxTokenMatch[1] ? `${target.split('?')[0]}${boxTokenMatch[1]}` : boxTokenMatch[0];
+    }
     const step2Html = step2Url ? await fetchText(step2Url, { Referer: target }, 10000) : hcHtml;
     return extractDirectMediaUrlsFromHtml(step2Html);
   }
