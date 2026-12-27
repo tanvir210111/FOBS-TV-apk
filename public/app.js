@@ -6158,6 +6158,7 @@ function openPlayer(media, episodeIndex = null, resumeSeekTime = null) {
   appState.userExplicitQuality = false;
   appState.selectedQuality = null;
   appState.userSelectedAudioLang = null;
+  appState.currentAudioTrack = '';
 
   // Preserve user's system device brightness and set video picture to natural baseline
   restoreSystemBrightness();

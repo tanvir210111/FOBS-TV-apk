@@ -7953,10 +7953,17 @@
   const AD_KEY = 'b166618996913bdd6d17e457e3869643';
   const AD_SRC = 'https://bancadeltempoidea.org/22/' + AD_KEY;
   const AD_SRCDOC = [
-    '<!DOCTYPE html><html><head><meta charset="utf-8"><base target="_blank"></head>',
+    '<!DOCTYPE html><html><head><meta charset="utf-8"><base target="_blank"><style>html,body{margin:0;padding:0;overflow:hidden;background:transparent;width:320px;height:50px;}img{max-width:320px;max-height:50px;display:block;border:0;}</style></head>',
     '<body style="margin:0;padding:0;overflow:hidden;background:transparent;display:flex;align-items:center;justify-content:center;">',
     '<script>atOptions={\'key\':\'' + AD_KEY + '\',\'format\':\'iframe\',\'height\':50,\'width\':320,\'params\':{}};<' + '/script>',
     '<script data-cfasync="false" src="' + AD_SRC + '"><' + '/script>',
+    '<script>(function(){var hide=function(){try{window.parent.postMessage({type:"fobs-ad-empty"},"*");}catch(e){}};'
+    + 'var chk=function(){var imgs=document.querySelectorAll("img");if(!imgs.length)return;'
+    + 'var anyBad=false;for(var i=0;i<imgs.length;i++){var im=imgs[i];if(im.complete&&im.naturalWidth===0){im.style.display="none";anyBad=true;}'
+    + 'im.addEventListener("error",function(){this.style.display="none";hide();},{once:true});}'
+    + 'if(anyBad&&![].some.call(imgs,function(x){return x.complete&&x.naturalWidth>0;}))hide();};'
+    + 'document.addEventListener("error",function(e){if(e.target&&e.target.tagName==="IMG"){e.target.style.display="none";hide();}},true);'
+    + 'setTimeout(chk,2500);setTimeout(chk,6000);})();<' + '/script>',
     '</body></html>'
   ].join('');
 
@@ -7987,6 +7994,12 @@
       .fobs-ad-me-bottom-banner { margin: 14px auto 10px !important; }
       .fobs-ad-livetv-search-banner { margin: 4px auto 12px !important; }
       .fobs-ad-livetv-grid-banner { grid-column: 1 / -1 !important; margin: 4px auto 6px !important; }
+      .fobs-ad-banner-slot.fobs-ad-empty {
+        display: none !important;
+        min-height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
       .fobs-ad-banner-slot .fobs-banner-frame,
       .fobs-ad-banner-slot iframe {
         display: block !important;
@@ -8004,6 +8017,21 @@
         border-radius: 6px !important;
       }
     `;
+  }
+
+  // Collapse any banner slot whose third-party Adsterra creative failed to load (prevents ugly broken-image boxes)
+  if (!window._fobsAdMsgBound) {
+    window._fobsAdMsgBound = true;
+    window.addEventListener('message', function (ev) {
+      if (!ev || !ev.data || ev.data.type !== 'fobs-ad-empty') return;
+      document.querySelectorAll('.fobs-ad-banner-slot iframe').forEach(function (fr) {
+        try {
+          if (fr.contentWindow === ev.source && fr.parentElement) {
+            fr.parentElement.classList.add('fobs-ad-empty');
+          }
+        } catch (_) {}
+      });
+    });
   }
 
   let io = null;
