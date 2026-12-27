@@ -6360,9 +6360,11 @@ body.is-fullscreen .ls-bottom-bar {
   gap: 12px;
   padding: 10px 14px 120px;
   background-color: #0b0c10;
-  min-height: 100%;
-  overflow-y: auto !important;
-  -webkit-overflow-scrolling: touch !important;
+  height: auto !important;
+  min-height: calc(100vh - 70px);
+  overflow: visible !important;
+  overflow-y: visible !important;
+  overscroll-behavior-y: auto !important;
   touch-action: pan-y !important;
   animation: fadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -14800,13 +14802,16 @@ body.is-offline-playback .player-content-scroll {
   }
 }
 
-/* Guarantee Me & Downloads scroll cleanly on all Android WebViews */
+/* Let Me tab scroll cleanly via the document (NO nested scroll trap!) */
+#meView,
 #meView.active {
-  overflow-y: auto !important;
-  overflow-x: hidden !important;
-  -webkit-overflow-scrolling: touch !important;
-  touch-action: pan-y !important;
+  overflow: visible !important;
+  overflow-y: visible !important;
+  overflow-x: clip !important;
+  height: auto !important;
   max-height: none !important;
+  overscroll-behavior-y: auto !important;
+  touch-action: pan-y !important;
 }
 
 #downloadsOverlay .mb-fullscreen-page {

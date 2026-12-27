@@ -1029,6 +1029,12 @@ function playAppIntroAndSync() {
   document.body.classList.remove('intro-active');
 
   // Pre-load local cached or seed content immediately & sync fresh catalog in background
+  // Ensure scroll is never locked on startup (especially offline!)
+  document.body.style.overflow = '';
+  document.documentElement.style.overflow = '';
+  if (!navigator.onLine) {
+    try { window.scrollTo(0, 0); } catch (_) {}
+  }
   const hasCache = loadCachedContent();
   if (!hasCache) {
     loadSeedContent().catch(() => {});
@@ -1067,6 +1073,12 @@ function _legacyPlayAppIntroDisabled() {
   if (themeMeta) themeMeta.setAttribute('content', '#020c1c');
 
   // Pre-load local cached or seed content so UI is ready behind the scenes
+  // Ensure scroll is never locked on startup (especially offline!)
+  document.body.style.overflow = '';
+  document.documentElement.style.overflow = '';
+  if (!navigator.onLine) {
+    try { window.scrollTo(0, 0); } catch (_) {}
+  }
   const hasCache = loadCachedContent();
   if (!hasCache) {
     loadSeedContent().catch(() => {});
@@ -1857,6 +1869,9 @@ async function syncContentWithBackend({ force = false, isBackground = false, isI
   if (isSyncing) return;
 
   if (!navigator.onLine) {
+    document.body.style.overflow = '';
+    document.documentElement.style.overflow = '';
+    try { window.scrollTo(0, 0); } catch (_) {}
     updateServerStatus('Offline mode — showing saved content', 'offline');
     const loadingScreen = document.getElementById('fobsLoadingScreen');
     if (loadingScreen) loadingScreen.classList.add('hidden');
@@ -12209,16 +12224,6 @@ function initVideoSurfaceAntiBlackout() {
   if (video._antiBlackoutAttached) return;
   video._antiBlackoutAttached = true;
 
-  video.style.backgroundColor = '#000000';
-  video.style.transform = 'translateZ(0)';
-  video.style.backfaceVisibility = 'hidden';
-
-  if ('requestVideoFrameCallback' in HTMLVideoElement.prototype) {
-    const onVideoFrame = () => {
-      if (!video.paused && !video.ended) {
-        if (video.style.backgroundColor !== '#000000') {
-          video.style.backgroundColor = '#000000';
-        }
         video.requestVideoFrameCallback(onVideoFrame);
       }
     };

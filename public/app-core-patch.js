@@ -9152,8 +9152,11 @@
           if (targetTab && typeof window.switchMainTab === 'function') {
             window.switchMainTab(targetTab);
           }
-          if (targetScroll > 30) {
+          // Only restore scroll when online; offline cold launch should start cleanly at top!
+          if (navigator.onLine && targetScroll > 30) {
             window.scrollTo(0, targetScroll);
+          } else if (!navigator.onLine) {
+            window.scrollTo(0, 0);
           }
         } catch (_) {}
       };
@@ -11013,11 +11016,14 @@
         -webkit-backface-visibility: hidden !important;
         backface-visibility: hidden !important;
       }
-      /* 4. Stable dark background on html/body/views so fast scroll never exposes white/blank frames */
+      /* 4. Stable dark background on html/body/views (NO overscroll-behavior-y:none on inner tabs — it blocks scroll chaining on Me/Home!) */
       html, body, #app, main, .view-section, .page-view, #homeView, #moviesView, #seriesView, #livetvView, #meView {
         background-color: #070b14 !important;
-        overscroll-behavior-y: none !important;
         -webkit-tap-highlight-color: transparent !important;
+      }
+      #homeView, #movieView, #moviesView, #seriesView, #animeView, #livetvView, #meView {
+        overflow: visible !important;
+        overscroll-behavior-y: auto !important;
       }
       /* 5. Isolate Adsterra banner slots so iframe paint never flashes the viewport */
       .fobs-ad-banner-slot {
