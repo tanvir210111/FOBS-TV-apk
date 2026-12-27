@@ -4982,10 +4982,13 @@ function filterByGenre(genre) {
 
 // Switch between the 4 Main Tabs: Home, Movie, Series, Live TV
 function switchMainTab(tabName) {
+  document.body.style.overflow = '';
   // If player is open when switching tabs, immediately close it and terminate playback
   const player = document.getElementById('playerOverlay');
   if (player && (player.classList.contains('open') || document.body.classList.contains('player-open'))) {
+    window._suppressPlayerReturnRestore = true;
     closePlayer();
+    window._suppressPlayerReturnRestore = false;
   }
 
   appState.activeTab = tabName;
@@ -6086,6 +6089,10 @@ function openPlayer(media, episodeIndex = null, resumeSeekTime = null) {
     appState.pendingOpenMedia = { media, episodeIndex, resumeSeekTime };
     openSimpleLoginModal();
     return;
+  }
+  // Capture return origin BEFORE opening player so Back ALWAYS returns to exact previous page!
+  if (!document.body.classList.contains('player-open')) {
+    if (typeof capturePlayerReturnOrigin === 'function') capturePlayerReturnOrigin();
   }
   appState.currentMedia = media;
   window.currentMedia = media;
@@ -12757,7 +12764,34 @@ function closePlayer() {
   document.body.classList.remove('player-open');
   document.body.classList.remove('is-livetv');
   document.body.classList.remove('is-offline-playback');
+  document.body.style.overflow = '';
   window._currentOfflineSeriesEpisodes = [];
+
+  // Restore exact origin page the user entered the player from!
+  const returnOrigin = window._playerReturnOrigin;
+  window._playerReturnOrigin = null;
+  if (returnOrigin && !window._suppressPlayerReturnRestore) {
+    setTimeout(() => {
+      try {
+        if (returnOrigin.type === 'downloads') {
+          if (typeof openDownloadsView === 'function') {
+            openDownloadsView();
+            if (returnOrigin.folderKey && typeof window.openDownloadFolder === 'function') {
+              window.openDownloadFolder(returnOrigin.folderKey);
+            }
+          }
+        } else if (returnOrigin.type === 'history') {
+          const ov = document.getElementById('historyModalOverlay');
+          if (ov) { ov.classList.add('open'); ov.style.display = 'flex'; }
+        } else if (returnOrigin.type === 'watchlist') {
+          const ov = document.getElementById('watchlistModalOverlay');
+          if (ov) { ov.classList.add('open'); ov.style.display = 'flex'; }
+        } else if (returnOrigin.type === 'tab' && returnOrigin.tab && typeof switchMainTab === 'function') {
+          if (appState.activeTab !== returnOrigin.tab) switchMainTab(returnOrigin.tab);
+        }
+      } catch (_) {}
+    }, 30);
+  }
 
   if (videoPlayer) {
     try {
@@ -15279,6 +15313,13 @@ async function findOfflineMediaRecord(id, storedItem) {
 }
 
 async function playDownloadedMedia(id) {
+  // Capture origin ONLY when entering offline player fresh (NOT when switching Ep 1 -> Ep 2!)
+  if (!document.body.classList.contains('is-offline-playback')) {
+    window._playerReturnOrigin = {
+      type: 'downloads',
+      folderKey: window._openDownloadFolderKey || null
+    };
+  }
   const dlOverlay = document.getElementById('downloadsOverlay');
   if (dlOverlay) {
     dlOverlay.classList.remove('open');
@@ -15693,22 +15734,20 @@ async function playDownloadedMedia(id) {
           try {
             let apiBase = (typeof window.getApiBaseUrl === 'function') ? window.getApiBaseUrl() : (window.API_BASE_URL || 'https://fobstv.mediascopeit.tech');
             if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
-            const cleanT = (offlineItem?.title || storedItem?.title || '')
-              .replace(/\s*-\s*S\d+\s*Ep\s*\d+.*/i, '')
-              .replace(/\s*-\s*Episode\s*\d+.*/i, '')
-              .replace(/\s*-\s*Ep\s*\d+.*/i, '')
-              .replace(/\s*-\s*Season\s*\d+.*/i, '')
+            const parsedSeEp = parseOfflineSeEp({ ...offlineItem, ...(storedItem || {}), id });
+            const cleanT = cleanOfflineSeriesTitle(offlineItem?.title || storedItem?.title || '')
               .replace(/\[.*?\]|\(.*?\)/g, '')
               .trim();
-            const sNum = offlineItem?.season || storedItem?.season || storedItem?.options?.season || 0;
-            const eNum = offlineItem?.episode || storedItem?.episode || storedItem?.options?.episode || 0;
-            const subId = offlineItem?.mediaId || storedItem?.mediaId || storedItem?.options?.subjectId || '';
-            const imdbParam = storedItem?.options?.hdhubImdb || ((String(subId || id || '').match(/(tt\d{5,12})/i) || [])[1] || '');
-            const isSer = !!(offlineItem?.isSeries || storedItem?.isSeries || sNum || eNum);
+            const sNum = parsedSeEp.se || 1;
+            const eNum = parsedSeEp.ep || 0;
+            const subId = (offlineItem?.options?.subjectId || storedItem?.options?.subjectId || offlineItem?.mediaId || storedItem?.mediaId || '').replace(/^mb-[sm]-/, '');
+            const dPath = offlineItem?.options?.detailPath || storedItem?.options?.detailPath || offlineItem?.detailPath || storedItem?.detailPath || '';
+            const imdbParam = storedItem?.options?.hdhubImdb || offlineItem?.options?.hdhubImdb || ((String(subId || id || '').match(/(tt\d{5,12})/i) || [])[1] || '');
+            const isSer = !!(offlineItem?.isSeries || storedItem?.isSeries || eNum > 0 || sNum > 0);
 
             const fetchSubJson = async (lang) => {
               try {
-                const u = `${apiBase}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${sNum}&episode=${eNum}&subjectId=${encodeURIComponent(subId || imdbParam)}${imdbParam ? `&imdb=${encodeURIComponent(imdbParam)}` : ''}&type=${isSer ? 'series' : 'movie'}&lang=${lang}&json=1`;
+                const u = `${apiBase}/api/subtitles/download?title=${encodeURIComponent(cleanT)}&season=${sNum}&episode=${eNum}&subjectId=${encodeURIComponent(subId || imdbParam)}&detailPath=${encodeURIComponent(dPath)}${imdbParam ? `&imdb=${encodeURIComponent(imdbParam)}` : ''}&type=${isSer ? 'series' : 'movie'}&lang=${lang}&json=1`;
                 const r = await fetch(u);
                 if (r.ok) {
                   const t = await r.text();
@@ -15729,6 +15768,10 @@ async function playDownloadedMedia(id) {
               !hasOfflineEn ? fetchSubJson('en') : Promise.resolve('')
             ]);
             if (nBn || nEn) {
+              try {
+                if (nBn) localStorage.setItem(`fobs_offsub_${id}_bn`, nBn);
+                if (nEn) localStorage.setItem(`fobs_offsub_${id}_en`, nEn);
+              } catch (_) {}
               if (offlineItem) {
                 if (nBn) offlineItem.bnVttText = nBn;
                 if (nEn) offlineItem.enVttText = nEn;
@@ -15821,16 +15864,42 @@ function parseOfflineSeEp(item) {
   let se = Number(item?.season || item?.options?.season || 0);
   let ep = Number(item?.episode || item?.options?.episode || 0);
   const t = String(item?.title || '');
+  const idStr = String(item?.id || '');
   if (!se) {
-    const m = t.match(/\bS(?:eason)?\.?\s*(\d+)/i);
+    const m = t.match(/\bS(?:eason)?\.?\s*(\d+)/i) || idStr.match(/_s(\d+)/i);
     if (m) se = parseInt(m[1], 10);
   }
   if (!ep) {
-    const m = t.match(/(?:Ep(?:isode)?\.?\s*|\bE)(\d+)/i);
+    const m = t.match(/(?:Ep(?:isode)?\.?\s*|\bE)(\d+)/i) || idStr.match(/_e(?:p)?(\d+)\b/i);
     if (m) ep = parseInt(m[1], 10);
   }
   return { se: se || 1, ep: ep || 0 };
 }
+
+function capturePlayerReturnOrigin() {
+  const dl = document.getElementById('downloadsOverlay');
+  if (dl && dl.classList.contains('open')) {
+    window._playerReturnOrigin = { type: 'downloads', folderKey: window._openDownloadFolderKey || null };
+    return;
+  }
+  const hist = document.getElementById('historyModalOverlay');
+  if (hist && (hist.classList.contains('open') || hist.style.display === 'flex')) {
+    window._playerReturnOrigin = { type: 'history' };
+    return;
+  }
+  const wl = document.getElementById('watchlistModalOverlay');
+  if (wl && (wl.classList.contains('open') || wl.style.display === 'flex')) {
+    window._playerReturnOrigin = { type: 'watchlist' };
+    return;
+  }
+  const sd = document.getElementById('sectionDetailView');
+  if (sd && sd.classList.contains('active')) {
+    window._playerReturnOrigin = { type: 'sectionDetail' };
+    return;
+  }
+  window._playerReturnOrigin = { type: 'tab', tab: (typeof appState !== 'undefined' && appState.activeTab) || 'home' };
+}
+window.capturePlayerReturnOrigin = capturePlayerReturnOrigin;
 
 function isOfflineEntryReady(d) {
   if (!d || !d.id) return false;
@@ -15955,8 +16024,8 @@ function renderOfflinePlayerView(item, qStyle, sizeBytes, tracks, activeTrackId)
   renderOfflineSubtitleCardOnly(tracks, activeTrackId);
 
   actions.innerHTML = `
-    <button type="button" class="offline-act-btn" onclick="if(typeof enterFullscreenMode==='function') enterFullscreenMode();">
-      <i class="fa-solid fa-expand"></i><span>Fullscreen</span>
+    <button type="button" class="offline-act-btn" onclick="if(typeof openManualSubSyncModal==='function') openManualSubSyncModal(); else showToast('Manual Sync পাওয়া যায়নি');">
+      <i class="fa-solid fa-sliders"></i><span>Manual Sync</span>
     </button>
     <button type="button" class="offline-act-btn" onclick="closePlayer(); if(typeof openDownloadsView==='function') openDownloadsView();">
       <i class="fa-solid fa-list"></i><span>Downloads</span>
@@ -16025,8 +16094,9 @@ async function saveOfflineDualSubtitlesForDownload(downloadId, info = {}) {
   try {
     const apiBase = (info.apiBase || (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || 'https://fobstv.mediascopeit.tech').replace(/\/+$/, '');
     const cleanT = cleanOfflineSeriesTitle(info.title || '').replace(/\[.*?\]|\(.*?\)/g, '').trim();
-    const sNum = Number(info.season) || 0;
-    const eNum = Number(info.episode) || 0;
+    const parsedInfo = parseOfflineSeEp({ ...info, id: downloadId });
+    const sNum = Number(info.season) || parsedInfo.se || 0;
+    const eNum = Number(info.episode) || parsedInfo.ep || 0;
     const subId = info.subjectId || (info.mediaId ? String(info.mediaId).replace(/^mb-[sm]-/, '') : '');
     const imdb = info.imdb || '';
     const isSer = Boolean(info.isSeries || sNum || eNum);
@@ -16850,6 +16920,7 @@ window.clearDownloadsHistory = clearDownloadsHistory;
 // Duplicate download helpers removed
 
 function openDownloadsView() {
+  document.body.style.overflow = '';
   // Immediately stop background video playback & audio
   const videoPlayer = document.getElementById('mainVideoPlayer');
   if (videoPlayer) {
@@ -16868,7 +16939,9 @@ function openDownloadsView() {
   if (typeof closePlayer === 'function') {
     const playerOverlay = document.getElementById('playerOverlay');
     if (playerOverlay && (playerOverlay.classList.contains('open') || document.body.classList.contains('player-open'))) {
+      window._suppressPlayerReturnRestore = true;
       try { closePlayer(); } catch (_) {}
+      window._suppressPlayerReturnRestore = false;
     }
   }
 
