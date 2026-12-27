@@ -1,9 +1,9 @@
-// FOBS TV Live OTA Patch v4.0.2 - Force Re-Login & Prompt Sign-In Only on Video Click
+// FOBS TV Live OTA Patch v4.0.3 - Force Re-Login, Video-Click Sign-In & Clean Login Copy
 // All previous OTA fixes (through v3.9.46) are compiled inside public/app-core-patch.js.
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '4.0.2';
-  if (window._fobsForceReloginVer === '4.0.2') return;
-  window._fobsForceReloginVer = '4.0.2';
+  window.FOBS_LIVE_PATCH_VERSION = '4.0.3';
+  if (window._fobsForceReloginVer === '4.0.3') return;
+  window._fobsForceReloginVer = '4.0.3';
 
   const SESSION_KEYS = ['fobs_user', 'user', 'fobs_token', 'token', 'fobs_auth_token', 'authToken', 'fobs_tv_user'];
 
@@ -35,8 +35,29 @@
     }
   }
 
+  function cleanLoginModalCopy() {
+    try {
+      const hint = document.getElementById('simpleLoginAvatarHint');
+      if (hint && hint.textContent.includes('আবশ্যক')) {
+        hint.textContent = 'প্রোফাইল ছবি আপলোড করুন';
+      }
+      const ov = document.getElementById('simpleLoginModalOverlay');
+      if (ov) {
+        ov.querySelectorAll('p, label').forEach((el) => {
+          const txt = el.textContent || '';
+          if (txt.includes('আসল ছবি') || txt.includes('Avatar')) {
+            el.textContent = 'ভিডিও দেখতে আপনার প্রফাইল পিকচার, নাম ও জিমেইল দিয়ে সাইন-ইন করুন।';
+          } else if (txt.includes('@gmail.com') && txt.includes('আবশ্যক')) {
+            el.textContent = 'জিমেইল (Gmail - @gmail.com)';
+          }
+        });
+      }
+    } catch (_) {}
+  }
+
   function promptSignInForVideo() {
     clearUserSession();
+    cleanLoginModalCopy();
     if (typeof window.openSimpleLoginModal === 'function') {
       try { window.openSimpleLoginModal(); } catch (_) {}
     }
@@ -54,6 +75,7 @@
 
   // 2. Intercept video click / playback until user signs in with a real profile photo
   function hookVideoAuthGuards() {
+    cleanLoginModalCopy();
     ['openPlayer', 'openPlayerById', 'playStreamUrl'].forEach((fn) => {
       if (typeof window[fn] === 'function' && !window[fn]._fobsAuthGuard402) {
         const origFn = window[fn];
