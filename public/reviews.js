@@ -618,11 +618,13 @@
       });
       const data = await res.json();
       if (data && data.success) {
+        const updated = data.review || data;
         const idx = state.reviews.findIndex(r => r.id === reviewId);
         if (idx >= 0) {
-          state.reviews[idx].reactionCounts = data.reactionCounts;
-          state.reviews[idx].totalReactions = data.totalReactions;
-          state.reviews[idx].myReaction = data.myReaction;
+          if (updated.reactionCounts) state.reviews[idx].reactionCounts = updated.reactionCounts;
+          if (updated.totalReactions !== undefined) state.reviews[idx].totalReactions = updated.totalReactions;
+          if (updated.myReaction !== undefined) state.reviews[idx].myReaction = updated.myReaction;
+          if (updated.helpfulScore !== undefined) state.reviews[idx].helpfulScore = updated.helpfulScore;
         }
         renderFeed();
       } else {
