@@ -2079,7 +2079,7 @@
         </div>
 
         <!-- 2. Android TV & Box -->
-        <div class="dl-card tv-card">
+        <div class="dl-card tv-card" id="tv-edition">
           <div class="dl-top-row">
             <div class="dl-platform-icon icon-tv">
               <i class="fa-solid fa-tv"></i>
@@ -2492,6 +2492,25 @@
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') closeQrModal();
     });
+
+    // Auto-scroll to Smart TV section when opened with #tv or #tv-edition
+    function focusTvSectionIfHash() {
+      var h = (window.location.hash || '').toLowerCase();
+      if (h === '#tv' || h === '#tv-edition' || h === '#smart-tv') {
+        var tvBtn = document.querySelector('.guide-tab-btn[onclick*="\'tv\'"]');
+        if (tvBtn && typeof switchGuideTab === 'function') switchGuideTab('tv', tvBtn);
+        var card = document.getElementById('tv-edition');
+        if (card) {
+          setTimeout(function () {
+            card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            card.style.boxShadow = '0 0 0 2px #00f2fe, 0 18px 40px rgba(0,242,254,0.28)';
+          }, 180);
+        }
+      }
+    }
+    window.addEventListener('DOMContentLoaded', focusTvSectionIfHash);
+    window.addEventListener('hashchange', focusTvSectionIfHash);
+    focusTvSectionIfHash();
   </script>
 </body>
 </html>

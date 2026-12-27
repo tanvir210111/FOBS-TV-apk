@@ -8080,13 +8080,13 @@
               mountIframe(entry.target);
             }
           }
-        }, { rootMargin: '120px 0px' });
+        }, { rootMargin: '600px 0px' });
       }
       io.observe(slot);
       try {
         const r = slot.getBoundingClientRect();
         const vh = window.innerHeight || document.documentElement.clientHeight || 720;
-        if (r.height >= 0 && r.top <= vh + 120 && r.bottom >= -120) {
+        if (r.height >= 0 && r.top <= vh + 600 && r.bottom >= -600) {
           mountIframe(slot);
         }
       } catch (_) {}

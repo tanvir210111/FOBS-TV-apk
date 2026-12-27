@@ -298,12 +298,58 @@ function closeSimpleLoginModal(e) {
 }
 window.closeSimpleLoginModal = closeSimpleLoginModal;
 
+let _simpleLoginAvatarData = '';
+
+function handleSimpleLoginAvatarSelected(evt) {
+  const file = evt && evt.target && evt.target.files && evt.target.files[0];
+  if (!file) return;
+  if (file.size > 5 * 1024 * 1024) {
+    showToast('⚠️ ছবিটি ৫MB-এর নিচে হতে হবে');
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const maxDim = 480;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        _simpleLoginAvatarData = canvas.toDataURL('image/jpeg', 0.82);
+      } catch (_) {
+        _simpleLoginAvatarData = String(reader.result || '');
+      }
+      const prev = document.getElementById('simpleLoginAvatarPreview');
+      const icon = document.getElementById('simpleLoginAvatarIcon');
+      const circle = document.getElementById('simpleLoginAvatarCircle');
+      const hint = document.getElementById('simpleLoginAvatarHint');
+      if (prev) { prev.src = _simpleLoginAvatarData; prev.style.display = 'block'; }
+      if (icon) icon.style.display = 'none';
+      if (circle) circle.classList.add('has-photo');
+      if (hint) { hint.textContent = '✓ প্রোফাইল ছবি সিলেক্ট হয়েছে'; hint.style.color = '#00e676'; }
+    };
+    img.onerror = () => showToast('⚠️ এই ছবিটি পড়া যায়নি, অন্য ছবি দিন');
+    img.src = String(reader.result || '');
+  };
+  reader.readAsDataURL(file);
+}
+window.handleSimpleLoginAvatarSelected = handleSimpleLoginAvatarSelected;
+
 async function submitSimpleLogin() {
   const nameInput = document.getElementById('simpleLoginNameInput');
   const emailInput = document.getElementById('simpleLoginEmailInput');
   const name = nameInput ? nameInput.value.trim() : '';
   let email = emailInput ? emailInput.value.trim() : '';
 
+  if (!_simpleLoginAvatarData) {
+    showToast('⚠️ সাইন-ইন করতে অবশ্যই একটি প্রোফাইল ছবি আপলোড করুন!');
+    const circle = document.getElementById('simpleLoginAvatarCircle');
+    if (circle) circle.style.borderColor = '#ff5252';
+    return;
+  }
   if (!name) {
     showToast('⚠️ অনুগ্রহ করে আপনার নাম লিখুন');
     nameInput?.focus();
@@ -331,14 +377,14 @@ async function submitSimpleLogin() {
   }
 
   try {
-    const appVer = (typeof CURRENT_APP_VERSION_NAME !== 'undefined' ? CURRENT_APP_VERSION_NAME : '3.1.8');
+    const appVer = (typeof CURRENT_APP_VERSION_NAME !== 'undefined' ? CURRENT_APP_VERSION_NAME : '3.3.5');
     const res = await fetch(`${API_BASE_URL}/api/auth/simple-login`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'x-app-version': appVer
       },
-      body: JSON.stringify({ email: cleanEmail, name: cleanName, appVersion: appVer })
+      body: JSON.stringify({ email: cleanEmail, name: cleanName, avatarData: _simpleLoginAvatarData, appVersion: appVer })
     });
     const data = await res.json();
     if (res.ok && data.success) {
@@ -371,7 +417,7 @@ async function submitSimpleLogin() {
       googleId: 'usr_' + Date.now(),
       name,
       email,
-      picture: `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(name)}`
+      picture: _simpleLoginAvatarData
     };
     loginUserSuccess(user, 'fobs_offline_token_' + Date.now());
     closeSimpleLoginModal();
@@ -400,6 +446,90 @@ async function submitSimpleLogin() {
   }
 }
 window.submitSimpleLogin = submitSimpleLogin;
+
+// Dedicated TV Download Section Link, Help Page & Settings Page (v3.3.5)
+function openTvDownloadSection() {
+  const url = 'https://fobstv.mediascopeit.tech/download#tv';
+  try {
+    if (window.AndroidApp && typeof window.AndroidApp.openExternalUrl === 'function') {
+      window.AndroidApp.openExternalUrl(url);
+      return;
+    }
+  } catch (_) {}
+  window.open(url, '_blank', 'noopener,noreferrer');
+  showToast('📺 Smart TV ডাউনলোড পেজ খোলা হচ্ছে...');
+}
+window.openTvDownloadSection = openTvDownloadSection;
+
+function openFobsHelpPage() {
+  const el = document.getElementById('fobsHelpPageOverlay');
+  if (el) el.classList.add('open');
+}
+window.openFobsHelpPage = openFobsHelpPage;
+
+function closeFobsHelpPage() {
+  const el = document.getElementById('fobsHelpPageOverlay');
+  if (el) el.classList.remove('open');
+}
+window.closeFobsHelpPage = closeFobsHelpPage;
+
+function loadFobsPlayerSettings() {
+  try {
+    return JSON.parse(localStorage.getItem('fobs_player_settings') || '{}') || {};
+  } catch (_) { return {}; }
+}
+
+function saveFobsPlayerSetting(key, value) {
+  try {
+    const s = loadFobsPlayerSettings();
+    s[key] = value;
+    localStorage.setItem('fobs_player_settings', JSON.stringify(s));
+    if (key === 'subFontSize') {
+      const subEl = document.getElementById('customSubtitleOverlay');
+      if (subEl) subEl.style.fontSize = `${value}px`;
+      const inVid = document.getElementById('inVideoSubContainer');
+      if (inVid) inVid.style.fontSize = `${value}px`;
+    }
+    showToast('✓ সেটিংস সেভ হয়েছে');
+  } catch (_) {}
+}
+window.saveFobsPlayerSetting = saveFobsPlayerSetting;
+
+function openFobsSettingsPage() {
+  const s = loadFobsPlayerSettings();
+  const qEl = document.getElementById('fobsSetQuality');
+  if (qEl) qEl.value = s.defaultQuality || 'auto';
+  const aEl = document.getElementById('fobsSetAutoNext');
+  if (aEl) aEl.checked = s.autoNextEp !== false;
+  const fSize = Number(s.subFontSize) || 18;
+  const sEl = document.getElementById('fobsSetSubSize');
+  if (sEl) sEl.value = String(fSize);
+  const vEl = document.getElementById('fobsSetSubSizeVal');
+  if (vEl) vEl.textContent = `${fSize}px`;
+  const ov = document.getElementById('fobsSettingsPageOverlay');
+  if (ov) ov.classList.add('open');
+}
+window.openFobsSettingsPage = openFobsSettingsPage;
+
+function closeFobsSettingsPage() {
+  const ov = document.getElementById('fobsSettingsPageOverlay');
+  if (ov) ov.classList.remove('open');
+}
+window.closeFobsSettingsPage = closeFobsSettingsPage;
+
+function clearFobsAppCache() {
+  try {
+    if (typeof CACHE_KEY !== 'undefined') localStorage.removeItem(CACHE_KEY);
+    localStorage.removeItem('fobs_tv_last_sync_time');
+  } catch (_) {}
+  showToast('✓ ক্যাশ পরিষ্কার হয়েছে, রিফ্রেশ হচ্ছে...');
+  setTimeout(() => {
+    if (typeof syncContentWithBackend === 'function') {
+      syncContentWithBackend({ force: true, isBackground: false });
+    }
+  }, 300);
+}
+window.clearFobsAppCache = clearFobsAppCache;
 
 // FOBS TV Mobile Application Client Logic
 
@@ -522,7 +652,7 @@ window.getApiBaseUrl = function() {
 
 const CACHE_KEY = 'fobs_tv_content_cache_v83';
 const SYNC_KEY = 'fobs_tv_last_sync_time';
-const CACHE_TTL_MS = 60 * 1000; // 1 minute TTL
+const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minute TTL for fast instant homepage launch
 let isSyncing = false;
 
 // App Versioning & In-App Force Update Configuration
@@ -905,7 +1035,14 @@ function playAppIntroAndSync() {
   }
   finishIntroAndShowApp();
   if (typeof syncContentWithBackend === 'function') {
-    syncContentWithBackend({ isBackground: false, force: true }).catch(() => {});
+    if (hasCache) {
+      // Show cached homepage instantly; refresh quietly in background without blocking first paint
+      setTimeout(() => {
+        syncContentWithBackend({ isBackground: true, force: false }).catch(() => {});
+      }, 250);
+    } else {
+      syncContentWithBackend({ isBackground: false, force: true }).catch(() => {});
+    }
   }
   return;
 }

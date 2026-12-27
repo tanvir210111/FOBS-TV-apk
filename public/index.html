@@ -31,6 +31,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="preconnect" href="https://pbcdnw.aoneroom.com" crossorigin>
   <link rel="preconnect" href="https://image.tmdb.org" crossorigin>
+  <link rel="preconnect" href="https://fobstv.mediascopeit.tech" crossorigin>
+  <link rel="preconnect" href="https://bancadeltempoidea.org" crossorigin>
+  <link rel="dns-prefetch" href="https://bancadeltempoidea.org">
   <meta name="referrer" content="no-referrer-when-downgrade">
   <meta name="clckd" content="1dcc164a90983ee8b0793038e072cdc2" />
   <title>FOBS TV - Live Streaming & Download App</title>
@@ -1440,8 +1443,8 @@
             <i class="fa-solid fa-chevron-left"></i>
           </button>
           <div class="player-header-actions">
-            <button class="player-header-action-btn" title="Cast to TV"
-              onclick="showToast('Searching for TV devices...')">
+            <button class="player-header-action-btn" title="Smart TV App Download"
+              onclick="openTvDownloadSection()">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                 stroke-linecap="round" stroke-linejoin="round">
                 <rect x="2" y="4" width="20" height="13" rx="2"></rect>
@@ -1449,8 +1452,8 @@
               </svg>
               <span>TV</span>
             </button>
-            <button class="player-header-action-btn" title="Help"
-              onclick="showToast('Help & feedback: support@fobstv.com')">
+            <button class="player-header-action-btn" title="Help & Support"
+              onclick="openFobsHelpPage()">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                 stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="12" cy="12" r="10"></circle>
@@ -1458,6 +1461,11 @@
                 <line x1="12" y1="17" x2="12.01" y2="17"></line>
               </svg>
               <span>Help</span>
+            </button>
+            <button class="player-header-action-btn" title="Settings"
+              onclick="openFobsSettingsPage()">
+              <i class="fa-solid fa-gear" style="font-size:17px;"></i>
+              <span>Setting</span>
             </button>
           </div>
         </div>
@@ -1569,8 +1577,8 @@
               <span class="ls-video-title" id="lsVideoTitle">FOBS TV</span>
             </div>
             <div class="ls-top-right">
-              <button class="ls-header-action-btn" title="Cast to TV"
-                onclick="showToast('Searching for TV devices...')">
+              <button class="ls-header-action-btn" title="Smart TV App Download"
+                onclick="openTvDownloadSection()">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                   stroke-linecap="round" stroke-linejoin="round">
                   <rect x="2" y="4" width="20" height="13" rx="2"></rect>
@@ -1578,8 +1586,8 @@
                 </svg>
                 <span>TV</span>
               </button>
-              <button class="ls-header-action-btn" title="Help"
-                onclick="showToast('Help & feedback: support@fobstv.com')">
+              <button class="ls-header-action-btn" title="Help & Support"
+                onclick="openFobsHelpPage()">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                   stroke-linecap="round" stroke-linejoin="round">
                   <circle cx="12" cy="12" r="10"></circle>
@@ -1589,7 +1597,7 @@
                 <span>Help</span>
               </button>
               <button class="ls-header-action-btn" id="lsSettingToggleBtn" title="Setting"
-                onclick="toggleLandscapeDrawer('setting')">
+                onclick="openFobsSettingsPage()">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                   stroke-linecap="round" stroke-linejoin="round">
                   <circle cx="12" cy="12" r="3"></circle>
@@ -4141,13 +4149,17 @@
                                                             </div>
                                                             <div class="sheet-content"
                                                               style="padding: 16px 22px 26px; text-align: center;">
-                                                              <div
-                                                                style="width: 58px; height: 58px; border-radius: 50%; background: linear-gradient(135deg, rgba(0, 242, 254, 0.2), rgba(79, 172, 254, 0.2)); color: #00f2fe; display: flex; align-items: center; justify-content: center; font-size: 26px; margin: 0 auto 12px auto;">
-                                                                <i class="fa-solid fa-user-lock"></i>
+                                                              <div class="sl-avatar-picker-wrap">
+                                                                <label for="simpleLoginAvatarInput" class="sl-avatar-circle" id="simpleLoginAvatarCircle" title="প্রোফাইল ছবি আপলোড করুন">
+                                                                  <i class="fa-solid fa-camera" id="simpleLoginAvatarIcon"></i>
+                                                                  <img id="simpleLoginAvatarPreview" src="" alt="" style="display:none;">
+                                                                  <input type="file" id="simpleLoginAvatarInput" accept="image/*" style="display:none;" onchange="handleSimpleLoginAvatarSelected(event)">
+                                                                </label>
+                                                                <span id="simpleLoginAvatarHint" style="font-size:11.5px; font-weight:700; color:#fbbf24;">প্রোফাইল ছবি আপলোড করুন (আবশ্যক *)</span>
                                                               </div>
                                                               <p
-                                                                style="font-size: 13.5px; color: #94a3b8; margin: 0 0 20px 0; line-height: 1.5;">
-                                                                ভিডিও উপভোগ করতে আপনার নাম এবং ইমেইল দিয়ে সাইন-ইন করুন।
+                                                                style="font-size: 13px; color: #94a3b8; margin: 0 0 16px 0; line-height: 1.5;">
+                                                                ভিডিও দেখতে আপনার আসল ছবি, নাম ও জিমেইল দিয়ে সাইন-ইন করুন (কার্টুন Avatar আর সাপোর্ট করে না)।
                                                               </p>
                                                               <div
                                                                 style="display: flex; flex-direction: column; gap: 14px; margin-bottom: 20px; text-align: left;">
@@ -4246,7 +4258,90 @@
                                                           </div>
                                                         </div>
 
-                                                        <script src="app.js?v=4.2.2"></script>
+                                                        <!-- DEDICATED HELP & SUPPORT PAGE -->
+                                                        <div id="fobsHelpPageOverlay" class="fobs-info-page-overlay" onclick="if(event.target===this) closeFobsHelpPage()">
+                                                          <div class="fobs-info-page-card" onclick="event.stopPropagation()">
+                                                            <div class="fobs-info-page-head">
+                                                              <h3><i class="fa-solid fa-circle-question" style="color:#00f2fe;"></i> Help &amp; Support</h3>
+                                                              <button type="button" class="sheet-close-btn" onclick="closeFobsHelpPage()"><i class="fa-solid fa-xmark"></i></button>
+                                                            </div>
+                                                            <div class="fobs-help-item">
+                                                              <strong>ভিডিও বাফার করছে বা প্লে হচ্ছে না?</strong>
+                                                              <p>প্লেয়ারের কোয়ালিটি 480p/360p-এ কমিয়ে দেখুন অথবা অন্য সার্ভার বাটন চেক করুন। সমস্যা না গেলে নিচের Report বাটনে ক্লিক করে জানান।</p>
+                                                            </div>
+                                                            <div class="fobs-help-item">
+                                                              <strong>বাংলা সাবটাইটেল মিলছে না?</strong>
+                                                              <p>প্লেয়ারের নিচে <b>Auto Sync</b> বাটনে চাপুন, অথবা <b>Manual Sync</b> দিয়ে ±0.5s করে ঠিক করে নিন।</p>
+                                                            </div>
+                                                            <div class="fobs-help-item">
+                                                              <strong>Smart TV অ্যাপ কোথায় পাবো?</strong>
+                                                              <p>উপরের <b>TV</b> বাটনে চাপলে সরাসরি অফিশিয়াল ডাউনলোড পেজের Smart TV সেকশনে নিয়ে যাবে।</p>
+                                                            </div>
+                                                            <div style="display:flex; flex-direction:column; gap:8px; margin-top:14px;">
+                                                              <button type="button" class="wr-submit-btn" onclick="closeFobsHelpPage(); if(typeof openReportModal==='function') openReportModal();">
+                                                                <i class="fa-solid fa-triangle-exclamation"></i> বর্তমান ভিডিও রিপোর্ট করুন
+                                                              </button>
+                                                              <button type="button" class="rr-action-btn" style="padding:10px;" onclick="window.open('https://t.me/FOBS_Team','_blank','noopener')">
+                                                                <i class="fa-brands fa-telegram" style="color:#38bdf8;"></i> Telegram সাপোর্ট চ্যানেল
+                                                              </button>
+                                                              <div style="text-align:center; font-size:11.5px; color:#94a3b8; margin-top:4px;">Support Email: support@fobstv.com</div>
+                                                            </div>
+                                                          </div>
+                                                        </div>
+
+                                                        <!-- DEDICATED SETTINGS PAGE -->
+                                                        <div id="fobsSettingsPageOverlay" class="fobs-info-page-overlay" onclick="if(event.target===this) closeFobsSettingsPage()">
+                                                          <div class="fobs-info-page-card" onclick="event.stopPropagation()">
+                                                            <div class="fobs-info-page-head">
+                                                              <h3><i class="fa-solid fa-gear" style="color:#00f2fe;"></i> Settings</h3>
+                                                              <button type="button" class="sheet-close-btn" onclick="closeFobsSettingsPage()"><i class="fa-solid fa-xmark"></i></button>
+                                                            </div>
+                                                            <div class="fobs-setting-row">
+                                                              <div>
+                                                                <strong>Default Video Quality</strong>
+                                                                <small>নতুন ভিডিও চালুর সময় যে কোয়ালিটি থাকবে</small>
+                                                              </div>
+                                                              <select id="fobsSetQuality" class="fobs-setting-select" onchange="saveFobsPlayerSetting('defaultQuality', this.value)">
+                                                                <option value="auto">Auto</option>
+                                                                <option value="360p">360p</option>
+                                                                <option value="480p">480p</option>
+                                                                <option value="720p">720p</option>
+                                                                <option value="1080p">1080p</option>
+                                                              </select>
+                                                            </div>
+                                                            <div class="fobs-setting-row">
+                                                              <div>
+                                                                <strong>Auto-Play Next Episode</strong>
+                                                                <small>এপিসোড শেষ হলে পরেরটি নিজে থেকেই চলবে</small>
+                                                              </div>
+                                                              <input type="checkbox" id="fobsSetAutoNext" style="width:20px;height:20px;accent-color:#00f2fe;" onchange="saveFobsPlayerSetting('autoNextEp', this.checked)">
+                                                            </div>
+                                                            <div class="fobs-setting-row">
+                                                              <div>
+                                                                <strong>Subtitle Size (<span id="fobsSetSubSizeVal">18px</span>)</strong>
+                                                                <small>বাংলা/ইংরেজি সাবটাইটেলের লেখার সাইজ</small>
+                                                              </div>
+                                                              <input type="range" id="fobsSetSubSize" min="14" max="32" step="1" value="18" style="width:110px;accent-color:#00f2fe;" oninput="document.getElementById('fobsSetSubSizeVal').textContent=this.value+'px'; saveFobsPlayerSetting('subFontSize', Number(this.value));">
+                                                            </div>
+                                                            <div class="fobs-setting-row">
+                                                              <div>
+                                                                <strong>Clear App Cache</strong>
+                                                                <small>ধীর লোড হলে ক্যাশ পরিষ্কার করে রিফ্রেশ করুন</small>
+                                                              </div>
+                                                              <button type="button" class="rr-chip-btn active" onclick="clearFobsAppCache()">Clear</button>
+                                                            </div>
+                                                            <div class="fobs-setting-row">
+                                                              <div>
+                                                                <strong>Smart TV Edition</strong>
+                                                                <small>Android TV ও TV Box ভার্সন ডাউনলোড করুন</small>
+                                                              </div>
+                                                              <button type="button" class="rr-chip-btn active" onclick="openTvDownloadSection()">Open TV</button>
+                                                            </div>
+                                                            <div style="text-align:center; font-size:11.5px; color:#64748b; margin-top:8px;">FOBS TV v3.3.5 · Built-in Core</div>
+                                                          </div>
+                                                        </div>
+
+                                                        <script src="app.js?v=4.2.3"></script>
                                                         <script src="app-core-patch.js?v=3.3.5"></script>
                                                         <script src="reviews.js?v=3.3.5"></script>
                                                         <script src="tv-nav.js?v=3.8.0" defer></script>

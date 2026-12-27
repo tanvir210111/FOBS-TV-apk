@@ -6483,22 +6483,64 @@ app.get('/api/ongoing', (req, res) => {
 
 app.post('/api/auth/simple-login', async (req, res) => {
   try {
-    const { email, name } = req.body;
+    const { email, name, avatarData, appVersion } = req.body || {};
     const cleanEmail = (email || '').trim().toLowerCase();
     if (!cleanEmail || !cleanEmail.endsWith('@gmail.com') || cleanEmail === '@gmail.com') {
       return res.status(400).json({ error: 'অ্যাকাউন্ট তৈরি করতে ইমেইলের শেষে অবশ্যই @gmail.com থাকতে হবে!' });
     }
     const cleanName = (name && name.trim()) ? name.trim() : cleanEmail.split('@')[0];
     const googleId = 'usr_' + crypto.createHash('md5').update(cleanEmail).digest('hex').substring(0, 16);
-    const picture = `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(cleanName)}`;
 
+    let uploadedPictureUrl = '';
+    if (typeof avatarData === 'string' && avatarData.startsWith('data:image/')) {
+      const m = avatarData.match(/^data:image\/(png|jpeg|jpg|webp|gif);base64,([A-Za-z0-9+/=]+)$/i);
+      if (m) {
+        const ext = m[1].toLowerCase() === 'jpeg' ? 'jpg' : m[1].toLowerCase();
+        const buf = Buffer.from(m[2], 'base64');
+        if (buf.length > 0 && buf.length <= 2 * 1024 * 1024) {
+          const safeId = googleId.replace(/[^a-zA-Z0-9_-]/g, '');
+          const filename = `av_${safeId}_${Date.now()}.${ext}`;
+          try {
+            const existingFiles = fs.readdirSync(USER_AVATARS_DIR);
+            for (const f of existingFiles) {
+              if (f.startsWith(`av_${safeId}_`)) {
+                try { fs.unlinkSync(path.join(USER_AVATARS_DIR, f)); } catch (_) {}
+              }
+            }
+          } catch (_) {}
+          fs.writeFileSync(path.join(USER_AVATARS_DIR, filename), buf);
+          const publicBase = 'https://fobstv.mediascopeit.tech';
+          uploadedPictureUrl = `${publicBase}/uploads/avatars/${filename}`;
+        }
+      }
+    }
+
+    const reqVer = String(appVersion || req.headers['x-app-version'] || '3.2.0');
+    const requireRealPhoto = /^3\.3\.[5-9]|^3\.[4-9]|^[4-9]\./.test(reqVer);
+    if (requireRealPhoto && !uploadedPictureUrl) {
+      // Allow returning users who already uploaded a real photo
+      const existingUsers = typeof dbService.getAllUsers === 'function' ? await dbService.getAllUsers() : [];
+      const existing = Array.isArray(existingUsers) ? existingUsers.find(u => u && (u.googleId === googleId || u.email === cleanEmail)) : null;
+      const hasRealPic = existing && existing.picture && !/dicebear\.com/i.test(existing.picture);
+      if (!hasRealPic) {
+        return res.status(400).json({ error: 'সাইন-ইন করতে অবশ্যই একটি প্রোফাইল ছবি আপলোড করুন!' });
+      }
+    }
+
+    const picture = uploadedPictureUrl || '';
     const user = await dbService.findOrCreateUser({
       googleId,
       email: cleanEmail,
       name: cleanName,
       picture,
-      appVersion: req.body.appVersion || req.headers['x-app-version'] || '3.2.0'
+      appVersion: reqVer
     });
+    if (uploadedPictureUrl && typeof dbService.updateUserProfile === 'function') {
+      try {
+        await dbService.updateUserProfile({ googleId, email: cleanEmail, name: cleanName, picture: uploadedPictureUrl, customAvatarSet: true });
+        user.picture = uploadedPictureUrl;
+      } catch (_) {}
+    }
     const token = authService.generateAppToken(user);
 
     res.json({
@@ -6508,8 +6550,8 @@ app.post('/api/auth/simple-login', async (req, res) => {
         googleId: user.googleId,
         email: user.email,
         name: user.name,
-        picture: user.picture,
-        appVersion: user.appVersion || '3.1.1',
+        picture: user.picture && !/dicebear\.com/i.test(user.picture) ? user.picture : (uploadedPictureUrl || ''),
+        appVersion: user.appVersion || reqVer,
         watchlistCount: user.watchlist ? user.watchlist.length : 0,
         historyCount: user.history ? user.history.length : 0,
         history: user.history || [],

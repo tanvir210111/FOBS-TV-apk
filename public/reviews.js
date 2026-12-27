@@ -136,13 +136,13 @@
   }
 
   function avatarUrl(url, name) {
-    if (url && typeof url === 'string' && url.trim()) {
+    if (url && typeof url === 'string' && url.trim() && !/dicebear\.com/i.test(url)) {
       const clean = url.trim();
       if (clean.startsWith('/uploads/')) return `${getApiBase()}${clean}`;
       return clean;
     }
-    const seed = encodeURIComponent(name || 'FOBS');
-    return `https://api.dicebear.com/7.x/initials/svg?seed=${seed}&backgroundColor=1e293b,0f172a,0369a1&textColor=00f2fe`;
+    const ch = String(name || 'U').trim().charAt(0).toUpperCase() || 'U';
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="32" fill="#1e293b"/><text x="32" y="40" text-anchor="middle" font-family="sans-serif" font-size="26" font-weight="700" fill="#00f2fe">${ch}</text></svg>`)}`;
   }
 
   function toast(msg) {
@@ -799,12 +799,16 @@
     setWrStatus(state.modalStatus);
     renderWrImagePreview();
     modal.style.display = 'flex';
+    modal.classList.add('open');
   }
 
   function closeWriteReviewModal(e) {
     if (e && e.target !== document.getElementById('writeReviewOverlay')) return;
     const modal = document.getElementById('writeReviewOverlay');
-    if (modal) modal.style.display = 'none';
+    if (modal) {
+      modal.classList.remove('open');
+      modal.style.display = 'none';
+    }
   }
 
   function updateWrRatingDisplay(val) {
@@ -926,7 +930,10 @@
       const data = await res.json();
       if (data && data.success) {
         const modal = document.getElementById('writeReviewOverlay');
-        if (modal) modal.style.display = 'none';
+        if (modal) {
+          modal.classList.remove('open');
+          modal.style.display = 'none';
+        }
         toast(data.updated ? 'Review updated!' : 'Review posted!');
         await loadMediaReviews(meta.id, { append: false });
       } else {

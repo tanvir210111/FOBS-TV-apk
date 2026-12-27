@@ -3410,7 +3410,7 @@ body:not(.is-fullscreen) .portrait-bottom-bar {
   -webkit-user-select: none;
 }
 
-/* Top Header (Screenshot 4) */
+/* Top Header (Screenshot 4) - Tight sleek spacing near top edge */
 .ls-top-header {
   position: absolute;
   top: 0;
@@ -3420,10 +3420,10 @@ body:not(.is-fullscreen) .portrait-bottom-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-top: max(10px, env(safe-area-inset-top, 0px));
-  padding-right: max(28px, env(safe-area-inset-right, 28px));
-  padding-bottom: 14px;
-  padding-left: max(28px, env(safe-area-inset-left, 28px));
+  padding-top: max(2px, env(safe-area-inset-top, 0px));
+  padding-right: max(24px, env(safe-area-inset-right, 24px));
+  padding-bottom: 6px;
+  padding-left: max(24px, env(safe-area-inset-left, 24px));
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.88) 0%, transparent 100%);
   pointer-events: auto !important;
   transition: opacity 0.3s ease, visibility 0.3s ease;
@@ -12827,27 +12827,29 @@ body::-webkit-scrollbar-thumb {
   isolation: isolate !important;
 }
 
-/* Previous Episode Button & Landscape Portrait Return Pill */
+/* Previous Episode Button — Exact Match with Next Episode Clean Style */
 .ls-prev-ep-btn {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.15);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  color: #fff;
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  width: auto !important;
+  height: auto !important;
+  color: #ffffff !important;
+  font-size: 26px !important;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 16px;
   cursor: pointer;
-  transition: all 0.2s ease;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.65));
+  pointer-events: auto !important;
+  z-index: 25 !important;
+  touch-action: manipulation;
+  transition: transform 0.15s ease, opacity 0.2s ease;
+  padding: 8px 12px;
 }
 
-.ls-prev-ep-btn:hover {
-  background: rgba(0, 242, 254, 0.35);
-  border-color: #00f2fe;
-  color: #00f2fe;
-  transform: scale(1.08);
+.ls-prev-ep-btn:active {
+  transform: scale(0.88);
 }
 
 .ls-action-pill.ls-portrait-pill {
@@ -14306,12 +14308,185 @@ html.fobs-tv-mode .mb-history-header.tv-focused {
 
 /* Write Review Modal */
 .rr-modal-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.85);
-  display: flex;
+  position: fixed !important;
+  inset: 0 !important;
+  background: rgba(0, 0, 0, 0.85) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  display: none;
   align-items: flex-end;
   justify-content: center;
+  z-index: 2147483635 !important;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.rr-modal-overlay.open {
+  display: flex !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+}
+
+/* Mobile Cleanup: Hide PC-only Prev/Next Ep & Vol +/- buttons on mobile */
+body:not(.fobs-pc-mode) #btnActionPrevEp,
+body:not(.fobs-pc-mode) #btnActionNextEp,
+body:not(.fobs-pc-mode) #btnActionVolDown,
+body:not(.fobs-pc-mode) #btnActionVolUp,
+body:not(.fobs-pc-mode) .ls-vol-pill {
+  display: none !important;
+}
+
+/* Nudge landscape top header slightly higher */
+.ls-top-header {
+  padding-top: max(2px, env(safe-area-inset-top, 0px)) !important;
+  padding-bottom: 6px !important;
+}
+
+.ls-top-header .ls-header-action-btn,
+.ls-top-header .ls-back-btn {
+  padding-top: 2px !important;
+  padding-bottom: 2px !important;
+}
+
+/* Dedicated Help & Settings Modal Pages */
+.fobs-info-page-overlay {
+  position: fixed !important;
+  inset: 0 !important;
+  background: rgba(2, 12, 28, 0.94) !important;
+  z-index: 2147483642 !important;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+.fobs-info-page-overlay.open {
+  display: flex !important;
+}
+
+.fobs-info-page-card {
+  width: 100%;
+  max-width: 520px;
+  max-height: 88vh;
+  overflow-y: auto;
+  background: #0f1626;
+  border: 1px solid rgba(0, 242, 254, 0.25);
+  border-radius: 16px;
+  padding: 16px;
+  box-sizing: border-box;
+  color: #f8fafc;
+}
+
+.fobs-info-page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.fobs-info-page-head h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fobs-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  background: #171f33;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 12px;
+  margin-bottom: 10px;
+}
+
+.fobs-setting-row strong {
+  display: block;
+  font-size: 13.5px;
+  color: #f1f5f9;
+}
+
+.fobs-setting-row small {
+  display: block;
+  font-size: 11.5px;
+  color: #94a3b8;
+  margin-top: 2px;
+}
+
+.fobs-setting-select {
+  background: #0b101d;
+  color: #00f2fe;
+  border: 1px solid rgba(0, 242, 254, 0.35);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.fobs-help-item {
+  background: #171f33;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 10px;
+}
+
+.fobs-help-item strong {
+  display: block;
+  font-size: 13px;
+  color: #00f2fe;
+  margin-bottom: 4px;
+}
+
+.fobs-help-item p {
+  margin: 0;
+  font-size: 12.5px;
+  color: #cbd5e1;
+  line-height: 1.5;
+}
+
+/* Mandatory Login Avatar Picker */
+.sl-avatar-picker-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin: 4px auto 14px;
+}
+
+.sl-avatar-circle {
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  border: 2px dashed rgba(0, 242, 254, 0.65);
+  background: rgba(0, 242, 254, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  cursor: pointer;
+  color: #00f2fe;
+  font-size: 26px;
+  position: relative;
+}
+
+.sl-avatar-circle.has-photo {
+  border-style: solid;
+  border-color: #00e676;
+}
+
+.sl-avatar-circle img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .rr-modal-sheet {
