@@ -1,6 +1,6 @@
 /**
- * FOBS TV — v3.3.4 Master Control Center Client
- * Handles full administration: permanent catalog, v3.3.4 audience, video reports, popups, and community.
+ * FOBS TV — v3.3.5 Master Control Center Client
+ * Handles full administration: permanent catalog, v3.3.5 audience, video reports, popups, and community.
  */
 
 const API_BASE = '';
@@ -266,7 +266,7 @@ function switchAdminTab(tabName) {
   const titleEl = document.getElementById('page-title');
   const subEl = document.getElementById('page-subtitle');
   const titles = {
-    overview: { title: 'Dashboard Overview', sub: 'Real-time FOBS TV v3.3.4 System Status & Streaming Network' },
+    overview: { title: 'Dashboard Overview', sub: 'Real-time FOBS TV v3.3.5 System Status & Streaming Network' },
     movies: { title: 'Movies Management', sub: 'Manage permanent catalog, fast CDN streams, and audio dubbing' },
     series: { title: 'Series & TV Studio', sub: 'Manage seasons, episode streams, and subtitles' },
     livetv: { title: 'Live TV Channels', sub: 'Manage regional, sports, and international streaming channels' },
@@ -274,7 +274,7 @@ function switchAdminTab(tabName) {
     announcements: { title: 'Popup Notices & Polls', sub: 'Create popup notices (likes, dislikes & comments) or interactive polls (votes & comments)' },
     'running-notices': { title: 'রানিং নোটিশ (Running Notice)', sub: 'অ্যাপের শীর্ষে লাইভ নোটিশ বার ও বিস্তারিত পপআপ নিয়ন্ত্রণ' },
     comments: { title: 'User Comments & Community', sub: 'Moderate viewer comments across movies and series' },
-    users: { title: 'v3.3.4 Verified Audience', sub: 'Active devices and registered members running FOBS TV v3.3.4' },
+    users: { title: 'v3.3.5 Verified Audience', sub: 'Active devices and registered members running FOBS TV v3.3.5' },
     requests: { title: 'User Requests & Pre-Bookings', sub: 'Viewer submitted requests for movies and series' },
     'ai-assistant': { title: 'FOBS AI Assistant', sub: 'Full Admin & Live App Control — Inspects MovieBox + TMDB details & asks confirmation before any change' },
     'latest-mb': { title: 'Latest MovieBox Add', sub: 'Real-time monitor of latest titles, new ongoing episodes & new dubbing on MovieBox' },
@@ -294,7 +294,7 @@ function switchAdminTab(tabName) {
     upcoming: { title: 'Coming Soon Manager', sub: 'Add, edit, and delete Upcoming / Coming Soon movies and series in FOBS TV' },
     'bangla-subtitle': { title: 'Bangla Subtitle Studio', sub: 'Curate and upload official Bangla subtitles across movies and series' },
     'fobs-special': { title: 'FOBS Team Special', sub: 'Manage exclusive FOBS Team Special curated & translated releases' },
-    appcontrol: { title: 'v3.3.4 App Control & Remote Config', sub: 'Configure target version, mandatory updates, and server maintenance' }
+    appcontrol: { title: 'v3.3.5 App Control & Remote Config', sub: 'Configure target version, mandatory updates, and server maintenance' }
   };
 
   if (titles[tabName]) {
@@ -471,7 +471,7 @@ async function loadOverviewPopupPreview() {
       badge.style.display = 'none';
       container.innerHTML = `
         <div class="empty-state-mini">
-          <p>No popup notice is currently active for v3.3.4 launch.</p>
+          <p>No popup notice is currently active for v3.3.5 launch.</p>
           <button class="btn-sm-primary" style="margin-top: 10px;" onclick="switchAdminTab('announcements')">
             <i class="fa-solid fa-plus"></i> Set Active Popup Notice
           </button>
@@ -2737,11 +2737,11 @@ async function confirmDeleteMediaComment(mediaId, commentId) {
 }
 
 // ============================================================
-// v3.3.4 APP AUDIENCE & ACTIVE DEVICES
+// v3.3.5 APP AUDIENCE & ACTIVE DEVICES
 // ============================================================
 
 let userAudienceFilter = 'registered';
-let userVersionFilter = '3.3.4'; // Default to v3.3.4 & Registered Members
+let userVersionFilter = '3.3.5'; // Default to v3.3.5 & Registered Members
 
 function setUserVersionFilter(ver) {
   userVersionFilter = ver;
@@ -2775,10 +2775,10 @@ function getUserCategory(u) {
 
 function updateUserStatsCounts() {
   let list = state.users || [];
-  if (userVersionFilter === '3.3.4') {
-    list = list.filter(u => u.appVersion === '3.3.4' || (u.appVersion && u.appVersion.includes('3.3.4')));
+  if (userVersionFilter === '3.3.5') {
+    list = list.filter(u => u.appVersion === '3.3.5' || (u.appVersion && u.appVersion.includes('3.3.5')));
   } else if (userVersionFilter === 'older') {
-    list = list.filter(u => !(u.appVersion === '3.3.4' || (u.appVersion && u.appVersion.includes('3.3.4'))));
+    list = list.filter(u => !(u.appVersion === '3.3.5' || (u.appVersion && u.appVersion.includes('3.3.5'))));
   }
 
   const appCount = list.filter(u => getUserCategory(u) === 'app').length;
@@ -2816,7 +2816,7 @@ function updateUserStatsCounts() {
 
 async function loadUsers() {
   const tbody = document.getElementById('users-tbody');
-  tbody.innerHTML = '<tr><td colspan="9" class="text-center">Loading v3.3.4 audience...</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="9" class="text-center">Loading v3.3.5 audience...</td></tr>';
 
   try {
     const res = await authFetch(`${API_BASE}/api/admin/users`);
@@ -2826,7 +2826,7 @@ async function loadUsers() {
     updateUserStatsCounts();
     filterUsersTable();
   } catch (err) {
-    tbody.innerHTML = '<tr><td colspan="9" class="text-center error-text">Failed to load v3.3.4 audience.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="9" class="text-center error-text">Failed to load v3.3.5 audience.</td></tr>';
   }
 }
 
@@ -2944,11 +2944,11 @@ function filterUsersTable(resetPage = true) {
   const query = (document.getElementById('users-search-input')?.value || '').trim().toLowerCase();
   const filtered = (state.users || []).filter(u => {
     // Version filter
-    if (userVersionFilter === '3.3.4') {
-      const isV320 = u.appVersion === '3.3.4' || (u.appVersion && u.appVersion.includes('3.3.4'));
+    if (userVersionFilter === '3.3.5') {
+      const isV320 = u.appVersion === '3.3.5' || (u.appVersion && u.appVersion.includes('3.3.5'));
       if (!isV320) return false;
     } else if (userVersionFilter === 'older') {
-      const isV320 = u.appVersion === '3.3.4' || (u.appVersion && u.appVersion.includes('3.3.4'));
+      const isV320 = u.appVersion === '3.3.5' || (u.appVersion && u.appVersion.includes('3.3.5'));
       if (isV320) return false;
     }
 
@@ -2991,7 +2991,7 @@ function renderUsersTable(usersList) {
     if (userAudienceFilter === 'app') emptyMsg = 'No Mobile App audience found on this filter.';
     else if (userAudienceFilter === 'tv') emptyMsg = 'No Android TV audience found on this filter.';
     else if (userAudienceFilter === 'exe') emptyMsg = 'No Windows PC (EXE) audience found on this filter.';
-    else if (userAudienceFilter === 'registered') emptyMsg = 'No registered Google accounts found on v3.3.4.';
+    else if (userAudienceFilter === 'registered') emptyMsg = 'No registered Google accounts found on v3.3.5.';
     else if (userAudienceFilter === 'online') emptyMsg = 'No users online in the last 10 minutes.';
     tbody.innerHTML = `<tr><td colspan="9" class="text-center" style="padding: 36px; color: #64748b;">${emptyMsg}</td></tr>`;
     if (paginationBar) paginationBar.style.display = 'none';
@@ -3038,9 +3038,9 @@ function renderUsersTable(usersList) {
          </div>`;
 
     const devicesCount = u.linkedDevices ? u.linkedDevices.length : (u.devicesCount || 1);
-    const rawVer = u.appVersion || u.version || '3.3.4';
+    const rawVer = u.appVersion || u.version || '3.3.5';
     const cleanVer = String(rawVer).startsWith('v') ? rawVer : ('v' + rawVer);
-    const isV320 = String(rawVer).includes('3.3.4');
+    const isV320 = String(rawVer).includes('3.3.5');
     const safeUserId = String(u.id || u.googleId || '').replace(/['"]/g, '');
 
     return `
@@ -3309,16 +3309,16 @@ async function adminEditUserEmail(userId) {
 window.adminEditUserEmail = adminEditUserEmail;
 
 async function purgeOldVersions() {
-  if (!confirm('This will purge all legacy user sessions and devices older than v3.3.4, keeping strictly v3.3.4 verified users. Continue?')) return;
+  if (!confirm('This will purge all legacy user sessions and devices older than v3.3.5, keeping strictly v3.3.5 verified users. Continue?')) return;
   try {
     const res = await authFetch(`${API_BASE}/api/admin/users/purge-old`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ version: '3.3.4' })
+      body: JSON.stringify({ version: '3.3.5' })
     });
     const data = await res.json();
     if (data.success) {
-      showToast(`Purged older records. Kept ${data.keptDevices} v3.3.4 devices and ${data.keptUsers} members.`);
+      showToast(`Purged older records. Kept ${data.keptDevices} v3.3.5 devices and ${data.keptUsers} members.`);
       loadUsers();
       loadDashboardData();
     }
@@ -5757,7 +5757,7 @@ async function handleImportSubmit(e) {
 }
 
 // ============================================================
-// v3.3.4 APP CONTROL & REMOTE CONFIG
+// v3.3.5 APP CONTROL & REMOTE CONFIG
 // ============================================================
 
 async function loadAppSettings() {
@@ -5766,9 +5766,9 @@ async function loadAppSettings() {
     const data = await res.json();
     const update = data.appUpdate || {};
 
-    document.getElementById('cfg-version-name').value = update.latestVersion || update.latestVersionName || 'v3.3.4';
-    document.getElementById('cfg-version-code').value = update.latestVersionCode || 27;
-    document.getElementById('cfg-download-url').value = update.downloadUrl || 'https://fobstv.duckdns.org/download/apk';
+    document.getElementById('cfg-version-name').value = update.latestVersion || update.latestVersionName || 'v3.3.5';
+    document.getElementById('cfg-version-code').value = update.latestVersionCode || 29;
+    document.getElementById('cfg-download-url').value = update.downloadUrl || 'https://fobstv.mediascopeit.tech/download/apk';
     document.getElementById('cfg-release-notes').value = Array.isArray(update.releaseNotes) ? update.releaseNotes.join('\n') : (update.releaseNotes || '');
     document.getElementById('cfg-force-update').checked = !!update.forceUpdate;
     document.getElementById('cfg-update-enabled').checked = update.enabled !== false;
@@ -5779,11 +5779,14 @@ async function loadAppSettings() {
 
 async function saveAppSettings(e) {
   e.preventDefault();
+  const verName = document.getElementById('cfg-version-name').value.trim();
+  const verCode = parseInt(document.getElementById('cfg-version-code').value.trim(), 10) || 29;
   const payload = {
     appUpdate: {
-      latestVersion: document.getElementById('cfg-version-name').value.trim(),
-      latestVersionCode: parseInt(document.getElementById('cfg-version-code').value.trim(), 10) || 27,
-      minVersionCode: parseInt(document.getElementById('cfg-version-code').value.trim(), 10) || 27,
+      latestVersion: verName,
+      latestVersionName: verName.replace(/^v/i, ''),
+      latestVersionCode: verCode,
+      minVersionCode: verCode,
       downloadUrl: document.getElementById('cfg-download-url').value.trim(),
       releaseNotes: document.getElementById('cfg-release-notes').value.trim(),
       forceUpdate: document.getElementById('cfg-force-update').checked,
@@ -5799,7 +5802,7 @@ async function saveAppSettings(e) {
     });
     const data = await res.json();
     if (data.success) {
-      showToast('v3.3.4 App Remote Configuration saved successfully!');
+      showToast('v3.3.5 App Remote Configuration saved successfully!');
     }
   } catch (err) {
     showToast(err.message, 'error');
