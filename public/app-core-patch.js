@@ -934,7 +934,7 @@
         checkDirectAdminMessages();
       };
       setTimeout(runDmPoll, isTvP ? 8000 : 4500);
-      setInterval(runDmPoll, isTvP ? 55000 : 25000);
+      setInterval(() => { if (!document.hidden && !document.body.classList.contains('player-open')) runDmPoll(); }, isTvP ? 120000 : 90000);
     }
 
     // Video Report Admin Reply Popup + User Reply System
@@ -1038,7 +1038,7 @@
         checkVideoReportReplies();
       };
       setTimeout(runRepPoll, isTvP2 ? 10500 : 6200);
-      setInterval(runRepPoll, isTvP2 ? 60000 : 28000);
+      setInterval(() => { if (!document.hidden && !document.body.classList.contains('player-open')) runRepPoll(); }, isTvP2 ? 120000 : 95000);
     }
 
     // Notice / Poll Comment Admin Reply Popup + User Follow-Up Cycle (Always freely closable; independent of first-comment lock!)
@@ -1190,7 +1190,7 @@
         checkNoticeAdminReplies();
       };
       setTimeout(runNoticePoll, isTvP3 ? 9000 : 5000);
-      setInterval(runNoticePoll, isTvP3 ? 52000 : 22000);
+      setInterval(() => { if (!document.hidden && !document.body.classList.contains('player-open')) runNoticePoll(); }, isTvP3 ? 120000 : 90000);
     }
   } catch (_) {}
 })();
@@ -2310,8 +2310,8 @@
         return origSetup.apply(this, arguments);
       };
     }
-    const origSelectSub = window.selectSubtitleTrack;
-    if (typeof origSelectSub === 'function') {
+    const origSelectSub = null; // Disabled legacy duplicate wrapper (v3.3.5 built-in app.js handles subtitle switching cleanly)
+    if (false && typeof origSelectSub === 'function') {
       window.selectSubtitleTrack = function (trackId) {
         const subSt = window.subtitleState;
         if (subSt) {
@@ -3649,7 +3649,7 @@
       window.fobsDownloadQueue.enqueue._fobsSubPreV2 = true;
     }
 
-    if (typeof window.playDownloadedMedia === 'function' && !window.playDownloadedMedia._fobsOffSubFixV2) {
+    if (false && typeof window.playDownloadedMedia === 'function' && !window.playDownloadedMedia._fobsOffSubFixV2) {
       const _origPlayDl = window.playDownloadedMedia;
       window.playDownloadedMedia = async function (id) {
         const res = await _origPlayDl.apply(this, arguments);
@@ -4302,8 +4302,8 @@
         return origSetup.apply(this, arguments);
       };
     }
-    const origSelectSub = window.selectSubtitleTrack;
-    if (typeof origSelectSub === 'function') {
+    const origSelectSub = null; // Disabled legacy duplicate wrapper (v3.3.5 built-in app.js handles subtitle switching cleanly)
+    if (false && typeof origSelectSub === 'function') {
       window.selectSubtitleTrack = function (trackId) {
         const subSt = window.subtitleState;
         if (subSt) {
@@ -6343,7 +6343,7 @@
       window._fobsBaseFns.playDownloadedMedia = window.playDownloadedMedia;
     }
     const basePlayOffline = window._fobsBaseFns.playDownloadedMedia || window.playDownloadedMedia;
-    if (typeof basePlayOffline === 'function' && (!window.playDownloadedMedia || window.playDownloadedMedia._hdhubVer !== '3.8.2')) {
+    if (false && typeof basePlayOffline === 'function' && (!window.playDownloadedMedia || window.playDownloadedMedia._hdhubVer !== '3.8.2')) {
       window.playDownloadedMedia = async function (id) {
         const res = await basePlayOffline.apply(this, arguments);
         try {
@@ -10132,8 +10132,8 @@
       checkLiveCatalogVersion(false);
     }
   });
-  setTimeout(() => checkLiveCatalogVersion(false), 12000);
-  setInterval(() => checkLiveCatalogVersion(false), 8000);
+  setTimeout(() => checkLiveCatalogVersion(false), 30000);
+  setInterval(() => { if (!document.hidden && !document.body.classList.contains('player-open')) checkLiveCatalogVersion(false); }, 120000);
   console.log('⚡ Live OTA: Instant 8s Catalog Version Sync Engine v3.9.26 Active');
 })();
 
@@ -10990,11 +10990,10 @@
     const st = document.createElement('style');
     st.id = 'fobsZeroBlinkCss3933';
     st.textContent = `
-      /* 1. Kill WebView GPU tile-drop triggers (backdrop-filter & content-visibility:auto) */
-      *, *::before, *::after {
+      /* 1. Targeted blur kill (no universal * selector that thrashes 10,000+ nodes!) */
+      .bottom-sheet-overlay, .modal-overlay, .mb-fullscreen-page-overlay, .app-header, .bottom-tab-bar, .media-card {
         backdrop-filter: none !important;
         -webkit-backdrop-filter: none !important;
-        content-visibility: visible !important;
       }
       /* 2. Solid dark surfaces for fixed bars so they never flash without blur */
       header, .top-bar, .app-header, .bottom-nav, .mobile-bottom-nav, .nav-bar, .mb-bottom-nav {
@@ -11538,6 +11537,7 @@
   }, true);
 
   checkServerMaintenance();
-  setInterval(checkServerMaintenance, 30000);
-  setInterval(suppressOtherPopups, 1000);
+  setInterval(() => { if (!document.hidden) checkServerMaintenance(); }, 90000);
+  // Only run suppressOtherPopups when maintenance overlay is actually active (was scanning DOM every 1s!)
+  setInterval(() => { if (window.__fobsMaintenanceActive) suppressOtherPopups(); }, 3000);
 })();

@@ -12214,45 +12214,6 @@ function initVideoSurfaceAntiBlackout() {
         video.requestVideoFrameCallback(onVideoFrame);
       }
     };
-    video.addEventListener('playing', () => {
-      video.requestVideoFrameCallback(onVideoFrame);
-    });
-  }
-}
-window.initVideoSurfaceAntiBlackout = initVideoSurfaceAntiBlackout;
-
-// Setup Video Event Listeners
-function setupVideoListeners() {
-  const videoPlayer = document.getElementById('mainVideoPlayer');
-  const videoContainer = document.getElementById('videoContainer');
-  const loader = document.getElementById('videoLoader');
-  const embedFrame = document.getElementById('mainEmbedPlayer');
-  if (!videoPlayer) return;
-
-  // Initialize Anti-Blackout Keep-Alive Engine
-  initVideoSurfaceAntiBlackout();
-
-  // All tap events (portrait + landscape) are handled by playerTapDetector in setupPlayerGestures()
-  // Do NOT add a second click listener on videoContainer — it causes double-firing.
-
-  // Initialize Gesture Engine on the tap detector
-  setupPlayerGestures();
-
-  // Initialize Subtitle Drag-to-Position (MX Player style)
-  setupSubtitleDragGesture();
-
-  setupLandscapeProgressScrubbing();
-
-  // Explicit back button event listeners with event stopPropagation to prevent any overlay interception
-  const backBtn = document.getElementById('playerBackBtn');
-  if (backBtn) {
-    const onBack = (e) => {
-      if (e) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-      handlePlayerBackClick();
-    };
     backBtn.addEventListener('click', onBack);
     backBtn.addEventListener('touchend', onBack, { passive: false });
   }
@@ -15357,6 +15318,19 @@ async function playDownloadedMedia(id) {
         }
       }
 
+      // Reset previous online seek/sync offsets so offline video & subtitles NEVER shift off-screen!
+      appState.streamSeekOffset = 0;
+      appState.pendingSeekTime = null;
+      appState.availableQualities = [];
+      appState.hlsAudioOptions = [];
+      if (typeof subtitleState === 'object' && subtitleState) {
+        subtitleState.syncOffset = 0;
+        subtitleState.syncScale = 1.0;
+        subtitleState.cues = [];
+        subtitleState._loadToken = 'off_' + Date.now();
+        subtitleState._trackToken = '';
+      }
+
       // 1. Set currentMedia state BEFORE attaching src so all error handlers know it is offline
       appState.currentMedia = {
         id: offlineItem.mediaId || offlineItem.id,
@@ -15475,6 +15449,40 @@ async function playDownloadedMedia(id) {
         doSeekResume();
       }, { once: true });
 
+      // Ensure direct timeupdate listener renders offline cues immediately
+      if (!videoPlayer._fobsOfflineCueBound) {
+        videoPlayer._fobsOfflineCueBound = true;
+        videoPlayer.addEventListener('timeupdate', () => {
+          if (appState.currentMedia?.isOffline && subtitleState?.enabled && subtitleState.cues?.length > 0) {
+            renderActiveSubtitleCue(videoPlayer.currentTime || 0);
+          }
+        });
+      }
+
+      videoPlayer.addEventListener('error', async () => {
+        if (!appState.currentMedia?.isOffline) return;
+        // Fallback from native HTTP server to IndexedDB Blob if needed
+        if (!videoPlayer._triedIdbFallback) {
+          videoPlayer._triedIdbFallback = true;
+          try {
+            const rec = await findOfflineMediaRecord(id, storedItem);
+            const blob = rec ? (rec.videoBlob || rec.chunks || rec.blob) : null;
+            if (blob) {
+              const bObj = blob instanceof Blob ? blob : new Blob([blob], { type: 'video/mp4' });
+              const bUrl = URL.createObjectURL(bObj);
+              window._currentOfflineBlobUrl = bUrl;
+              videoPlayer.src = bUrl;
+              videoPlayer.load();
+              videoPlayer.play().catch(() => {});
+              return;
+            }
+          } catch (_) {}
+        }
+        hideLoader();
+        showToast('⚠️ অফলাইন ভিডিওটি প্লে করা যাচ্ছে না — আবার ডাউনলোড করুন।');
+      }, { once: true });
+      videoPlayer._triedIdbFallback = false;
+
       videoPlayer.play().then(() => {
         hideLoader();
         doSeekResume();
@@ -15551,9 +15559,14 @@ async function playDownloadedMedia(id) {
       const seriesEpisodesWrapper = document.getElementById('seriesEpisodesWrapper');
       if (seriesEpisodesWrapper) seriesEpisodesWrapper.style.display = 'none';
 
-            // Build offline subtitle tracks for full switching freedom!
+            // Build offline subtitle tracks for full switching freedom (native + IDB + legacy localStorage)!
       const offlineTracks = [];
-      let bnText = nativeBnSub || offlineItem?.bnVttText || offlineItem?.vttText || storedItem?.bnVttText || '';
+      let legBn = '', legEn = '';
+      try {
+        legBn = localStorage.getItem(`fobs_offsub_${id}_bn`) || '';
+        legEn = localStorage.getItem(`fobs_offsub_${id}_en`) || '';
+      } catch (_) {}
+      let bnText = nativeBnSub || offlineItem?.bnVttText || offlineItem?.vttText || storedItem?.bnVttText || legBn || '';
       try {
         if (bnText.trim().startsWith('{')) {
           const p = JSON.parse(bnText);
@@ -15575,7 +15588,7 @@ async function playDownloadedMedia(id) {
         }
       }
 
-      let enText = nativeEnSub || offlineItem?.enVttText || storedItem?.enVttText || '';
+      let enText = nativeEnSub || offlineItem?.enVttText || storedItem?.enVttText || legEn || '';
       try {
         if (enText.trim().startsWith('{')) {
           const p = JSON.parse(enText);
@@ -15847,22 +15860,13 @@ function renderOfflineSubtitleCardOnly(tracks, activeTrackId) {
 
   card.innerHTML = `
     <div class="offline-section-label">
-      <span><i class="fa-solid fa-closed-captioning" style="color:#00f2fe;"></i> Offline Subtitles</span>
-      <span class="sub-note">${hasBn ? 'Default: BSub' : (hasEn ? 'ESub Ready' : 'No Sub Saved')}</span>
+      <span>Subtitle Track</span>
+      <span class="sub-note">${hasBn ? 'Default: BSub' : (hasEn ? 'ESub Only' : 'No Subtitles')}</span>
     </div>
     <div class="offline-sub-pills">
-      <button type="button" class="offline-sub-pill ${activeKey === 'bn' ? 'active' : ''}" ${hasBn ? '' : 'disabled'} onclick="window.switchOfflineSubtitle('bn')">
-        <span>BSub (বাংলা)</span>
-        <small>${hasBn ? 'Saved Offline' : 'Unavailable'}</small>
-      </button>
-      <button type="button" class="offline-sub-pill ${activeKey === 'en' ? 'active' : ''}" ${hasEn ? '' : 'disabled'} onclick="window.switchOfflineSubtitle('en')">
-        <span>ESub (English)</span>
-        <small>${hasEn ? 'Saved Offline' : 'Unavailable'}</small>
-      </button>
-      <button type="button" class="offline-sub-pill ${activeKey === 'off' ? 'active' : ''}" onclick="window.switchOfflineSubtitle('off')">
-        <span>Off</span>
-        <small>Hide Sub</small>
-      </button>
+      <button type="button" class="offline-sub-pill ${activeKey === 'bn' ? 'active' : ''}" ${hasBn ? '' : 'disabled'} onclick="window.switchOfflineSubtitle('bn')">BSub · বাংলা</button>
+      <button type="button" class="offline-sub-pill ${activeKey === 'en' ? 'active' : ''}" ${hasEn ? '' : 'disabled'} onclick="window.switchOfflineSubtitle('en')">ESub · EN</button>
+      <button type="button" class="offline-sub-pill ${activeKey === 'off' ? 'active' : ''}" onclick="window.switchOfflineSubtitle('off')">Off</button>
     </div>`;
 }
 window.renderOfflineSubtitleCardOnly = renderOfflineSubtitleCardOnly;
@@ -15898,15 +15902,13 @@ function renderOfflinePlayerView(item, qStyle, sizeBytes, tracks, activeTrackId)
   const safePoster = escapeOfflineHtml(item.poster || 'assets/fobs_logo.png');
 
   hero.innerHTML = `
-    <img class="offline-hero-poster" src="${safePoster}" alt="" onerror="this.src='assets/fobs_logo.png'">
-    <div class="offline-hero-info">
-      <h2 class="offline-hero-title">${escapeOfflineHtml(seriesTitle)}</h2>
-      <div class="offline-badges-row">
-        <span class="offline-badge live"><i class="fa-solid fa-circle-check"></i> Offline</span>
-        <span class="offline-badge" style="background:${qStyle.bg};color:${qStyle.color};border:${qStyle.border};">${escapeOfflineHtml(qStyle.pixel)}</span>
-        ${isSeries ? `<span class="offline-badge ep"><i class="fa-solid fa-film"></i> S${item.season || 1} · Ep ${String(item.episode || 1).padStart(2, '0')}</span>` : ''}
-        ${sizeStr ? `<span class="offline-badge size"><i class="fa-regular fa-hard-drive"></i> ${sizeStr}</span>` : ''}
-      </div>
+    <h2 class="offline-hero-title">${escapeOfflineHtml(seriesTitle)}</h2>
+    <div class="offline-badges-row">
+      <span class="offline-dot-live">Offline</span>
+      <span class="offline-meta-sep">•</span>
+      <span class="offline-q-tag" style="background:${qStyle.bg};color:${qStyle.color};border:${qStyle.border};">${escapeOfflineHtml(qStyle.pixel)}</span>
+      ${isSeries ? `<span class="offline-meta-sep">•</span><span>S${item.season || 1} E${String(item.episode || 1).padStart(2, '0')}</span>` : ''}
+      ${sizeStr ? `<span class="offline-meta-sep">•</span><span>${sizeStr}</span>` : ''}
     </div>`;
 
   renderOfflineSubtitleCardOnly(tracks, activeTrackId);
@@ -15916,10 +15918,10 @@ function renderOfflinePlayerView(item, qStyle, sizeBytes, tracks, activeTrackId)
       <i class="fa-solid fa-expand"></i><span>Fullscreen</span>
     </button>
     <button type="button" class="offline-act-btn" onclick="closePlayer(); if(typeof openDownloadsView==='function') openDownloadsView();">
-      <i class="fa-solid fa-folder-open"></i><span>Downloads</span>
+      <i class="fa-solid fa-list"></i><span>Downloads</span>
     </button>
     <button type="button" class="offline-act-btn danger" onclick="deleteDownload('${escapeOfflineHtml(item.id)}', event); closePlayer();">
-      <i class="fa-solid fa-trash"></i><span>Delete</span>
+      <i class="fa-regular fa-trash-can"></i><span>Delete</span>
     </button>`;
 
   const eps = isSeries ? getOfflineDownloadedSeriesEpisodes(item) : [];
@@ -15939,28 +15941,35 @@ function renderOfflinePlayerView(item, qStyle, sizeBytes, tracks, activeTrackId)
   }
 
   if (eps.length > 0) {
-    epSec.style.display = 'block';
+    epSec.style.display = 'flex';
     epSec.innerHTML = `
       <div class="offline-section-label">
-        <span><i class="fa-solid fa-layer-group" style="color:#00f2fe;"></i> Downloaded Episodes</span>
-        <span class="sub-note">${eps.length} ${eps.length === 1 ? 'Episode' : 'Episodes'} Offline</span>
+        <span>Downloaded Episodes</span>
+        <span class="sub-note">${eps.length} saved</span>
       </div>
-      <div class="offline-ep-grid">
+      <div class="offline-ep-list">
         ${eps.map(ep => {
           const isActive = String(ep.id) === String(item.id);
           const epSize = formatOfflineSize(ep.sizeBytes || ep.totalBytes);
           const bnOk = hasSavedOfflineSub(ep, 'bn');
           const enOk = hasSavedOfflineSub(ep, 'en');
+          const epPoster = escapeOfflineHtml(ep.poster || item.poster || 'assets/fobs_logo.png');
           return `
-            <button type="button" class="offline-ep-card ${isActive ? 'active' : ''}" onclick="${isActive ? '' : `playDownloadedMedia('${escapeOfflineHtml(ep.id)}')`}">
-              <div class="offline-ep-card-top">
-                <span>S${ep._se} · Ep ${String(ep._ep || 1).padStart(2, '0')}</span>
-                ${isActive ? '<span class="offline-ep-playing-dot"><i class="fa-solid fa-play"></i></span>' : ''}
+            <button type="button" class="offline-ep-row ${isActive ? 'active' : ''}" onclick="${isActive ? '' : `playDownloadedMedia('${escapeOfflineHtml(ep.id)}')`}">
+              <div class="offline-ep-thumb">
+                <img src="${epPoster}" alt="" onerror="this.src='assets/fobs_logo.png'">
+                <div class="offline-ep-thumb-play">
+                  <i class="fa-solid ${isActive ? 'fa-volume-high' : 'fa-play'}"></i>
+                </div>
               </div>
-              <div class="offline-ep-meta">
-                ${epSize ? `<span>${epSize}</span>` : ''}
-                ${bnOk ? '<span class="offline-sub-chip">BSub</span>' : ''}
-                ${enOk ? '<span class="offline-sub-chip en">ESub</span>' : ''}
+              <div class="offline-ep-info">
+                <div class="offline-ep-title">Episode ${String(ep._ep || 1).padStart(2, '0')} · Season ${ep._se}</div>
+                <div class="offline-ep-submeta">
+                  ${isActive ? '<span style="color:#00e676;font-weight:700;">Playing</span>' : ''}
+                  ${epSize ? `<span>${epSize}</span>` : ''}
+                  ${bnOk ? '<span class="offline-sub-chip">BSub</span>' : ''}
+                  ${enOk ? '<span class="offline-sub-chip en">ESub</span>' : ''}
+                </div>
               </div>
             </button>`;
         }).join('')}
