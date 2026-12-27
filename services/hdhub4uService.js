@@ -8,7 +8,7 @@
 const https = require('https');
 const axios = require('axios');
 
-const HDHUB_BASE = 'https://hdplay4u.tv';
+const HDHUB_BASE = 'https://hdplay4u.net';
 const DEFAULT_SEAL_KEY = 'pa4u-stream-seal-v1';
 
 const hdhubAgent = new https.Agent({
@@ -20,8 +20,8 @@ const hdhubAgent = new https.Agent({
 
 const DEFAULT_HEADERS = {
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
-  'Referer': 'https://hdplay4u.tv/',
-  'Origin': 'https://hdplay4u.tv',
+  'Referer': 'https://hdplay4u.net/',
+  'Origin': 'https://hdplay4u.net',
   'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,application/json,*/*;q=0.8',
   'Accept-Language': 'en-US,en;q=0.9'
 };
