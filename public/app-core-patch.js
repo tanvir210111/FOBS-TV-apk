@@ -9523,13 +9523,21 @@
           }
           const vpReset = document.getElementById('mainVideoPlayer');
           if (vpReset) {
-            vpReset._ignoreErrors = true;
-            try { vpReset.pause(); vpReset.removeAttribute('src'); vpReset.load(); } catch (_) {}
+            vpReset._ignoreErrors = false;
+            vpReset._isChangingTrack = false;
             const pImg = (media && (media.backdrop || media.cover || media.poster)) || '';
             if (pImg) vpReset.setAttribute('poster', pImg);
             vpReset.autoplay = true;
             vpReset.playsInline = true;
             vpReset.preload = 'auto';
+            if (!vpReset._fobsAutoPlayHooked) {
+              vpReset._fobsAutoPlayHooked = true;
+              vpReset.addEventListener('canplay', () => {
+                if (window._fobsVideoStartingUntil && Date.now() < window._fobsVideoStartingUntil && vpReset.paused) {
+                  vpReset.play().catch(() => {});
+                }
+              });
+            }
           }
           const tEl = document.getElementById('playerMediaTitle') || document.getElementById('playerTitle');
           if (tEl) tEl.textContent = (media && media.title) ? media.title : 'লোড হচ্ছে...';

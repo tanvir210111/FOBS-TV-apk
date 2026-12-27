@@ -1,9 +1,9 @@
-// FOBS TV Live OTA Patch v4.0.4 - Playback Reset, Dynamic Audio Tracks, Paired Hydration & Video-Click Sign-In
+// FOBS TV Live OTA Patch v4.0.5 - Fix Video Auto-Play Pause on Open + Dynamic Audio + Video-Click Sign-In
 // All previous OTA fixes (through v3.9.46) are compiled inside public/app-core-patch.js.
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '4.0.4';
-  if (window._fobsForceReloginVer === '4.0.4') return;
-  window._fobsForceReloginVer = '4.0.4';
+  window.FOBS_LIVE_PATCH_VERSION = '4.0.5';
+  if (window._fobsForceReloginVer === '4.0.5') return;
+  window._fobsForceReloginVer = '4.0.5';
 
   const SESSION_KEYS = ['fobs_user', 'user', 'fobs_token', 'token', 'fobs_auth_token', 'authToken', 'fobs_tv_user'];
 
@@ -90,15 +90,24 @@
         window.appState.currentAudioTrack = null;
         window.appState.hlsAudioOptions = [];
       }
+      window._fobsVideoStartingUntil = Date.now() + 8000;
       const vp = document.getElementById('mainVideoPlayer');
       if (vp) {
-        vp._ignoreErrors = true;
-        try { vp.pause(); vp.removeAttribute('src'); vp.load(); } catch (_) {}
+        vp._ignoreErrors = false;
+        vp._isChangingTrack = false;
         const pImg = (media && (media.backdrop || media.cover || media.poster)) || '';
         if (pImg) vp.setAttribute('poster', pImg);
         vp.autoplay = true;
         vp.playsInline = true;
         vp.preload = 'auto';
+        if (!vp._fobsAutoPlayHooked405) {
+          vp._fobsAutoPlayHooked405 = true;
+          vp.addEventListener('canplay', () => {
+            if (window._fobsVideoStartingUntil && Date.now() < window._fobsVideoStartingUntil && vp.paused) {
+              vp.play().catch(() => {});
+            }
+          });
+        }
       }
       const tEl = document.getElementById('playerMediaTitle') || document.getElementById('playerTitle');
       if (tEl) tEl.textContent = (media && media.title) ? media.title : 'লোড হচ্ছে...';
