@@ -5243,8 +5243,8 @@ async function refreshMovieBoxDownloadUrl(mbContext, fallbackUrl) {
 }
 
 async function pipeParallelRangeDownload(req, res, initialResponse, initialUrl, baseHeaders, mbContext, reqStart, finalEnd, totalLen) {
-  const CHUNK_SIZE = 4 * 1024 * 1024; // 4 MB per chunk
-  let concurrency = 4; // Adaptive: drops to 2 on 429 pressure
+  const CHUNK_SIZE = 8 * 1024 * 1024; // 8 MB per chunk (halves upstream round-trips on large 1080p/4K files)
+  let concurrency = 6; // Adaptive: drops down on 429 pressure
   const MAX_RETRIES = 6;
 
   let activeUrl = initialUrl;
@@ -5392,7 +5392,7 @@ async function pipeParallelRangeDownload(req, res, initialResponse, initialUrl, 
 
   const inflight = new Map(); // chunkIdx -> Promise<Buffer>
   const schedule = (writeIdx) => {
-    for (let i = writeIdx; i < chunks.length && inflight.size < concurrency && (i - writeIdx) < 4; i++) {
+    for (let i = writeIdx; i < chunks.length && inflight.size < concurrency && (i - writeIdx) < concurrency; i++) {
       if (!inflight.has(i)) {
         const c = chunks[i];
         const p = fetchChunkBuffer(c.start, c.end);
@@ -5657,7 +5657,7 @@ app.get('/api/download', async (req, res) => {
     return res.status(404).json({ error: 'Download stream not available', message: 'Could not resolve stream URL for this item' });
   }
 
-  const DL_PROBE_CHUNK = 4 * 1024 * 1024;
+  const DL_PROBE_CHUNK = 8 * 1024 * 1024;
   const rawRangeHeader = String(req.headers.range || '').trim();
   const isSuffixRange = /^bytes=-\d+$/i.test(rawRangeHeader);
   let reqRangeStart = 0;
@@ -5837,7 +5837,7 @@ app.get('/api/download', async (req, res) => {
     res.setHeader('Connection', 'keep-alive');
     res.setHeader('Keep-Alive', 'timeout=120, max=1000');
 
-    // FAST PATH (#4): Parallel 4x4MB Range Prefetch Queue for Range-supporting files >= 4MB!
+    // FAST PATH (#4): Parallel 6x8MB Range Prefetch Queue for Range-supporting files!
     if (!isSuffixRange && response.status === 206 && exactTotalLen && exactTotalLen > 0) {
       const finalEnd = (reqRangeEnd !== null) ? Math.min(reqRangeEnd, exactTotalLen - 1) : (exactTotalLen - 1);
       if (reqRangeStart > finalEnd) {
@@ -8747,7 +8747,7 @@ async function handleRtallyStreamOrDownload(req, res, isDownload = false) {
     }
 
     // For downloads, probe with a 4MB Range so upstream returns 206 + exact total size in 1 round-trip!
-    const DL_PROBE_CHUNK = 4 * 1024 * 1024;
+    const DL_PROBE_CHUNK = 8 * 1024 * 1024;
     let probeRange = rawRange;
     if (isDownload && !isHead && !isSuffixRange) {
       const probeEnd = (reqEnd !== null && reqEnd < reqStart + DL_PROBE_CHUNK)

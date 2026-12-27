@@ -8,6 +8,7 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
@@ -22,6 +23,7 @@ public class DownloadForegroundService extends Service {
     public static final int NOTIFICATION_ID = 9988;
 
     private PowerManager.WakeLock serviceWakeLock = null;
+    private WifiManager.WifiLock serviceWifiLock = null;
 
     @Override
     public void onCreate() {
@@ -108,6 +110,23 @@ public class DownloadForegroundService extends Service {
             }
         } catch (Exception ignored) {}
 
+        // Hold high-performance Wi-Fi lock so Android never throttles download speed in background/screen-off
+        try {
+            if (serviceWifiLock == null) {
+                WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+                if (wm != null) {
+                    int mode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                        ? WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                        : WifiManager.WIFI_MODE_FULL_HIGH_PERF;
+                    serviceWifiLock = wm.createWifiLock(mode, "FobsTV:DownloadWifiLock");
+                    serviceWifiLock.setReferenceCounted(false);
+                }
+            }
+            if (serviceWifiLock != null && !serviceWifiLock.isHeld()) {
+                serviceWifiLock.acquire();
+            }
+        } catch (Exception ignored) {}
+
         Intent launchIntent = new Intent(this, MainActivity.class);
         launchIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent pi = PendingIntent.getActivity(
@@ -141,6 +160,13 @@ public class DownloadForegroundService extends Service {
     }
 
     private void stopForegroundServiceInternal() {
+        try {
+            if (serviceWifiLock != null && serviceWifiLock.isHeld()) {
+                serviceWifiLock.release();
+            }
+            serviceWifiLock = null;
+        } catch (Exception ignored) {}
+
         try {
             if (serviceWakeLock != null && serviceWakeLock.isHeld()) {
                 serviceWakeLock.release();
