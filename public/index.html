@@ -325,9 +325,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     rel="stylesheet">
+  <link rel="stylesheet" href="fonts/subtitle-fonts.css?v=3.3.5">
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="apple-touch-icon" href="assets/fobs_logo.png">
-  <link rel="stylesheet" href="style.css?v=4.1.2">
+  <link rel="stylesheet" href="style.css?v=4.1.3">
   <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
 </head>
 
@@ -1936,6 +1937,35 @@
                     <button class="ls-size-chip" data-size="28" onclick="setSubtitleSize(28)">Extra</button>
                     <button class="ls-size-chip" data-size="34" onclick="setSubtitleSize(34)">Huge</button>
                   </div>
+
+                  <span class="ls-style-label" style="margin-top: 4px;">Font Weight</span>
+                  <div class="sub-weight-row">
+                    <button class="sub-weight-chip active" type="button" data-weight="bold" onclick="setSubtitleWeight('bold')">Bold</button>
+                    <button class="sub-weight-chip" type="button" data-weight="regular" onclick="setSubtitleWeight('regular')">Regular</button>
+                  </div>
+
+                  <span class="ls-style-label" style="margin-top: 4px;">Subtitle Font</span>
+                  <select id="lsSubFontSelect" class="sub-font-select" onchange="setSubtitleFont(this.value)">
+                    <option value="default">Default (এখন যেমন আছে)</option>
+                    <optgroup label="বাংলা ফন্ট (Bangla)">
+                      <option value="kohinoor">Kohinoor Bangla</option>
+                      <option value="hind_siliguri">Hind Siliguri</option>
+                      <option value="noto_sans_bengali">Noto Sans Bengali</option>
+                      <option value="baloo_da_2">Baloo Da 2</option>
+                      <option value="anek_bangla">Anek Bangla</option>
+                      <option value="tiro_bangla">Tiro Bangla (Serif)</option>
+                      <option value="noto_serif_bengali">Noto Serif Bengali</option>
+                      <option value="mina">Mina</option>
+                    </optgroup>
+                    <optgroup label="English Fonts">
+                      <option value="roboto">Roboto</option>
+                      <option value="inter">Inter</option>
+                      <option value="poppins">Poppins</option>
+                      <option value="montserrat">Montserrat</option>
+                      <option value="open_sans">Open Sans</option>
+                      <option value="merriweather">Merriweather (Serif)</option>
+                    </optgroup>
+                  </select>
 
                   <span class="ls-style-label" style="margin-top: 4px;">Vertical Position</span>
                   <div class="ls-pos-row">
@@ -3807,6 +3837,41 @@
                                                                   </div>
                                                                 </div>
 
+                                                                <!-- 1b. Font Weight (Bold / Regular) -->
+                                                                <div class="sub-style-group">
+                                                                  <span class="sub-style-group-label">Font Weight</span>
+                                                                  <div class="sub-weight-row">
+                                                                    <button class="sub-weight-chip active" type="button" data-weight="bold" onclick="setSubtitleWeight('bold')">Bold (মোটা)</button>
+                                                                    <button class="sub-weight-chip" type="button" data-weight="regular" onclick="setSubtitleWeight('regular')">Regular (সাধারণ)</button>
+                                                                  </div>
+                                                                </div>
+
+                                                                <!-- 1c. Font Family (Bangla & English) -->
+                                                                <div class="sub-style-group">
+                                                                  <span class="sub-style-group-label">Subtitle Font (বাংলা ও English)</span>
+                                                                  <select id="portraitSubFontSelect" class="sub-font-select" onchange="setSubtitleFont(this.value)">
+                                                                    <option value="default">Default (এখন যেমন আছে)</option>
+                                                                    <optgroup label="বাংলা ফন্ট (Bangla)">
+                                                                      <option value="kohinoor">Kohinoor Bangla</option>
+                                                                      <option value="hind_siliguri">Hind Siliguri</option>
+                                                                      <option value="noto_sans_bengali">Noto Sans Bengali</option>
+                                                                      <option value="baloo_da_2">Baloo Da 2</option>
+                                                                      <option value="anek_bangla">Anek Bangla</option>
+                                                                      <option value="tiro_bangla">Tiro Bangla (Serif)</option>
+                                                                      <option value="noto_serif_bengali">Noto Serif Bengali</option>
+                                                                      <option value="mina">Mina</option>
+                                                                    </optgroup>
+                                                                    <optgroup label="English Fonts">
+                                                                      <option value="roboto">Roboto</option>
+                                                                      <option value="inter">Inter</option>
+                                                                      <option value="poppins">Poppins</option>
+                                                                      <option value="montserrat">Montserrat</option>
+                                                                      <option value="open_sans">Open Sans</option>
+                                                                      <option value="merriweather">Merriweather (Serif)</option>
+                                                                    </optgroup>
+                                                                  </select>
+                                                                </div>
+
                                                                 <!-- Position Control -->
                                                                 <div class="sub-style-group">
                                                                   <span class="sub-style-group-label">Vertical
@@ -4349,6 +4414,43 @@
                                                             </div>
                                                             <div class="fobs-setting-row">
                                                               <div>
+                                                                <strong>Subtitle Weight</strong>
+                                                                <small>লেখা Bold (মোটা) নাকি Regular (সাধারণ)</small>
+                                                              </div>
+                                                              <select id="fobsSetSubWeight" class="sub-font-select" style="width:120px;margin:0;" onchange="setSubtitleWeight(this.value)">
+                                                                <option value="bold">Bold</option>
+                                                                <option value="regular">Regular</option>
+                                                              </select>
+                                                            </div>
+                                                            <div class="fobs-setting-row">
+                                                              <div>
+                                                                <strong>Subtitle Font</strong>
+                                                                <small>বাংলা ও ইংরেজি সাবটাইটেলের ফন্ট</small>
+                                                              </div>
+                                                              <select id="fobsSetSubFont" class="sub-font-select" style="width:150px;margin:0;" onchange="setSubtitleFont(this.value)">
+                                                                <option value="default">Default</option>
+                                                                <optgroup label="বাংলা ফন্ট (Bangla)">
+                                                                  <option value="kohinoor">Kohinoor Bangla</option>
+                                                                  <option value="hind_siliguri">Hind Siliguri</option>
+                                                                  <option value="noto_sans_bengali">Noto Sans Bengali</option>
+                                                                  <option value="baloo_da_2">Baloo Da 2</option>
+                                                                  <option value="anek_bangla">Anek Bangla</option>
+                                                                  <option value="tiro_bangla">Tiro Bangla</option>
+                                                                  <option value="noto_serif_bengali">Noto Serif Bengali</option>
+                                                                  <option value="mina">Mina</option>
+                                                                </optgroup>
+                                                                <optgroup label="English Fonts">
+                                                                  <option value="roboto">Roboto</option>
+                                                                  <option value="inter">Inter</option>
+                                                                  <option value="poppins">Poppins</option>
+                                                                  <option value="montserrat">Montserrat</option>
+                                                                  <option value="open_sans">Open Sans</option>
+                                                                  <option value="merriweather">Merriweather</option>
+                                                                </optgroup>
+                                                              </select>
+                                                            </div>
+                                                            <div class="fobs-setting-row">
+                                                              <div>
                                                                 <strong>Clear App Cache</strong>
                                                                 <small>ধীর লোড হলে ক্যাশ পরিষ্কার করে রিফ্রেশ করুন</small>
                                                               </div>
@@ -4365,7 +4467,7 @@
                                                           </div>
                                                         </div>
 
-                                                        <script src="app.js?v=4.2.3"></script>
+                                                        <script src="app.js?v=4.2.4"></script>
                                                         <script src="app-core-patch.js?v=3.3.5"></script>
                                                         <script src="reviews.js?v=3.3.5"></script>
                                                         <script src="tv-nav.js?v=3.8.0" defer></script>

@@ -532,6 +532,10 @@ function openFobsSettingsPage() {
   if (sEl) sEl.value = String(fSize);
   const vEl = document.getElementById('fobsSetSubSizeVal');
   if (vEl) vEl.textContent = `${fSize}px`;
+  const wEl = document.getElementById('fobsSetSubWeight');
+  if (wEl) wEl.value = (typeof subtitleState !== 'undefined' && subtitleState.fontWeight) ? subtitleState.fontWeight : 'bold';
+  const ffEl = document.getElementById('fobsSetSubFont');
+  if (ffEl) ffEl.value = (typeof subtitleState !== 'undefined' && subtitleState.fontFamily) ? subtitleState.fontFamily : 'default';
   const ov = document.getElementById('fobsSettingsPageOverlay');
   if (ov) ov.classList.add('open');
 }
@@ -8725,6 +8729,42 @@ function updateQualityPillsForMedia(media) {
 // REAL-TIME SUBTITLE ENGINE (SubSource, English & Bangla, MX-Player Sync & Style Customizer)
 // ============================================================
 
+const SUBTITLE_FONT_MAP = {
+  default: "'Plus Jakarta Sans', 'Hind Siliguri', 'Noto Sans Bengali', sans-serif",
+  kohinoor: "'Kohinoor Bangla', 'Kohinoor', 'Hind Siliguri', 'Noto Sans Bengali', sans-serif",
+  hind_siliguri: "'Hind Siliguri', 'Plus Jakarta Sans', sans-serif",
+  noto_sans_bengali: "'Noto Sans Bengali', 'Roboto', sans-serif",
+  baloo_da_2: "'Baloo Da 2', 'Poppins', sans-serif",
+  anek_bangla: "'Anek Bangla', 'Inter', sans-serif",
+  tiro_bangla: "'Tiro Bangla', 'Merriweather', serif",
+  noto_serif_bengali: "'Noto Serif Bengali', 'Merriweather', serif",
+  mina: "'Mina', 'Poppins', sans-serif",
+  roboto: "'Roboto', 'Noto Sans Bengali', sans-serif",
+  inter: "'Inter', 'Hind Siliguri', sans-serif",
+  poppins: "'Poppins', 'Hind Siliguri', sans-serif",
+  montserrat: "'Montserrat', 'Hind Siliguri', sans-serif",
+  open_sans: "'Open Sans', 'Noto Sans Bengali', sans-serif",
+  merriweather: "'Merriweather', 'Noto Serif Bengali', serif"
+};
+
+const SUBTITLE_FONT_LABELS = {
+  default: 'Default',
+  kohinoor: 'Kohinoor Bangla',
+  hind_siliguri: 'Hind Siliguri',
+  noto_sans_bengali: 'Noto Sans Bengali',
+  baloo_da_2: 'Baloo Da 2',
+  anek_bangla: 'Anek Bangla',
+  tiro_bangla: 'Tiro Bangla',
+  noto_serif_bengali: 'Noto Serif Bengali',
+  mina: 'Mina',
+  roboto: 'Roboto',
+  inter: 'Inter',
+  poppins: 'Poppins',
+  montserrat: 'Montserrat',
+  open_sans: 'Open Sans',
+  merriweather: 'Merriweather'
+};
+
 const subtitleState = {
   enabled: false,
   currentTrackId: 'off',
@@ -8732,6 +8772,8 @@ const subtitleState = {
   cues: [],
   syncOffset: 0.0, // in seconds, positive = delay, negative = advance
   fontSize: 18,
+  fontFamily: 'default',
+  fontWeight: 'bold', // 'bold' (700 default) or 'regular' (400)
   textColor: '#ffffff',
   borderColor: '#000000',
   bgEnabled: false,
@@ -8751,6 +8793,8 @@ function restoreSubtitleSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem('fobs_subtitle_settings') || '{}');
     if (saved.fontSize) subtitleState.fontSize = saved.fontSize;
+    if (saved.fontFamily && SUBTITLE_FONT_MAP[saved.fontFamily]) subtitleState.fontFamily = saved.fontFamily;
+    if (saved.fontWeight === 'regular' || saved.fontWeight === 'bold') subtitleState.fontWeight = saved.fontWeight;
     if (saved.textColor) subtitleState.textColor = saved.textColor;
     if (saved.borderColor !== undefined) subtitleState.borderColor = saved.borderColor;
     if (saved.bgEnabled !== undefined) subtitleState.bgEnabled = !!saved.bgEnabled;
@@ -8761,6 +8805,7 @@ function restoreSubtitleSettings() {
     if (saved.verticalOffset !== undefined) subtitleState.verticalOffset = saved.verticalOffset;
     applySubtitlePosition();
     updatePositionUI();
+    updateSubtitleFontWeightUI();
   } catch (e) {}
 }
 
@@ -8769,6 +8814,8 @@ function saveSubtitleSettings() {
   try {
     localStorage.setItem('fobs_subtitle_settings', JSON.stringify({
       fontSize: subtitleState.fontSize,
+      fontFamily: subtitleState.fontFamily || 'default',
+      fontWeight: subtitleState.fontWeight || 'bold',
       textColor: subtitleState.textColor,
       borderColor: subtitleState.borderColor,
       bgEnabled: subtitleState.bgEnabled,
@@ -9433,6 +9480,7 @@ function showLandscapeSubView(view) {
   if (view === 'style') {
     updateBgUI();
     if (typeof updateSubtitleSizeUI === 'function') updateSubtitleSizeUI();
+    if (typeof updateSubtitleFontWeightUI === 'function') updateSubtitleFontWeightUI();
   }
 }
 
@@ -9939,6 +9987,10 @@ function applySubtitleStylesToElement(el) {
     else effectiveSize = 52;
   }
   el.style.setProperty('font-size', `${effectiveSize}px`, 'important');
+  const fontStack = SUBTITLE_FONT_MAP[subtitleState.fontFamily] || SUBTITLE_FONT_MAP.default;
+  el.style.setProperty('font-family', fontStack, 'important');
+  const weightVal = subtitleState.fontWeight === 'regular' ? '400' : '700';
+  el.style.setProperty('font-weight', weightVal, 'important');
   el.style.setProperty('color', subtitleState.textColor, 'important');
 
   // Border & Text Outline
@@ -10061,6 +10113,44 @@ function updateSubtitleSizeUI(size) {
   });
 }
 window.updateSubtitleSizeUI = updateSubtitleSizeUI;
+
+function setSubtitleFont(fontKey) {
+  const safeKey = SUBTITLE_FONT_MAP[fontKey] ? fontKey : 'default';
+  subtitleState.fontFamily = safeKey;
+  saveSubtitleSettings();
+  updateSubtitleFontWeightUI();
+  updateSubtitlePreview();
+  const cueTextEl = document.getElementById('customSubtitleCueText');
+  if (cueTextEl) applySubtitleStylesToElement(cueTextEl);
+  showToast(`Subtitle Font: ${SUBTITLE_FONT_LABELS[safeKey] || safeKey}`);
+}
+window.setSubtitleFont = setSubtitleFont;
+
+function setSubtitleWeight(weight) {
+  const safeWeight = (weight === 'regular') ? 'regular' : 'bold';
+  subtitleState.fontWeight = safeWeight;
+  saveSubtitleSettings();
+  updateSubtitleFontWeightUI();
+  updateSubtitlePreview();
+  const cueTextEl = document.getElementById('customSubtitleCueText');
+  if (cueTextEl) applySubtitleStylesToElement(cueTextEl);
+  showToast(safeWeight === 'regular' ? 'Subtitle Weight: Regular' : 'Subtitle Weight: Bold');
+}
+window.setSubtitleWeight = setSubtitleWeight;
+
+function updateSubtitleFontWeightUI() {
+  const curFont = subtitleState.fontFamily || 'default';
+  const curWeight = subtitleState.fontWeight === 'regular' ? 'regular' : 'bold';
+  document.querySelectorAll('#lsSubFontSelect, #portraitSubFontSelect, #fobsSetSubFont').forEach(sel => {
+    if (sel) sel.value = curFont;
+  });
+  const sw = document.getElementById('fobsSetSubWeight');
+  if (sw) sw.value = curWeight;
+  document.querySelectorAll('.sub-weight-chip').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.weight === curWeight);
+  });
+}
+window.updateSubtitleFontWeightUI = updateSubtitleFontWeightUI;
 
 function setSubtitleSize(size) {
   const numSize = Number(size) || 18;
@@ -11336,6 +11426,7 @@ function openSubtitleModal(tab = 'lang') {
   updateSyncUI();
   updateBgUI();
   if (typeof updateSubtitleSizeUI === 'function') updateSubtitleSizeUI();
+  if (typeof updateSubtitleFontWeightUI === 'function') updateSubtitleFontWeightUI();
   updateSubtitlePreview();
   renderSubtitleLists();
 }
@@ -16211,6 +16302,9 @@ function renderOfflinePlayerView(item, qStyle, sizeBytes, tracks, activeTrackId)
   renderOfflineSubtitleCardOnly(tracks, activeTrackId);
 
   actions.innerHTML = `
+    <button type="button" class="offline-act-btn" onclick="if(typeof openSubtitleModal==='function') openSubtitleModal('style');">
+      <i class="fa-solid fa-font"></i><span>Sub Style</span>
+    </button>
     <button type="button" class="offline-act-btn" onclick="if(typeof openManualSubSyncModal==='function') openManualSubSyncModal(); else showToast('Manual Sync পাওয়া যায়নি');">
       <i class="fa-solid fa-sliders"></i><span>Manual Sync</span>
     </button>

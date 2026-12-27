@@ -14973,7 +14973,7 @@ body.is-offline-playback #forYouView {
 /* Minimal Icon Actions Row (Netflix/YouTube style) */
 .offline-actions-bar {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   border-top: 1px solid rgba(148, 163, 184, 0.12);
   border-bottom: 1px solid rgba(148, 163, 184, 0.12);
   padding: 10px 0;
@@ -15110,4 +15110,63 @@ body.is-offline-playback #forYouView {
 .offline-sub-chip.en {
   background: rgba(56, 189, 248, 0.16);
   color: #38bdf8;
+}
+
+/* Subtitle Font Family & Weight (Bold / Regular) Controls */
+.sub-weight-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.sub-weight-chip {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 7px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.15s ease;
+}
+
+.sub-weight-chip[data-weight="bold"] {
+  font-weight: 800;
+}
+
+.sub-weight-chip[data-weight="regular"] {
+  font-weight: 400;
+}
+
+.sub-weight-chip.active {
+  background: #00f2fe !important;
+  color: #0a0d14 !important;
+  border-color: #00f2fe !important;
+  box-shadow: 0 0 12px rgba(0, 242, 254, 0.4) !important;
+}
+
+.sub-font-select {
+  width: 100%;
+  box-sizing: border-box;
+  background: #0f172a;
+  color: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  outline: none;
+  cursor: pointer;
+}
+
+.sub-font-select:focus {
+  border-color: #00f2fe;
+}
+
+.sub-font-select option,
+.sub-font-select optgroup {
+  background: #0b1120;
+  color: #f8fafc;
 }
