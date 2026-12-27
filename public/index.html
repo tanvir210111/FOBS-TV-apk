@@ -2150,77 +2150,81 @@
           </button>
         </div>
 
-        <!-- Tabs: For You vs Comments -->
+        <!-- Tabs: Ratings & Reviews (default) vs For You -->
         <div class="sub-tabs-header">
-          <button class="sub-tab-btn active" id="forYouTabBtn" onclick="switchSubTab('foryou')">For you</button>
-          <button class="sub-tab-btn" id="commentsTabBtn" onclick="switchSubTab('comments')">Comments</button>
+          <button class="sub-tab-btn active" id="reviewsTabBtn" onclick="switchSubTab('reviews')">Ratings &amp; Reviews <span class="rr-tab-badge" id="reviewsTabBadge" style="display:none;"></span></button>
+          <button class="sub-tab-btn" id="forYouTabBtn" onclick="switchSubTab('foryou')">For you</button>
         </div>
 
-        <div id="forYouView" class="sub-tab-content active">
+        <div id="ratingsReviewsView" class="sub-tab-content active">
+          <div id="rrSummaryCard" class="rr-summary-card"></div>
+          <div id="rrControlsBar" class="rr-controls-bar"></div>
+          <div id="rrFeedList" class="rr-feed-list"></div>
+          <div id="rrLoadMoreWrap" class="rr-load-more-wrap" style="display:none;">
+            <button type="button" class="rr-load-more-btn" onclick="window.loadMoreReviews()">Load More Reviews</button>
+          </div>
+        </div>
+
+        <div id="forYouView" class="sub-tab-content">
           <div class="grid-3-col" id="forYouGrid">
             <!-- 3-column recommendations -->
           </div>
         </div>
 
-        <div id="commentsView" class="sub-tab-content">
-          <!-- Comments Section Header -->
-          <div class="comments-section-header">
-            <div class="comments-count-title">
-              <i class="fa-solid fa-comments" style="color: #00f2fe;"></i>
-              <span>Comments</span>
-              <span class="comments-badge-num" id="commentsCountBadge">0</span>
+        <!-- Write / Edit Review Modal (MDL-Style 1.0–10.0 Slider) -->
+        <div class="bottom-sheet-overlay rr-modal-overlay" id="writeReviewOverlay" onclick="window.closeWriteReviewModal(event)" style="display: none; z-index: 9999995;">
+          <div class="rr-modal-sheet" onclick="event.stopPropagation()">
+            <div class="rr-modal-header">
+              <h3 id="wrModalTitle">Rate &amp; Write Review</h3>
+              <button type="button" class="sheet-close-btn" onclick="window.closeWriteReviewModal()"><i class="fa-solid fa-xmark"></i></button>
             </div>
-            <div class="comments-sort-wrap">
-              <span class="comments-live-tag"><span class="views-live-dot"></span> Live Discussion</span>
-            </div>
-          </div>
-
-          <!-- Comments Feed List -->
-          <div class="comments-feed-list" id="commentsFeedList">
-            <!-- Dynamically populated comments -->
-          </div>
-
-          <!-- Sticky Comment Input Bar -->
-          <div class="comment-input-bar-wrap" id="commentInputBarWrap">
-            <!-- Image Attachment Preview Box -->
-            <div class="comment-image-preview-box" id="commentImgPreviewBox" style="display: none;">
-              <div class="img-preview-thumb-wrap">
-                <img src="" id="commentImgPreview" alt="Attachment">
-                <button class="img-preview-remove-btn" type="button" onclick="removeCommentImage()"><i
-                    class="fa-solid fa-xmark"></i></button>
-              </div>
-              <span class="img-preview-hint">Photo attached • Tap Send to post</span>
-            </div>
-
-            <!-- Login Prompt Notice (shown when guest interacts) -->
-            <div class="comment-login-notice" id="commentLoginNotice" style="display: none;">
-              <i class="fa-solid fa-lock" style="color: #ff9f43;"></i>
-              <span>Sign in with Google to post comments & photos</span>
-              <button class="comment-login-prompt-btn" type="button" onclick="triggerGoogleLogin()">Sign In</button>
-            </div>
-
-            <form class="comment-input-form" id="commentInputForm" onsubmit="handleCommentSubmit(event)">
-              <div class="comment-user-avatar-wrap">
-                <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80"
-                  alt="Avatar" id="commentInputUserAvatar">
+            <form onsubmit="window.submitWriteReview(event)" class="rr-modal-form">
+              <div class="wr-rating-block">
+                <div class="wr-rating-top">
+                  <span class="wr-label">Overall Rating</span>
+                  <span class="wr-rating-value" id="wrRatingValue">8.5</span>
+                </div>
+                <input type="range" id="wrRatingSlider" class="wr-rating-slider" min="1.0" max="10.0" step="0.1" value="8.5" oninput="window.updateWrRatingDisplay(this.value)">
+                <div class="wr-slider-scale"><span>1.0</span><span>5.0</span><span>7.5</span><span>10.0</span></div>
               </div>
 
-              <div class="comment-input-wrapper">
-                <input type="text" id="commentTextInput" class="comment-text-input"
-                  placeholder="Add a comment... (Photos supported)" autocomplete="off"
-                  onfocus="handleCommentInputFocus()">
+              <div class="wr-status-row">
+                <button type="button" class="wr-status-btn" data-status="watching" onclick="window.setWrStatus('watching')">Watching</button>
+                <button type="button" class="wr-status-btn active" data-status="completed" onclick="window.setWrStatus('completed')">Completed</button>
+                <button type="button" class="wr-status-btn" data-status="dropped" onclick="window.setWrStatus('dropped')">Dropped</button>
+              </div>
 
-                <!-- Photo Upload Attachment Button -->
-                <label for="commentFileInput" class="comment-attach-btn" id="commentAttachLabel" title="Attach picture">
-                  <i class="fa-regular fa-image"></i>
-                  <input type="file" id="commentFileInput" accept="image/*" style="display: none;"
-                    onchange="handleCommentImageSelected(event)">
+              <details class="wr-sub-details">
+                <summary>Sub-Ratings (Optional: Story, Acting, Music, Rewatch)</summary>
+                <div class="wr-sub-grid">
+                  <label><span>Story</span><input type="number" id="wrSub_story" min="1" max="10" step="0.1" placeholder="1-10"></label>
+                  <label><span>Acting</span><input type="number" id="wrSub_acting" min="1" max="10" step="0.1" placeholder="1-10"></label>
+                  <label><span>Music</span><input type="number" id="wrSub_music" min="1" max="10" step="0.1" placeholder="1-10"></label>
+                  <label><span>Rewatch Value</span><input type="number" id="wrSub_rewatch" min="1" max="10" step="0.1" placeholder="1-10"></label>
+                </div>
+              </details>
+
+              <input type="text" id="wrHeadlineInput" class="wr-input" maxlength="120" placeholder="Headline (e.g. Emotional masterpiece!)">
+              <textarea id="wrTextInput" class="wr-textarea" rows="4" maxlength="3500" placeholder="Share your honest review..."></textarea>
+
+              <div class="wr-attach-row">
+                <label for="wrFileInput" class="wr-attach-btn">
+                  <i class="fa-regular fa-image"></i> Attach Photo
+                  <input type="file" id="wrFileInput" accept="image/*" style="display:none;" onchange="window.handleWrImageSelected(event)">
+                </label>
+                <label class="wr-spoiler-check">
+                  <input type="checkbox" id="wrSpoilerCheck">
+                  <span>Contains Spoilers</span>
                 </label>
               </div>
 
-              <!-- Submit Button -->
-              <button type="submit" class="comment-send-btn" id="commentSendBtn" title="Send Comment">
-                <i class="fa-solid fa-paper-plane"></i>
+              <div id="wrImgPreviewBox" class="wr-img-preview-box" style="display:none;">
+                <img id="wrImgPreview" src="" alt="Preview">
+                <button type="button" class="img-preview-remove-btn" onclick="window.removeWrImage()"><i class="fa-solid fa-xmark"></i></button>
+              </div>
+
+              <button type="submit" id="wrSubmitBtn" class="wr-submit-btn">
+                <i class="fa-solid fa-check"></i> Post Review
               </button>
             </form>
           </div>
@@ -4242,7 +4246,9 @@
                                                           </div>
                                                         </div>
 
-                                                        <script src="app.js?v=4.2.1"></script>
+                                                        <script src="app.js?v=4.2.2"></script>
+                                                        <script src="app-core-patch.js?v=3.3.5"></script>
+                                                        <script src="reviews.js?v=3.3.5"></script>
                                                         <script src="tv-nav.js?v=3.8.0" defer></script>
 </body>
 

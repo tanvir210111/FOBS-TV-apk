@@ -526,12 +526,23 @@ const CACHE_TTL_MS = 60 * 1000; // 1 minute TTL
 let isSyncing = false;
 
 // App Versioning & In-App Force Update Configuration
-const CURRENT_APP_VERSION_CODE = 27;
-const CURRENT_APP_VERSION_NAME = '3.3.4';
+const CURRENT_APP_VERSION_CODE = 29;
+const CURRENT_APP_VERSION_NAME = '3.3.5';
 window.CURRENT_APP_VERSION_CODE = CURRENT_APP_VERSION_CODE;
 window.CURRENT_APP_VERSION_NAME = CURRENT_APP_VERSION_NAME;
 let currentAppUpdateConfig = null;
 let isUpdatingApp = false;
+
+// Clear stale pre-3.3.5 OTA cache once (all legacy patches are now built into app-core-patch.js)
+try {
+  if (localStorage.getItem('fobs_live_patch_appver') !== CURRENT_APP_VERSION_NAME) {
+    localStorage.removeItem('fobs_live_patch_code');
+    localStorage.removeItem('fobs_live_patch_ver');
+    localStorage.removeItem('fobs_live_patch_full_code');
+    localStorage.removeItem('fobs_live_patch_full_ver');
+    localStorage.setItem('fobs_live_patch_appver', CURRENT_APP_VERSION_NAME);
+  }
+} catch (_) {}
 
 // ============================================================
 // ZERO-APK LIVE UPDATE & REMOTE SCRIPT ENGINE (OTA ENGINE)
@@ -555,7 +566,7 @@ function applyCachedLivePatch() {
 async function checkAndDownloadLivePatch() {
   try {
     const activePatchVer = localStorage.getItem('fobs_live_patch_ver') || '0';
-    const res = await fetch(`${API_BASE_URL}/api/live-patch/check?v=${encodeURIComponent(activePatchVer)}&_t=${Date.now()}`);
+    const res = await fetch(`${API_BASE_URL}/api/live-patch/check?v=${encodeURIComponent(activePatchVer)}&appVer=${encodeURIComponent(CURRENT_APP_VERSION_NAME)}&_t=${Date.now()}`);
     if (!res.ok) return;
     const data = await res.json();
     if (data && data.hasUpdate && data.scriptUrl) {
@@ -6390,17 +6401,13 @@ window.getMediaDisplayCountry = getMediaDisplayCountry;
   // Populate "For You" & "Coming Soon" recommendations
   renderForYouRecommendations();
   renderComingSoonSubTab();
-  switchSubTab('foryou');
+  if (typeof window.resetMediaReviews === 'function') window.resetMediaReviews();
+  switchSubTab('reviews');
 
-  // Reset comment input state and preload comment badge
-  const commentTxt = document.getElementById('commentTextInput');
-  if (commentTxt) commentTxt.value = '';
-  if (typeof removeCommentImage === 'function') removeCommentImage();
-  const commentNotice = document.getElementById('commentLoginNotice');
-  if (commentNotice) commentNotice.style.display = 'none';
-  if (media && media.id) {
-    if (typeof loadMediaComments === 'function') {
-      loadMediaComments(media.id);
+  // Strict on-demand load: fetch reviews ONLY for this active movie/series
+  if (media && media.id && media.type !== 'liveTv') {
+    if (typeof window.loadMediaReviews === 'function') {
+      window.loadMediaReviews(media);
     }
   }
 
@@ -12902,23 +12909,19 @@ function renderComingSoonSubTab() {
   `).join('');
 }
 
-// Sub-tabs (For you vs Comments)
+// Sub-tabs (Ratings & Reviews default vs For you)
 function switchSubTab(subTab) {
   const isForYou = (subTab === 'foryou');
+  const reviewsBtn = document.getElementById('reviewsTabBtn');
   const forYouBtn = document.getElementById('forYouTabBtn');
-  const commentsBtn = document.getElementById('commentsTabBtn') || document.getElementById('comingSoonTabBtn');
+  const reviewsView = document.getElementById('ratingsReviewsView');
   const forYouView = document.getElementById('forYouView');
-  const commentsView = document.getElementById('commentsView') || document.getElementById('comingSoonView');
 
+  if (reviewsBtn) reviewsBtn.classList.toggle('active', !isForYou);
   if (forYouBtn) forYouBtn.classList.toggle('active', isForYou);
-  if (commentsBtn) commentsBtn.classList.toggle('active', !isForYou);
 
+  if (reviewsView) reviewsView.classList.toggle('active', !isForYou);
   if (forYouView) forYouView.classList.toggle('active', isForYou);
-  if (commentsView) commentsView.classList.toggle('active', !isForYou);
-
-  if (!isForYou && appState.currentMedia) {
-    loadMediaComments(appState.currentMedia.id);
-  }
 }
 
 // ============================================================

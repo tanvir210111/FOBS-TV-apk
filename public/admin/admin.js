@@ -353,6 +353,9 @@ function switchAdminTab(tabName) {
     case 'running-notices':
       loadRunningNotices();
       break;
+    case 'reviews':
+      loadAdminReviews();
+      break;
     case 'comments':
       loadAllComments();
       break;
@@ -10428,3 +10431,178 @@ window.removeFobsAiAttachment = removeFobsAiAttachment;
 
 
 
+
+
+// ============================================================
+// MDL-STYLE RATINGS & REVIEWS MODERATION (v3.3.5)
+// ============================================================
+let _adminRevFilter = 'all';
+let _adminRevTimer = null;
+
+function setAdminReviewsFilter(filterKey) {
+  _adminRevFilter = filterKey || 'all';
+  document.querySelectorAll('.admin-rev-filter').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.filter === _adminRevFilter);
+  });
+  loadAdminReviews();
+}
+
+function debounceAdminReviewsSearch() {
+  clearTimeout(_adminRevTimer);
+  _adminRevTimer = setTimeout(loadAdminReviews, 250);
+}
+
+async function loadAdminReviews() {
+  const container = document.getElementById('admin-reviews-list');
+  if (!container) return;
+  const q = (document.getElementById('reviews-search-input')?.value || '').trim();
+  container.innerHTML = '<div class="card glass" style="padding:26px; text-align:center; color:#94a3b8;">Loading Ratings &amp; Reviews...</div>';
+
+  try {
+    const qs = new URLSearchParams({ filter: _adminRevFilter, q, limit: '200' });
+    const res = await authFetch(`${API_BASE}/api/admin/reviews?${qs.toString()}`);
+    const data = await res.json();
+    if (!data || !data.success) throw new Error(data?.error || 'Failed');
+
+    const c = data.counts || { total: 0, reported: 0, hidden: 0 };
+    const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = String(v); };
+    setTxt('rev-cnt-all', c.total || 0);
+    setTxt('rev-cnt-reported', c.reported || 0);
+    setTxt('rev-cnt-hidden', c.hidden || 0);
+    const repBadge = document.getElementById('badge-reviews-reported');
+    if (repBadge) {
+      repBadge.textContent = String(c.reported || 0);
+      repBadge.style.display = (c.reported || 0) > 0 ? 'inline-flex' : 'none';
+    }
+
+    const list = Array.isArray(data.reviews) ? data.reviews : [];
+    if (list.length === 0) {
+      container.innerHTML = '<div class="card glass" style="padding:30px; text-align:center; color:#64748b;">No reviews found for this filter.</div>';
+      return;
+    }
+
+    container.innerHTML = list.map(r => {
+      const rxParts = Object.entries(r.reactionCounts || {}).filter(([, n]) => n > 0).map(([k, n]) => `${k}:${n}`).join(' · ');
+      const cmtsHtml = (r.comments || []).map(cm => `
+        <div style="display:flex; justify-content:space-between; gap:8px; align-items:center; background:rgba(15,23,42,0.7); border-radius:6px; padding:6px 10px; font-size:12px;">
+          <div>
+            <b style="color:${cm.role === 'admin' ? '#00f2fe' : '#e2e8f0'};">${escapeHtml(cm.userName || 'Viewer')}:</b>
+            <span style="color:#cbd5e1;">${escapeHtml(cm.text || '')}</span>
+            <span style="color:#64748b; font-size:10.5px; margin-left:6px;">(${(cm.replies || []).length} replies)</span>
+          </div>
+          <button type="button" class="btn-icon delete" title="Delete comment" onclick="adminDeleteReviewComment('${escapeHtml(r.mediaId)}','${escapeHtml(r.id)}','${escapeHtml(cm.id)}')">
+            <i class="fa-solid fa-trash"></i>
+          </button>
+        </div>
+      `).join('');
+
+      return `
+        <div class="card glass" style="padding:14px; border-left:3px solid ${r.isHidden ? '#ef4444' : ((r.reportsCount || 0) > 0 ? '#f59e0b' : '#00f2fe')};">
+          <div style="display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:flex-start;">
+            <div>
+              <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <strong style="color:#f8fafc; font-size:14px;">${escapeHtml(r.userName || 'Viewer')}</strong>
+                <span style="font-size:11px; color:#64748b;">(${escapeHtml(r.userId || '')})</span>
+                <span style="background:rgba(0,242,254,0.14); color:#00f2fe; border-radius:999px; padding:2px 8px; font-size:11.5px; font-weight:800;">★ ${Number(r.rating || 0).toFixed(1)}</span>
+                <span style="font-size:11px; color:#94a3b8; text-transform:capitalize;">${escapeHtml(r.status || 'completed')}</span>
+                ${r.isSpoiler ? '<span style="background:rgba(245,158,11,0.2); color:#fbbf24; border-radius:999px; padding:2px 7px; font-size:10.5px; font-weight:700;">Spoiler</span>' : ''}
+                ${r.isHidden ? '<span style="background:rgba(239,68,68,0.2); color:#fca5a5; border-radius:999px; padding:2px 7px; font-size:10.5px; font-weight:700;">HIDDEN</span>' : ''}
+                ${(r.reportsCount || 0) > 0 ? `<span style="background:rgba(245,158,11,0.25); color:#fde68a; border-radius:999px; padding:2px 7px; font-size:10.5px; font-weight:700;">⚑ ${r.reportsCount} Reported</span>` : ''}
+              </div>
+              <div style="font-size:12px; color:#94a3b8; margin-top:3px;">
+                Media: <b style="color:#cbd5e1;">${escapeHtml(r.mediaTitle || r.mediaId)}</b> (${escapeHtml(r.mediaId)}) · ${formatDate(r.createdAt)}
+              </div>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="btn-secondary" style="font-size:11.5px; padding:5px 10px;" onclick="adminReplyReview('${escapeHtml(r.mediaId)}','${escapeHtml(r.id)}')">
+                <i class="fa-solid fa-reply"></i> Reply
+              </button>
+              <button type="button" class="btn-secondary" style="font-size:11.5px; padding:5px 10px;" onclick="adminToggleHideReview('${escapeHtml(r.mediaId)}','${escapeHtml(r.id)}', ${r.isHidden ? 'false' : 'true'})">
+                <i class="fa-solid ${r.isHidden ? 'fa-eye' : 'fa-eye-slash'}"></i> ${r.isHidden ? 'Unhide' : 'Hide'}
+              </button>
+              <button type="button" class="btn-secondary" style="font-size:11.5px; padding:5px 10px; color:#fbbf24;" onclick="adminBanReviewUser('${escapeHtml(r.userId || '')}')">
+                <i class="fa-solid fa-ban"></i> Mute/Ban
+              </button>
+              <button type="button" class="btn-secondary" style="font-size:11.5px; padding:5px 10px; color:#fca5a5;" onclick="adminDeleteReview('${escapeHtml(r.mediaId)}','${escapeHtml(r.id)}')">
+                <i class="fa-solid fa-trash"></i> Delete
+              </button>
+            </div>
+          </div>
+          ${r.headline ? `<div style="margin-top:8px; font-weight:700; color:#f1f5f9; font-size:13.5px;">${escapeHtml(r.headline)}</div>` : ''}
+          ${r.text ? `<div style="margin-top:4px; color:#cbd5e1; font-size:13px; white-space:pre-wrap;">${escapeHtml(r.text)}</div>` : ''}
+          ${r.imageUrl ? `<div style="margin-top:8px;"><img src="${escapeHtml(r.imageUrl)}" style="max-height:140px; border-radius:8px; border:1px solid rgba(148,163,184,0.2);"></div>` : ''}
+          <div style="margin-top:8px; font-size:11.5px; color:#94a3b8;">
+            Reactions (${r.totalReactions || 0}): ${escapeHtml(rxParts || 'None')} · Comments: ${r.commentsCount || 0}
+          </div>
+          ${cmtsHtml ? `<div style="margin-top:8px; display:flex; flex-direction:column; gap:5px;">${cmtsHtml}</div>` : ''}
+        </div>
+      `;
+    }).join('');
+  } catch (err) {
+    container.innerHTML = `<div class="card glass" style="padding:26px; text-align:center; color:#fca5a5;">Failed to load reviews: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+async function adminDeleteReview(mediaId, reviewId) {
+  if (!confirm('Permanently delete this review?')) return;
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/reviews/${encodeURIComponent(mediaId)}/${encodeURIComponent(reviewId)}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (data && data.success) { showAdminToast('Review deleted'); loadAdminReviews(); }
+    else showAdminToast(data?.error || 'Delete failed', 'error');
+  } catch (e) { showAdminToast(e.message, 'error'); }
+}
+
+async function adminToggleHideReview(mediaId, reviewId, hide) {
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/reviews/${encodeURIComponent(mediaId)}/${encodeURIComponent(reviewId)}/hide`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isHidden: Boolean(hide) })
+    });
+    const data = await res.json();
+    if (data && data.success) { showAdminToast(hide ? 'Review hidden' : 'Review unhidden'); loadAdminReviews(); }
+    else showAdminToast(data?.error || 'Failed', 'error');
+  } catch (e) { showAdminToast(e.message, 'error'); }
+}
+
+async function adminReplyReview(mediaId, reviewId) {
+  const text = prompt('Official FOBS TV Admin reply:');
+  if (!text || !text.trim()) return;
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/reviews/${encodeURIComponent(mediaId)}/${encodeURIComponent(reviewId)}/reply`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: text.trim() })
+    });
+    const data = await res.json();
+    if (data && data.success) { showAdminToast('Admin reply posted'); loadAdminReviews(); }
+    else showAdminToast(data?.error || 'Failed', 'error');
+  } catch (e) { showAdminToast(e.message, 'error'); }
+}
+
+async function adminDeleteReviewComment(mediaId, reviewId, commentId) {
+  if (!confirm('Delete this comment?')) return;
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/reviews/${encodeURIComponent(mediaId)}/${encodeURIComponent(reviewId)}/comment/${encodeURIComponent(commentId)}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (data && data.success) { showAdminToast('Comment deleted'); loadAdminReviews(); }
+    else showAdminToast(data?.error || 'Failed', 'error');
+  } catch (e) { showAdminToast(e.message, 'error'); }
+}
+
+async function adminBanReviewUser(identifier) {
+  if (!identifier) return;
+  const doBan = confirm(`Mute/Ban user "${identifier}" from posting reviews? (Cancel = abort)`);
+  if (!doBan) return;
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/reviews/ban-user`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier, banned: true })
+    });
+    const data = await res.json();
+    if (data && data.success) showAdminToast('User muted/banned from reviews');
+    else showAdminToast(data?.error || 'Failed', 'error');
+  } catch (e) { showAdminToast(e.message, 'error'); }
+}

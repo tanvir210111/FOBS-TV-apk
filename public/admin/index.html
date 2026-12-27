@@ -231,6 +231,11 @@
           <span>Video Reports</span>
           <span id="badge-reports-count" class="badge-count alert">0</span>
         </a>
+        <a href="#reviews" class="nav-item highlight-cyan" data-tab="reviews">
+          <i class="fa-solid fa-star-half-stroke" style="color: #00f2fe;"></i>
+          <span>Ratings &amp; Reviews</span>
+          <span id="badge-reviews-reported" class="badge-count alert" style="display:none;">0</span>
+        </a>
         <a href="#comments" class="nav-item" data-tab="comments">
           <i class="fa-solid fa-comments" style="color: #64748b;"></i>
           <span>User Comments</span>
@@ -1375,6 +1380,28 @@
               </tbody>
             </table>
           </div>
+        </div>
+      </section>
+
+      <!-- TAB: RATINGS & REVIEWS MODERATION -->
+      <section id="tab-reviews" class="tab-content">
+        <div class="table-toolbar glass" style="flex-wrap: wrap; gap: 10px;">
+          <div class="toolbar-search">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <input type="text" id="reviews-search-input" placeholder="Search by movie, user, headline, or text..."
+              oninput="debounceAdminReviewsSearch()">
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+            <button type="button" class="btn-secondary admin-rev-filter active" data-filter="all" onclick="setAdminReviewsFilter('all')">All (<span id="rev-cnt-all">0</span>)</button>
+            <button type="button" class="btn-secondary admin-rev-filter" data-filter="reported" onclick="setAdminReviewsFilter('reported')">Reported (<span id="rev-cnt-reported">0</span>)</button>
+            <button type="button" class="btn-secondary admin-rev-filter" data-filter="hidden" onclick="setAdminReviewsFilter('hidden')">Hidden (<span id="rev-cnt-hidden">0</span>)</button>
+            <button type="button" class="btn-secondary" onclick="loadAdminReviews()">
+              <i class="fa-solid fa-arrows-rotate"></i> Refresh
+            </button>
+          </div>
+        </div>
+        <div id="admin-reviews-list" style="display:flex; flex-direction:column; gap:12px; margin-top:14px;">
+          <div class="card glass" style="padding:26px; text-align:center; color:#94a3b8;">Loading Ratings &amp; Reviews...</div>
         </div>
       </section>
 
@@ -4514,7 +4541,7 @@
   </div>
 
   <!-- SCRIPTS -->
-  <script src="/admin/admin.js?v=5.2.9"></script>
+  <script src="/admin/admin.js?v=5.3.0"></script>
 </body>
 
 </html>

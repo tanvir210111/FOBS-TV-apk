@@ -4496,33 +4496,59 @@ app.post('/api/running-notices/:id/comments', (req, res) => {
 // ============================================================
 let livePatchConfig = {
   enabled: true,
-  version: "2.2.1",
+  version: "4.0.0",
   scriptUrl: "/api/live-patch/bundle.js"
 };
+
+function parseSemverParts(v) {
+  const m = String(v || '').trim().match(/(\d+)\.(\d+)\.(\d+)/);
+  if (!m) return [0, 0, 0];
+  return [parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3], 10)];
+}
+
+function isLegacyPre335(req) {
+  const raw = String(req.query.appVer || req.headers['x-fobs-app-version'] || '').trim();
+  if (!raw) return true; // Older v3.3.4 APKs don't send appVer -> keep legacy OTA alive for them
+  const [maj, min, pat] = parseSemverParts(raw);
+  if (maj > 3) return false;
+  if (maj < 3) return true;
+  if (min > 3) return false;
+  if (min < 3) return true;
+  return pat < 5;
+}
+
+function getPatchFileForRequest(req) {
+  if (isLegacyPre335(req)) {
+    const legacyPath = path.join(__dirname, 'public', 'legacy-ota-334.js');
+    if (fs.existsSync(legacyPath)) return legacyPath;
+  }
+  return path.join(__dirname, 'public', 'live-patch.js');
+}
 
 app.get('/api/live-patch/check', (req, res) => {
   let ver = livePatchConfig.version;
   try {
-    const patchPath = path.join(__dirname, 'public', 'live-patch.js');
+    const patchPath = getPatchFileForRequest(req);
     if (fs.existsSync(patchPath)) {
-      const firstLine = fs.readFileSync(patchPath, 'utf8').slice(0, 100);
+      const firstLine = fs.readFileSync(patchPath, 'utf8').slice(0, 120);
       const match = firstLine.match(/v(\d+\.\d+\.\d+)/);
       if (match) ver = match[1];
     }
   } catch (e) { }
   const clientVer = req.query.v || '0';
   const hasUpdate = livePatchConfig.enabled && clientVer !== ver;
+  const appVerParam = req.query.appVer ? `?appVer=${encodeURIComponent(String(req.query.appVer))}` : '';
   res.json({
     hasUpdate,
     version: ver,
-    scriptUrl: livePatchConfig.scriptUrl
+    scriptUrl: `${livePatchConfig.scriptUrl}${appVerParam}`
   });
 });
 
 app.get('/api/live-patch/bundle.js', (req, res) => {
   res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-  const patchFilePath = path.join(__dirname, 'public', 'live-patch.js');
+  const patchFilePath = getPatchFileForRequest(req);
   if (fs.existsSync(patchFilePath)) {
     return res.sendFile(patchFilePath);
   }
@@ -4536,7 +4562,7 @@ app.get('/api/live-patch/bundle.js', (req, res) => {
 app.get('/api/live-patch/full.js', (req, res) => {
   res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-  const patchFilePath = path.join(__dirname, 'public', 'live-patch.js');
+  const patchFilePath = getPatchFileForRequest(req);
   if (fs.existsSync(patchFilePath)) {
     return res.sendFile(patchFilePath);
   }
@@ -7238,6 +7264,231 @@ app.post('/api/comments/:mediaId', async (req, res) => {
 app.post('/api/comments/:mediaId/:commentId/like', async (req, res) => {
   try {
     const result = await dbService.likeComment(req.params.mediaId, req.params.commentId);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ============================================================
+// MDL-STYLE RATINGS & REVIEWS API (STRICT ON-DEMAND PER MEDIA)
+// Never bundled into /api/content — fetched only for active media!
+// ============================================================
+function resolveReviewIdentity(req) {
+  const b = req.body || {};
+  if (req.user && (req.user.googleId || req.user.id || req.user.email)) {
+    return {
+      userId: String(req.user.googleId || req.user.id || req.user.email).trim(),
+      userName: String(req.user.name || b.userName || 'Viewer').trim(),
+      userEmail: String(req.user.email || b.userEmail || '').trim(),
+      userAvatar: String(req.user.picture || req.user.avatar || b.userAvatar || '').trim()
+    };
+  }
+  return {
+    userId: String(b.userId || req.query.viewerId || '').trim(),
+    userName: String(b.userName || 'Viewer').trim(),
+    userEmail: String(b.userEmail || '').trim(),
+    userAvatar: String(b.userAvatar || '').trim()
+  };
+}
+
+app.get('/api/reviews/:mediaId', authService.optionalAuthenticateToken, async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    const identity = resolveReviewIdentity(req);
+    const data = await dbService.getMediaReviews(req.params.mediaId, {
+      sort: req.query.sort || 'helpful',
+      hideSpoilers: req.query.hideSpoilers === '1' || req.query.hideSpoilers === 'true',
+      page: req.query.page || 1,
+      limit: req.query.limit || 10,
+      viewerId: identity.userId
+    });
+    res.json({ success: true, ...data });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/reviews/:mediaId', authService.optionalAuthenticateToken, async (req, res) => {
+  try {
+    const identity = resolveReviewIdentity(req);
+    const b = req.body || {};
+    const rawIp = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
+    if (!checkApiRateLimit(rawIp, 'reviews_post', 20, 60 * 1000)) {
+      return res.status(429).json({ success: false, error: 'Too many review requests. Please wait a moment.' });
+    }
+    const result = await dbService.upsertMediaReview(req.params.mediaId, {
+      ...identity,
+      mediaTitle: b.mediaTitle || '',
+      mediaType: b.mediaType || 'movie',
+      rating: b.rating,
+      subRatings: b.subRatings || {},
+      status: b.status || 'completed',
+      headline: b.headline || '',
+      text: b.text || '',
+      imageUrl: b.imageUrl || '',
+      isSpoiler: Boolean(b.isSpoiler)
+    });
+    res.json({ success: true, ...result });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.put('/api/reviews/:mediaId/:reviewId', authService.optionalAuthenticateToken, async (req, res) => {
+  try {
+    const identity = resolveReviewIdentity(req);
+    const b = req.body || {};
+    const result = await dbService.upsertMediaReview(req.params.mediaId, {
+      ...identity,
+      mediaTitle: b.mediaTitle || '',
+      mediaType: b.mediaType || 'movie',
+      rating: b.rating,
+      subRatings: b.subRatings || {},
+      status: b.status || 'completed',
+      headline: b.headline || '',
+      text: b.text || '',
+      imageUrl: b.imageUrl,
+      isSpoiler: Boolean(b.isSpoiler)
+    });
+    res.json({ success: true, ...result });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.delete('/api/reviews/:mediaId/:reviewId', authService.optionalAuthenticateToken, async (req, res) => {
+  try {
+    const identity = resolveReviewIdentity(req);
+    const isAdmin = String(identity.userEmail || '').toLowerCase() === 'admin@gmail.com';
+    const result = await dbService.deleteMediaReview(req.params.mediaId, req.params.reviewId, identity.userId, isAdmin);
+    if (!result.success) return res.status(403).json(result);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/reviews/:mediaId/:reviewId/react', authService.optionalAuthenticateToken, async (req, res) => {
+  try {
+    const identity = resolveReviewIdentity(req);
+    const result = await dbService.reactToMediaReview(req.params.mediaId, req.params.reviewId, identity.userId, req.body?.type);
+    res.json({ success: true, ...result });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/reviews/:mediaId/:reviewId/comment', authService.optionalAuthenticateToken, async (req, res) => {
+  try {
+    const identity = resolveReviewIdentity(req);
+    const result = await dbService.addReviewComment(req.params.mediaId, req.params.reviewId, {
+      ...identity,
+      text: req.body?.text || ''
+    });
+    res.json({ success: true, ...result });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/reviews/:mediaId/:reviewId/comment/:commentId/reply', authService.optionalAuthenticateToken, async (req, res) => {
+  try {
+    const identity = resolveReviewIdentity(req);
+    const result = await dbService.addReviewCommentReply(req.params.mediaId, req.params.reviewId, req.params.commentId, {
+      ...identity,
+      text: req.body?.text || '',
+      replyToName: req.body?.replyToName || ''
+    });
+    res.json({ success: true, ...result });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.delete('/api/reviews/:mediaId/:reviewId/comment/:commentId', authService.optionalAuthenticateToken, async (req, res) => {
+  try {
+    const identity = resolveReviewIdentity(req);
+    const isAdmin = String(identity.userEmail || '').toLowerCase() === 'admin@gmail.com';
+    const result = await dbService.deleteReviewComment(req.params.mediaId, req.params.reviewId, req.params.commentId, identity.userId, isAdmin);
+    if (!result.success) return res.status(403).json(result);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/reviews/:mediaId/:reviewId/report', authService.optionalAuthenticateToken, async (req, res) => {
+  try {
+    const identity = resolveReviewIdentity(req);
+    const result = await dbService.reportMediaReview(req.params.mediaId, req.params.reviewId, {
+      userId: identity.userId || 'guest',
+      reason: req.body?.reason || 'Spam / Inappropriate'
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Admin Ratings & Reviews Moderation APIs
+app.get('/api/admin/reviews', adminService.authenticate, async (req, res) => {
+  try {
+    const data = await dbService.getAllReviewsForAdmin({
+      filter: req.query.filter || 'all',
+      q: req.query.q || '',
+      limit: parseInt(req.query.limit, 10) || 200
+    });
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.delete('/api/admin/reviews/:mediaId/:reviewId', adminService.authenticate, async (req, res) => {
+  try {
+    const result = await dbService.deleteMediaReview(req.params.mediaId, req.params.reviewId, 'admin', true);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/reviews/:mediaId/:reviewId/hide', adminService.authenticate, async (req, res) => {
+  try {
+    const result = await dbService.toggleHideMediaReview(req.params.mediaId, req.params.reviewId, req.body?.isHidden);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/reviews/:mediaId/:reviewId/reply', adminService.authenticate, async (req, res) => {
+  try {
+    const result = await dbService.addReviewComment(req.params.mediaId, req.params.reviewId, {
+      userId: 'admin',
+      userName: 'FOBS TV Admin',
+      text: req.body?.text || '',
+      role: 'admin'
+    });
+    res.json({ success: true, ...result });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.delete('/api/admin/reviews/:mediaId/:reviewId/comment/:commentId', adminService.authenticate, async (req, res) => {
+  try {
+    const result = await dbService.deleteReviewComment(req.params.mediaId, req.params.reviewId, req.params.commentId, 'admin', true);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/reviews/ban-user', adminService.authenticate, (req, res) => {
+  try {
+    const result = dbService.toggleReviewUserBan(req.body?.identifier || req.body?.userId || req.body?.userEmail, req.body?.banned !== false);
     res.json(result);
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

@@ -14,8 +14,8 @@ android {
         }
         tv {
             dimension "platform"
-            versionCode 28
-            versionName "3.4.0"
+            versionCode 30
+            versionName "3.4.1"
             buildConfigField "boolean", "IS_TV_EDITION", "true"
         }
     }
@@ -30,8 +30,8 @@ android {
         applicationId "com.fobsmedia.tv"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 27
-        versionName "3.3.4"
+        versionCode 29
+        versionName "3.3.5"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

@@ -290,6 +290,8 @@ async function getUserHistory(id) {
 const REDIS_URI = process.env.REDIS_URI || 'redis://127.0.0.1:6379';
 const BOOKINGS_FILE = path.join(__dirname, '..', 'data', 'bookings.json');
 const COMMENTS_FILE = path.join(__dirname, '..', 'data', 'comments.json');
+const REVIEWS_FILE = path.join(__dirname, '..', 'data', 'reviews.local.json');
+const REVIEW_BANS_FILE = path.join(__dirname, '..', 'data', 'review_bans.local.json');
 const REPORTS_FILE = path.join(__dirname, '..', 'data', 'reports.json');
 const REPORTS_LOCAL_FILE = path.join(__dirname, '..', 'data', 'reports.local.json');
 const REPORTS_LOG_FILE = path.join(__dirname, '..', 'data', 'reports.log.jsonl');
@@ -3366,7 +3368,655 @@ async function addReportUserReply(reportId, { text, userId = '', userName = 'Vie
   return { success: true, reply: replyObj };
 }
 
+const ReviewReplySchema = new mongoose.Schema({
+  id: String,
+  userId: String,
+  userName: String,
+  userAvatar: { type: String, default: '' },
+  replyToName: { type: String, default: '' },
+  text: String,
+  role: { type: String, default: 'user' },
+  createdAt: { type: Date, default: Date.now }
+}, { _id: false });
+
+const ReviewCommentSchema = new mongoose.Schema({
+  id: String,
+  userId: String,
+  userName: String,
+  userAvatar: { type: String, default: '' },
+  text: String,
+  likes: { type: [String], default: [] },
+  replies: { type: [ReviewReplySchema], default: [] },
+  createdAt: { type: Date, default: Date.now }
+}, { _id: false });
+
+const MediaReviewSchema = new mongoose.Schema({
+  id: { type: String, unique: true, index: true },
+  mediaId: { type: String, required: true, index: true },
+  mediaTitle: { type: String, default: '' },
+  mediaType: { type: String, default: 'movie' },
+  userId: { type: String, required: true, index: true },
+  userName: { type: String, default: 'Viewer' },
+  userEmail: { type: String, default: '' },
+  userAvatar: { type: String, default: '' },
+  rating: { type: Number, required: true, min: 1, max: 10 },
+  subRatings: {
+    story: { type: Number, default: 0 },
+    acting: { type: Number, default: 0 },
+    music: { type: Number, default: 0 },
+    rewatch: { type: Number, default: 0 }
+  },
+  status: { type: String, default: 'completed' }, // watching | completed | dropped
+  headline: { type: String, default: '' },
+  text: { type: String, default: '' },
+  imageUrl: { type: String, default: '' },
+  isSpoiler: { type: Boolean, default: false },
+  reactions: {
+    like: { type: [String], default: [] },
+    love: { type: [String], default: [] },
+    fire: { type: [String], default: [] },
+    haha: { type: [String], default: [] },
+    wow: { type: [String], default: [] },
+    sad: { type: [String], default: [] }
+  },
+  comments: { type: [ReviewCommentSchema], default: [] },
+  reports: { type: Array, default: [] },
+  helpfulScore: { type: Number, default: 0, index: true },
+  isHidden: { type: Boolean, default: false },
+  createdAt: { type: Date, default: Date.now, index: true },
+  updatedAt: { type: Date, default: Date.now }
+}, { strict: false, versionKey: false });
+let MediaReview = null;
+
+const VALID_REVIEW_REACTIONS = ['like', 'love', 'fire', 'haha', 'wow', 'sad'];
+
+function roundRating1(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 0;
+  return Math.min(10, Math.max(1, Math.round(n * 10) / 10));
+}
+
+function normalizeOptionalSubRating(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(10, Math.max(1, Math.round(n * 10) / 10));
+}
+
+function readLocalReviewsMap() {
+  try {
+    if (fs.existsSync(REVIEWS_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(REVIEWS_FILE, 'utf8') || '{}');
+      return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+    }
+  } catch (_) {}
+  return {};
+}
+
+function saveLocalReviewsMap(map) {
+  try {
+    const tmp = `${REVIEWS_FILE}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(map, null, 2), 'utf8');
+    fs.renameSync(tmp, REVIEWS_FILE);
+  } catch (e) {
+    console.error('[dbService] saveLocalReviewsMap error:', e.message);
+  }
+}
+
+function readReviewBansSet() {
+  try {
+    if (fs.existsSync(REVIEW_BANS_FILE)) {
+      const arr = JSON.parse(fs.readFileSync(REVIEW_BANS_FILE, 'utf8') || '[]');
+      if (Array.isArray(arr)) return new Set(arr.map(x => String(x).trim().toLowerCase()).filter(Boolean));
+    }
+  } catch (_) {}
+  return new Set();
+}
+
+function saveReviewBansSet(set) {
+  try {
+    fs.writeFileSync(REVIEW_BANS_FILE, JSON.stringify([...set], null, 2), 'utf8');
+  } catch (_) {}
+}
+
+function isUserBannedFromReviews(userId, userEmail = '') {
+  const bans = readReviewBansSet();
+  const uid = String(userId || '').trim().toLowerCase();
+  const em = String(userEmail || '').trim().toLowerCase();
+  return Boolean((uid && bans.has(uid)) || (em && bans.has(em)) || (uid && isBlocked(uid)));
+}
+
+function toggleReviewUserBan(identifier, banned = true) {
+  const key = String(identifier || '').trim().toLowerCase();
+  if (!key) return { success: false, error: 'userId or email required' };
+  const bans = readReviewBansSet();
+  if (banned) bans.add(key);
+  else bans.delete(key);
+  saveReviewBansSet(bans);
+  return { success: true, identifier: key, banned: bans.has(key), totalBanned: bans.size };
+}
+
+function ensureReviewModel() {
+  if (isMongoConnected && !MediaReview) {
+    MediaReview = mongoose.models.MediaReview || mongoose.model('MediaReview', MediaReviewSchema);
+  }
+  return MediaReview;
+}
+
+function computeHelpfulScore(r) {
+  const rx = r?.reactions || {};
+  const rxTotal = VALID_REVIEW_REACTIONS.reduce((sum, k) => sum + (Array.isArray(rx[k]) ? rx[k].length : 0), 0);
+  const cmtCount = Array.isArray(r?.comments)
+    ? r.comments.reduce((s, c) => s + 1 + (Array.isArray(c?.replies) ? c.replies.length : 0), 0)
+    : 0;
+  return rxTotal + cmtCount;
+}
+
+function formatReviewForClient(r, viewerId = '') {
+  const rxRaw = r.reactions || {};
+  const reactionCounts = {};
+  let myReaction = null;
+  let totalReactions = 0;
+  const vId = String(viewerId || '').trim();
+  for (const k of VALID_REVIEW_REACTIONS) {
+    const arr = Array.isArray(rxRaw[k]) ? rxRaw[k] : [];
+    reactionCounts[k] = arr.length;
+    totalReactions += arr.length;
+    if (vId && arr.includes(vId)) myReaction = k;
+  }
+  const comments = (Array.isArray(r.comments) ? r.comments : []).map(c => {
+    const likes = Array.isArray(c.likes) ? c.likes : [];
+    return {
+      id: c.id,
+      userId: c.userId,
+      userName: c.userName || 'Viewer',
+      userAvatar: c.userAvatar || '',
+      role: c.role || 'user',
+      text: c.text || '',
+      likesCount: likes.length,
+      likedByMe: Boolean(vId && likes.includes(vId)),
+      createdAt: c.createdAt,
+      replies: (Array.isArray(c.replies) ? c.replies : []).map(rep => ({
+        id: rep.id,
+        userId: rep.userId || '',
+        userName: rep.userName || rep.author || 'Viewer',
+        userAvatar: rep.userAvatar || '',
+        replyToName: rep.replyToName || '',
+        text: rep.text || '',
+        role: rep.role || 'user',
+        createdAt: rep.createdAt
+      }))
+    };
+  });
+  return {
+    id: r.id,
+    mediaId: r.mediaId,
+    mediaTitle: r.mediaTitle || '',
+    mediaType: r.mediaType || 'movie',
+    userId: r.userId,
+    userName: r.userName || 'Viewer',
+    userAvatar: r.userAvatar || '',
+    rating: Number(r.rating) || 0,
+    subRatings: r.subRatings || { story: 0, acting: 0, music: 0, rewatch: 0 },
+    status: r.status || 'completed',
+    headline: r.headline || '',
+    text: r.text || '',
+    imageUrl: r.imageUrl || '',
+    isSpoiler: Boolean(r.isSpoiler),
+    reactionCounts,
+    totalReactions,
+    myReaction,
+    comments,
+    commentsCount: comments.reduce((s, c) => s + 1 + c.replies.length, 0),
+    helpfulScore: Number(r.helpfulScore) || computeHelpfulScore(r),
+    isMine: Boolean(vId && String(r.userId) === vId),
+    reportsCount: Array.isArray(r.reports) ? r.reports.length : 0,
+    isHidden: Boolean(r.isHidden),
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt || r.createdAt
+  };
+}
+
+function buildReviewsSummary(allVisible) {
+  const total = allVisible.length;
+  const dist = { '9-10': 0, '7-8': 0, '5-6': 0, '3-4': 0, '1-2': 0 };
+  if (total === 0) {
+    return {
+      avgRating: 0,
+      totalReviews: 0,
+      distribution: dist,
+      distributionPct: { '9-10': 0, '7-8': 0, '5-6': 0, '3-4': 0, '1-2': 0 },
+      subAvg: { story: 0, acting: 0, music: 0, rewatch: 0 }
+    };
+  }
+  let sum = 0;
+  const subSums = { story: 0, acting: 0, music: 0, rewatch: 0 };
+  const subCnts = { story: 0, acting: 0, music: 0, rewatch: 0 };
+  for (const r of allVisible) {
+    const rt = Number(r.rating) || 0;
+    sum += rt;
+    if (rt >= 9) dist['9-10']++;
+    else if (rt >= 7) dist['7-8']++;
+    else if (rt >= 5) dist['5-6']++;
+    else if (rt >= 3) dist['3-4']++;
+    else dist['1-2']++;
+    const sr = r.subRatings || {};
+    ['story', 'acting', 'music', 'rewatch'].forEach(k => {
+      const val = Number(sr[k]) || 0;
+      if (val > 0) { subSums[k] += val; subCnts[k]++; }
+    });
+  }
+  const distributionPct = {};
+  Object.keys(dist).forEach(k => {
+    distributionPct[k] = Math.round((dist[k] / total) * 100);
+  });
+  const subAvg = {};
+  ['story', 'acting', 'music', 'rewatch'].forEach(k => {
+    subAvg[k] = subCnts[k] > 0 ? Math.round((subSums[k] / subCnts[k]) * 10) / 10 : 0;
+  });
+  return {
+    avgRating: Math.round((sum / total) * 10) / 10,
+    totalReviews: total,
+    distribution: dist,
+    distributionPct,
+    subAvg
+  };
+}
+
+async function loadRawReviewsForMedia(mediaId) {
+  const cleanId = String(mediaId || '').trim();
+  if (!cleanId) return [];
+  const M = ensureReviewModel();
+  if (M) {
+    try {
+      const docs = await M.find({ mediaId: cleanId }).lean();
+      if (Array.isArray(docs) && docs.length > 0) return docs;
+    } catch (e) {
+      console.warn('[dbService] loadRawReviewsForMedia mongo err:', e.message);
+    }
+  }
+  const map = readLocalReviewsMap();
+  return Array.isArray(map[cleanId]) ? map[cleanId] : [];
+}
+
+async function persistSingleReview(review) {
+  const cleanId = String(review.mediaId || '').trim();
+  const map = readLocalReviewsMap();
+  if (!Array.isArray(map[cleanId])) map[cleanId] = [];
+  const idx = map[cleanId].findIndex(x => String(x.id) === String(review.id));
+  if (idx >= 0) map[cleanId][idx] = review;
+  else map[cleanId].unshift(review);
+  saveLocalReviewsMap(map);
+
+  const M = ensureReviewModel();
+  if (M) {
+    try {
+      const doc = { ...review };
+      delete doc._id;
+      await M.findOneAndUpdate({ id: review.id }, { $set: doc }, { upsert: true, returnDocument: 'after' });
+    } catch (e) {
+      console.warn('[dbService] persistSingleReview mongo err:', e.message);
+    }
+  }
+  return review;
+}
+
+async function getMediaReviews(mediaId, { sort = 'helpful', hideSpoilers = false, page = 1, limit = 10, viewerId = '' } = {}) {
+  const allRaw = await loadRawReviewsForMedia(mediaId);
+  const visible = allRaw.filter(r => r && !r.isHidden);
+  const summary = buildReviewsSummary(visible);
+
+  let pool = hideSpoilers ? visible.filter(r => !r.isSpoiler) : [...visible];
+  const s = String(sort || 'helpful').toLowerCase();
+  if (s === 'newest') {
+    pool.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+  } else if (s === 'highest') {
+    pool.sort((a, b) => (Number(b.rating) - Number(a.rating)) || (new Date(b.createdAt || 0) - new Date(a.createdAt || 0)));
+  } else if (s === 'lowest') {
+    pool.sort((a, b) => (Number(a.rating) - Number(b.rating)) || (new Date(b.createdAt || 0) - new Date(a.createdAt || 0)));
+  } else {
+    pool.sort((a, b) => ((Number(b.helpfulScore) || computeHelpfulScore(b)) - (Number(a.helpfulScore) || computeHelpfulScore(a))) || (new Date(b.createdAt || 0) - new Date(a.createdAt || 0)));
+  }
+
+  const pg = Math.max(1, parseInt(page, 10) || 1);
+  const lim = Math.min(30, Math.max(1, parseInt(limit, 10) || 10));
+  const startIdx = (pg - 1) * lim;
+  const pageSlice = pool.slice(startIdx, startIdx + lim);
+
+  const vId = String(viewerId || '').trim();
+  const myRaw = vId ? visible.find(r => String(r.userId) === vId) : null;
+
+  return {
+    summary,
+    reviews: pageSlice.map(r => formatReviewForClient(r, vId)),
+    totalFiltered: pool.length,
+    page: pg,
+    limit: lim,
+    hasMore: startIdx + lim < pool.length,
+    myReview: myRaw ? formatReviewForClient(myRaw, vId) : null
+  };
+}
+
+async function upsertMediaReview(mediaId, payload = {}) {
+  const cleanId = String(mediaId || '').trim();
+  const userId = String(payload.userId || '').trim();
+  if (!cleanId || !userId || userId === 'anonymous' || userId === 'guest') {
+    throw new Error('Please sign in to post a review.');
+  }
+  if (isUserBannedFromReviews(userId, payload.userEmail)) {
+    throw new Error('You are currently restricted from posting reviews.');
+  }
+  const rating = roundRating1(payload.rating);
+  if (!rating || rating < 1 || rating > 10) {
+    throw new Error('Rating must be between 1.0 and 10.0.');
+  }
+
+  const allRaw = await loadRawReviewsForMedia(cleanId);
+  const existing = allRaw.find(r => r && String(r.userId) === userId && !r.isHidden);
+  const nowIso = new Date().toISOString();
+  const allowedStatuses = ['watching', 'completed', 'dropped'];
+  const status = allowedStatuses.includes(String(payload.status || '').toLowerCase())
+    ? String(payload.status).toLowerCase()
+    : 'completed';
+
+  const subRaw = payload.subRatings || {};
+  const subRatings = {
+    story: normalizeOptionalSubRating(subRaw.story),
+    acting: normalizeOptionalSubRating(subRaw.acting),
+    music: normalizeOptionalSubRating(subRaw.music),
+    rewatch: normalizeOptionalSubRating(subRaw.rewatch)
+  };
+
+  const reviewObj = existing ? {
+    ...existing,
+    rating,
+    subRatings,
+    status,
+    headline: String(payload.headline || '').trim().slice(0, 120),
+    text: String(payload.text || '').trim().slice(0, 3500),
+    imageUrl: payload.imageUrl !== undefined ? String(payload.imageUrl || '').slice(0, 400000) : (existing.imageUrl || ''),
+    isSpoiler: Boolean(payload.isSpoiler),
+    userName: String(payload.userName || existing.userName || 'Viewer').trim().slice(0, 80),
+    userAvatar: String(payload.userAvatar || existing.userAvatar || '').trim().slice(0, 500),
+    userEmail: String(payload.userEmail || existing.userEmail || '').trim().slice(0, 160),
+    updatedAt: nowIso
+  } : {
+    id: `rev_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    mediaId: cleanId,
+    mediaTitle: String(payload.mediaTitle || '').trim().slice(0, 160),
+    mediaType: payload.mediaType === 'series' ? 'series' : 'movie',
+    userId,
+    userName: String(payload.userName || 'Viewer').trim().slice(0, 80),
+    userEmail: String(payload.userEmail || '').trim().slice(0, 160),
+    userAvatar: String(payload.userAvatar || '').trim().slice(0, 500),
+    rating,
+    subRatings,
+    status,
+    headline: String(payload.headline || '').trim().slice(0, 120),
+    text: String(payload.text || '').trim().slice(0, 3500),
+    imageUrl: String(payload.imageUrl || '').slice(0, 400000),
+    isSpoiler: Boolean(payload.isSpoiler),
+    reactions: { like: [], love: [], fire: [], haha: [], wow: [], sad: [] },
+    comments: [],
+    reports: [],
+    helpfulScore: 0,
+    isHidden: false,
+    createdAt: nowIso,
+    updatedAt: nowIso
+  };
+
+  reviewObj.helpfulScore = computeHelpfulScore(reviewObj);
+  await persistSingleReview(reviewObj);
+  return { review: formatReviewForClient(reviewObj, userId), updated: Boolean(existing) };
+}
+
+async function deleteMediaReview(mediaId, reviewId, requesterId = '', isAdmin = false) {
+  const cleanId = String(mediaId || '').trim();
+  const rId = String(reviewId || '').trim();
+  if (!cleanId || !rId) return { success: false, error: 'mediaId and reviewId required' };
+  const allRaw = await loadRawReviewsForMedia(cleanId);
+  const target = allRaw.find(r => r && String(r.id) === rId);
+  if (!target) return { success: false, error: 'Review not found' };
+  if (!isAdmin && String(target.userId) !== String(requesterId)) {
+    return { success: false, error: 'Not authorized to delete this review' };
+  }
+  const map = readLocalReviewsMap();
+  if (Array.isArray(map[cleanId])) {
+    map[cleanId] = map[cleanId].filter(r => r && String(r.id) !== rId);
+    saveLocalReviewsMap(map);
+  }
+  const M = ensureReviewModel();
+  if (M) {
+    try { await M.deleteOne({ id: rId }); } catch (_) {}
+  }
+  return { success: true };
+}
+
+async function reactToMediaReview(mediaId, reviewId, userId, reactionType) {
+  const cleanId = String(mediaId || '').trim();
+  const rId = String(reviewId || '').trim();
+  const uid = String(userId || '').trim();
+  const rxType = String(reactionType || '').toLowerCase();
+  if (!cleanId || !rId || !uid || uid === 'anonymous' || uid === 'guest') {
+    throw new Error('Please sign in to react.');
+  }
+  if (!VALID_REVIEW_REACTIONS.includes(rxType)) {
+    throw new Error('Invalid reaction type.');
+  }
+  const allRaw = await loadRawReviewsForMedia(cleanId);
+  const target = allRaw.find(r => r && String(r.id) === rId);
+  if (!target) throw new Error('Review not found.');
+
+  if (!target.reactions) target.reactions = {};
+  let alreadyHadSame = false;
+  for (const k of VALID_REVIEW_REACTIONS) {
+    const arr = Array.isArray(target.reactions[k]) ? target.reactions[k] : [];
+    if (k === rxType && arr.includes(uid)) alreadyHadSame = true;
+    target.reactions[k] = arr.filter(id => id !== uid);
+  }
+  if (!alreadyHadSame) {
+    target.reactions[rxType].push(uid);
+  }
+  target.helpfulScore = computeHelpfulScore(target);
+  await persistSingleReview(target);
+  return { review: formatReviewForClient(target, uid), toggledOff: alreadyHadSame };
+}
+
+async function addReviewComment(mediaId, reviewId, { userId, userName, userEmail = '', userAvatar = '', text = '', role = 'user' } = {}) {
+  const cleanId = String(mediaId || '').trim();
+  const rId = String(reviewId || '').trim();
+  const uid = String(userId || '').trim();
+  const cleanText = String(text || '').trim().slice(0, 1200);
+  if (!cleanText) throw new Error('Comment text is required.');
+  if (role !== 'admin' && (!uid || uid === 'anonymous' || uid === 'guest')) {
+    throw new Error('Please sign in to comment.');
+  }
+  if (role !== 'admin' && isUserBannedFromReviews(uid, userEmail)) {
+    throw new Error('You are currently restricted from commenting.');
+  }
+  const allRaw = await loadRawReviewsForMedia(cleanId);
+  const target = allRaw.find(r => r && String(r.id) === rId);
+  if (!target) throw new Error('Review not found.');
+
+  if (!Array.isArray(target.comments)) target.comments = [];
+  const commentObj = {
+    id: `rc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    userId: uid || 'admin',
+    userName: String(userName || (role === 'admin' ? 'FOBS TV Admin' : 'Viewer')).trim().slice(0, 80),
+    userAvatar: String(userAvatar || '').trim().slice(0, 500),
+    text: cleanText,
+    likes: [],
+    replies: [],
+    role,
+    createdAt: new Date().toISOString()
+  };
+  target.comments.push(commentObj);
+  target.helpfulScore = computeHelpfulScore(target);
+  await persistSingleReview(target);
+
+  // Send gentle alert to review author if someone else commented
+  if (target.userId && target.userId !== uid) {
+    sendUserAlert({
+      userId: target.userId,
+      userEmail: target.userEmail || '',
+      title: `💬 New comment on your review`,
+      message: `${commentObj.userName} commented on your review for ${target.mediaTitle || 'a title'}: "${cleanText.slice(0, 80)}"`,
+      type: 'review_reply'
+    }).catch(() => {});
+  }
+  return { comment: commentObj, review: formatReviewForClient(target, uid) };
+}
+
+async function addReviewCommentReply(mediaId, reviewId, commentId, { userId, userName, userEmail = '', userAvatar = '', text = '', replyToName = '', role = 'user' } = {}) {
+  const cleanId = String(mediaId || '').trim();
+  const rId = String(reviewId || '').trim();
+  const cId = String(commentId || '').trim();
+  const uid = String(userId || '').trim();
+  const cleanText = String(text || '').trim().slice(0, 1200);
+  if (!cleanText) throw new Error('Reply text is required.');
+  if (role !== 'admin' && (!uid || uid === 'anonymous' || uid === 'guest')) {
+    throw new Error('Please sign in to reply.');
+  }
+  if (role !== 'admin' && isUserBannedFromReviews(uid, userEmail)) {
+    throw new Error('You are currently restricted from replying.');
+  }
+  const allRaw = await loadRawReviewsForMedia(cleanId);
+  const target = allRaw.find(r => r && String(r.id) === rId);
+  if (!target) throw new Error('Review not found.');
+  const comment = (target.comments || []).find(c => c && String(c.id) === cId);
+  if (!comment) throw new Error('Comment not found.');
+
+  if (!Array.isArray(comment.replies)) comment.replies = [];
+  const replyObj = {
+    id: `rr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    userId: uid || 'admin',
+    userName: String(userName || (role === 'admin' ? 'FOBS TV Admin' : 'Viewer')).trim().slice(0, 80),
+    userAvatar: String(userAvatar || '').trim().slice(0, 500),
+    replyToName: String(replyToName || comment.userName || '').trim().slice(0, 80),
+    text: cleanText,
+    role,
+    createdAt: new Date().toISOString()
+  };
+  comment.replies.push(replyObj);
+  target.helpfulScore = computeHelpfulScore(target);
+  await persistSingleReview(target);
+
+  if (comment.userId && comment.userId !== uid) {
+    sendUserAlert({
+      userId: comment.userId,
+      title: `↩️ ${replyObj.userName} replied to your comment`,
+      message: `${target.mediaTitle ? `[${target.mediaTitle}] ` : ''}"${cleanText.slice(0, 90)}"`,
+      type: 'review_reply'
+    }).catch(() => {});
+  }
+  return { reply: replyObj, review: formatReviewForClient(target, uid) };
+}
+
+async function deleteReviewComment(mediaId, reviewId, commentId, requesterId = '', isAdmin = false) {
+  const cleanId = String(mediaId || '').trim();
+  const rId = String(reviewId || '').trim();
+  const cId = String(commentId || '').trim();
+  const allRaw = await loadRawReviewsForMedia(cleanId);
+  const target = allRaw.find(r => r && String(r.id) === rId);
+  if (!target) return { success: false, error: 'Review not found' };
+
+  const comments = Array.isArray(target.comments) ? target.comments : [];
+  let deleted = false;
+  target.comments = comments.filter(c => {
+    if (String(c.id) === cId) {
+      if (!isAdmin && String(c.userId) !== String(requesterId)) return true;
+      deleted = true;
+      return false;
+    }
+    if (Array.isArray(c.replies)) {
+      const before = c.replies.length;
+      c.replies = c.replies.filter(rep => {
+        if (String(rep.id) === cId && (isAdmin || String(rep.userId) === String(requesterId))) return false;
+        return true;
+      });
+      if (c.replies.length < before) deleted = true;
+    }
+    return true;
+  });
+  if (!deleted) return { success: false, error: 'Comment not found or not authorized' };
+  target.helpfulScore = computeHelpfulScore(target);
+  await persistSingleReview(target);
+  return { success: true, review: formatReviewForClient(target, requesterId) };
+}
+
+async function reportMediaReview(mediaId, reviewId, { userId = 'guest', reason = 'Spam / Inappropriate' } = {}) {
+  const allRaw = await loadRawReviewsForMedia(mediaId);
+  const target = allRaw.find(r => r && String(r.id) === String(reviewId));
+  if (!target) return { success: false, error: 'Review not found' };
+  if (!Array.isArray(target.reports)) target.reports = [];
+  const uid = String(userId || 'guest');
+  if (!target.reports.some(rep => rep && String(rep.userId) === uid)) {
+    target.reports.push({ userId: uid, reason: String(reason || 'Reported').slice(0, 200), createdAt: new Date().toISOString() });
+    await persistSingleReview(target);
+  }
+  return { success: true, reportsCount: target.reports.length };
+}
+
+async function toggleHideMediaReview(mediaId, reviewId, isHidden) {
+  const allRaw = await loadRawReviewsForMedia(mediaId);
+  const target = allRaw.find(r => r && String(r.id) === String(reviewId));
+  if (!target) return { success: false, error: 'Review not found' };
+  target.isHidden = Boolean(isHidden);
+  await persistSingleReview(target);
+  return { success: true, isHidden: target.isHidden };
+}
+
+async function getAllReviewsForAdmin({ filter = 'all', q = '', limit = 200 } = {}) {
+  let list = [];
+  const M = ensureReviewModel();
+  if (M) {
+    try {
+      const docs = await M.find({}).sort({ createdAt: -1 }).limit(limit * 2).lean();
+      if (Array.isArray(docs) && docs.length > 0) list = docs;
+    } catch (_) {}
+  }
+  if (list.length === 0) {
+    const map = readLocalReviewsMap();
+    for (const arr of Object.values(map)) {
+      if (Array.isArray(arr)) list.push(...arr);
+    }
+    list.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+  }
+
+  const f = String(filter || 'all').toLowerCase();
+  const query = String(q || '').trim().toLowerCase();
+  const totalCount = list.length;
+  const reportedCount = list.filter(r => Array.isArray(r.reports) && r.reports.length > 0).length;
+  const hiddenCount = list.filter(r => Boolean(r.isHidden)).length;
+
+  let filtered = list;
+  if (f === 'reported') filtered = filtered.filter(r => Array.isArray(r.reports) && r.reports.length > 0);
+  else if (f === 'hidden') filtered = filtered.filter(r => Boolean(r.isHidden));
+  if (query) {
+    filtered = filtered.filter(r =>
+      `${r.mediaTitle || ''} ${r.userName || ''} ${r.userEmail || ''} ${r.headline || ''} ${r.text || ''}`
+        .toLowerCase().includes(query)
+    );
+  }
+  return {
+    success: true,
+    counts: { total: totalCount, reported: reportedCount, hidden: hiddenCount, banned: readReviewBansSet().size },
+    reviews: filtered.slice(0, limit).map(r => formatReviewForClient(r, ''))
+  };
+}
+
 module.exports = {
+  getMediaReviews,
+  upsertMediaReview,
+  deleteMediaReview,
+  reactToMediaReview,
+  addReviewComment,
+  addReviewCommentReply,
+  deleteReviewComment,
+  reportMediaReview,
+  toggleHideMediaReview,
+  getAllReviewsForAdmin,
+  toggleReviewUserBan,
+  isUserBannedFromReviews,
   addReportUserReply,
   recordDevice,
   getUserStats,

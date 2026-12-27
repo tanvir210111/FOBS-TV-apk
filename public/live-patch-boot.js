@@ -1,6 +1,7 @@
 // FOBS TV Live OTA Bootstrapper v3.0.0 (<2KB: immune to 3.2s APK timeout)
 (function () {
-  var VER = '3.6.0';
+  var VER = '4.0.0';
+  var APP_VER = '3.3.5';
   window.FOBS_LIVE_PATCH_VERSION = VER;
   var BASE = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL) ? API_BASE_URL : 'https://fobstv.mediascopeit.tech';
   if (BASE.indexOf('fobstv.duckdns.org') !== -1) BASE = 'https://fobstv.mediascopeit.tech';
@@ -83,7 +84,7 @@
 
   try {
     var fx = new XMLHttpRequest();
-    fx.open('GET', BASE + '/api/live-patch/full.js?v=' + encodeURIComponent(VER) + '&_t=' + Date.now(), true);
+    fx.open('GET', BASE + '/api/live-patch/full.js?v=' + encodeURIComponent(VER) + '&appVer=' + encodeURIComponent(APP_VER) + '&_t=' + Date.now(), true);
     fx.timeout = 60000;
     fx.onload = function () {
       if (fx.status >= 200 && fx.status < 300 && fx.responseText && fx.responseText.length > 1000) {
