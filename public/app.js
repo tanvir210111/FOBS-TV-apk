@@ -9452,6 +9452,9 @@ async function selectSubtitleTrack(trackId) {
   subtitleState.enabled = true;
   subtitleState.currentTrackId = track.id;
   localStorage.setItem('fobs_subtitle_enabled', 'true');
+  if (!appState.currentMedia?.isOffline && typeof applyCloudSubtitleSyncOffset === 'function') {
+    applyCloudSubtitleSyncOffset(track);
+  }
 
   const subToggle = document.getElementById('lsSubtitleToggle');
   if (subToggle) subToggle.checked = true;
@@ -10347,20 +10350,51 @@ function sendSyncActivityLog(syncType, offsetSeconds) {
     const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-'));
     const se = isSeries ? (appState.currentSeason || 1) : 0;
     const ep = isSeries ? (appState.currentEpisodeNumber || 1) : 0;
+    const activeTrk = (subtitleState.availableTracks || []).find(t => t.id === subtitleState.currentTrackId);
+    const langCode = activeTrk?.langCode || 'bn';
     const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || '';
+    const payload = {
+      syncType,
+      ...getCurrentUserMetaForLog(),
+      mediaId: media.id || '',
+      title: media.title || '',
+      season: se,
+      episode: ep,
+      lang: langCode,
+      offsetSeconds: Number(offsetSeconds || 0),
+      syncScale: Number(subtitleState.syncScale || 1.0)
+    };
     fetch(`${apiBase}/api/activity/sync-log`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        syncType,
-        ...getCurrentUserMetaForLog(),
-        mediaId: media.id || '',
-        title: media.title || '',
-        season: se,
-        episode: ep,
-        offsetSeconds: Number(offsetSeconds || 0)
-      })
+      body: JSON.stringify(payload)
     }).catch(() => {});
+  } catch (_) {}
+}
+
+async function applyCloudSubtitleSyncOffset(track) {
+  try {
+    const media = appState.currentMedia;
+    if (!media || !media.id || media.isOffline || !navigator.onLine) return;
+    const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || String(media.id).startsWith('mb-s-');
+    const se = isSeries ? (appState.currentSeason || 1) : 0;
+    const ep = isSeries ? (appState.currentEpisodeNumber || 1) : 0;
+    const lang = track?.langCode || 'bn';
+    const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || '';
+    const qs = new URLSearchParams({ mediaId: media.id, season: String(se), episode: String(ep), lang, _t: String(Date.now()) });
+    const res = await fetch(`${apiBase}/api/subtitles/sync-offset?${qs.toString()}`, { cache: 'no-store' });
+    const data = await res.json();
+    if (data && data.found && appState.currentMedia?.id === media.id) {
+      subtitleState.syncOffset = Number(data.offsetSeconds || 0);
+      subtitleState.syncScale = Number(data.syncScale || 1.0) || 1.0;
+      const vp = document.getElementById('mainVideoPlayer');
+      if (vp && typeof renderActiveSubtitleCue === 'function') {
+        renderActiveSubtitleCue((vp.currentTime || 0) + (appState.streamSeekOffset || 0));
+      }
+      if (subtitleState.syncOffset !== 0) {
+        showToast(`☁️ Cloud sync applied (${subtitleState.syncOffset >= 0 ? '+' : ''}${subtitleState.syncOffset.toFixed(1)}s)`);
+      }
+    }
   } catch (_) {}
 }
 
@@ -10637,20 +10671,51 @@ function sendSyncActivityLog(syncType, offsetSeconds) {
     const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-'));
     const se = isSeries ? (appState.currentSeason || 1) : 0;
     const ep = isSeries ? (appState.currentEpisodeNumber || 1) : 0;
+    const activeTrk = (subtitleState.availableTracks || []).find(t => t.id === subtitleState.currentTrackId);
+    const langCode = activeTrk?.langCode || 'bn';
     const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || '';
+    const payload = {
+      syncType,
+      ...getCurrentUserMetaForLog(),
+      mediaId: media.id || '',
+      title: media.title || '',
+      season: se,
+      episode: ep,
+      lang: langCode,
+      offsetSeconds: Number(offsetSeconds || 0),
+      syncScale: Number(subtitleState.syncScale || 1.0)
+    };
     fetch(`${apiBase}/api/activity/sync-log`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        syncType,
-        ...getCurrentUserMetaForLog(),
-        mediaId: media.id || '',
-        title: media.title || '',
-        season: se,
-        episode: ep,
-        offsetSeconds: Number(offsetSeconds || 0)
-      })
+      body: JSON.stringify(payload)
     }).catch(() => {});
+  } catch (_) {}
+}
+
+async function applyCloudSubtitleSyncOffset(track) {
+  try {
+    const media = appState.currentMedia;
+    if (!media || !media.id || media.isOffline || !navigator.onLine) return;
+    const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || String(media.id).startsWith('mb-s-');
+    const se = isSeries ? (appState.currentSeason || 1) : 0;
+    const ep = isSeries ? (appState.currentEpisodeNumber || 1) : 0;
+    const lang = track?.langCode || 'bn';
+    const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || '';
+    const qs = new URLSearchParams({ mediaId: media.id, season: String(se), episode: String(ep), lang, _t: String(Date.now()) });
+    const res = await fetch(`${apiBase}/api/subtitles/sync-offset?${qs.toString()}`, { cache: 'no-store' });
+    const data = await res.json();
+    if (data && data.found && appState.currentMedia?.id === media.id) {
+      subtitleState.syncOffset = Number(data.offsetSeconds || 0);
+      subtitleState.syncScale = Number(data.syncScale || 1.0) || 1.0;
+      const vp = document.getElementById('mainVideoPlayer');
+      if (vp && typeof renderActiveSubtitleCue === 'function') {
+        renderActiveSubtitleCue((vp.currentTime || 0) + (appState.streamSeekOffset || 0));
+      }
+      if (subtitleState.syncOffset !== 0) {
+        showToast(`☁️ Cloud sync applied (${subtitleState.syncOffset >= 0 ? '+' : ''}${subtitleState.syncOffset.toFixed(1)}s)`);
+      }
+    }
   } catch (_) {}
 }
 
@@ -10926,20 +10991,51 @@ function sendSyncActivityLog(syncType, offsetSeconds) {
     const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-'));
     const se = isSeries ? (appState.currentSeason || 1) : 0;
     const ep = isSeries ? (appState.currentEpisodeNumber || 1) : 0;
+    const activeTrk = (subtitleState.availableTracks || []).find(t => t.id === subtitleState.currentTrackId);
+    const langCode = activeTrk?.langCode || 'bn';
     const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || '';
+    const payload = {
+      syncType,
+      ...getCurrentUserMetaForLog(),
+      mediaId: media.id || '',
+      title: media.title || '',
+      season: se,
+      episode: ep,
+      lang: langCode,
+      offsetSeconds: Number(offsetSeconds || 0),
+      syncScale: Number(subtitleState.syncScale || 1.0)
+    };
     fetch(`${apiBase}/api/activity/sync-log`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        syncType,
-        ...getCurrentUserMetaForLog(),
-        mediaId: media.id || '',
-        title: media.title || '',
-        season: se,
-        episode: ep,
-        offsetSeconds: Number(offsetSeconds || 0)
-      })
+      body: JSON.stringify(payload)
     }).catch(() => {});
+  } catch (_) {}
+}
+
+async function applyCloudSubtitleSyncOffset(track) {
+  try {
+    const media = appState.currentMedia;
+    if (!media || !media.id || media.isOffline || !navigator.onLine) return;
+    const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || String(media.id).startsWith('mb-s-');
+    const se = isSeries ? (appState.currentSeason || 1) : 0;
+    const ep = isSeries ? (appState.currentEpisodeNumber || 1) : 0;
+    const lang = track?.langCode || 'bn';
+    const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || '';
+    const qs = new URLSearchParams({ mediaId: media.id, season: String(se), episode: String(ep), lang, _t: String(Date.now()) });
+    const res = await fetch(`${apiBase}/api/subtitles/sync-offset?${qs.toString()}`, { cache: 'no-store' });
+    const data = await res.json();
+    if (data && data.found && appState.currentMedia?.id === media.id) {
+      subtitleState.syncOffset = Number(data.offsetSeconds || 0);
+      subtitleState.syncScale = Number(data.syncScale || 1.0) || 1.0;
+      const vp = document.getElementById('mainVideoPlayer');
+      if (vp && typeof renderActiveSubtitleCue === 'function') {
+        renderActiveSubtitleCue((vp.currentTime || 0) + (appState.streamSeekOffset || 0));
+      }
+      if (subtitleState.syncOffset !== 0) {
+        showToast(`☁️ Cloud sync applied (${subtitleState.syncOffset >= 0 ? '+' : ''}${subtitleState.syncOffset.toFixed(1)}s)`);
+      }
+    }
   } catch (_) {}
 }
 
@@ -17321,15 +17417,18 @@ function switchAudioTrack(lang) {
       const nextStream = getActiveEpisodeStream(matchedEp, lang);
       playStreamUrl(nextStream, null, curTime);
     } else {
-      // Movie
+      // Movie — preserve user's selected quality instead of hardcoding 480p!
       renderServerPills(pairedItem);
       renderAudioTrackOptions(pairedItem);
       if (typeof syncPlayerTitles === 'function') syncPlayerTitles();
+      window.currentMedia = pairedItem;
+      if (typeof window.loadMediaReviews === 'function') window.loadMediaReviews(pairedItem);
 
       const sId = pairedItem.subjectId || pairedItem.mbSubjectId || (pairedItem.id && pairedItem.id.startsWith('mb-m-') ? pairedItem.id.replace('mb-m-', '').replace(/-hindi$/, '') : null);
       const dPath = pairedItem.detailPath || pairedItem.mbDetailPath || '';
+      const qKeep = parseInt(appState.currentQuality || '480', 10) || 480;
       const nextStream = sId 
-        ? `/api/moviebox/stream?id=${sId}&path=${encodeURIComponent(dPath)}&se=0&ep=0&q=480`
+        ? `/api/moviebox/stream?id=${sId}&path=${encodeURIComponent(dPath)}&se=0&ep=0&q=${qKeep}`
         : (pairedItem.streamUrl || pairedItem.directStreamUrl || pairedItem.servers?.[0]?.url);
 
       playStreamUrl(nextStream, null, curTime);
@@ -17342,10 +17441,14 @@ function switchAudioTrack(lang) {
   // 2. If no paired item, check if this media has servers with different audios
   const activeObj = isSeries ? appState.currentEpisode : media;
   if (activeObj && Array.isArray(activeObj.servers)) {
-    const matchedServer = activeObj.servers.find(s => {
-      const a = (s.audio || s.name || '').toLowerCase();
-      return isTargetOrig ? /orig|korean|english|japanese/i.test(a) : /hindi/i.test(a);
-    });
+    const targetLower = String(lang || '').toLowerCase();
+    const wantKey = /hindi/.test(targetLower) ? /hindi/i
+      : (/urdu/.test(targetLower) ? /urdu/i
+      : (/bangla|bengali/.test(targetLower) ? /bangla|bengali/i
+      : (/tamil/.test(targetLower) ? /tamil/i
+      : (/telugu/.test(targetLower) ? /telugu/i
+      : /orig|korean|english|japanese/i))));
+    const matchedServer = activeObj.servers.find(s => wantKey.test(`${s.audio || ''} ${s.name || ''}`));
     if (matchedServer && matchedServer.url) {
       console.log(`[Audio Track Switch] Found server for "${lang}":`, matchedServer.name, matchedServer.url);
       playStreamUrl(matchedServer.url, null, curTime);

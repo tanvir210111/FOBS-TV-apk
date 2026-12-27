@@ -9400,6 +9400,84 @@ function writeActivityLogs(data) {
   } catch (_) { }
 }
 
+// ============================================================
+// CLOUD SUBTITLE SYNC OFFSETS (Shared across ALL users permanently!)
+// Whenever ANY user runs Auto Sync or Manual Sync, the exact offset is
+// saved to data/subtitle_sync_offsets.local.json so the next user gets it!
+// ============================================================
+const SUB_SYNC_OFFSETS_FILE = path.join(__dirname, 'data', 'subtitle_sync_offsets.local.json');
+
+function readSubSyncOffsets() {
+  try {
+    if (fs.existsSync(SUB_SYNC_OFFSETS_FILE)) {
+      const d = JSON.parse(fs.readFileSync(SUB_SYNC_OFFSETS_FILE, 'utf8'));
+      return (d && typeof d === 'object') ? d : {};
+    }
+  } catch (_) {}
+  return {};
+}
+
+function saveSubSyncOffsetEntry({ mediaId, season = 0, episode = 0, lang = 'bn', offsetSeconds = 0, syncScale = 1.0, syncType = 'manual', userName = 'Viewer' }) {
+  const cleanId = String(mediaId || '').trim();
+  if (!cleanId) return null;
+  const se = parseInt(season, 10) || 0;
+  const ep = parseInt(episode, 10) || 0;
+  const lng = String(lang || 'bn').toLowerCase().slice(0, 8);
+  const off = Number(Number(offsetSeconds || 0).toFixed(2));
+  const scl = (Number(syncScale) >= 0.5 && Number(syncScale) <= 2.0) ? Number(Number(syncScale).toFixed(4)) : 1.0;
+  const map = readSubSyncOffsets();
+  const entry = {
+    mediaId: cleanId,
+    season: se,
+    episode: ep,
+    lang: lng,
+    offsetSeconds: off,
+    syncScale: scl,
+    syncType: syncType === 'auto' ? 'auto' : 'manual',
+    updatedBy: String(userName || 'Viewer').slice(0, 60),
+    updatedAt: new Date().toISOString()
+  };
+  map[`${cleanId}_s${se}_e${ep}_${lng}`] = entry;
+  map[`${cleanId}_s${se}_e${ep}`] = entry;
+  try {
+    fs.writeFileSync(SUB_SYNC_OFFSETS_FILE, JSON.stringify(map, null, 2));
+  } catch (_) {}
+  return entry;
+}
+
+app.get('/api/subtitles/sync-offset', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const cleanId = String(req.query.mediaId || '').trim();
+  if (!cleanId) return res.json({ success: true, found: false });
+  const se = parseInt(req.query.season, 10) || 0;
+  const ep = parseInt(req.query.episode, 10) || 0;
+  const lng = String(req.query.lang || 'bn').toLowerCase().slice(0, 8);
+  const map = readSubSyncOffsets();
+  const hit = map[`${cleanId}_s${se}_e${ep}_${lng}`] || map[`${cleanId}_s${se}_e${ep}`] || null;
+  if (!hit) return res.json({ success: true, found: false });
+  return res.json({ success: true, found: true, ...hit });
+});
+
+app.post('/api/subtitles/sync-offset', (req, res) => {
+  try {
+    const b = req.body || {};
+    const saved = saveSubSyncOffsetEntry({
+      mediaId: b.mediaId,
+      season: b.season,
+      episode: b.episode,
+      lang: b.lang || b.langCode || 'bn',
+      offsetSeconds: b.offsetSeconds,
+      syncScale: b.syncScale,
+      syncType: b.syncType || 'manual',
+      userName: b.userName || 'Viewer'
+    });
+    if (!saved) return res.status(400).json({ success: false, error: 'mediaId required' });
+    return res.json({ success: true, ...saved });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 app.post('/api/activity/sync-log', (req, res) => {
   try {
     const b = req.body || {};
@@ -9422,6 +9500,19 @@ app.post('/api/activity/sync-log', (req, res) => {
     if (syncType === 'auto') logs.autoSync.unshift(entry);
     else logs.manualSync.unshift(entry);
     writeActivityLogs(logs);
+    // Also persist offset in cloud so the NEXT user automatically gets this synced timing!
+    if (entry.mediaId) {
+      saveSubSyncOffsetEntry({
+        mediaId: entry.mediaId,
+        season: entry.season,
+        episode: entry.episode,
+        lang: b.lang || b.langCode || 'bn',
+        offsetSeconds: entry.offsetSeconds,
+        syncScale: b.syncScale,
+        syncType,
+        userName: entry.userName
+      });
+    }
     res.json({ success: true, entry });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

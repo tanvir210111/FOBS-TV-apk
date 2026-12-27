@@ -442,124 +442,146 @@ public class NativeDownloadManager {
             in = null;
             conn = null;
 
+            final int MAX_RETRIES = 6;
+            final long[] BACKOFF_MS = new long[]{1500, 3000, 5000, 8000, 12000, 15000};
+            int attempt = 0;
+
             try {
-                long existingBytes = partFile.exists() ? partFile.length() : 0;
+                while (isRunning && !isPaused) {
+                    long existingBytes = partFile.exists() ? partFile.length() : 0;
+                    long downloaded = existingBytes;
+                    long totalBytes = 0;
+                    int writeBufPos = 0;
+                    byte[] buffer = new byte[262144]; // 256KB socket read buffer for top ISP/4G speed
+                    byte[] writeBuf = new byte[1048576]; // 1MB RAM write buffer
 
-                URL targetUrl = new URL(downloadUrl);
-                conn = openConnectionWithRedirects(targetUrl, existingBytes);
-
-                int responseCode = conn.getResponseCode();
-                boolean isPartial = (responseCode == 206);
-
-                if (responseCode == 416) {
-                    // Range not satisfiable -> restart from byte 0
-                    partFile.delete();
-                    existingBytes = 0;
-                    conn.disconnect();
-                    conn = openConnectionWithRedirects(targetUrl, 0);
-                    responseCode = conn.getResponseCode();
-                    isPartial = (responseCode == 206);
-                }
-
-                if (responseCode != 200 && responseCode != 206) {
-                    throw new Exception("HTTP error status: " + responseCode);
-                }
-
-                if (responseCode == 200 && existingBytes > 0) {
-                    // Server sent full file from 0 -> reset part file
-                    partFile.delete();
-                    existingBytes = 0;
-                }
-
-                long totalBytes = 0;
-                String contentRange = conn.getHeaderField("Content-Range");
-                if (contentRange != null && contentRange.contains("/")) {
                     try {
-                        String totalStr = contentRange.substring(contentRange.lastIndexOf('/') + 1).trim();
-                        totalBytes = Long.parseLong(totalStr);
-                    } catch (Exception ignored) {}
-                }
+                        URL targetUrl = new URL(downloadUrl);
+                        conn = openConnectionWithRedirects(targetUrl, existingBytes);
 
-                if (totalBytes <= 0) {
-                    long len = conn.getContentLengthLong();
-                    totalBytes = len > 0 ? (existingBytes + len) : 0;
-                }
+                        int responseCode = conn.getResponseCode();
+                        if (responseCode == 416) {
+                            partFile.delete();
+                            existingBytes = 0;
+                            downloaded = 0;
+                            conn.disconnect();
+                            conn = openConnectionWithRedirects(targetUrl, 0);
+                            responseCode = conn.getResponseCode();
+                        }
 
-                raf = new RandomAccessFile(partFile, "rw");
-                raf.seek(existingBytes);
+                        if (responseCode != 200 && responseCode != 206) {
+                            throw new Exception("HTTP error status: " + responseCode);
+                        }
 
-                in = conn.getInputStream();
-                byte[] buffer = new byte[131072]; // 128KB socket read buffer
-                byte[] writeBuf = new byte[1048576]; // 1MB RAM write buffer to avoid FUSE pwrite() overhead on Wi-Fi
-                int writeBufPos = 0;
-                long downloaded = existingBytes;
-                long lastProgressTime = 0;
-                int lastPercent = -1;
+                        if (responseCode == 200 && existingBytes > 0) {
+                            partFile.delete();
+                            existingBytes = 0;
+                            downloaded = 0;
+                        }
 
-                int read;
-                while (isRunning && !isPaused && (read = in.read(buffer)) != -1) {
-                    if (writeBufPos + read > writeBuf.length) {
+                        String contentRange = conn.getHeaderField("Content-Range");
+                        if (contentRange != null && contentRange.contains("/")) {
+                            try {
+                                String totalStr = contentRange.substring(contentRange.lastIndexOf('/') + 1).trim();
+                                totalBytes = Long.parseLong(totalStr);
+                            } catch (Exception ignored) {}
+                        }
+                        if (totalBytes <= 0) {
+                            long len = conn.getContentLengthLong();
+                            totalBytes = len > 0 ? (existingBytes + len) : 0;
+                        }
+
+                        raf = new RandomAccessFile(partFile, "rw");
+                        raf.seek(existingBytes);
+
+                        in = conn.getInputStream();
+                        long lastProgressTime = 0;
+                        int lastPercent = -1;
+                        long bytesAtStart = downloaded;
+
+                        int read;
+                        while (isRunning && !isPaused && (read = in.read(buffer)) != -1) {
+                            if (writeBufPos + read > writeBuf.length) {
+                                if (writeBufPos > 0) {
+                                    raf.write(writeBuf, 0, writeBufPos);
+                                    writeBufPos = 0;
+                                }
+                                if (read >= writeBuf.length) {
+                                    raf.write(buffer, 0, read);
+                                } else {
+                                    System.arraycopy(buffer, 0, writeBuf, 0, read);
+                                    writeBufPos = read;
+                                }
+                            } else {
+                                System.arraycopy(buffer, 0, writeBuf, writeBufPos, read);
+                                writeBufPos += read;
+                            }
+                            downloaded += read;
+
+                            long now = System.currentTimeMillis();
+                            if (now - lastProgressTime > 400) {
+                                lastProgressTime = now;
+                                int percent = (totalBytes > 0) ? (int) Math.min(99, (downloaded * 100L) / totalBytes) : 1;
+                                if (percent != lastPercent) {
+                                    lastPercent = percent;
+                                    notifyProgress(id, percent, downloaded, totalBytes);
+                                }
+                            }
+                        }
                         if (writeBufPos > 0) {
                             raf.write(writeBuf, 0, writeBufPos);
                             writeBufPos = 0;
                         }
-                        if (read >= writeBuf.length) {
-                            raf.write(buffer, 0, read);
+
+                        if (isPaused) {
+                            notifyPaused(id);
+                            return;
+                        }
+
+                        if (totalBytes > 0 && downloaded < (totalBytes * 0.98)) {
+                            // Reset retry counter if meaningful progress was made during this attempt!
+                            if (downloaded - bytesAtStart > 262144) attempt = 0;
+                            throw new Exception("Incomplete download: received " + downloaded + " of " + totalBytes + " bytes");
+                        }
+                        if (downloaded < 102400) {
+                            throw new Exception("File too small (" + downloaded + " bytes)");
+                        }
+
+                        raf.close();
+                        raf = null;
+                        in.close();
+                        in = null;
+                        conn.disconnect();
+                        conn = null;
+
+                        if (targetFile.exists()) targetFile.delete();
+                        if (partFile.renameTo(targetFile)) {
+                            fetchAndSaveSubtitles(id, bnSubUrl, enSubUrl);
+                            notifyProgress(id, 100, downloaded, downloaded);
+                            notifyComplete(id, targetFile);
+                            return;
                         } else {
-                            System.arraycopy(buffer, 0, writeBuf, 0, read);
-                            writeBufPos = read;
+                            throw new Exception("Failed to rename .part file to .mp4");
                         }
-                    } else {
-                        System.arraycopy(buffer, 0, writeBuf, writeBufPos, read);
-                        writeBufPos += read;
-                    }
-                    downloaded += read;
+                    } catch (Exception attemptErr) {
+                        try { if (raf != null) raf.close(); } catch (Exception ignored) {}
+                        try { if (in != null) in.close(); } catch (Exception ignored) {}
+                        try { if (conn != null) conn.disconnect(); } catch (Exception ignored) {}
+                        raf = null; in = null; conn = null;
 
-                    long now = System.currentTimeMillis();
-                    if (now - lastProgressTime > 400) {
-                        lastProgressTime = now;
-                        int percent = (totalBytes > 0) ? (int) Math.min(99, (downloaded * 100L) / totalBytes) : 1;
-                        if (percent != lastPercent) {
-                            lastPercent = percent;
-                            notifyProgress(id, percent, downloaded, totalBytes);
+                        if (isPaused || !isRunning) {
+                            notifyPaused(id);
+                            return;
                         }
+                        if (attempt >= MAX_RETRIES) {
+                            throw attemptErr;
+                        }
+                        long waitMs = BACKOFF_MS[Math.min(attempt, BACKOFF_MS.length - 1)];
+                        attempt++;
+                        Log.w(TAG, "Download interrupted for " + id + " (attempt " + attempt + "/" + MAX_RETRIES + "), resuming from " + (partFile.exists() ? partFile.length() : 0) + " bytes in " + waitMs + "ms: " + attemptErr.getMessage());
+                        try { Thread.sleep(waitMs); } catch (InterruptedException ie) { return; }
                     }
                 }
-                if (writeBufPos > 0) {
-                    raf.write(writeBuf, 0, writeBufPos);
-                    writeBufPos = 0;
-                }
-
-                if (isPaused) {
-                    notifyPaused(id);
-                    return;
-                }
-
-                // Verify download completion
-                if (totalBytes > 0 && downloaded < (totalBytes * 0.98)) {
-                    throw new Exception("Incomplete download: received " + downloaded + " of " + totalBytes + " bytes");
-                }
-                if (downloaded < 102400) {
-                    throw new Exception("File too small (" + downloaded + " bytes)");
-                }
-
-                // Close files before rename
-                raf.close();
-                raf = null;
-
-                if (targetFile.exists()) {
-                    targetFile.delete();
-                }
-                if (partFile.renameTo(targetFile)) {
-                    // Download Subtitles in background
-                    fetchAndSaveSubtitles(id, bnSubUrl, enSubUrl);
-
-                    notifyProgress(id, 100, downloaded, downloaded);
-                    notifyComplete(id, targetFile);
-                } else {
-                    throw new Exception("Failed to rename .part file to .mp4");
-                }
-
             } catch (Exception e) {
                 if (!isPaused) {
                     Log.e(TAG, "Download error for " + id + ": " + e.getMessage());
