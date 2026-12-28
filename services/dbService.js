@@ -681,11 +681,23 @@ async function getUserStats() {
             const resolvedName = (u.name && u.name !== 'Registered Member' && u.name !== 'User')
               ? u.name
               : (existing.name || u.name || 'Registered Member');
+            const pickBestPicture = (p1, p2) => {
+              const a = String(p1 || '').trim();
+              const b = String(p2 || '').trim();
+              const aReal = Boolean(a && !/dicebear\.com/i.test(a));
+              const bReal = Boolean(b && !/dicebear\.com/i.test(b));
+              if (aReal && !bReal) return a;
+              if (bReal && !aReal) return b;
+              if (aReal && bReal) return a;
+              return a || b || '';
+            };
+            const resolvedPicture = pickBestPicture(u.picture, existing.picture);
             map.set(k, {
               ...existing,
               ...u,
               email: resolvedEmail,
               name: resolvedName,
+              picture: resolvedPicture,
               appVersion: pickHighestAppVersion(u.appVersion, existing.appVersion),
               watchlist: Array.isArray(u.watchlist) && u.watchlist.length > 0 ? u.watchlist : (existing.watchlist || []),
               history: Array.isArray(u.history) && u.history.length > 0 ? u.history : (existing.history || []),
