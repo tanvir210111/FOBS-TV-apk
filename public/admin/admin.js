@@ -4040,6 +4040,17 @@ function renderRequestsTable(list) {
     if (status === 'added') badgeColor = 'rgba(16, 185, 129, 0.15); color: #34d399;';
     if (status === 'rejected') badgeColor = 'rgba(239, 68, 68, 0.15); color: #f87171;';
 
+    const stLow = String(status || 'pending').toLowerCase();
+    let fbBadge = '';
+    if (stLow === 'pending' && r.fbRejectDeadline) {
+      const hrsLeft = Math.max(0, Math.ceil((Number(r.fbRejectDeadline) - Date.now()) / 3600000));
+      fbBadge = `<div style="margin-top:4px;"><span class="badge-tag" style="background:#f59e0b;color:#111827;font-size:10px;">⚠️ FB Warned (${hrsLeft}h left)</span></div>`;
+    } else if (r.fbAutoRejected) {
+      fbBadge = `<div style="margin-top:4px;"><span class="badge-tag" style="background:#ef4444;color:#fff;font-size:10px;">Auto-Rejected (No FB Post)</span></div>`;
+    }
+    const warnBtn = stLow === 'pending'
+      ? `<button class="btn-action-icon" style="color: #fbbf24; width: auto; padding: 0 7px; font-size: 11px; font-weight: 700; gap: 4px;" onclick="warnRequestFbPost('${r.id}')" title="Warn user to post on FB within 24h"><i class="fa-solid fa-triangle-exclamation"></i> Warn FB</button>`
+      : '';
     return `
       <tr>
         <td class="table-title-bold">${escapeHtml(r.title || 'Untitled')}</td>
@@ -4050,8 +4061,9 @@ function renderRequestsTable(list) {
         </td>
         <td style="max-width: 250px; font-size: 12.5px; color: #cbd5e1;">${escapeHtml(r.note || r.comment || '')}</td>
         <td>${formatDate(r.createdAt)}</td>
-        <td><span class="badge-tag" style="background: ${badgeColor}">${escapeHtml(status.toUpperCase())}</span></td>
+        <td><span class="badge-tag" style="background: ${badgeColor}">${escapeHtml(status.toUpperCase())}</span>${fbBadge}</td>
         <td class="row-actions">
+          ${warnBtn}
           <button class="btn-action-icon" style="color: #34d399;" onclick="updateRequestStatus('${r.id}', 'added')" title="Mark Added"><i class="fa-solid fa-check"></i></button>
           <button class="btn-action-icon edit" onclick="updateRequestStatus('${r.id}', 'approved')" title="Approve"><i class="fa-solid fa-thumbs-up"></i></button>
           <button class="btn-action-icon danger" onclick="updateRequestStatus('${r.id}', 'rejected')" title="Reject"><i class="fa-solid fa-xmark"></i></button>
@@ -4073,6 +4085,24 @@ async function updateRequestStatus(id, status) {
       showToast(`Request marked as ${status}`);
       loadRequests();
       loadDashboardData();
+    }
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+async function warnRequestFbPost(id) {
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/requests/${id}/warn-fb`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
+    });
+    const data = await res.json();
+    if (data.success) {
+      showToast('24h Facebook post warning sent to user!');
+      loadRequests();
+    } else {
+      showToast(data.error || 'Failed to send FB warning', 'error');
     }
   } catch (err) {
     showToast(err.message, 'error');

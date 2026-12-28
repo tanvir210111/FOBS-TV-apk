@@ -5085,7 +5085,26 @@
         const reqUpdates = (reqRes.status === 'fulfilled' && Array.isArray(reqRes.value?.updates)) ? reqRes.value.updates : [];
         if (reqUpdates.length > 0) {
           const rItem = reqUpdates[0];
-          const isAdded = String(rItem.status || '').toLowerCase() === 'added';
+          const stLow = String(rItem.status || '').toLowerCase();
+          if (stLow === 'pending' && rItem.fbWarningPending === true) {
+            const hrsLeft = rItem.fbRejectDeadline ? Math.max(1, Math.ceil((Number(rItem.fbRejectDeadline) - Date.now()) / 3600000)) : 24;
+            const ackWarn = () => {
+              fetch(`${api}/api/requests/${encodeURIComponent(rItem.id)}/ack`, { method: 'POST' }).catch(() => {});
+            };
+            showUserReplyPopup({
+              badge: '⚠️ 24H FACEBOOK POST WARNING',
+              title: 'ফেসবুক গ্রুপে রিকোয়েস্ট পোস্ট করুন!',
+              bodyHtml: `<div><b>${esc(rItem.title)}</b> (${esc(rItem.type || 'Movie')})</div><div style="margin-top:8px;color:#fbbf24;font-size:12.5px;line-height:1.5;">আপনি রিকোয়েস্ট সাবমিট করেছেন, কিন্তু অফিশিয়াল ফেসবুক গ্রুপে পোস্ট করেননি। আগামী <b>${hrsLeft} ঘন্টার</b> মধ্যে পোস্ট না করলে রিকোয়েস্টটি বাতিল (Reject) হয়ে যাবে।</div>`,
+              actionLabel: 'এখানে ক্লিক করে ফেসবুকে পোস্ট করুন',
+              onAction: () => {
+                ackWarn();
+                try { window.open('https://www.facebook.com/share/g/1VXrc1Hc9H/', '_blank'); } catch (_) { location.href = 'https://www.facebook.com/share/g/1VXrc1Hc9H/'; }
+              },
+              onClose: ackWarn
+            });
+            return;
+          }
+          const isAdded = stLow === 'added';
           showUserReplyPopup({
             badge: isAdded ? '✅ REQUEST ADDED' : '👍 REQUEST APPROVED',
             title: isAdded ? 'আপনার রিকোয়েস্ট করা কনটেন্ট যুক্ত হয়েছে!' : 'আপনার রিকোয়েস্ট অ্যাপ্রুভ করা হয়েছে!',
@@ -10675,6 +10694,7 @@
 
   function clearSelectedTmdb() {
     _selectedTmdb = null;
+    window._fobsSelectedTmdb3929 = null;
     const prev = document.getElementById('fobsReqTmdbSelectedCard');
     if (prev) prev.remove();
   }
@@ -10686,6 +10706,7 @@
 
   function applyTmdbSelection(item) {
     _selectedTmdb = item;
+    window._fobsSelectedTmdb3929 = item;
     hideSuggestBox();
     const titleInput = document.getElementById('reqTitleInput');
     const yearInput = document.getElementById('reqYearInput');
@@ -10872,13 +10893,307 @@
     } catch (_) {}
   }
 
+  const FB_GROUP_URL = 'https://www.facebook.com/share/g/1VXrc1Hc9H/';
+
+  async function generateHdBadgePngDataUrl(info) {
+    const W = 1080;
+    const H = 1350;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#060b18');
+    bg.addColorStop(0.55, '#0f172a');
+    bg.addColorStop(1, '#082032');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    const glow = ctx.createRadialGradient(W * 0.85, H * 0.15, 20, W * 0.85, H * 0.15, 520);
+    glow.addColorStop(0, 'rgba(56, 189, 248, 0.24)');
+    glow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+
+    const roundRect = (x, y, w, h, r) => {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    };
+
+    roundRect(42, 42, W - 84, H - 84, 38);
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    // Header pill
+    roundRect(84, 88, 360, 64, 32);
+    const pillGrad = ctx.createLinearGradient(84, 88, 444, 152);
+    pillGrad.addColorStop(0, '#06b6d4');
+    pillGrad.addColorStop(1, '#3b82f6');
+    ctx.fillStyle = pillGrad;
+    ctx.fill();
+    ctx.fillStyle = '#031525';
+    ctx.font = '900 28px sans-serif';
+    ctx.fillText('FOBS TV • REQUEST', 114, 130);
+
+    // Content Type Pill
+    const typeText = String(info.type || 'Movie').toUpperCase();
+    ctx.font = '800 26px sans-serif';
+    const tw = Math.max(170, ctx.measureText(typeText).width + 58);
+    roundRect(W - 84 - tw, 88, tw, 64, 32);
+    ctx.fillStyle = 'rgba(16, 185, 129, 0.2)';
+    ctx.fill();
+    ctx.strokeStyle = '#34d399';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.fillStyle = '#34d399';
+    ctx.fillText(typeText, W - 84 - tw + 29, 130);
+
+    // Poster (via CORS proxy)
+    let posterLoaded = false;
+    const posterX = 84;
+    const posterY = 196;
+    const posterW = 360;
+    const posterH = 540;
+    if (info.poster && /^https:\/\/image\.tmdb\.org\//i.test(info.poster)) {
+      try {
+        const img = await new Promise((resolve, reject) => {
+          const im = new Image();
+          im.crossOrigin = 'anonymous';
+          im.onload = () => resolve(im);
+          im.onerror = reject;
+          im.src = `${getApiBaseSafe()}/api/poster-proxy?url=${encodeURIComponent(info.poster)}`;
+        });
+        ctx.save();
+        roundRect(posterX, posterY, posterW, posterH, 26);
+        ctx.clip();
+        ctx.drawImage(img, posterX, posterY, posterW, posterH);
+        ctx.restore();
+        roundRect(posterX, posterY, posterW, posterH, 26);
+        ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        posterLoaded = true;
+      } catch (_) {}
+    }
+    if (!posterLoaded) {
+      roundRect(posterX, posterY, posterW, posterH, 26);
+      ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = '800 44px sans-serif';
+      ctx.fillText(typeText, posterX + 48, posterY + 280);
+    }
+
+    // Helper for word wrap
+    const drawWrapped = (text, x, y, maxW, lineH, maxLines, font, color) => {
+      ctx.font = font;
+      ctx.fillStyle = color;
+      const words = String(text || '').split(/\s+/).filter(Boolean);
+      let line = '';
+      let cy = y;
+      let linesDrawn = 0;
+      for (let i = 0; i < words.length; i++) {
+        const test = line ? `${line} ${words[i]}` : words[i];
+        if (ctx.measureText(test).width > maxW && line) {
+          ctx.fillText(line, x, cy);
+          cy += lineH;
+          linesDrawn++;
+          line = words[i];
+          if (linesDrawn >= maxLines - 1) break;
+        } else {
+          line = test;
+        }
+      }
+      if (line && linesDrawn < maxLines) {
+        if (ctx.measureText(line).width > maxW) line = line.slice(0, 32) + '...';
+        ctx.fillText(line, x, cy);
+        cy += lineH;
+      }
+      return cy;
+    };
+
+    const infoX = 484;
+    const infoMaxW = W - infoX - 84;
+    let cy = drawWrapped(info.title || 'Untitled', infoX, 250, infoMaxW, 56, 4, '900 46px sans-serif', '#f8fafc');
+    cy += 18;
+
+    const metaParts = [];
+    if (info.year) metaParts.push(`📅 ${info.year}`);
+    if (info.rating) metaParts.push(`⭐ ${info.rating}`);
+    if (info.language) metaParts.push(`🔊 ${info.language}`);
+    ctx.font = '700 28px sans-serif';
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillText(metaParts.join('   •   ') || 'FOBS TV Request', infoX, cy);
+    cy += 58;
+
+    if (info.tmdbId) {
+      ctx.font = '700 22px sans-serif';
+      ctx.fillStyle = '#34d399';
+      ctx.fillText(`✓ TMDB Verified #${info.tmdbId}`, infoX, cy);
+      cy += 48;
+    }
+
+    const noteTxt = info.notes || info.overview || 'Requested via FOBS TV App';
+    drawWrapped(noteTxt, infoX, cy + 10, infoMaxW, 38, 6, '500 26px sans-serif', '#cbd5e1');
+
+    // Bottom info card
+    roundRect(84, 816, W - 168, 250, 26);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '700 24px sans-serif';
+    ctx.fillText('REQUESTED BY', 124, 874);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '900 38px sans-serif';
+    ctx.fillText(String(info.userName || 'FOBS TV Viewer').slice(0, 32), 124, 926);
+
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = '700 25px sans-serif';
+    ctx.fillText('📅 ' + new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }), 124, 984);
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = '700 24px sans-serif';
+    ctx.fillText('📢 Post this badge in FOBS TV Official Facebook Group', 124, 1034);
+
+    // Footer bar
+    ctx.fillStyle = '#64748b';
+    ctx.font = '700 24px sans-serif';
+    ctx.fillText('FOBS TV • Download App: fobstv.mediascopeit.tech', 84, 1264);
+
+    return canvas.toDataURL('image/png');
+  }
+
+  async function saveBadgePngToDevice(dataUrl, title) {
+    const cleanName = String(title || 'request').replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 36) || 'request';
+    const fileName = `FOBS_Request_${cleanName}.png`;
+    if (window.AndroidApp && typeof window.AndroidApp.startNativeDownload === 'function') {
+      try {
+        const res = await fetch(`${getApiBaseSafe()}/api/request-badge/save`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ imageData: dataUrl, fileName })
+        });
+        const data = await res.json();
+        if (data && data.success && data.url) {
+          const fullUrl = `${getApiBaseSafe()}${data.url}`;
+          window.AndroidApp.startNativeDownload(fullUrl, data.fileName || fileName, 'FOBS TV Request Badge', '');
+          return true;
+        }
+      } catch (_) {}
+    }
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    return true;
+  }
+
+  function openRequestBadgePopup(info, onConfirmSubmit) {
+    const prev = document.getElementById('fobsReqBadgeModal');
+    if (prev) prev.remove();
+
+    const modal = document.createElement('div');
+    modal.id = 'fobsReqBadgeModal';
+    modal.style.cssText = 'position:fixed;inset:0;z-index:100020;background:rgba(2,6,23,0.92);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:14px;overflow-y:auto;';
+    modal.innerHTML = `
+      <div style="width:100%;max-width:400px;background:linear-gradient(155deg,#0b1324 0%,#0f172a 60%,#0a1e30 100%);border:1.5px solid rgba(56,189,248,0.45);border-radius:20px;padding:16px;box-shadow:0 24px 60px rgba(0,0,0,0.75);color:#f8fafc;position:relative;">
+        <button id="fobsCloseBadgeModal" type="button" style="position:absolute;top:12px;right:12px;width:30px;height:30px;border-radius:50%;border:1px solid rgba(255,255,255,0.18);background:rgba(15,23,42,0.8);color:#cbd5e1;font-size:15px;cursor:pointer;">✕</button>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-right:34px;margin-bottom:12px;">
+          <span style="background:linear-gradient(90deg,#06b6d4,#3b82f6);color:#031525;font-weight:900;font-size:11px;padding:4px 10px;border-radius:999px;letter-spacing:0.4px;">FOBS TV • REQUEST BADGE</span>
+          <span style="background:rgba(16,185,129,0.18);color:#34d399;border:1px solid rgba(16,185,129,0.45);font-weight:800;font-size:11px;padding:3px 9px;border-radius:999px;">${escHtml(String(info.type || 'Movie').toUpperCase())}</span>
+        </div>
+        <div style="display:flex;gap:12px;background:rgba(15,23,42,0.75);border:1px solid rgba(255,255,255,0.09);border-radius:14px;padding:12px;">
+          ${info.poster
+            ? `<img src="${escHtml(info.poster)}" style="width:90px;height:132px;object-fit:cover;border-radius:10px;flex-shrink:0;border:1px solid rgba(255,255,255,0.15);" alt="">`
+            : `<div style="width:90px;height:132px;border-radius:10px;flex-shrink:0;background:rgba(30,41,59,0.9);display:flex;align-items:center;justify-content:center;color:#38bdf8;font-size:26px;"><i class="fa-solid fa-tv"></i></div>`}
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:16px;font-weight:800;color:#fff;line-height:1.25;">${escHtml(info.title)}</div>
+            <div style="font-size:11.5px;color:#38bdf8;font-weight:700;margin-top:5px;display:flex;flex-wrap:wrap;gap:6px;">
+              ${info.year ? `<span>📅 ${escHtml(info.year)}</span>` : ''}
+              ${info.rating ? `<span style="color:#fbbf24;">⭐ ${escHtml(info.rating)}</span>` : ''}
+              ${info.language ? `<span>🔊 ${escHtml(info.language)}</span>` : ''}
+            </div>
+            ${info.notes || info.overview ? `<div style="font-size:11.5px;color:#cbd5e1;margin-top:7px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;">${escHtml(info.notes || info.overview)}</div>` : ''}
+            <div style="font-size:11px;color:#94a3b8;margin-top:8px;">👤 By <b style="color:#f8fafc;">${escHtml(info.userName || 'Viewer')}</b></div>
+          </div>
+        </div>
+        <div style="margin-top:12px;font-size:12px;color:#cbd5e1;line-height:1.45;background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.22);border-radius:10px;padding:9px 11px;">
+          📌 <b>নিয়ম:</b> প্রথমে হাই-রেজোলিউশন ব্যাজটি গ্যালারিতে ডাউনলোড করুন। ডাউনলোড হলে নিচের ফেসবুক গ্রুপ বাটন চালু হবে — সেখানে ব্যাজটি পোস্ট করলেই রিকোয়েস্ট সাবমিট হবে।
+        </div>
+        <div style="display:flex;flex-direction:column;gap:9px;margin-top:13px;">
+          <button id="fobsBtnDownloadBadge" type="button" style="width:100%;padding:12px 14px;border:none;border-radius:12px;background:linear-gradient(90deg,#06b6d4,#2563eb);color:#fff;font-size:13.5px;font-weight:800;cursor:pointer;">
+            📥 রিকোয়েস্ট ব্যাজটা ডাউনলোড করুন (HD)
+          </button>
+          <button id="fobsBtnPostFbGroup" type="button" disabled style="width:100%;padding:12px 14px;border:none;border-radius:12px;background:linear-gradient(90deg,#10b981,#059669);color:#fff;font-size:13.5px;font-weight:800;cursor:not-allowed;opacity:0.42;">
+            🔒 অফিশিয়াল ফেসবুক গ্রুপে পোস্ট করুন
+          </button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    const dlBtn = document.getElementById('fobsBtnDownloadBadge');
+    const fbBtn = document.getElementById('fobsBtnPostFbGroup');
+    const closeBtn = document.getElementById('fobsCloseBadgeModal');
+
+    closeBtn.onclick = () => modal.remove();
+
+    dlBtn.onclick = async () => {
+      dlBtn.disabled = true;
+      dlBtn.textContent = '⏳ HD ব্যাজ তৈরি হচ্ছে...';
+      try {
+        const dataUrl = await generateHdBadgePngDataUrl(info);
+        await saveBadgePngToDevice(dataUrl, info.title);
+        dlBtn.textContent = '✅ ব্যাজ ডাউনলোড সম্পন্ন! (আবার ডাউনলোড)';
+        dlBtn.disabled = false;
+        fbBtn.disabled = false;
+        fbBtn.style.opacity = '1';
+        fbBtn.style.cursor = 'pointer';
+        fbBtn.textContent = '📢 অফিশিয়াল ফেসবুক গ্রুপে পোস্ট করুন';
+        if (typeof window.showToast === 'function') window.showToast('✅ HD ব্যাজ গ্যালারিতে/ডাউনলোডে সেভ হয়েছে!');
+      } catch (_) {
+        dlBtn.disabled = false;
+        dlBtn.textContent = '📥 রিকোয়েস্ট ব্যাজটা ডাউনলোড করুন (HD)';
+        if (typeof window.showToast === 'function') window.showToast('⚠️ ব্যাজ ডাউনলোড করতে সমস্যা হয়েছে, আবার চেষ্টা করুন');
+      }
+    };
+
+    fbBtn.onclick = async () => {
+      if (fbBtn.disabled) return;
+      fbBtn.disabled = true;
+      fbBtn.textContent = '⏳ রিকোয়েস্ট সাবমিট হচ্ছে...';
+      try {
+        await onConfirmSubmit();
+        modal.remove();
+        try { window.open(FB_GROUP_URL, '_blank'); } catch (_) { location.href = FB_GROUP_URL; }
+      } catch (_) {
+        fbBtn.disabled = false;
+        fbBtn.textContent = '📢 অফিশিয়াল ফেসবুক গ্রুপে পোস্ট করুন';
+      }
+    };
+  }
+
   const enhancedSubmitMediaRequest = async function (e) {
     if (e && e.preventDefault) e.preventDefault();
     const titleInput = document.getElementById('reqTitleInput');
     const yearInput = document.getElementById('reqYearInput');
     const langSelect = document.getElementById('reqLangSelect');
     const notesInput = document.getElementById('reqNotesInput');
-    const submitBtn = document.getElementById('btnSubmitRequest');
 
     const title = titleInput ? titleInput.value.trim() : '';
     const year = yearInput ? yearInput.value.trim() : '';
@@ -10893,31 +11208,33 @@
     const meta = getReqUserMeta();
     const activePill = document.querySelector('#reqTypeSelector .req-type-pill.active, .req-type-pill.active');
     const reqType = (activePill && (activePill.dataset.type || activePill.textContent.trim())) || 'Movie';
+    const isLiveTv = String(reqType || '').toLowerCase().includes('live');
 
-    if (submitBtn) {
-      submitBtn.disabled = true;
-      submitBtn.style.opacity = '0.7';
+    if (!isLiveTv && (!_selectedTmdb || !_selectedTmdb.tmdbId)) {
+      if (typeof window.showToast === 'function') window.showToast('⚠️ অনুগ্রহ করে তালিকা থেকে TMDB-এর সঠিক মুভি/সিরিজ/অ্যানিমে সিলেক্ট করুন');
+      if (titleInput) titleInput.focus();
+      return;
     }
 
-    try {
-      const payload = {
-        title,
-        year,
-        type: reqType,
-        language,
-        notes,
-        tmdbId: _selectedTmdb?.tmdbId || '',
-        poster: _selectedTmdb?.poster || '',
-        backdrop: _selectedTmdb?.backdrop || '',
-        rating: _selectedTmdb?.rating || '',
-        overview: _selectedTmdb?.overview || '',
-        userId: meta.userId,
-        googleId: meta.googleId,
-        deviceId: meta.deviceId,
-        userName: meta.userName,
-        userEmail: meta.userEmail
-      };
+    const payload = {
+      title,
+      year,
+      type: reqType,
+      language,
+      notes,
+      tmdbId: _selectedTmdb?.tmdbId || '',
+      poster: _selectedTmdb?.poster || '',
+      backdrop: _selectedTmdb?.backdrop || '',
+      rating: _selectedTmdb?.rating || '',
+      overview: _selectedTmdb?.overview || '',
+      userId: meta.userId,
+      googleId: meta.googleId,
+      deviceId: meta.deviceId,
+      userName: meta.userName,
+      userEmail: meta.userEmail
+    };
 
+    openRequestBadgePopup(payload, async () => {
       const res = await fetch(`${getApiBaseSafe()}/api/requests`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -10935,7 +11252,7 @@
         localStorage.setItem('fobs_submitted_requests_cache', JSON.stringify(prevCache.slice(0, 50)));
         renderMyRequestsList(prevCache);
       }
-      if (typeof window.showToast === 'function') window.showToast('🎉 আপনার রিকোয়েস্ট জমা হয়েছে! নিচে স্ট্যাটাস দেখতে পারবেন।');
+      if (typeof window.showToast === 'function') window.showToast('🎉 রিকোয়েস্ট জমা হয়েছে! ফেসবুক গ্রুপে ব্যাজটি পোস্ট করুন।');
       if (titleInput) titleInput.value = '';
       if (yearInput) yearInput.value = '';
       if (notesInput) notesInput.value = '';
@@ -10944,14 +11261,7 @@
       await loadMyRequestsHistory();
       const listEl = document.getElementById('myRequestsListContainer');
       if (listEl && listEl.scrollIntoView) listEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    } catch (_) {
-      if (typeof window.showToast === 'function') window.showToast('⚠️ রিকোয়েস্ট পাঠাতে সমস্যা হয়েছে, আবার চেষ্টা করুন।');
-    } finally {
-      if (submitBtn) {
-        submitBtn.disabled = false;
-        submitBtn.style.opacity = '';
-      }
-    }
+    });
   };
   enhancedSubmitMediaRequest._fobs356 = true;
   enhancedSubmitMediaRequest._fobs3929 = true;

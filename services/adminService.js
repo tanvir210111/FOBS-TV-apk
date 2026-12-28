@@ -1098,7 +1098,22 @@ function writeRunningNotices(list) {
 }
 
 function readRequests() {
-  return _requestsCache.read(d => Array.isArray(d) && d.length > 0);
+  const list = _requestsCache.read(d => Array.isArray(d) && d.length > 0);
+  if (Array.isArray(list) && list.length > 0) {
+    const now = Date.now();
+    let changed = false;
+    for (const r of list) {
+      if (r && String(r.status || 'pending').toLowerCase() === 'pending' && r.fbRejectDeadline && now > Number(r.fbRejectDeadline)) {
+        r.status = 'rejected';
+        r.fbAutoRejected = true;
+        r.fbWarningPending = false;
+        r.updatedAt = new Date(now).toISOString();
+        changed = true;
+      }
+    }
+    if (changed) writeRequests(list);
+  }
+  return list;
 }
 
 function writeRequests(list) {
@@ -3983,7 +3998,26 @@ class AdminService {
       if (stLower === 'approved' || stLower === 'added') {
         list[idx].popupPending = true;
         list[idx].approvedAt = new Date().toISOString();
+        list[idx].fbWarningPending = false;
+        list[idx].fbRejectDeadline = null;
+      } else if (stLower === 'rejected') {
+        list[idx].fbWarningPending = false;
       }
+      writeRequests(list);
+      return { success: true, request: list[idx] };
+    }
+    throw new Error('Request not found');
+  }
+
+  warnRequestFbPost(id) {
+    const list = readRequests();
+    const idx = list.findIndex(r => r.id === id || String(r._id) === String(id));
+    if (idx >= 0) {
+      const now = Date.now();
+      list[idx].fbWarnedAt = new Date(now).toISOString();
+      list[idx].fbRejectDeadline = now + 24 * 60 * 60 * 1000;
+      list[idx].fbWarningPending = true;
+      list[idx].updatedAt = new Date(now).toISOString();
       writeRequests(list);
       return { success: true, request: list[idx] };
     }
@@ -4000,8 +4034,10 @@ class AdminService {
     const name = userName ? String(userName).trim().toLowerCase() : '';
 
     return list.filter(r => {
-      const st = String(r.status || '').toLowerCase();
-      if ((st !== 'approved' && st !== 'added') || r.popupPending !== true) return false;
+      const st = String(r.status || 'pending').toLowerCase();
+      const isStatusUpdate = (st === 'approved' || st === 'added') && r.popupPending === true;
+      const isFbWarning = st === 'pending' && r.fbWarningPending === true;
+      if (!isStatusUpdate && !isFbWarning) return false;
       const rId = String(r.id || '');
       if (idList.length > 0 && idList.includes(rId)) return true;
       if (email && r.userEmail && String(r.userEmail).trim().toLowerCase() === email) return true;
@@ -4042,6 +4078,7 @@ class AdminService {
     const idx = list.findIndex(r => String(r.id) === String(id) || String(r._id) === String(id));
     if (idx >= 0) {
       list[idx].popupPending = false;
+      list[idx].fbWarningPending = false;
       list[idx].popupAckAt = new Date().toISOString();
       writeRequests(list);
       return { success: true };

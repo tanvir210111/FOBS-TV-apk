@@ -785,6 +785,10 @@ const USER_AVATARS_DIR = path.join(__dirname, 'data', 'avatars');
 try { fs.mkdirSync(USER_AVATARS_DIR, { recursive: true }); } catch (_) {}
 app.use('/uploads/avatars', express.static(USER_AVATARS_DIR, { maxAge: '7d' }));
 
+const REQUEST_BADGES_DIR = path.join(__dirname, 'data', 'badges');
+try { fs.mkdirSync(REQUEST_BADGES_DIR, { recursive: true }); } catch (_) {}
+app.use('/uploads/badges', express.static(REQUEST_BADGES_DIR, { maxAge: '1d' }));
+
 app.use(express.static(path.join(__dirname, 'public')));
 
 // Health check endpoint for Hostinger KVM 8 VPS and monitors
@@ -6902,6 +6906,49 @@ app.post('/api/requests', handleMediaRequestPost);
 app.get('/api/requests', handleMediaRequestGet);
 app.get('/api/request', handleMediaRequestGet);
 
+app.get('/api/poster-proxy', async (req, res) => {
+  try {
+    const rawUrl = String(req.query.url || '').trim();
+    if (!rawUrl || !/^https:\/\/image\.tmdb\.org\//i.test(rawUrl)) {
+      return res.status(400).send('Invalid poster URL');
+    }
+    const resp = await axios.get(rawUrl, { responseType: 'arraybuffer', timeout: 15000 });
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('Content-Type', resp.headers['content-type'] || 'image/jpeg');
+    res.send(Buffer.from(resp.data));
+  } catch (err) {
+    res.status(502).send('Poster proxy failed');
+  }
+});
+
+app.post('/api/request-badge/save', (req, res) => {
+  try {
+    const { imageData, fileName } = req.body || {};
+    const m = String(imageData || '').match(/^data:image\/png;base64,([A-Za-z0-9+/=]+)$/);
+    if (!m) return res.status(400).json({ success: false, error: 'Invalid PNG payload' });
+    const buf = Buffer.from(m[1], 'base64');
+    if (buf.length > 8 * 1024 * 1024) return res.status(413).json({ success: false, error: 'Badge too large' });
+    const baseClean = String(fileName || 'fobs-request-badge').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48) || 'fobs_badge';
+    const outName = `${baseClean}_${Date.now()}.png`;
+    const outPath = path.join(REQUEST_BADGES_DIR, outName);
+    fs.writeFileSync(outPath, buf);
+    setTimeout(() => {
+      try {
+        const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+        for (const f of fs.readdirSync(REQUEST_BADGES_DIR)) {
+          const fp = path.join(REQUEST_BADGES_DIR, f);
+          const st = fs.statSync(fp);
+          if (st.mtimeMs < cutoff) fs.unlinkSync(fp);
+        }
+      } catch (_) {}
+    }, 50);
+    res.json({ success: true, url: `/uploads/badges/${outName}`, fileName: outName });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 app.get('/api/requests/my-history', (req, res) => {
   try {
     const { userId, googleId, deviceId, userEmail, userName, requestIds } = req.query;
@@ -9108,6 +9155,15 @@ app.post('/api/admin/requests/:id/status', adminService.authenticate, (req, res)
   try {
     const { status } = req.body;
     const result = adminService.updateRequestStatus(req.params.id, status);
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/requests/:id/warn-fb', adminService.authenticate, (req, res) => {
+  try {
+    const result = adminService.warnRequestFbPost(req.params.id);
     res.json(result);
   } catch (err) {
     res.status(400).json({ success: false, error: err.message });
