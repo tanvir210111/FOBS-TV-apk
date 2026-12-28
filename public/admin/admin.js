@@ -4042,11 +4042,8 @@ function renderRequestsTable(list) {
 
     const stLow = String(status || 'pending').toLowerCase();
     let fbBadge = '';
-    if (stLow === 'pending' && r.fbRejectDeadline) {
-      const hrsLeft = Math.max(0, Math.ceil((Number(r.fbRejectDeadline) - Date.now()) / 3600000));
-      fbBadge = `<div style="margin-top:4px;"><span class="badge-tag" style="background:#f59e0b;color:#111827;font-size:10px;">⚠️ FB Warned (${hrsLeft}h left)</span></div>`;
-    } else if (r.fbAutoRejected) {
-      fbBadge = `<div style="margin-top:4px;"><span class="badge-tag" style="background:#ef4444;color:#fff;font-size:10px;">Auto-Rejected (No FB Post)</span></div>`;
+    if (stLow === 'pending' && r.fbWarnedAt) {
+      fbBadge = `<div style="margin-top:4px;"><span class="badge-tag" style="background:#f59e0b;color:#111827;font-size:10px;">⚠️ FB Warned</span></div>`;
     }
     const warnBtn = stLow === 'pending'
       ? `<button class="btn-action-icon" style="color: #fbbf24; width: auto; padding: 0 7px; font-size: 11px; font-weight: 700; gap: 4px;" onclick="warnRequestFbPost('${r.id}')" title="Warn user to post on FB within 24h"><i class="fa-solid fa-triangle-exclamation"></i> Warn FB</button>`
@@ -4099,7 +4096,7 @@ async function warnRequestFbPost(id) {
     });
     const data = await res.json();
     if (data.success) {
-      showToast('24h Facebook post warning sent to user!');
+      showToast('Facebook post warning sent to user!');
       loadRequests();
     } else {
       showToast(data.error || 'Failed to send FB warning', 'error');

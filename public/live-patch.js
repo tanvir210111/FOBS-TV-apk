@@ -1,9 +1,9 @@
-// FOBS TV Live OTA Patch v4.1.1 - HD Request Badge, Mandatory TMDB & 24h FB Group Post Warning
+// FOBS TV Live OTA Patch v4.1.2 - HD Request Badge, Mandatory TMDB & Manual FB Group Post Warning
 // All previous OTA fixes (through v3.9.46) are compiled inside public/app-core-patch.js.
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '4.1.1';
-  if (window._fobsForceReloginVer === '4.1.1') return;
-  window._fobsForceReloginVer = '4.1.1';
+  window.FOBS_LIVE_PATCH_VERSION = '4.1.2';
+  if (window._fobsForceReloginVer === '4.1.2') return;
+  window._fobsForceReloginVer = '4.1.2';
 
   const SESSION_KEYS = ['fobs_user', 'user', 'fobs_token', 'token', 'fobs_auth_token', 'authToken', 'fobs_tv_user'];
 
@@ -559,15 +559,14 @@
         const updates = Array.isArray(res?.updates) ? res.updates : [];
         const warn = updates.find(u => String(u.status || '').toLowerCase() === 'pending' && u.fbWarningPending === true);
         if (!warn) return;
-        const hrsLeft = warn.fbRejectDeadline ? Math.max(1, Math.ceil((Number(warn.fbRejectDeadline) - Date.now()) / 3600000)) : 24;
         const ackWarn = () => fetch(`${getApi411()}/api/requests/${encodeURIComponent(warn.id)}/ack`, { method: 'POST' }).catch(() => {});
         const box = document.createElement('div');
         box.style.cssText = 'position:fixed;inset:0;z-index:100030;background:rgba(2,6,23,0.88);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:18px;';
         box.innerHTML = `
           <div style="width:100%;max-width:360px;background:#0f172a;border:1.5px solid #f59e0b;border-radius:18px;padding:18px;color:#f8fafc;box-shadow:0 20px 50px rgba(0,0,0,0.7);">
-            <div style="font-size:11px;font-weight:900;color:#fbbf24;letter-spacing:0.6px;">⚠️ 24H FACEBOOK POST WARNING</div>
+            <div style="font-size:11px;font-weight:900;color:#fbbf24;letter-spacing:0.6px;">⚠️ FACEBOOK POST WARNING</div>
             <div style="font-size:16px;font-weight:800;margin-top:6px;">ফেসবুক গ্রুপে রিকোয়েস্ট পোস্ট করুন!</div>
-            <div style="font-size:13px;color:#cbd5e1;margin-top:8px;line-height:1.5;"><b>${esc411(warn.title)}</b> (${esc411(warn.type || 'Movie')}) — আপনি অফিশিয়াল ফেসবুক গ্রুপে পোস্ট করেননি। আগামী <b style="color:#fbbf24;">${hrsLeft} ঘন্টার</b> মধ্যে পোস্ট না করলে রিকোয়েস্টটি বাতিল হয়ে যাবে।</div>
+            <div style="font-size:13px;color:#cbd5e1;margin-top:8px;line-height:1.5;"><b>${esc411(warn.title)}</b> (${esc411(warn.type || 'Movie')}) — আপনি অফিশিয়াল ফেসবুক গ্রুপে পোস্ট করেননি। অনুগ্রহ করে ২৪ ঘন্টার মধ্যে গ্রুপে পোস্ট করুন, নাহলে রিকোয়েস্টটি বাতিল (Reject) করা হবে।</div>
             <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px;">
               <button id="fobsWarnFbBtn411" style="padding:11px;border:none;border-radius:10px;background:linear-gradient(90deg,#10b981,#059669);color:#fff;font-weight:800;font-size:13px;cursor:pointer;">এখানে ক্লিক করে ফেসবুকে পোস্ট করুন</button>
               <button id="fobsWarnClose411" style="padding:9px;border:1px solid rgba(255,255,255,0.18);border-radius:10px;background:transparent;color:#94a3b8;font-weight:700;font-size:12px;cursor:pointer;">পরে করবো</button>

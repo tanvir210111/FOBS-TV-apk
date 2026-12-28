@@ -5087,14 +5087,13 @@
           const rItem = reqUpdates[0];
           const stLow = String(rItem.status || '').toLowerCase();
           if (stLow === 'pending' && rItem.fbWarningPending === true) {
-            const hrsLeft = rItem.fbRejectDeadline ? Math.max(1, Math.ceil((Number(rItem.fbRejectDeadline) - Date.now()) / 3600000)) : 24;
             const ackWarn = () => {
               fetch(`${api}/api/requests/${encodeURIComponent(rItem.id)}/ack`, { method: 'POST' }).catch(() => {});
             };
             showUserReplyPopup({
-              badge: '⚠️ 24H FACEBOOK POST WARNING',
+              badge: '⚠️ FACEBOOK POST WARNING',
               title: 'ফেসবুক গ্রুপে রিকোয়েস্ট পোস্ট করুন!',
-              bodyHtml: `<div><b>${esc(rItem.title)}</b> (${esc(rItem.type || 'Movie')})</div><div style="margin-top:8px;color:#fbbf24;font-size:12.5px;line-height:1.5;">আপনি রিকোয়েস্ট সাবমিট করেছেন, কিন্তু অফিশিয়াল ফেসবুক গ্রুপে পোস্ট করেননি। আগামী <b>${hrsLeft} ঘন্টার</b> মধ্যে পোস্ট না করলে রিকোয়েস্টটি বাতিল (Reject) হয়ে যাবে।</div>`,
+              bodyHtml: `<div><b>${esc(rItem.title)}</b> (${esc(rItem.type || 'Movie')})</div><div style="margin-top:8px;color:#fbbf24;font-size:12.5px;line-height:1.5;">আপনি রিকোয়েস্ট সাবমিট করেছেন, কিন্তু অফিশিয়াল ফেসবুক গ্রুপে পোস্ট করেননি। অনুগ্রহ করে ২৪ ঘন্টার মধ্যে গ্রুপে পোস্ট করুন, নাহলে রিকোয়েস্টটি বাতিল (Reject) করা হবে।</div>`,
               actionLabel: 'এখানে ক্লিক করে ফেসবুকে পোস্ট করুন',
               onAction: () => {
                 ackWarn();

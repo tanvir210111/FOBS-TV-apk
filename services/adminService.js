@@ -1098,22 +1098,7 @@ function writeRunningNotices(list) {
 }
 
 function readRequests() {
-  const list = _requestsCache.read(d => Array.isArray(d) && d.length > 0);
-  if (Array.isArray(list) && list.length > 0) {
-    const now = Date.now();
-    let changed = false;
-    for (const r of list) {
-      if (r && String(r.status || 'pending').toLowerCase() === 'pending' && r.fbRejectDeadline && now > Number(r.fbRejectDeadline)) {
-        r.status = 'rejected';
-        r.fbAutoRejected = true;
-        r.fbWarningPending = false;
-        r.updatedAt = new Date(now).toISOString();
-        changed = true;
-      }
-    }
-    if (changed) writeRequests(list);
-  }
-  return list;
+  return _requestsCache.read(d => Array.isArray(d) && d.length > 0);
 }
 
 function writeRequests(list) {
@@ -4015,7 +4000,6 @@ class AdminService {
     if (idx >= 0) {
       const now = Date.now();
       list[idx].fbWarnedAt = new Date(now).toISOString();
-      list[idx].fbRejectDeadline = now + 24 * 60 * 60 * 1000;
       list[idx].fbWarningPending = true;
       list[idx].updatedAt = new Date(now).toISOString();
       writeRequests(list);
