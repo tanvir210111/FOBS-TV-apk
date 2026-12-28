@@ -11224,13 +11224,19 @@
     } catch (_) {}
 
     if (window.AndroidApp && savedDownloadUrl) {
-      const a = document.createElement('a');
-      a.href = savedDownloadUrl;
-      a.download = fileName;
-      a.style.display = 'none';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+      if (typeof window.AndroidApp.openExternalUrl === 'function') {
+        window.AndroidApp.openExternalUrl(savedDownloadUrl);
+      } else if (typeof window.AndroidApp.openBrowser === 'function') {
+        window.AndroidApp.openBrowser(savedDownloadUrl);
+      } else {
+        const a = document.createElement('a');
+        a.href = savedDownloadUrl;
+        a.download = fileName;
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
       return { ok: true, downloadUrl: savedDownloadUrl };
     }
 

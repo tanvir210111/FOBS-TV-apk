@@ -1,9 +1,9 @@
-// FOBS TV Live OTA Patch v4.1.3 - Studio HD Request Badge & Reliable Gallery Download
+// FOBS TV Live OTA Patch v4.1.4 - Force-replace cached badge OTA & openExternalUrl download on Android
 // All previous OTA fixes (through v3.9.46) are compiled inside public/app-core-patch.js.
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '4.1.3';
-  if (window._fobsForceReloginVer === '4.1.3') return;
-  window._fobsForceReloginVer = '4.1.3';
+  window.FOBS_LIVE_PATCH_VERSION = '4.1.4';
+  if (window._fobsForceReloginVer === '4.1.4') return;
+  window._fobsForceReloginVer = '4.1.4';
 
   const SESSION_KEYS = ['fobs_user', 'user', 'fobs_token', 'token', 'fobs_auth_token', 'authToken', 'fobs_tv_user'];
 
@@ -273,9 +273,9 @@
   setTimeout(syncPortraitBottomWithHeader408, 600);
   setTimeout(syncPortraitBottomWithHeader408, 2500);
 
-  // 5. OTA v4.1.1: HD Request Badge + Mandatory TMDB (except Live TV) + 24h FB Post Warning
-  if (!window._fobsReqBadgeOta411) {
-    window._fobsReqBadgeOta411 = true;
+  // 5. OTA v4.1.4: Studio HD Request Badge + Mandatory TMDB (except Live TV) + 24h FB Post Warning
+  if (window._fobsReqBadgeOtaVer !== '4.1.4') {
+    window._fobsReqBadgeOtaVer = '4.1.4';
     const FB_GROUP_URL_411 = 'https://www.facebook.com/share/g/1VXrc1Hc9H/';
     const getApi411 = () => (typeof window.API_BASE_URL === 'string' && window.API_BASE_URL)
       ? window.API_BASE_URL.replace('fobstv.duckdns.org', 'fobstv.mediascopeit.tech')
@@ -521,13 +521,25 @@
             }
           } catch (_) {}
 
-          const a = document.createElement('a');
-          a.href = dlHttpUrl || dataUrl;
-          a.download = fileName;
-          a.style.display = 'none';
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
+          if (window.AndroidApp && dlHttpUrl) {
+            if (typeof window.AndroidApp.openExternalUrl === 'function') {
+              window.AndroidApp.openExternalUrl(dlHttpUrl);
+            } else if (typeof window.AndroidApp.openBrowser === 'function') {
+              window.AndroidApp.openBrowser(dlHttpUrl);
+            } else {
+              const a = document.createElement('a');
+              a.href = dlHttpUrl; a.download = fileName; a.style.display = 'none';
+              document.body.appendChild(a); a.click(); a.remove();
+            }
+          } else {
+            const a = document.createElement('a');
+            a.href = dlHttpUrl || dataUrl;
+            a.download = fileName;
+            a.style.display = 'none';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+          }
 
           if (dlHttpUrl && extBtn) {
             extBtn.style.display = 'block';
@@ -560,7 +572,7 @@
     }
 
     const hookSubmit411 = () => {
-      if (window.submitMediaRequest && window.submitMediaRequest._fobs411) return;
+      if (window.submitMediaRequest && window.submitMediaRequest._fobs414) return;
       const fn = async function (e) {
         if (e && e.preventDefault) e.preventDefault();
         const titleInput = document.getElementById('reqTitleInput');
@@ -614,11 +626,11 @@
           if (typeof window.showToast === 'function') window.showToast('🎉 রিকোয়েস্ট জমা হয়েছে! ফেসবুক গ্রুপে ব্যাজটি পোস্ট করুন।');
         });
       };
-      fn._fobs411 = true; fn._fobs3929 = true; fn._fobs356 = true;
+      fn._fobs414 = true; fn._fobs411 = true; fn._fobs3929 = true; fn._fobs356 = true;
       window.submitMediaRequest = fn;
       const btn = document.getElementById('btnSubmitRequest');
-      if (btn && !btn._fobs411Bound) {
-        btn._fobs411Bound = true;
+      if (btn && !btn._fobs414Bound) {
+        btn._fobs414Bound = true;
         btn.onclick = (ev) => window.submitMediaRequest(ev);
       }
     };
