@@ -17266,9 +17266,11 @@ function getMediaAudioVariant(item) {
   if (/\[[^\]]*(?:bangla|bengali)[^\]]*\]|\([^)]*(?:bangla|bengali)[^)]*\)/i.test(t)) return 'bangla';
   if (/\[[^\]]*\burdu\b[^\]]*\]|\([^)]*\burdu\b[^)]*\)/i.test(t)) return 'urdu';
   if (/\[[^\]]*\bhindi\b[^\]]*\]|\([^)]*\bhindi\b[^)]*\)|\bhindi\s*dub/i.test(t)) return 'hindi';
+  if (/\[[^\]]*\benglish\b[^\]]*\]|\([^)]*\benglish\b[^)]*\)|\benglish\s*dub/i.test(t)) return 'english';
   if (/bangla|bengali/i.test(d)) return 'bangla';
   if (/\burdu\b/i.test(d)) return 'urdu';
   if (/\bhindi\b/i.test(d)) return 'hindi';
+  if (/\benglish\b/i.test(d)) return 'english';
   if (/original/i.test(d)) return 'original';
   if (item.audioVariant) return item.audioVariant;
   if (item.isBangla === true) return 'bangla';
@@ -17348,13 +17350,14 @@ function renderAudioTrackOptions(media) {
   }
 
   const curVariant = getMediaAudioVariant(media);
-  const currentTrackLabel = curVariant === 'bangla' ? 'Bangla dub' : (curVariant === 'urdu' ? 'Urdu dub' : (curVariant === 'hindi' ? 'Hindi dub' : 'Original audio'));
+  const currentTrackLabel = curVariant === 'bangla' ? 'Bangla dub' : (curVariant === 'urdu' ? 'Urdu dub' : (curVariant === 'hindi' ? 'Hindi dub' : (curVariant === 'english' ? 'English dub' : 'Original audio')));
 
-  // 1. Dynamically discover all paired audio variants in catalog (Original, Hindi, Bangla, Urdu)
+  // 1. Dynamically discover all paired audio variants in catalog (Original, Hindi, Bangla, Urdu, English)
   const dynamicTracks = [currentTrackLabel];
   if (curVariant !== 'hindi' && findPairedMedia(media, 'Hindi dub')) dynamicTracks.push('Hindi dub');
   if (curVariant !== 'bangla' && findPairedMedia(media, 'Bangla dub')) dynamicTracks.push('Bangla dub');
   if (curVariant !== 'urdu' && findPairedMedia(media, 'Urdu dub')) dynamicTracks.push('Urdu dub');
+  if (curVariant !== 'english' && findPairedMedia(media, 'English dub')) dynamicTracks.push('English dub');
   if (curVariant !== 'original' && findPairedMedia(media, 'Original audio')) dynamicTracks.push('Original audio');
 
   // 2. Check if this media or episode has separate servers with DIFFERENT audio AND DIFFERENT underlying URLs/subjectIds

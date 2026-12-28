@@ -1,9 +1,9 @@
-// FOBS TV Live OTA Patch v4.0.9 - Restore Instant AutoPlay (Remove vp.pause on Open)
+// FOBS TV Live OTA Patch v4.1.0 - Support English Dub Variant Distinctly from Original Audio
 // All previous OTA fixes (through v3.9.46) are compiled inside public/app-core-patch.js.
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '4.0.9';
-  if (window._fobsForceReloginVer === '4.0.9') return;
-  window._fobsForceReloginVer = '4.0.9';
+  window.FOBS_LIVE_PATCH_VERSION = '4.1.0';
+  if (window._fobsForceReloginVer === '4.1.0') return;
+  window._fobsForceReloginVer = '4.1.0';
 
   const SESSION_KEYS = ['fobs_user', 'user', 'fobs_token', 'token', 'fobs_auth_token', 'authToken', 'fobs_tv_user'];
 
@@ -133,17 +133,33 @@
     cleanLoginModalCopy();
 
     // Dynamic audio track cleanup: strip stale hardcoded audioTracks when only 1 track actually exists
+    if (typeof window.getMediaAudioVariant === 'function' && !window.getMediaAudioVariant._fobsEngSupport410) {
+      const origGetVar410 = window.getMediaAudioVariant;
+      window.getMediaAudioVariant = function (item) {
+        if (item) {
+          const t = (item.title || '').toLowerCase();
+          const d = (item.dubLanguage || '').toLowerCase();
+          if (/\[[^\]]*\benglish\b[^\]]*\]|\([^)]*\benglish\b[^)]*\)|\benglish\s*dub/i.test(t) || /\benglish\b/i.test(d) || item.audioVariant === 'english') {
+            return 'english';
+          }
+        }
+        return origGetVar410.apply(this, arguments);
+      };
+      window.getMediaAudioVariant._fobsEngSupport410 = true;
+    }
+
     if (typeof window.renderAudioTrackOptions === 'function' && !window.renderAudioTrackOptions._fobsDynAudio404) {
       const origRenderAudio404 = window.renderAudioTrackOptions;
       window.renderAudioTrackOptions = function (media) {
         try {
           if (media && media.type !== 'liveTv' && typeof window.findPairedMedia === 'function' && typeof window.getMediaAudioVariant === 'function') {
             const v = window.getMediaAudioVariant(media);
-            const curLbl = v === 'bangla' ? 'Bangla dub' : (v === 'urdu' ? 'Urdu dub' : (v === 'hindi' ? 'Hindi dub' : 'Original audio'));
+            const curLbl = v === 'bangla' ? 'Bangla dub' : (v === 'urdu' ? 'Urdu dub' : (v === 'hindi' ? 'Hindi dub' : (v === 'english' ? 'English dub' : 'Original audio')));
             const dyn = [curLbl];
             if (v !== 'hindi' && window.findPairedMedia(media, 'Hindi dub')) dyn.push('Hindi dub');
             if (v !== 'bangla' && window.findPairedMedia(media, 'Bangla dub')) dyn.push('Bangla dub');
             if (v !== 'urdu' && window.findPairedMedia(media, 'Urdu dub')) dyn.push('Urdu dub');
+            if (v !== 'english' && window.findPairedMedia(media, 'English dub')) dyn.push('English dub');
             if (v !== 'original' && window.findPairedMedia(media, 'Original audio')) dyn.push('Original audio');
             const isHdhub = media.source === 'hdhub4u' || String(media.id || '').startsWith('hdhub-');
             const hasHls = Array.isArray(window.appState?.hlsAudioOptions) && window.appState.hlsAudioOptions.length > 0;
