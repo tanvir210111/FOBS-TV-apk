@@ -6943,9 +6943,33 @@ app.post('/api/request-badge/save', (req, res) => {
         }
       } catch (_) {}
     }, 50);
-    res.json({ success: true, url: `/uploads/badges/${outName}`, fileName: outName });
+    res.json({
+      success: true,
+      url: `/uploads/badges/${outName}`,
+      downloadUrl: `/api/request-badge/download/${encodeURIComponent(outName)}`,
+      fileName: outName
+    });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/request-badge/download/:fileName', (req, res) => {
+  try {
+    const safeName = path.basename(String(req.params.fileName || '')).replace(/[^a-zA-Z0-9_.-]/g, '');
+    if (!safeName || !safeName.endsWith('.png')) {
+      return res.status(400).send('Invalid file name');
+    }
+    const fp = path.join(REQUEST_BADGES_DIR, safeName);
+    if (!fs.existsSync(fp)) {
+      return res.status(404).send('Badge not found or expired');
+    }
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.sendFile(fp);
+  } catch (err) {
+    res.status(500).send('Download error');
   }
 });
 

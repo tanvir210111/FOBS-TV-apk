@@ -10925,75 +10925,149 @@
       ctx.closePath();
     };
 
-    roundRect(42, 42, W - 84, H - 84, 38);
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
-    ctx.lineWidth = 4;
-    ctx.stroke();
+    const drawStar = (cx, cy, outerR, innerR, color) => {
+      ctx.save();
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const ang = (Math.PI / 5) * i - Math.PI / 2;
+        const rad = i % 2 === 0 ? outerR : innerR;
+        const sx = cx + Math.cos(ang) * rad;
+        const sy = cy + Math.sin(ang) * rad;
+        if (i === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      }
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.restore();
+    };
 
-    // Header pill
-    roundRect(84, 88, 360, 64, 32);
-    const pillGrad = ctx.createLinearGradient(84, 88, 444, 152);
-    pillGrad.addColorStop(0, '#06b6d4');
-    pillGrad.addColorStop(1, '#3b82f6');
-    ctx.fillStyle = pillGrad;
-    ctx.fill();
-    ctx.fillStyle = '#031525';
-    ctx.font = '900 28px sans-serif';
-    ctx.fillText('FOBS TV • REQUEST', 114, 130);
+    const drawCoverImage = (im, dx, dy, dw, dh) => {
+      const iw = im.naturalWidth || im.width || dw;
+      const ih = im.naturalHeight || im.height || dh;
+      const scale = Math.max(dw / iw, dh / ih);
+      const sw = dw / scale;
+      const sh = dh / scale;
+      const sx = (iw - sw) / 2;
+      const sy = (ih - sh) / 2;
+      ctx.drawImage(im, sx, sy, sw, sh, dx, dy, dw, dh);
+    };
 
-    // Content Type Pill
-    const typeText = String(info.type || 'Movie').toUpperCase();
-    ctx.font = '800 26px sans-serif';
-    const tw = Math.max(170, ctx.measureText(typeText).width + 58);
-    roundRect(W - 84 - tw, 88, tw, 64, 32);
-    ctx.fillStyle = 'rgba(16, 185, 129, 0.2)';
-    ctx.fill();
-    ctx.strokeStyle = '#34d399';
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-    ctx.fillStyle = '#34d399';
-    ctx.fillText(typeText, W - 84 - tw + 29, 130);
-
-    // Poster (via CORS proxy)
-    let posterLoaded = false;
-    const posterX = 84;
-    const posterY = 196;
-    const posterW = 360;
-    const posterH = 540;
-    if (info.poster && /^https:\/\/image\.tmdb\.org\//i.test(info.poster)) {
+    // Load poster via CORS proxy (upgrade w185/w342 -> w500 for crisp HD)
+    let posterImg = null;
+    const rawPoster = String(info.poster || '').replace(/\/t\/p\/w(?:92|154|185|342)\//, '/t/p/w500/');
+    if (rawPoster && /^https:\/\/image\.tmdb\.org\//i.test(rawPoster)) {
       try {
-        const img = await new Promise((resolve, reject) => {
+        posterImg = await new Promise((resolve, reject) => {
           const im = new Image();
           im.crossOrigin = 'anonymous';
           im.onload = () => resolve(im);
           im.onerror = reject;
-          im.src = `${getApiBaseSafe()}/api/poster-proxy?url=${encodeURIComponent(info.poster)}`;
+          im.src = `${getApiBaseSafe()}/api/poster-proxy?url=${encodeURIComponent(rawPoster)}`;
         });
-        ctx.save();
-        roundRect(posterX, posterY, posterW, posterH, 26);
-        ctx.clip();
-        ctx.drawImage(img, posterX, posterY, posterW, posterH);
-        ctx.restore();
-        roundRect(posterX, posterY, posterW, posterH, 26);
-        ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-        ctx.lineWidth = 3;
-        ctx.stroke();
-        posterLoaded = true;
-      } catch (_) {}
-    }
-    if (!posterLoaded) {
-      roundRect(posterX, posterY, posterW, posterH, 26);
-      ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
-      ctx.lineWidth = 3;
-      ctx.stroke();
-      ctx.fillStyle = '#38bdf8';
-      ctx.font = '800 44px sans-serif';
-      ctx.fillText(typeText, posterX + 48, posterY + 280);
+      } catch (_) { posterImg = null; }
     }
 
-    // Helper for word wrap
+    // 1. Blurred cinematic backdrop
+    if (posterImg) {
+      ctx.save();
+      try { ctx.filter = 'blur(34px) brightness(0.32) saturate(1.3)'; } catch (_) {}
+      drawCoverImage(posterImg, -60, -60, W + 120, H + 120);
+      ctx.restore();
+    }
+    const overlayGrad = ctx.createLinearGradient(0, 0, 0, H);
+    overlayGrad.addColorStop(0, posterImg ? 'rgba(6, 11, 24, 0.58)' : '#070d1d');
+    overlayGrad.addColorStop(0.5, posterImg ? 'rgba(10, 18, 36, 0.82)' : '#0c162d');
+    overlayGrad.addColorStop(1, 'rgba(4, 8, 18, 0.97)');
+    ctx.fillStyle = overlayGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle top-right & bottom-left glows
+    const g1 = ctx.createRadialGradient(W * 0.85, H * 0.12, 10, W * 0.85, H * 0.12, 480);
+    g1.addColorStop(0, 'rgba(56, 189, 248, 0.22)');
+    g1.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = g1;
+    ctx.fillRect(0, 0, W, H);
+
+    // 2. Outer glassmorphic card frame
+    roundRect(36, 36, W - 72, H - 72, 40);
+    ctx.fillStyle = 'rgba(9, 15, 30, 0.45)';
+    ctx.fill();
+    const borderGrad = ctx.createLinearGradient(36, 36, W - 36, H - 36);
+    borderGrad.addColorStop(0, 'rgba(56, 189, 248, 0.75)');
+    borderGrad.addColorStop(0.5, 'rgba(16, 185, 129, 0.45)');
+    borderGrad.addColorStop(1, 'rgba(59, 130, 246, 0.75)');
+    ctx.strokeStyle = borderGrad;
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    // 3. Header bar: FOBS TV pill + Content Type pill
+    roundRect(78, 78, 250, 62, 31);
+    const pillGrad = ctx.createLinearGradient(78, 78, 328, 140);
+    pillGrad.addColorStop(0, '#06b6d4');
+    pillGrad.addColorStop(1, '#2563eb');
+    ctx.fillStyle = pillGrad;
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 28px sans-serif';
+    ctx.fillText('FOBS TV', 136, 119);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '700 22px sans-serif';
+    ctx.fillText('CONTENT REQUEST', 350, 117);
+
+    const typeText = String(info.type || 'Movie').toUpperCase();
+    const isLiveType = typeText.includes('LIVE');
+    const typeAccent = isLiveType ? '#f59e0b' : (typeText.includes('SERIES') ? '#10b981' : (typeText.includes('ANIME') ? '#a855f7' : '#38bdf8'));
+    ctx.font = '800 24px sans-serif';
+    const tw = Math.max(168, ctx.measureText(typeText).width + 56);
+    roundRect(W - 78 - tw, 78, tw, 62, 31);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+    ctx.fill();
+    ctx.strokeStyle = typeAccent;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.fillStyle = typeAccent;
+    ctx.fillText(typeText, W - 78 - tw + 28, 118);
+
+    // 4. Hero Poster (400x600) with soft shadow
+    const posterX = 78;
+    const posterY = 184;
+    const posterW = 390;
+    const posterH = 585;
+    if (posterImg) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+      ctx.shadowBlur = 34;
+      ctx.shadowOffsetY = 14;
+      roundRect(posterX, posterY, posterW, posterH, 28);
+      ctx.fillStyle = '#0f172a';
+      ctx.fill();
+      ctx.restore();
+
+      ctx.save();
+      roundRect(posterX, posterY, posterW, posterH, 28);
+      ctx.clip();
+      drawCoverImage(posterImg, posterX, posterY, posterW, posterH);
+      ctx.restore();
+
+      roundRect(posterX, posterY, posterW, posterH, 28);
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    } else {
+      roundRect(posterX, posterY, posterW, posterH, 28);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+      ctx.fill();
+      ctx.strokeStyle = typeAccent;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.fillStyle = typeAccent;
+      ctx.font = '900 42px sans-serif';
+      ctx.fillText(typeText, posterX + 54, posterY + 305);
+    }
+
+    // 5. Right-side Typography & Meta Chips
     const drawWrapped = (text, x, y, maxW, lineH, maxLines, font, color) => {
       ctx.font = font;
       ctx.fillStyle = color;
@@ -11014,63 +11088,121 @@
         }
       }
       if (line && linesDrawn < maxLines) {
-        if (ctx.measureText(line).width > maxW) line = line.slice(0, 32) + '...';
+        while (ctx.measureText(line).width > maxW && line.length > 6) {
+          line = line.slice(0, -4) + '...';
+        }
         ctx.fillText(line, x, cy);
         cy += lineH;
       }
       return cy;
     };
 
-    const infoX = 484;
-    const infoMaxW = W - infoX - 84;
-    let cy = drawWrapped(info.title || 'Untitled', infoX, 250, infoMaxW, 56, 4, '900 46px sans-serif', '#f8fafc');
-    cy += 18;
+    const infoX = 508;
+    const infoMaxW = W - infoX - 78;
+    let cy = drawWrapped(info.title || 'Untitled', infoX, 240, infoMaxW, 58, 4, '900 48px sans-serif', '#ffffff');
+    cy += 14;
 
-    const metaParts = [];
-    if (info.year) metaParts.push(`📅 ${info.year}`);
-    if (info.rating) metaParts.push(`⭐ ${info.rating}`);
-    if (info.language) metaParts.push(`🔊 ${info.language}`);
-    ctx.font = '700 28px sans-serif';
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillText(metaParts.join('   •   ') || 'FOBS TV Request', infoX, cy);
-    cy += 58;
+    // Meta chips row (Year, Rating with vector star, Language)
+    let chipX = infoX;
+    const chipY = cy;
+    const chipH = 48;
+    const drawChip = (label, bgCol, txtCol, hasStar) => {
+      ctx.font = '800 23px sans-serif';
+      const padL = hasStar ? 48 : 22;
+      const cw = ctx.measureText(label).width + padL + 22;
+      if (chipX + cw > W - 78) return;
+      roundRect(chipX, chipY, cw, chipH, 24);
+      ctx.fillStyle = bgCol;
+      ctx.fill();
+      if (hasStar) drawStar(chipX + 25, chipY + 23, 12, 5.5, '#fbbf24');
+      ctx.fillStyle = txtCol;
+      ctx.fillText(label, chipX + padL, chipY + 32);
+      chipX += cw + 12;
+    };
+    if (info.year) drawChip(String(info.year), 'rgba(56, 189, 248, 0.18)', '#38bdf8', false);
+    if (info.rating) drawChip(`${info.rating} / 10`, 'rgba(245, 158, 11, 0.2)', '#fbbf24', true);
+    cy += 72;
 
-    if (info.tmdbId) {
-      ctx.font = '700 22px sans-serif';
-      ctx.fillStyle = '#34d399';
-      ctx.fillText(`✓ TMDB Verified #${info.tmdbId}`, infoX, cy);
-      cy += 48;
+    if (info.language) {
+      ctx.font = '700 25px sans-serif';
+      const lw = Math.min(infoMaxW, ctx.measureText(`Audio: ${info.language}`).width + 44);
+      roundRect(infoX, cy, lw, 46, 23);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.fill();
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillText(`Audio: ${info.language}`, infoX + 22, cy + 31);
+      cy += 64;
     }
 
-    const noteTxt = info.notes || info.overview || 'Requested via FOBS TV App';
-    drawWrapped(noteTxt, infoX, cy + 10, infoMaxW, 38, 6, '500 26px sans-serif', '#cbd5e1');
+    if (info.tmdbId) {
+      ctx.font = '800 22px sans-serif';
+      ctx.fillStyle = '#34d399';
+      ctx.fillText(`TMDB VERIFIED  •  #${info.tmdbId}`, infoX, cy + 12);
+      cy += 46;
+    }
 
-    // Bottom info card
-    roundRect(84, 816, W - 168, 250, 26);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    const noteTxt = info.notes || info.overview || 'Requested via FOBS TV Official App';
+    drawWrapped(noteTxt, infoX, cy + 14, infoMaxW, 38, 6, '500 25px sans-serif', '#cbd5e1');
+
+    // 6. Bottom Requester Card (y = 835 .. 1150)
+    roundRect(78, 836, W - 156, 300, 30);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
     ctx.lineWidth = 2;
     ctx.stroke();
 
+    // User initial avatar circle
+    const uName = String(info.userName || 'FOBS TV Viewer').trim();
+    const uInit = (uName[0] || 'F').toUpperCase();
+    ctx.beginPath();
+    ctx.arc(154, 922, 42, 0, Math.PI * 2);
+    const avGrad = ctx.createLinearGradient(112, 880, 196, 964);
+    avGrad.addColorStop(0, '#06b6d4');
+    avGrad.addColorStop(1, '#3b82f6');
+    ctx.fillStyle = avGrad;
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 36px sans-serif';
+    ctx.fillText(uInit, 141, 935);
+
     ctx.fillStyle = '#94a3b8';
-    ctx.font = '700 24px sans-serif';
-    ctx.fillText('REQUESTED BY', 124, 874);
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = '900 38px sans-serif';
-    ctx.fillText(String(info.userName || 'FOBS TV Viewer').slice(0, 32), 124, 926);
+    ctx.font = '700 22px sans-serif';
+    ctx.fillText('REQUESTED BY', 218, 902);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 36px sans-serif';
+    ctx.fillText(uName.slice(0, 26), 218, 948);
 
+    const dateStr = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    ctx.font = '700 22px sans-serif';
+    const dw = ctx.measureText(dateStr).width + 36;
+    roundRect(W - 118 - dw, 892, dw, 46, 23);
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+    ctx.fill();
     ctx.fillStyle = '#38bdf8';
-    ctx.font = '700 25px sans-serif';
-    ctx.fillText('📅 ' + new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }), 124, 984);
-    ctx.fillStyle = '#fbbf24';
-    ctx.font = '700 24px sans-serif';
-    ctx.fillText('📢 Post this badge in FOBS TV Official Facebook Group', 124, 1034);
+    ctx.fillText(dateStr, W - 118 - dw + 18, 922);
 
-    // Footer bar
+    // Divider line
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(118, 996);
+    ctx.lineTo(W - 118, 996);
+    ctx.stroke();
+
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = '800 26px sans-serif';
+    ctx.fillText('OFFICIAL FACEBOOK GROUP REQUEST', 118, 1052);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '600 24px sans-serif';
+    ctx.fillText('Please review and upload this requested title on FOBS TV.', 118, 1096);
+
+    // 7. Bottom Footer Branding
     ctx.fillStyle = '#64748b';
     ctx.font = '700 24px sans-serif';
-    ctx.fillText('FOBS TV • Download App: fobstv.mediascopeit.tech', 84, 1264);
+    const footerTxt = 'FOBS TV OFFICIAL APP   •   fobstv.mediascopeit.tech';
+    const fw = ctx.measureText(footerTxt).width;
+    ctx.fillText(footerTxt, (W - fw) / 2, 1250);
 
     return canvas.toDataURL('image/png');
   }
@@ -11078,28 +11210,38 @@
   async function saveBadgePngToDevice(dataUrl, title) {
     const cleanName = String(title || 'request').replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 36) || 'request';
     const fileName = `FOBS_Request_${cleanName}.png`;
-    if (window.AndroidApp && typeof window.AndroidApp.startNativeDownload === 'function') {
-      try {
-        const res = await fetch(`${getApiBaseSafe()}/api/request-badge/save`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ imageData: dataUrl, fileName })
-        });
-        const data = await res.json();
-        if (data && data.success && data.url) {
-          const fullUrl = `${getApiBaseSafe()}${data.url}`;
-          window.AndroidApp.startNativeDownload(fullUrl, data.fileName || fileName, 'FOBS TV Request Badge', '');
-          return true;
-        }
-      } catch (_) {}
+    let savedDownloadUrl = '';
+    try {
+      const res = await fetch(`${getApiBaseSafe()}/api/request-badge/save`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageData: dataUrl, fileName })
+      });
+      const data = await res.json();
+      if (data && data.success && (data.downloadUrl || data.url)) {
+        savedDownloadUrl = `${getApiBaseSafe()}${data.downloadUrl || data.url}`;
+      }
+    } catch (_) {}
+
+    if (window.AndroidApp && savedDownloadUrl) {
+      const a = document.createElement('a');
+      a.href = savedDownloadUrl;
+      a.download = fileName;
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      return { ok: true, downloadUrl: savedDownloadUrl };
     }
+
     const a = document.createElement('a');
-    a.href = dataUrl;
+    a.href = savedDownloadUrl || dataUrl;
     a.download = fileName;
+    a.style.display = 'none';
     document.body.appendChild(a);
     a.click();
     a.remove();
-    return true;
+    return { ok: true, downloadUrl: savedDownloadUrl };
   }
 
   function openRequestBadgePopup(info, onConfirmSubmit) {
@@ -11108,35 +11250,23 @@
 
     const modal = document.createElement('div');
     modal.id = 'fobsReqBadgeModal';
-    modal.style.cssText = 'position:fixed;inset:0;z-index:100020;background:rgba(2,6,23,0.92);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:14px;overflow-y:auto;';
+    modal.style.cssText = 'position:fixed;inset:0;z-index:100020;background:rgba(2,6,23,0.94);backdrop-filter:blur(12px);display:flex;align-items:center;justify-content:center;padding:12px;overflow-y:auto;';
     modal.innerHTML = `
-      <div style="width:100%;max-width:400px;background:linear-gradient(155deg,#0b1324 0%,#0f172a 60%,#0a1e30 100%);border:1.5px solid rgba(56,189,248,0.45);border-radius:20px;padding:16px;box-shadow:0 24px 60px rgba(0,0,0,0.75);color:#f8fafc;position:relative;">
-        <button id="fobsCloseBadgeModal" type="button" style="position:absolute;top:12px;right:12px;width:30px;height:30px;border-radius:50%;border:1px solid rgba(255,255,255,0.18);background:rgba(15,23,42,0.8);color:#cbd5e1;font-size:15px;cursor:pointer;">✕</button>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-right:34px;margin-bottom:12px;">
-          <span style="background:linear-gradient(90deg,#06b6d4,#3b82f6);color:#031525;font-weight:900;font-size:11px;padding:4px 10px;border-radius:999px;letter-spacing:0.4px;">FOBS TV • REQUEST BADGE</span>
-          <span style="background:rgba(16,185,129,0.18);color:#34d399;border:1px solid rgba(16,185,129,0.45);font-weight:800;font-size:11px;padding:3px 9px;border-radius:999px;">${escHtml(String(info.type || 'Movie').toUpperCase())}</span>
+      <div style="width:100%;max-width:410px;background:linear-gradient(155deg,#0b1324 0%,#0f172a 60%,#0a1e30 100%);border:1.5px solid rgba(56,189,248,0.45);border-radius:22px;padding:15px;box-shadow:0 24px 60px rgba(0,0,0,0.8);color:#f8fafc;position:relative;">
+        <button id="fobsCloseBadgeModal" type="button" style="position:absolute;top:10px;right:10px;z-index:3;width:30px;height:30px;border-radius:50%;border:1px solid rgba(255,255,255,0.2);background:rgba(15,23,42,0.85);color:#cbd5e1;font-size:15px;cursor:pointer;">✕</button>
+        <div style="font-size:13px;font-weight:800;color:#38bdf8;margin-bottom:10px;padding-right:34px;">✨ আপনার HD রিকোয়েস্ট ব্যাজ প্রিভিউ</div>
+        <div id="fobsBadgePreviewWrap" style="width:100%;min-height:240px;background:rgba(15,23,42,0.8);border:1px solid rgba(255,255,255,0.1);border-radius:14px;display:flex;align-items:center;justify-content:center;overflow:hidden;">
+          <div style="color:#94a3b8;font-size:12.5px;padding:30px 14px;text-align:center;">⏳ HD ব্যাজ তৈরি হচ্ছে...</div>
         </div>
-        <div style="display:flex;gap:12px;background:rgba(15,23,42,0.75);border:1px solid rgba(255,255,255,0.09);border-radius:14px;padding:12px;">
-          ${info.poster
-            ? `<img src="${escHtml(info.poster)}" style="width:90px;height:132px;object-fit:cover;border-radius:10px;flex-shrink:0;border:1px solid rgba(255,255,255,0.15);" alt="">`
-            : `<div style="width:90px;height:132px;border-radius:10px;flex-shrink:0;background:rgba(30,41,59,0.9);display:flex;align-items:center;justify-content:center;color:#38bdf8;font-size:26px;"><i class="fa-solid fa-tv"></i></div>`}
-          <div style="flex:1;min-width:0;">
-            <div style="font-size:16px;font-weight:800;color:#fff;line-height:1.25;">${escHtml(info.title)}</div>
-            <div style="font-size:11.5px;color:#38bdf8;font-weight:700;margin-top:5px;display:flex;flex-wrap:wrap;gap:6px;">
-              ${info.year ? `<span>📅 ${escHtml(info.year)}</span>` : ''}
-              ${info.rating ? `<span style="color:#fbbf24;">⭐ ${escHtml(info.rating)}</span>` : ''}
-              ${info.language ? `<span>🔊 ${escHtml(info.language)}</span>` : ''}
-            </div>
-            ${info.notes || info.overview ? `<div style="font-size:11.5px;color:#cbd5e1;margin-top:7px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;">${escHtml(info.notes || info.overview)}</div>` : ''}
-            <div style="font-size:11px;color:#94a3b8;margin-top:8px;">👤 By <b style="color:#f8fafc;">${escHtml(info.userName || 'Viewer')}</b></div>
-          </div>
+        <div style="margin-top:10px;font-size:11.5px;color:#cbd5e1;line-height:1.45;background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.22);border-radius:10px;padding:8px 10px;">
+          📌 <b>নিয়ম:</b> প্রথমে ব্যাজটি ডাউনলোড করুন। ডাউনলোড হলে নিচের ফেসবুক গ্রুপ বাটন চালু হবে — সেখানে ব্যাজটি পোস্ট করলেই রিকোয়েস্ট সাবমিট হবে।
         </div>
-        <div style="margin-top:12px;font-size:12px;color:#cbd5e1;line-height:1.45;background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.22);border-radius:10px;padding:9px 11px;">
-          📌 <b>নিয়ম:</b> প্রথমে হাই-রেজোলিউশন ব্যাজটি গ্যালারিতে ডাউনলোড করুন। ডাউনলোড হলে নিচের ফেসবুক গ্রুপ বাটন চালু হবে — সেখানে ব্যাজটি পোস্ট করলেই রিকোয়েস্ট সাবমিট হবে।
-        </div>
-        <div style="display:flex;flex-direction:column;gap:9px;margin-top:13px;">
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:11px;">
           <button id="fobsBtnDownloadBadge" type="button" style="width:100%;padding:12px 14px;border:none;border-radius:12px;background:linear-gradient(90deg,#06b6d4,#2563eb);color:#fff;font-size:13.5px;font-weight:800;cursor:pointer;">
             📥 রিকোয়েস্ট ব্যাজটা ডাউনলোড করুন (HD)
+          </button>
+          <button id="fobsBtnExtFallback" type="button" style="display:none;width:100%;padding:9px 12px;border:1px solid rgba(56,189,248,0.35);border-radius:10px;background:rgba(56,189,248,0.1);color:#38bdf8;font-size:12px;font-weight:700;cursor:pointer;">
+            📂 গ্যালারিতে না পেলে ব্রাউজার দিয়ে ডাউনলোড করুন
           </button>
           <button id="fobsBtnPostFbGroup" type="button" disabled style="width:100%;padding:12px 14px;border:none;border-radius:12px;background:linear-gradient(90deg,#10b981,#059669);color:#fff;font-size:13.5px;font-weight:800;cursor:not-allowed;opacity:0.42;">
             🔒 অফিশিয়াল ফেসবুক গ্রুপে পোস্ট করুন
@@ -11147,24 +11277,45 @@
     document.body.appendChild(modal);
 
     const dlBtn = document.getElementById('fobsBtnDownloadBadge');
+    const extBtn = document.getElementById('fobsBtnExtFallback');
     const fbBtn = document.getElementById('fobsBtnPostFbGroup');
     const closeBtn = document.getElementById('fobsCloseBadgeModal');
+    const previewWrap = document.getElementById('fobsBadgePreviewWrap');
 
     closeBtn.onclick = () => modal.remove();
 
+    let cachedDataUrl = '';
+    const renderPromise = generateHdBadgePngDataUrl(info).then((url) => {
+      cachedDataUrl = url;
+      if (previewWrap) {
+        previewWrap.innerHTML = `<img src="${url}" style="width:100%;max-height:370px;object-fit:contain;display:block;border-radius:12px;" alt="Request Badge">`;
+      }
+      return url;
+    }).catch(() => '');
+
     dlBtn.onclick = async () => {
       dlBtn.disabled = true;
-      dlBtn.textContent = '⏳ HD ব্যাজ তৈরি হচ্ছে...';
+      dlBtn.textContent = '⏳ ডাউনলোড হচ্ছে...';
       try {
-        const dataUrl = await generateHdBadgePngDataUrl(info);
-        await saveBadgePngToDevice(dataUrl, info.title);
+        const dataUrl = cachedDataUrl || (await renderPromise) || (await generateHdBadgePngDataUrl(info));
+        const res = await saveBadgePngToDevice(dataUrl, info.title);
+        if (res && res.downloadUrl && extBtn) {
+          extBtn.style.display = 'block';
+          extBtn.onclick = () => {
+            if (window.AndroidApp && typeof window.AndroidApp.openExternalUrl === 'function') {
+              window.AndroidApp.openExternalUrl(res.downloadUrl);
+            } else {
+              window.open(res.downloadUrl, '_blank');
+            }
+          };
+        }
         dlBtn.textContent = '✅ ব্যাজ ডাউনলোড সম্পন্ন! (আবার ডাউনলোড)';
         dlBtn.disabled = false;
         fbBtn.disabled = false;
         fbBtn.style.opacity = '1';
         fbBtn.style.cursor = 'pointer';
         fbBtn.textContent = '📢 অফিশিয়াল ফেসবুক গ্রুপে পোস্ট করুন';
-        if (typeof window.showToast === 'function') window.showToast('✅ HD ব্যাজ গ্যালারিতে/ডাউনলোডে সেভ হয়েছে!');
+        if (typeof window.showToast === 'function') window.showToast('✅ HD ব্যাজ গ্যালারিতে/ডাউনলোডে সেভ হচ্ছে!');
       } catch (_) {
         dlBtn.disabled = false;
         dlBtn.textContent = '📥 রিকোয়েস্ট ব্যাজটা ডাউনলোড করুন (HD)';
