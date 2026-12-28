@@ -1,9 +1,9 @@
-// FOBS TV Live OTA Patch v4.0.7 - Ensure All Banner Ad Slots Mount Across Tabs & Player
+// FOBS TV Live OTA Patch v4.0.8 - Sync Portrait Bottom Bar Minimize + Pause Old Video on Switch
 // All previous OTA fixes (through v3.9.46) are compiled inside public/app-core-patch.js.
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '4.0.7';
-  if (window._fobsForceReloginVer === '4.0.7') return;
-  window._fobsForceReloginVer = '4.0.7';
+  window.FOBS_LIVE_PATCH_VERSION = '4.0.8';
+  if (window._fobsForceReloginVer === '4.0.8') return;
+  window._fobsForceReloginVer = '4.0.8';
 
   const SESSION_KEYS = ['fobs_user', 'user', 'fobs_token', 'token', 'fobs_auth_token', 'authToken', 'fobs_tv_user'];
 
@@ -104,6 +104,7 @@
       window._fobsVideoStartingUntil = Date.now() + 8000;
       const vp = document.getElementById('mainVideoPlayer');
       if (vp) {
+        try { vp.pause(); vp.removeAttribute('src'); } catch (_) {}
         vp._ignoreErrors = false;
         vp._isChangingTrack = false;
         const pImg = (media && (media.backdrop || media.cover || media.poster)) || '';
@@ -236,4 +237,24 @@
   }, true);
   setTimeout(ensureAllAdSlotsActive407, 2000);
   setInterval(ensureAllAdSlotsActive407, 3500);
+
+  // 4. Sync portraitBottomBar controls-hidden state with playerTopHeader so tapping minimizes runtime bar too
+  function syncPortraitBottomWithHeader408() {
+    try {
+      const top = document.getElementById('playerTopHeader');
+      const bot = document.getElementById('portraitBottomBar');
+      if (!top || !bot) return;
+      const syncNow = () => {
+        if (top.classList.contains('controls-hidden')) bot.classList.add('controls-hidden');
+        else bot.classList.remove('controls-hidden');
+      };
+      if (!top._fobsPtSync408) {
+        top._fobsPtSync408 = true;
+        new MutationObserver(syncNow).observe(top, { attributes: true, attributeFilter: ['class'] });
+      }
+      syncNow();
+    } catch (_) {}
+  }
+  setTimeout(syncPortraitBottomWithHeader408, 600);
+  setTimeout(syncPortraitBottomWithHeader408, 2500);
 })();

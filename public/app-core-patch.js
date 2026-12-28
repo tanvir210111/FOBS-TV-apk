@@ -9527,6 +9527,7 @@
           }
           const vpReset = document.getElementById('mainVideoPlayer');
           if (vpReset) {
+            try { vpReset.pause(); vpReset.removeAttribute('src'); } catch (_) {}
             vpReset._ignoreErrors = false;
             vpReset._isChangingTrack = false;
             const pImg = (media && (media.backdrop || media.cover || media.poster)) || '';

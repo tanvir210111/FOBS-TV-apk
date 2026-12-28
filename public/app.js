@@ -12076,6 +12076,7 @@ function handleSinglePlayerTap() {
     resetLandscapeControlsTimer();
   } else {
     if (topHeader) topHeader.classList.add('controls-hidden');
+    if (ptBottom) ptBottom.classList.add('controls-hidden');
     if (lsControlsTimer) {
       clearTimeout(lsControlsTimer);
       lsControlsTimer = null;
