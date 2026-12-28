@@ -1,9 +1,9 @@
-// FOBS TV Live OTA Patch v4.0.8 - Sync Portrait Bottom Bar Minimize + Pause Old Video on Switch
+// FOBS TV Live OTA Patch v4.0.9 - Restore Instant AutoPlay (Remove vp.pause on Open)
 // All previous OTA fixes (through v3.9.46) are compiled inside public/app-core-patch.js.
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '4.0.8';
-  if (window._fobsForceReloginVer === '4.0.8') return;
-  window._fobsForceReloginVer = '4.0.8';
+  window.FOBS_LIVE_PATCH_VERSION = '4.0.9';
+  if (window._fobsForceReloginVer === '4.0.9') return;
+  window._fobsForceReloginVer = '4.0.9';
 
   const SESSION_KEYS = ['fobs_user', 'user', 'fobs_token', 'token', 'fobs_auth_token', 'authToken', 'fobs_tv_user'];
 
@@ -104,7 +104,6 @@
       window._fobsVideoStartingUntil = Date.now() + 8000;
       const vp = document.getElementById('mainVideoPlayer');
       if (vp) {
-        try { vp.pause(); vp.removeAttribute('src'); } catch (_) {}
         vp._ignoreErrors = false;
         vp._isChangingTrack = false;
         const pImg = (media && (media.backdrop || media.cover || media.poster)) || '';
