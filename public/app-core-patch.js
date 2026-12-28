@@ -7957,13 +7957,6 @@
     '<body style="margin:0;padding:0;overflow:hidden;background:transparent;display:flex;align-items:center;justify-content:center;">',
     '<script>atOptions={\'key\':\'' + AD_KEY + '\',\'format\':\'iframe\',\'height\':50,\'width\':320,\'params\':{}};<' + '/script>',
     '<script data-cfasync="false" src="' + AD_SRC + '"><' + '/script>',
-    '<script>(function(){var hide=function(){try{window.parent.postMessage({type:"fobs-ad-empty"},"*");}catch(e){}};'
-    + 'var chk=function(){var imgs=document.querySelectorAll("img");if(!imgs.length)return;'
-    + 'var anyBad=false;for(var i=0;i<imgs.length;i++){var im=imgs[i];if(im.complete&&im.naturalWidth===0){im.style.display="none";anyBad=true;}'
-    + 'im.addEventListener("error",function(){this.style.display="none";hide();},{once:true});}'
-    + 'if(anyBad&&![].some.call(imgs,function(x){return x.complete&&x.naturalWidth>0;}))hide();};'
-    + 'document.addEventListener("error",function(e){if(e.target&&e.target.tagName==="IMG"){e.target.style.display="none";hide();}},true);'
-    + 'setTimeout(chk,2500);setTimeout(chk,6000);})();<' + '/script>',
     '</body></html>'
   ].join('');
 
@@ -8297,6 +8290,17 @@
     ['homeView', 'movieView', 'seriesView', 'animeView'].forEach(syncCategoryBannersInView);
     syncLiveTvGridBanners();
   }
+  window.fobsSyncAllAdBanners = syncAllAdBanners;
+
+  try {
+    const adMo = new MutationObserver(() => scheduleAdSync(120));
+    document.querySelectorAll('.tab-view, #playerOverlay').forEach(el => {
+      adMo.observe(el, { attributes: true, attributeFilter: ['class'] });
+    });
+    setInterval(() => {
+      try { syncAllAdBanners(); } catch (_) {}
+    }, 3500);
+  } catch (_) {}
 
   const SURPRISE_SMARTLINK_URL = 'https://directyp.org/4/bc32ceff69b3a3b1fae3e592761b7489';
   function reportSurpriseClick() {

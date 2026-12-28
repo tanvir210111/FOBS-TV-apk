@@ -1,9 +1,9 @@
-// FOBS TV Live OTA Patch v4.0.6 - Save Pending Video on Sign-In + Auto-Play After Login
+// FOBS TV Live OTA Patch v4.0.7 - Ensure All Banner Ad Slots Mount Across Tabs & Player
 // All previous OTA fixes (through v3.9.46) are compiled inside public/app-core-patch.js.
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '4.0.6';
-  if (window._fobsForceReloginVer === '4.0.6') return;
-  window._fobsForceReloginVer = '4.0.6';
+  window.FOBS_LIVE_PATCH_VERSION = '4.0.7';
+  if (window._fobsForceReloginVer === '4.0.7') return;
+  window._fobsForceReloginVer = '4.0.7';
 
   const SESSION_KEYS = ['fobs_user', 'user', 'fobs_token', 'token', 'fobs_auth_token', 'authToken', 'fobs_tv_user'];
 
@@ -211,4 +211,29 @@
     setTimeout(hookVideoAuthGuards, 300);
   }
   setTimeout(hookVideoAuthGuards, 1500);
+
+  // 3. Ensure all banner ad slots stay visible and mount whenever switching tabs or opening player
+  function ensureAllAdSlotsActive407() {
+    try {
+      document.querySelectorAll('.fobs-ad-banner-slot.fobs-ad-empty').forEach((el) => {
+        el.classList.remove('fobs-ad-empty');
+      });
+      if (typeof window.fobsSyncAllAdBanners === 'function') {
+        window.fobsSyncAllAdBanners();
+      }
+    } catch (_) {}
+  }
+  try {
+    const tabMo407 = new MutationObserver(() => setTimeout(ensureAllAdSlotsActive407, 150));
+    document.querySelectorAll('.tab-view, #playerOverlay').forEach((el) => {
+      tabMo407.observe(el, { attributes: true, attributeFilter: ['class'] });
+    });
+  } catch (_) {}
+  document.addEventListener('click', (e) => {
+    if (e.target && e.target.closest && e.target.closest('.nav-item, .bottom-nav button, .media-card')) {
+      setTimeout(ensureAllAdSlotsActive407, 250);
+    }
+  }, true);
+  setTimeout(ensureAllAdSlotsActive407, 2000);
+  setInterval(ensureAllAdSlotsActive407, 3500);
 })();
