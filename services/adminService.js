@@ -7791,6 +7791,14 @@ class AdminService {
     if (!item || !item.slug) throw new Error('Valid Rtally item or slug is required');
 
     const slug = String(item.slug).trim();
+    const marked = this._markKdramasmazaImportedFlags([item])[0];
+    if (marked && marked.alreadyImported && !rawItem.forceImport && marked.alreadyAddedIn && marked.alreadyAddedIn !== 'KDramasMaza') {
+      return {
+        success: false,
+        alreadyAdded: true,
+        error: `"${item.title}" ইতিমধ্যেই ক্যাটালগে (${marked.alreadyAddedIn}) অ্যাড করা আছে!`
+      };
+    }
     const { industry, category, isBangla, isHindi } = this._inferRtallyMeta(item);
     const audioLangLabel = isBangla ? 'Bangla Dubbed' : (isHindi ? 'Hindi Dubbed' : (item.audioSummary || 'Original Audio'));
 
@@ -7956,19 +7964,47 @@ class AdminService {
   // KDRAMASMAZA.NET LATEST FEED, LINK EXTRACTOR & 1-CLICK IMPORTER
   // ============================================================
   _markKdramasmazaImportedFlags(items = []) {
-    const curMovies = readCatalogMovies();
-    const curSeries = readCatalogSeries();
+    const content = this.readContent();
+    const curMovies = content.movies || [];
+    const curSeries = content.series || [];
     const slugSet = new Set();
     const idSet = new Set();
+    const titleLangMap = new Map();
+    const normTitle = (t = '') => String(t || '')
+      .replace(/\[[^\]]*\]/g, ' ')
+      .replace(/\([^\)]*\)/g, ' ')
+      .replace(/\b(?:season|s)\s*0?\d+\b/gi, ' ')
+      .replace(/[^a-z0-9\s]/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+    const getLangKey = (x) => {
+      const t = String(x.title || '').toLowerCase();
+      if (x.isUrdu || /\[urdu\]/i.test(t)) return 'urdu';
+      if (x.isHindi || /\[hindi\]/i.test(t)) return 'hindi';
+      if (x.isBangla || /\[bangla|bengali\]/i.test(t)) return 'bangla';
+      return 'orig';
+    };
+
     for (const x of [...curMovies, ...curSeries]) {
       if (!x) continue;
       if (x.kdmSlug) slugSet.add(String(x.kdmSlug).toLowerCase());
       if (x.id) idSet.add(String(x.id).toLowerCase());
+      const nt = normTitle(x.title);
+      if (nt) titleLangMap.set(`${nt}|${getLangKey(x)}`, x);
     }
     return (items || []).map(it => {
       const sl = String(it.slug || '').toLowerCase();
-      const alreadyImported = slugSet.has(sl) || idSet.has(`kdm-s-${sl}`) || idSet.has(`kdm-m-${sl}`);
-      return { ...it, alreadyImported };
+      const bySlug = slugSet.has(sl) || idSet.has(`kdm-s-${sl}`) || idSet.has(`kdm-m-${sl}`);
+      const nt = normTitle(it.title);
+      const lk = it.isUrdu ? 'urdu' : (it.isHindi ? 'hindi' : (it.isBangla ? 'bangla' : 'orig'));
+      const matchedExisting = nt ? titleLangMap.get(`${nt}|${lk}`) : null;
+      const alreadyImported = bySlug || !!matchedExisting;
+      return {
+        ...it,
+        alreadyImported,
+        alreadyAddedIn: bySlug ? 'KDramasMaza' : (matchedExisting ? (matchedExisting.source || 'Catalog') : '')
+      };
     });
   }
 
@@ -7996,6 +8032,14 @@ class AdminService {
     if (!item || !item.slug) throw new Error('Valid KDramasMaza item or slug is required');
 
     const slug = String(item.slug).trim();
+    const marked = this._markKdramasmazaImportedFlags([item])[0];
+    if (marked && marked.alreadyImported && !rawItem.forceImport && marked.alreadyAddedIn && marked.alreadyAddedIn !== 'KDramasMaza') {
+      return {
+        success: false,
+        alreadyAdded: true,
+        error: `"${item.title}" ইতিমধ্যেই ক্যাটালগে (${marked.alreadyAddedIn}) অ্যাড করা আছে!`
+      };
+    }
     const isHindi = !!item.isHindi;
     const isUrdu = !!item.isUrdu;
     const isBangla = !!item.isBangla;
@@ -8043,6 +8087,7 @@ class AdminService {
           downloadUrl: `/api/kdramasmaza/download/${encodeURIComponent(slug)}?se=${seNum}&ep=${epNum}&q=${epLow}`,
           qualities: epResList.map(r => `${r}p`),
           qualityDetails: epQualityDetails,
+          captions: Array.isArray(item.captions) ? item.captions : [],
           servers: epServers
         };
       });
@@ -8083,6 +8128,7 @@ class AdminService {
         badgeLeft: highBadge,
         badgeRight: isUrdu ? 'Urdu Dub' : (isHindi ? 'Hindi Dub' : 'Original'),
         description: item.description || '',
+        uploadedBy: 'FOBS TV',
         seasonsCount: 1,
         episodesCount: eps.length,
         seasons: [seasonObj],
@@ -8142,6 +8188,8 @@ class AdminService {
       badgeLeft: highBadge,
       badgeRight: isUrdu ? 'Urdu Dub' : (isHindi ? 'Hindi Dub' : 'Original'),
       servers: movieServers,
+      captions: Array.isArray(item.captions) ? item.captions : [],
+      uploadedBy: 'FOBS TV',
       description: item.description || '',
       isCustom: true,
       type: 'movie'

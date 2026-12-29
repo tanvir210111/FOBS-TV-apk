@@ -9389,13 +9389,13 @@ function renderKdramasmazaFeedGrid(items) {
 
     const btnHtml = item.alreadyImported
       ? `<div class="importer-card-imported-bar" style="margin-top:8px;">
-          <span class="badge-already-imported"><i class="fa-solid fa-circle-check"></i> Imported</span>
-          <button type="button" class="btn-importer-update" onclick="event.stopPropagation(); quickImportKdramasmazaItem(${idx}, this)" title="Re-sync episodes &amp; GDFlix links">
+          <span class="badge-already-imported"><i class="fa-solid fa-circle-check"></i> ${item.alreadyAddedIn && item.alreadyAddedIn !== 'KDramasMaza' ? 'Already Added' : 'Imported'}</span>
+          <button type="button" class="btn-importer-update" onclick="event.stopPropagation(); quickImportKdramasmazaItem(${idx}, this, true)" title="Re-sync episodes &amp; links">
             <i class="fa-solid fa-arrows-rotate"></i> Update
           </button>
         </div>`
       : `<div style="display:flex; gap:6px; margin-top:8px;">
-          <button type="button" class="btn-primary glow importer-card-btn" style="flex:1; margin-top:0; background:linear-gradient(135deg,#ec4899,#8b5cf6); border:none;" onclick="event.stopPropagation(); quickImportKdramasmazaItem(${idx}, this)">
+          <button type="button" class="btn-primary glow importer-card-btn" style="flex:1; margin-top:0; background:linear-gradient(135deg,#ec4899,#8b5cf6); border:none;" onclick="event.stopPropagation(); quickImportKdramasmazaItem(${idx}, this, false)">
             <i class="fa-solid fa-bolt"></i> 1-Click Import
           </button>
         </div>`;
@@ -9418,9 +9418,13 @@ function renderKdramasmazaFeedGrid(items) {
   }).join('');
 }
 
-async function quickImportKdramasmazaItem(idx, btnEl) {
+async function quickImportKdramasmazaItem(idx, btnEl, forceImport = false) {
   const item = state.kdmFilteredItems?.[idx];
   if (!item) return;
+  if (item.alreadyImported && !forceImport) {
+    showToast(`ℹ️ "${item.title}" ইতিমধ্যেই অ্যাপে অ্যাড করা আছে (Already Added)! আপডেট করতে চাইলে Update বাটনে ক্লিক করুন।`, 'info', 4000);
+    return;
+  }
   const origHtml = btnEl ? btnEl.innerHTML : '';
   if (btnEl) {
     btnEl.disabled = true;
@@ -9432,11 +9436,17 @@ async function quickImportKdramasmazaItem(idx, btnEl) {
     const res = await authFetch(`${API_BASE}/api/admin/kdramasmaza/import`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ slug: item.slug, sourceUrl: item.sourceUrl }),
+      body: JSON.stringify({ slug: item.slug, sourceUrl: item.sourceUrl, forceImport }),
       signal: controller.signal
     });
     clearTimeout(abortTimer);
     const data = await res.json();
+    if (data && data.alreadyAdded) {
+      item.alreadyImported = true;
+      showToast(`ℹ️ ${data.error || 'Already Added in Catalog!'}`, 'info', 4000);
+      renderKdramasmazaFeedGrid(state.kdmFilteredItems);
+      return;
+    }
     if (!data || !data.success) throw new Error(data?.error || 'Import failed');
     item.alreadyImported = true;
     const rawMatch = (state.kdmRawItems || []).find(r => r.slug === item.slug || r.id === item.id);

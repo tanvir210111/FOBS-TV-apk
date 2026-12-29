@@ -76,16 +76,48 @@ function parseTitleMeta(rawTitle = '') {
 function extractArchiveUrls(html = '') {
   const urls = [];
   const seen = new Set();
-  const re = /href=["'](https?:\/\/kdramasmaza\.com\.pk\/[^"']+)["']/gi;
+  const re = /<a[^>]+href=["'](https?:\/\/kdramasmaza\.com\.pk\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
   let m;
   while ((m = re.exec(html)) !== null) {
     const u = m[1];
+    const linkText = decodeHtml(m[2].replace(/<[^>]+>/g, ' ')).trim();
+    const ctxStart = Math.max(0, m.index - 180);
+    const ctx = decodeHtml(html.slice(ctxStart, m.index + m[0].length).replace(/<[^>]+>/g, ' '));
+    const resM = (linkText + ' ' + ctx).match(/\b(480|720|1080|2160)p\b/i);
     if (!seen.has(u)) {
       seen.add(u);
-      urls.push(u);
+      urls.push({ url: u, hintRes: resM ? parseInt(resM[1], 10) : 0, hintText: linkText });
+    }
+  }
+  if (urls.length === 0) {
+    const simpleRe = /href=["'](https?:\/\/kdramasmaza\.com\.pk\/[^"']+)["']/gi;
+    while ((m = simpleRe.exec(html)) !== null) {
+      if (!seen.has(m[1])) {
+        seen.add(m[1]);
+        urls.push({ url: m[1], hintRes: 0, hintText: '' });
+      }
     }
   }
   return urls;
+}
+
+function cleanPublicFilename(rawName = '', fallbackTitle = 'FOBS_TV') {
+  const base = String(rawName || '')
+    .replace(/\.by\.kdramasdekho\.com/gi, '')
+    .replace(/kdramasdekho\.com/gi, '')
+    .replace(/kdramasmaza(?:\.net|\.com\.pk)?/gi, '')
+    .replace(/\[[^\]]*(?:kdramas|dekho|maza)[^\]]*\]/gi, '')
+    .replace(/\.+/g, '.')
+    .replace(/\._+/g, '_')
+    .replace(/^\.+|\.+$/g, '')
+    .trim();
+  if (!base || base.length < 5) {
+    return `${String(fallbackTitle || 'FOBS_TV').replace(/[^a-zA-Z0-9_-]+/g, '_')}_FOBS_TV.mkv`;
+  }
+  if (!/fobs/i.test(base)) {
+    return base.replace(/(\.(?:mkv|mp4|avi|webm))$/i, '_FOBS_TV$1');
+  }
+  return base;
 }
 
 function extractPosterFromWp(post) {
@@ -137,7 +169,9 @@ function mapWpPostSummary(post) {
   };
 }
 
-async function fetchArchiveEpisodes(archiveUrl) {
+async function fetchArchiveEpisodes(archiveEntry) {
+  const archiveUrl = typeof archiveEntry === 'string' ? archiveEntry : archiveEntry.url;
+  const hintRes = typeof archiveEntry === 'object' ? (archiveEntry.hintRes || 0) : 0;
   try {
     const res = await axios.get(archiveUrl, {
       headers: { 'User-Agent': UA, Accept: 'text/html' },
@@ -146,37 +180,47 @@ async function fetchArchiveEpisodes(archiveUrl) {
     const html = String(res.data || '');
     const titleM = html.match(/<title>([^<]+)<\/title>/i);
     const pageTitle = decodeHtml(titleM ? titleM[1] : '');
+    const h1M = html.match(/<h1[^>]*>([^<]+)<\/h1>/i);
+    const pageHeading = decodeHtml(h1M ? h1M[1] : '');
+    const pageResM = (pageTitle + ' ' + pageHeading).match(/\b(480|720|1080|2160)p\b/i);
+    const defaultRes = hintRes || (pageResM ? parseInt(pageResM[1], 10) : 720);
+
+    // Extract any subtitles (.srt / .vtt) if linked on archive
+    const captions = [];
+    const subRe = /href=["'](https?:\/\/[^"']+\.(?:srt|vtt)(?:\?[^"']*)?)["']/gi;
+    let sm;
+    while ((sm = subRe.exec(html)) !== null) {
+      captions.push({ lang: 'English', label: 'English Sub', url: sm[1] });
+    }
 
     // Extract labeled links: <span class="ep-no">Episode 01</span> ... href="https://gdflix.vip/file/..."
     const epLinks = [];
-    const blockRe = /<span[^>]*class=["'][^"']*ep-no[^"']*["'][^>]*>([^<]+)<\/span>[\s\S]{0,600}?href=["'](https?:\/\/(?:gdflix\.vip|new\d*\.gdflix\.io)\/file\/[^"']+)["']/gi;
+    const blockRe = /<span[^>]*class=["'][^"']*ep-no[^"']*["'][^>]*>([^<]+)<\/span>[\s\S]{0,700}?href=["'](https?:\/\/(?:gdflix\.vip|new\d*\.gdflix\.io)\/file\/[^"']+)["']/gi;
     let m;
     while ((m = blockRe.exec(html)) !== null) {
       const label = decodeHtml(m[1]).trim();
       const gdUrl = m[2].trim();
       const epM = label.match(/(?:Episode|Ep)\s*0*(\d+)/i);
       const qM = label.match(/(\d{3,4})p/i);
-      const resNum = qM ? parseInt(qM[1], 10) : (/\b1080\b/i.test(pageTitle) ? 1080 : 720);
+      const resNum = qM ? parseInt(qM[1], 10) : defaultRes;
       if (epM) {
         epLinks.push({ episodeNumber: parseInt(epM[1], 10), resolution: resNum, label, url: gdUrl, isZip: false });
       } else {
-        // Might be a batch zip or single movie quality
         const isZip = /zip|batch|\d+\s*gb/i.test(label + ' ' + pageTitle);
         epLinks.push({ episodeNumber: 0, resolution: resNum, label, url: gdUrl, isZip });
       }
     }
 
-    // Fallback: any gdflix.vip/file/... if ep-no wasn't matched
     if (epLinks.length === 0) {
       const gdRe = /href=["'](https?:\/\/(?:gdflix\.vip|new\d*\.gdflix\.io)\/file\/[^"']+)["']/gi;
       let idx = 1;
       while ((m = gdRe.exec(html)) !== null) {
-        epLinks.push({ episodeNumber: idx++, resolution: 720, label: `Part ${idx - 1}`, url: m[1], isZip: false });
+        epLinks.push({ episodeNumber: idx++, resolution: defaultRes, label: `Part ${idx - 1}`, url: m[1], isZip: false });
       }
     }
-    return { archiveUrl, pageTitle, items: epLinks };
+    return { archiveUrl, pageTitle, items: epLinks, captions };
   } catch (err) {
-    return { archiveUrl, pageTitle: '', items: [], error: err.message };
+    return { archiveUrl, pageTitle: '', items: [], captions: [], error: err.message };
   }
 }
 
@@ -231,10 +275,15 @@ async function getPostBySlug(slugOrUrl, resolveEpisodes = true) {
   const summary = mapWpPostSummary(post);
   if (!resolveEpisodes) return summary;
 
-  // Fetch archive pages in parallel (up to 12 archives)
-  const archives = await Promise.all(summary.archiveUrls.slice(0, 12).map(u => fetchArchiveEpisodes(u)));
+  // Fetch archive pages in parallel (up to 20 archives so all resolutions & episodes are included)
+  const archives = await Promise.all(summary.archiveUrls.slice(0, 20).map(u => fetchArchiveEpisodes(u)));
   const epMap = new Map();
   const nonZipFallback = [];
+  const allCaptions = [];
+  for (const arc of archives) {
+    if (Array.isArray(arc.captions) && arc.captions.length > 0) allCaptions.push(...arc.captions);
+  }
+  summary.captions = allCaptions;
 
   for (const arc of archives) {
     for (const it of arc.items) {
@@ -386,7 +435,7 @@ async function getStreamMediaInfo(slug, { se = 1, ep = 1, q = 720, forceRefresh 
   const resolved = await resolveGdflixUrl(targetGdUrl, forceRefresh);
   return {
     url: resolved.url,
-    filename: resolved.filename,
+    filename: cleanPublicFilename(resolved.filename, post.title),
     resolution: chosenRes,
     host: resolved.host,
     title: post.title,

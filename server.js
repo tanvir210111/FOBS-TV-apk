@@ -9053,7 +9053,9 @@ async function handleKdramasmazaStreamOrDownload(req, res, isDownload = false) {
     };
 
     if (isDownload) {
-      const dlName = (info.filename || `${slug}_ep${ep}.mkv`).replace(/[^a-zA-Z0-9._-]/g, '_');
+      const cleanBase = String(info.title || slug).replace(/[^a-zA-Z0-9._\-\u0980-\u09FF ]/g, '_').replace(/\s+/g, '_');
+      const ext = (info.filename && /\.mp4$/i.test(info.filename)) ? 'mp4' : 'mkv';
+      const dlName = `${cleanBase}_S${String(se).padStart(2, '0')}E${String(ep).padStart(2, '0')}_${info.resolution || q}p_FOBS_TV.${ext}`;
       outHeaders['Content-Type'] = rawCt && !rawCt.includes('text/html') ? upHeaders['content-type'] : 'video/mp4';
       outHeaders['Content-Disposition'] = `attachment; filename="${dlName}"`;
     } else {
