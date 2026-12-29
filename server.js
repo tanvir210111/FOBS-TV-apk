@@ -624,7 +624,7 @@ app.use((req, res, next) => {
 
   // 3. Block third-party sites that strip Referer (<meta name="referrer" content="no-referrer">) on JSON/API endpoints
   // (Allow media stream endpoints if Referer was omitted by Android WebView/ExoPlayer native <video> stack)
-  const isMediaStreamRoute = (p.startsWith('/api/moviebox/stream') && req.query.json !== '1') || p.startsWith('/api/hdhub4u/stream') || p.startsWith('/api/hdhub4u/proxy') || p.startsWith('/api/hdhub4u/download') || p.startsWith('/api/hdhub4u/subtitle.vtt') || p.startsWith('/api/rtally/stream') || p.startsWith('/api/rtally/download') || p.startsWith('/api/request-badge/download') || p.startsWith('/api/stream') || p.startsWith('/api/live-proxy') || p.startsWith('/api/speedo');
+  const isMediaStreamRoute = (p.startsWith('/api/moviebox/stream') && req.query.json !== '1') || p.startsWith('/api/hdhub4u/stream') || p.startsWith('/api/hdhub4u/proxy') || p.startsWith('/api/hdhub4u/download') || p.startsWith('/api/hdhub4u/subtitle.vtt') || p.startsWith('/api/rtally/stream') || p.startsWith('/api/rtally/download') || p.startsWith('/api/kdramasmaza/stream') || p.startsWith('/api/kdramasmaza/download') || p.startsWith('/api/request-badge/download') || p.startsWith('/api/stream') || p.startsWith('/api/live-proxy') || p.startsWith('/api/speedo');
   if (secFetchSite === 'cross-site' && !origin && !referer && !isMediaStreamRoute) {
     return res.status(403).json({ success: false, error: 'Forbidden: cross-site hotlinking blocked' });
   }
@@ -8974,6 +8974,111 @@ app.post('/api/admin/rtally/extract-link', adminService.authenticate, async (req
 app.post('/api/admin/rtally/import', adminService.authenticate, async (req, res) => {
   try {
     const result = await adminService.importRtallyItem(req.body || {});
+    if (result && result.success) {
+      _contentApiCache = { payload: null, etag: null, timestamp: 0 };
+    }
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ============================================================
+// KDRAMASMAZA.NET PROXY STREAM, DOWNLOAD & ADMIN IMPORTER
+// ============================================================
+const kdramasmazaService = require('./services/kdramasmazaService');
+
+async function handleKdramasmazaStreamOrDownload(req, res, isDownload = false) {
+  try {
+    const slug = req.params.slug;
+    const se = parseInt(req.query.se || '1', 10) || 1;
+    const ep = parseInt(req.query.ep || '1', 10) || 1;
+    const q = parseInt(req.query.q || '720', 10) || 720;
+    const isHead = req.method === 'HEAD';
+
+    const info = await kdramasmazaService.getStreamMediaInfo(slug, { se, ep, q });
+    const reqHeaders = {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+      'Accept': '*/*'
+    };
+    if (req.headers.range) reqHeaders['Range'] = req.headers.range;
+    else if (isHead) reqHeaders['Range'] = 'bytes=0-0';
+
+    const upRes = await axios({
+      method: 'GET',
+      url: info.url,
+      headers: reqHeaders,
+      responseType: 'stream',
+      httpsAgent: streamHttpsAgent,
+      maxRedirects: 5,
+      timeout: 20000,
+      validateStatus: s => s >= 200 && s < 400
+    });
+
+    const upHeaders = upRes.headers || {};
+    const outHeaders = {
+      'Accept-Ranges': 'bytes',
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': 'Range, Content-Type, Accept',
+      'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges',
+      'Cache-Control': isDownload ? 'no-cache, no-transform' : 'no-store'
+    };
+    if (upHeaders['content-length']) outHeaders['Content-Length'] = upHeaders['content-length'];
+    if (upHeaders['content-range']) outHeaders['Content-Range'] = upHeaders['content-range'];
+
+    if (isDownload) {
+      const dlName = (info.filename || `${slug}_ep${ep}.mkv`).replace(/[^a-zA-Z0-9._-]/g, '_');
+      outHeaders['Content-Type'] = upHeaders['content-type'] || 'video/x-matroska';
+      outHeaders['Content-Disposition'] = `attachment; filename="${dlName}"`;
+    } else {
+      outHeaders['Content-Type'] = 'video/mp4';
+    }
+
+    if (isHead) {
+      try { upRes.data.destroy(); } catch (_) {}
+      res.writeHead(200, outHeaders);
+      return res.end();
+    }
+
+    res.writeHead(upRes.status, outHeaders);
+    upRes.data.pipe(res);
+    const killUp = () => { try { upRes.data.destroy(); } catch (_) {} };
+    req.on('aborted', killUp);
+    res.on('close', () => { if (!res.writableEnded) killUp(); });
+  } catch (err) {
+    console.error('[KDramasMaza Proxy Error]', err.message);
+    if (!res.headersSent) res.status(502).json({ success: false, error: err.message });
+  }
+}
+
+app.get('/api/kdramasmaza/stream/:slug', (req, res) => handleKdramasmazaStreamOrDownload(req, res, false));
+app.get('/api/kdramasmaza/download/:slug', (req, res) => handleKdramasmazaStreamOrDownload(req, res, true));
+
+app.get('/api/admin/kdramasmaza/feed', adminService.authenticate, async (req, res) => {
+  try {
+    const result = await adminService.getKdramasmazaFeed({
+      filter: req.query.filter || 'latest',
+      limit: req.query.limit || 24,
+      force: req.query.refresh === 'true' || req.query.force === 'true'
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/admin/kdramasmaza/search', adminService.authenticate, async (req, res) => {
+  try {
+    const result = await adminService.searchKdramasmaza(req.query.q || '');
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/kdramasmaza/import', adminService.authenticate, async (req, res) => {
+  try {
+    const result = await adminService.importKdramasmazaItem(req.body || {});
     if (result && result.success) {
       _contentApiCache = { payload: null, etag: null, timestamp: 0 };
     }

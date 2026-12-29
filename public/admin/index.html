@@ -160,6 +160,11 @@
           <span>Rtally Latest Feed</span>
           <span id="badge-rtally-count" class="badge-pill live" style="background: rgba(16, 185, 129, 0.2); color: #34d399; border-color: rgba(16, 185, 129, 0.45); margin-left: auto;">Auto</span>
         </a>
+        <a href="#kdramasmaza-feed" class="nav-item highlight-cyan" data-tab="kdramasmaza-feed">
+          <i class="fa-solid fa-heart" style="color: #f472b6;"></i>
+          <span>KDramas Maza</span>
+          <span id="badge-kdm-count" class="badge-pill live" style="background: rgba(244, 114, 182, 0.2); color: #f472b6; border-color: rgba(244, 114, 182, 0.45); margin-left: auto;">Auto</span>
+        </a>
 
         <div class="nav-section-label">DYNAMIC APP CONTROL</div>
         <a href="#organize" class="nav-item highlight-cyan" data-tab="organize">
@@ -2700,6 +2705,68 @@
 
         <div id="rtally-feed-grid" class="importer-grid" style="margin-top: 14px;">
           <div class="empty-state">Click Rtally Latest Feed to load latest releases...</div>
+        </div>
+      </section>
+
+      <!-- TAB: KDRAMASMAZA.NET LATEST FEED & 1-CLICK IMPORTER -->
+      <section id="tab-kdramasmaza-feed" class="tab-content">
+        <div class="section-top-bar glass">
+          <div class="section-desc">
+            <h3><i class="fa-solid fa-heart" style="color: #f472b6;"></i> KDramas Maza (Hindi &amp; Urdu Dubbed Dramas)</h3>
+            <p>সর্বশেষ Korean, Turkish ও Chinese ড্রামা (Hindi/Urdu Dubbed) সরাসরি <code>kdramasmaza.net</code> থেকে ১-ক্লিকে ইম্পোর্ট ও সিঙ্ক করুন — GDFlix লিংক অটো-রিজলভ হবে।</p>
+          </div>
+          <div style="display:flex; align-items:center; gap:10px;">
+            <button class="btn-primary glow" onclick="loadKdramasmazaFeed(null, true)">
+              <i class="fa-solid fa-rotate"></i> Refresh Latest
+            </button>
+          </div>
+        </div>
+
+        <div class="importer-tabs" id="kdm-source-tabs" style="margin-top: 12px;">
+          <button class="importer-tab-btn kdm-feed-tab active" onclick="loadKdramasmazaFeed('latest', false, this)"><i class="fa-solid fa-bolt"></i> All Latest</button>
+          <button class="importer-tab-btn kdm-feed-tab" onclick="loadKdramasmazaFeed('korean', false, this)"><i class="fa-solid fa-masks-theater"></i> Korean</button>
+          <button class="importer-tab-btn kdm-feed-tab" onclick="loadKdramasmazaFeed('turkish', false, this)"><i class="fa-solid fa-moon"></i> Turkish</button>
+          <button class="importer-tab-btn kdm-feed-tab" onclick="loadKdramasmazaFeed('chinese', false, this)"><i class="fa-solid fa-dragon"></i> Chinese</button>
+        </div>
+
+        <div class="importer-search-wrap glass" style="margin-top: 12px;">
+          <input type="text" id="kdm-search-input"
+            placeholder="Search KDramasMaza dramas OR paste https://kdramasmaza.net/... link"
+            onkeypress="if(event.key==='Enter') searchKdramasmazaFeed()">
+          <button class="btn-primary glow" onclick="searchKdramasmazaFeed()">
+            <i class="fa-solid fa-magnifying-glass"></i> Search / Extract
+          </button>
+        </div>
+
+        <div class="importer-filter-panel glass" style="margin-top: 12px;">
+          <div class="importer-filter-title">
+            <div style="display:flex; align-items:center; gap:8px;">
+              <i class="fa-solid fa-sliders" style="color:var(--primary);"></i>
+              <span style="font-weight:600; font-size:13.5px;">KDramas Maza Quick Filters</span>
+            </div>
+            <div class="importer-count-badge">
+              Showing <span id="kdm-count-shown">0</span> of <span id="kdm-count-total">0</span> items
+            </div>
+          </div>
+          <div class="importer-filter-grid">
+            <div class="importer-filter-col">
+              <label><i class="fa-solid fa-check-double"></i> Status</label>
+              <select id="kdm-filter-status" class="custom-select" onchange="applyKdramasmazaFilters()">
+                <option value="all">All Titles</option>
+                <option value="unimported">🚀 Unimported Only</option>
+                <option value="imported">✅ Already Imported</option>
+              </select>
+            </div>
+            <div class="importer-filter-col" style="grid-column: span 2;">
+              <label><i class="fa-solid fa-filter"></i> Filter Visible List</label>
+              <input type="text" id="kdm-filter-text" class="custom-select" placeholder="Filter by title, industry, or audio..."
+                oninput="applyKdramasmazaFilters()">
+            </div>
+          </div>
+        </div>
+
+        <div id="kdm-feed-grid" class="importer-grid" style="margin-top: 14px;">
+          <div class="empty-state">Click KDramas Maza to load latest dramas...</div>
         </div>
       </section>
 

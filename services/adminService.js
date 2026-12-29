@@ -10,6 +10,7 @@ const jwt = require('jsonwebtoken');
 const movieboxService = require('./movieboxService');
 const hdhub4uService = require('./hdhub4uService');
 const rtallyService = require('./rtallyService');
+const kdramasmazaService = require('./kdramasmazaService');
 const dbService = require('./dbService');
 
 const CONTENT_FILE = path.join(__dirname, '..', 'data', 'content.json');
@@ -7944,6 +7945,205 @@ class AdminService {
       description: item.description || '',
       isCustom: true,
       isFeatured: !!item.isFeatured,
+      type: 'movie'
+    };
+
+    const saveResult = this.saveMovie(movieObj);
+    return { success: true, item: movieObj, saveResult };
+  }
+
+  // ============================================================
+  // KDRAMASMAZA.NET LATEST FEED, LINK EXTRACTOR & 1-CLICK IMPORTER
+  // ============================================================
+  _markKdramasmazaImportedFlags(items = []) {
+    const curMovies = readCatalogMovies();
+    const curSeries = readCatalogSeries();
+    const slugSet = new Set();
+    const idSet = new Set();
+    for (const x of [...curMovies, ...curSeries]) {
+      if (!x) continue;
+      if (x.kdmSlug) slugSet.add(String(x.kdmSlug).toLowerCase());
+      if (x.id) idSet.add(String(x.id).toLowerCase());
+    }
+    return (items || []).map(it => {
+      const sl = String(it.slug || '').toLowerCase();
+      const alreadyImported = slugSet.has(sl) || idSet.has(`kdm-s-${sl}`) || idSet.has(`kdm-m-${sl}`);
+      return { ...it, alreadyImported };
+    });
+  }
+
+  async getKdramasmazaFeed(opts = {}) {
+    const res = await kdramasmazaService.fetchFeed(opts);
+    return {
+      success: true,
+      items: this._markKdramasmazaImportedFlags(res.items || [])
+    };
+  }
+
+  async searchKdramasmaza(query = '') {
+    const res = await kdramasmazaService.search(query);
+    return {
+      success: true,
+      items: this._markKdramasmazaImportedFlags(res.items || [])
+    };
+  }
+
+  async importKdramasmazaItem(rawItem = {}) {
+    let item = rawItem;
+    if (!item || (!item.episodes && !item.movieSources && (item.slug || item.sourceUrl))) {
+      item = await kdramasmazaService.getPostBySlug(item.slug || item.sourceUrl, true);
+    }
+    if (!item || !item.slug) throw new Error('Valid KDramasMaza item or slug is required');
+
+    const slug = String(item.slug).trim();
+    const isHindi = !!item.isHindi;
+    const isUrdu = !!item.isUrdu;
+    const isBangla = !!item.isBangla;
+    const audioLangLabel = isBangla ? 'Bangla Dubbed' : (isUrdu ? 'Urdu Dubbed' : (isHindi ? 'Hindi Dubbed' : 'Original Audio'));
+    const resNums = (Array.isArray(item.resolutions) && item.resolutions.length > 0)
+      ? [...item.resolutions].map(n => parseInt(n, 10)).filter(n => !isNaN(n)).sort((a, b) => a - b)
+      : [720];
+    const lowestRes = resNums[0] || 720;
+    const highestRes = resNums[resNums.length - 1] || 720;
+    const highBadge = highestRes >= 1080 ? '1080p FHD' : `${highestRes}p HD`;
+    const qualLabels = resNums.map(r => (r >= 2160 ? '2160p' : `${r}p`));
+
+    if (item.isSeries) {
+      const srcEps = Array.isArray(item.episodes) && item.episodes.length > 0 ? item.episodes : [{ episodeNumber: 1 }];
+      const seNum = parseInt(item.seasonNumber, 10) || 1;
+      const eps = srcEps.map((ep, idx) => {
+        const epNum = parseInt(ep.episodeNumber, 10) || (idx + 1);
+        const epResList = ep.sources ? Object.keys(ep.sources).map(k => parseInt(k, 10)).filter(n => !isNaN(n)).sort((a, b) => a - b) : resNums;
+        const epLow = epResList[0] || lowestRes;
+        const primaryUrl = `/api/kdramasmaza/stream/${encodeURIComponent(slug)}?se=${seNum}&ep=${epNum}&q=${epLow}`;
+        const epQualityDetails = epResList.map(r => ({
+          label: r >= 2160 ? '2160p' : `${r}p`,
+          resolution: r,
+          url: `/api/kdramasmaza/stream/${encodeURIComponent(slug)}?se=${seNum}&ep=${epNum}&q=${r}`,
+          downloadUrl: `/api/kdramasmaza/download/${encodeURIComponent(slug)}?se=${seNum}&ep=${epNum}&q=${r}`
+        }));
+        const epServers = epResList.map((r, sIdx) => ({
+          name: `Server ${sIdx + 1} (${r}p ${isUrdu ? 'Urdu' : (isHindi ? 'Hindi' : 'HD')})`,
+          url: `/api/kdramasmaza/stream/${encodeURIComponent(slug)}?se=${seNum}&ep=${epNum}&q=${r}`,
+          quality: `${r}p`,
+          audio: audioLangLabel,
+          isDirect: true
+        }));
+        return {
+          id: `kdm-s-${slug}_s${seNum}_e${epNum}`,
+          episode: epNum,
+          episodeNumber: epNum,
+          number: String(epNum).padStart(2, '0'),
+          season: seNum,
+          seasonNumber: seNum,
+          title: `Episode ${epNum}`,
+          still: item.backdrop || item.poster || '',
+          thumbnail: item.backdrop || item.poster || '',
+          streamUrl: primaryUrl,
+          downloadUrl: `/api/kdramasmaza/download/${encodeURIComponent(slug)}?se=${seNum}&ep=${epNum}&q=${epLow}`,
+          qualities: epResList.map(r => `${r}p`),
+          qualityDetails: epQualityDetails,
+          servers: epServers
+        };
+      });
+
+      const seasonObj = {
+        season: seNum,
+        seasonNumber: seNum,
+        title: `Season ${seNum}`,
+        episodesCount: eps.length,
+        episodes: eps
+      };
+
+      const seriesObj = {
+        id: `kdm-s-${slug}`,
+        kdmSlug: slug,
+        source: 'kdramasmaza',
+        sourceUrl: item.sourceUrl || `https://kdramasmaza.net/${slug}/`,
+        title: item.title,
+        cleanTitle: item.title,
+        originalTitle: item.title,
+        year: String(item.year || '2026'),
+        rating: String(item.rating || '8.2'),
+        imdbRating: String(item.rating || '8.2'),
+        poster: item.poster || '',
+        backdrop: item.backdrop || item.poster || '',
+        cover: item.backdrop || item.poster || '',
+        genre: item.genre || 'Drama, Romance',
+        industry: item.industry || 'Korean',
+        category: item.category || 'Korean (Dubbed) Series',
+        language: isUrdu ? 'Urdu' : (isHindi ? 'Hindi' : 'Original'),
+        dubLanguage: audioLangLabel,
+        isHindi,
+        isUrdu,
+        audioTracks: [audioLangLabel],
+        selectedAudio: audioLangLabel,
+        qualities: qualLabels,
+        qualityDetails: eps[0]?.qualityDetails || [],
+        badgeLeft: highBadge,
+        badgeRight: isUrdu ? 'Urdu Dub' : (isHindi ? 'Hindi Dub' : 'Original'),
+        description: item.description || '',
+        seasonsCount: 1,
+        episodesCount: eps.length,
+        seasons: [seasonObj],
+        episodes: eps,
+        streamUrl: eps[0]?.streamUrl || `/api/kdramasmaza/stream/${encodeURIComponent(slug)}?se=${seNum}&ep=1&q=${lowestRes}`,
+        isCustom: true,
+        type: 'series'
+      };
+
+      const saveResult = this.saveSeries(seriesObj);
+      return { success: true, item: seriesObj, saveResult };
+    }
+
+    const movieQualityDetails = resNums.map(r => ({
+      label: `${r}p`,
+      resolution: r,
+      url: `/api/kdramasmaza/stream/${encodeURIComponent(slug)}?q=${r}`,
+      downloadUrl: `/api/kdramasmaza/download/${encodeURIComponent(slug)}?q=${r}`
+    }));
+    const movieServers = resNums.map((r, idx) => ({
+      name: `Server ${idx + 1} (${r}p ${isUrdu ? 'Urdu' : (isHindi ? 'Hindi' : 'HD')})`,
+      url: `/api/kdramasmaza/stream/${encodeURIComponent(slug)}?q=${r}`,
+      quality: `${r}p`,
+      audio: audioLangLabel,
+      isDirect: true
+    }));
+    const primaryMovieUrl = `/api/kdramasmaza/stream/${encodeURIComponent(slug)}?q=${lowestRes}`;
+
+    const movieObj = {
+      id: `kdm-m-${slug}`,
+      kdmSlug: slug,
+      source: 'kdramasmaza',
+      sourceUrl: item.sourceUrl || `https://kdramasmaza.net/${slug}/`,
+      title: item.title,
+      cleanTitle: item.title,
+      originalTitle: item.title,
+      year: String(item.year || '2026'),
+      rating: String(item.rating || '8.2'),
+      imdbRating: String(item.rating || '8.2'),
+      poster: item.poster || '',
+      backdrop: item.backdrop || item.poster || '',
+      cover: item.backdrop || item.poster || '',
+      genre: item.genre || 'Drama, Romance',
+      industry: item.industry || 'Korean',
+      category: item.category || 'Korean (Dubbed) Movies',
+      language: isUrdu ? 'Urdu' : (isHindi ? 'Hindi' : 'Original'),
+      dubLanguage: audioLangLabel,
+      isHindi,
+      isUrdu,
+      audioTracks: [audioLangLabel],
+      selectedAudio: audioLangLabel,
+      qualities: qualLabels,
+      qualityDetails: movieQualityDetails,
+      streamUrl: primaryMovieUrl,
+      directStreamUrl: primaryMovieUrl,
+      downloadUrl: `/api/kdramasmaza/download/${encodeURIComponent(slug)}?q=${lowestRes}`,
+      badgeLeft: highBadge,
+      badgeRight: isUrdu ? 'Urdu Dub' : (isHindi ? 'Hindi Dub' : 'Original'),
+      servers: movieServers,
+      description: item.description || '',
+      isCustom: true,
       type: 'movie'
     };
 

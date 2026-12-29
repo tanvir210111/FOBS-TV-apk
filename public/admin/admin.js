@@ -114,7 +114,7 @@ function showApp() {
     'appcontrol', 'ai-assistant', 'latest-mb', 'official-mb', 'mb-home-feed', 'sub-sync-logs', 'organize', 'curator',
     'ongoing', 'upcoming', 'bangla-subtitle', 'fobs-special',
     'hdhub4u-feed', 'hdhub4u-extractor',
-    'rtally-feed', 'surprise-clicks', 'ads-popup', 'server-maintenance'
+    'rtally-feed', 'kdramasmaza-feed', 'surprise-clicks', 'ads-popup', 'server-maintenance'
   ];
   if (initialHash && validTabs.includes(initialHash)) {
     switchAdminTab(initialHash);
@@ -283,6 +283,7 @@ function switchAdminTab(tabName) {
     'hdhub4u-feed': { title: 'Latest HDHub4u TV Feed', sub: 'Auto-synced Bollywood, Hollywood, South & Web Series from HDHub4u TV (1-Click Import)' },
     'hdhub4u-extractor': { title: 'HDHub4u TV Link Extractor', sub: 'Paste any hdplay4u.tv movie/series link or IMDb ID for instant 1-Click Import' },
     'rtally-feed': { title: 'Rtally Latest Feed', sub: 'Auto-renewing HubCloud / VCloud movies & series from rtally.site (1-Click Import)' },
+    'kdramasmaza-feed': { title: 'KDramas Maza Feed', sub: 'Hindi & Urdu dubbed Korean, Turkish & Chinese dramas from kdramasmaza.net (1-Click Import & Sync)' },
     'surprise-clicks': { title: 'Surprise Clicks Tracker', sub: 'Monitor viewer clicks on the Click For Surprise button across Mobile, TV & PC' },
     'ads-popup': { title: 'Ads Pop Up Manager', sub: 'Configure mandatory click-to-close ads popup (repeats every 20m & on app entry)' },
     'server-maintenance': { title: 'Server Off / Maintenance Notice', sub: 'Block app with non-dismissible server notice & track Notify Me clicks' },
@@ -331,6 +332,9 @@ function switchAdminTab(tabName) {
       break;
     case 'rtally-feed':
       loadRtallyFeed();
+      break;
+    case 'kdramasmaza-feed':
+      loadKdramasmazaFeed();
       break;
     case 'sub-sync-logs':
       loadSubSyncLogsTab();
@@ -9293,6 +9297,167 @@ window.loadRtallyFeed = loadRtallyFeed;
 window.searchRtallyFeed = searchRtallyFeed;
 window.applyRtallyFilters = applyRtallyFilters;
 window.quickImportRtallyItem = quickImportRtallyItem;
+
+// ============================================================
+// KDRAMASMAZA.NET FEED, SEARCH & 1-CLICK IMPORTER / SYNC
+// ============================================================
+async function loadKdramasmazaFeed(filter = null, force = false, btnEl = null) {
+  const activeFilter = filter || state.kdmFilter || 'latest';
+  state.kdmFilter = activeFilter;
+
+  document.querySelectorAll('.kdm-feed-tab').forEach(b => {
+    b.classList.remove('active');
+    if (btnEl && b === btnEl) b.classList.add('active');
+  });
+  if (!btnEl) {
+    const first = document.querySelector('.kdm-feed-tab');
+    if (first && activeFilter === 'latest') first.classList.add('active');
+  }
+
+  const grid = document.getElementById('kdm-feed-grid');
+  if (grid) {
+    grid.innerHTML = '<div class="empty-state"><i class="fa-solid fa-spinner fa-spin" style="font-size:26px; color:#f472b6; margin-bottom:10px; display:block;"></i>Loading latest dramas from kdramasmaza.net...</div>';
+  }
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/kdramasmaza/feed?filter=${encodeURIComponent(activeFilter)}&limit=25${force ? '&refresh=true' : ''}`);
+    const data = await res.json();
+    if (!data || !data.success) throw new Error(data?.error || 'Failed to load KDramasMaza feed');
+    state.kdmRawItems = data.items || [];
+    const badge = document.getElementById('badge-kdm-count');
+    if (badge) badge.textContent = String(state.kdmRawItems.length);
+    applyKdramasmazaFilters();
+  } catch (err) {
+    if (grid) grid.innerHTML = `<div class="empty-state" style="color:#f87171;">Failed to load KDramasMaza feed: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+async function searchKdramasmazaFeed() {
+  const q = (document.getElementById('kdm-search-input')?.value || '').trim();
+  if (!q) { loadKdramasmazaFeed(null, true); return; }
+  const grid = document.getElementById('kdm-feed-grid');
+  if (grid) {
+    grid.innerHTML = `<div class="empty-state"><i class="fa-solid fa-spinner fa-spin" style="font-size:26px; color:#f472b6; margin-bottom:10px; display:block;"></i>Searching KDramasMaza for "${escapeHtml(q)}"...</div>`;
+  }
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/kdramasmaza/search?q=${encodeURIComponent(q)}`);
+    const data = await res.json();
+    if (!data || !data.success) throw new Error(data?.error || 'Search failed');
+    state.kdmRawItems = data.items || [];
+    applyKdramasmazaFilters();
+  } catch (err) {
+    if (grid) grid.innerHTML = `<div class="empty-state" style="color:#f87171;">Search error: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+function applyKdramasmazaFilters() {
+  const stFilter = document.getElementById('kdm-filter-status')?.value || 'all';
+  const kw = (document.getElementById('kdm-filter-text')?.value || '').trim().toLowerCase();
+  let list = Array.isArray(state.kdmRawItems) ? [...state.kdmRawItems] : [];
+
+  if (stFilter === 'unimported') list = list.filter(i => !i.alreadyImported);
+  else if (stFilter === 'imported') list = list.filter(i => !!i.alreadyImported);
+  if (kw) {
+    list = list.filter(i => `${i.title} ${i.industry} ${i.audioSummary} ${i.category}`.toLowerCase().includes(kw));
+  }
+
+  state.kdmFilteredItems = list;
+  const shownEl = document.getElementById('kdm-count-shown');
+  const totalEl = document.getElementById('kdm-count-total');
+  if (shownEl) shownEl.textContent = String(list.length);
+  if (totalEl) totalEl.textContent = String((state.kdmRawItems || []).length);
+  renderKdramasmazaFeedGrid(list);
+}
+
+function renderKdramasmazaFeedGrid(items) {
+  const grid = document.getElementById('kdm-feed-grid');
+  if (!grid) return;
+  if (!items || items.length === 0) {
+    grid.innerHTML = `<div class="empty-state"><i class="fa-solid fa-film" style="font-size:28px; color:var(--text-dim); margin-bottom:10px; display:block;"></i>No matching KDramasMaza items found.<br><button type="button" class="btn-secondary" style="margin-top:12px;" onclick="loadKdramasmazaFeed('latest', true)"><i class="fa-solid fa-rotate"></i> Reload Latest Feed</button></div>`;
+    return;
+  }
+
+  grid.innerHTML = items.map((item, idx) => {
+    const isSeries = Boolean(item.isSeries);
+    const audioBadge = item.isHindi
+      ? `<span class="card-badge-top-left badge-audio-hindi"><i class="fa-solid fa-volume-high"></i> Hindi</span>`
+      : (item.isUrdu
+        ? `<span class="card-badge-top-left" style="background:rgba(168,85,247,0.88); color:#fff;"><i class="fa-solid fa-volume-high"></i> Urdu</span>`
+        : `<span class="card-badge-top-left badge-audio-original"><i class="fa-solid fa-headphones"></i> ${escapeHtml(item.audioSummary || 'Original')}</span>`);
+    const typeBadge = `<span class="card-badge-top-right"><i class="fa-solid ${isSeries ? 'fa-tv' : 'fa-film'}"></i> ${isSeries ? 'Series' : 'Movie'}</span>`;
+    const subInfo = [item.year || '2026', item.industry || 'Korean', 'GDFlix Auto'].filter(Boolean).join(' • ');
+
+    const btnHtml = item.alreadyImported
+      ? `<div class="importer-card-imported-bar" style="margin-top:8px;">
+          <span class="badge-already-imported"><i class="fa-solid fa-circle-check"></i> Imported</span>
+          <button type="button" class="btn-importer-update" onclick="event.stopPropagation(); quickImportKdramasmazaItem(${idx}, this)" title="Re-sync episodes &amp; GDFlix links">
+            <i class="fa-solid fa-arrows-rotate"></i> Update
+          </button>
+        </div>`
+      : `<div style="display:flex; gap:6px; margin-top:8px;">
+          <button type="button" class="btn-primary glow importer-card-btn" style="flex:1; margin-top:0; background:linear-gradient(135deg,#ec4899,#8b5cf6); border:none;" onclick="event.stopPropagation(); quickImportKdramasmazaItem(${idx}, this)">
+            <i class="fa-solid fa-bolt"></i> 1-Click Import
+          </button>
+        </div>`;
+
+    return `
+      <div class="importer-card" onclick="quickImportKdramasmazaItem(${idx}, this.querySelector('button'))" style="position:relative; cursor:pointer;">
+        <div class="importer-card-poster-wrap">
+          <img src="${escapeHtml(item.poster || 'assets/fobs_logo.png')}" loading="lazy" decoding="async" onerror="this.src='assets/fobs_logo.png'" alt="${escapeHtml(item.title)}">
+          ${audioBadge}
+          ${typeBadge}
+        </div>
+        <div class="importer-card-info">
+          <div class="importer-card-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</div>
+          <div class="importer-card-sub" style="font-size:11px; color:#94a3b8;">${escapeHtml(subInfo)}</div>
+          <div style="font-size:10.5px; color:#f472b6; margin-top:2px;">${escapeHtml(item.category || '')}</div>
+          ${btnHtml}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+async function quickImportKdramasmazaItem(idx, btnEl) {
+  const item = state.kdmFilteredItems?.[idx];
+  if (!item) return;
+  const origHtml = btnEl ? btnEl.innerHTML : '';
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Syncing...';
+  }
+  const controller = new AbortController();
+  const abortTimer = setTimeout(() => controller.abort(), 30000);
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/kdramasmaza/import`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ slug: item.slug, sourceUrl: item.sourceUrl }),
+      signal: controller.signal
+    });
+    clearTimeout(abortTimer);
+    const data = await res.json();
+    if (!data || !data.success) throw new Error(data?.error || 'Import failed');
+    item.alreadyImported = true;
+    const rawMatch = (state.kdmRawItems || []).find(r => r.slug === item.slug || r.id === item.id);
+    if (rawMatch) rawMatch.alreadyImported = true;
+    showToast(`✅ "${data.item?.title || item.title}" KDramasMaza থেকে সফলভাবে ইমপোর্ট/সিঙ্ক হয়েছে!`, 'success', 4000);
+    renderKdramasmazaFeedGrid(state.kdmFilteredItems);
+  } catch (err) {
+    clearTimeout(abortTimer);
+    const msg = err.name === 'AbortError' ? 'Request timed out (30s), please retry' : err.message;
+    showToast(`❌ Import failed: ${msg}`, 'error', 5000);
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.innerHTML = origHtml;
+    }
+  }
+}
+
+window.loadKdramasmazaFeed = loadKdramasmazaFeed;
+window.searchKdramasmazaFeed = searchKdramasmazaFeed;
+window.applyKdramasmazaFilters = applyKdramasmazaFilters;
+window.quickImportKdramasmazaItem = quickImportKdramasmazaItem;
 
 // ===========================================================================
 // ADS POP UP MANAGER (MANDATORY CLICK-TO-CLOSE + 20 MIN REPEAT)
