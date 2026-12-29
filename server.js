@@ -4338,6 +4338,25 @@ async function streamMediaDirect(req, res, inputTargetUrl, mbContext = null) {
 
 // Stream Proxy: Handles Google Drive, V-Cloud, and Direct links with Range (Byte-level Seeking)
 app.all('/api/stream', async (req, res) => {
+  const rawU = String(req.query.url || '');
+  if (rawU && /\/api\/(?:rtally|kdramasmaza)\/(?:download|stream)\//i.test(rawU)) {
+    try {
+      const parsedR = new URL(rawU.startsWith('http') ? rawU : `http://127.0.0.1${rawU.startsWith('/') ? '' : '/'}${rawU}`);
+      const slugM = parsedR.pathname.match(/\/api\/(rtally|kdramasmaza)\/(download|stream)\/([^/?#]+)/i);
+      if (slugM && slugM[3]) {
+        req.params = { ...(req.params || {}), slug: decodeURIComponent(slugM[3]) };
+        req.query.q = req.query.q || parsedR.searchParams.get('q') || '720';
+        req.query.se = parsedR.searchParams.get('se') || req.query.se || '1';
+        req.query.ep = parsedR.searchParams.get('ep') || req.query.ep || '1';
+        if (parsedR.searchParams.get('title') && !req.query.title) req.query.title = parsedR.searchParams.get('title');
+        const isDl = slugM[2].toLowerCase() === 'download';
+        if (slugM[1].toLowerCase() === 'kdramasmaza') {
+          return handleKdramasmazaStreamOrDownload(req, res, isDl);
+        }
+        return handleRtallyStreamOrDownload(req, res, isDl);
+      }
+    } catch (_) {}
+  }
   let mbContext = null;
   if (req.query.id || req.query.subjectId) {
     mbContext = {

@@ -1,9 +1,9 @@
-// FOBS TV Live OTA Patch v4.1.8 - Add kdm-s- series support alongside mb-s- & rtally-s-
+// FOBS TV Live OTA Patch v4.1.9 - Direct KDramasMaza download URL rewrite in downloadEpisode & queue
 // All previous OTA fixes (through v3.9.46) are compiled inside public/app-core-patch.js.
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '4.1.8';
-  if (window._fobsForceReloginVer === '4.1.8') return;
-  window._fobsForceReloginVer = '4.1.8';
+  window.FOBS_LIVE_PATCH_VERSION = '4.1.9';
+  if (window._fobsForceReloginVer === '4.1.9') return;
+  window._fobsForceReloginVer = '4.1.9';
 
   const SESSION_KEYS = ['fobs_user', 'user', 'fobs_token', 'token', 'fobs_auth_token', 'authToken', 'fobs_tv_user'];
 
@@ -737,5 +737,42 @@
         document.getElementById('fobsWarnClose411').onclick = () => { ackWarn(); box.remove(); };
       } catch (_) {}
     }, 3400);
+  }
+
+  // 6. OTA v4.1.9: Direct KDramasMaza download URL rewrite (avoid /api/stream loopback & duckdns/tv domain)
+  if (!window._fobsKdmDlFix419) {
+    window._fobsKdmDlFix419 = true;
+    const rewriteKdmDlUrl = (rawUrl, title, options = {}) => {
+      const s = String(rawUrl || '');
+      const m = s.match(/\/api\/kdramasmaza\/(?:stream|download)\/([^/?#]+)(?:\?([^#]*))?/i);
+      if (!m) return rawUrl;
+      const slug = m[1];
+      const sp = new URLSearchParams(m[2] || '');
+      const se = sp.get('se') || options.season || '1';
+      const ep = sp.get('ep') || options.episode || '1';
+      const q = sp.get('q') || options.resolution || parseInt(String(options.quality || '720'), 10) || '720';
+      const safeTitle = encodeURIComponent(String(title || 'video').replace(/[^a-zA-Z0-9_\-\u0980-\u09FF ]/g, '_'));
+      return `https://fobstv.mediascopeit.tech/api/kdramasmaza/download/${encodeURIComponent(slug)}?se=${se}&ep=${ep}&q=${q}&title=${safeTitle}`;
+    };
+    const patchKdmDl = () => {
+      if (typeof window.downloadEpisode === 'function' && !window.downloadEpisode._fobsKdm419) {
+        const origDl = window.downloadEpisode;
+        window.downloadEpisode = function (url, title, poster, quality, mediaId, options = {}) {
+          const nextUrl = rewriteKdmDlUrl(url, title, { ...options, quality });
+          return origDl.call(this, nextUrl, title, poster, quality, mediaId, options);
+        };
+        window.downloadEpisode._fobsKdm419 = true;
+      }
+      if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.enqueue === 'function' && !window.fobsDownloadQueue._fobsKdm419) {
+        const origEnq = window.fobsDownloadQueue.enqueue.bind(window.fobsDownloadQueue);
+        window.fobsDownloadQueue.enqueue = function (task) {
+          if (task && task.url) task.url = rewriteKdmDlUrl(task.url, task.title, task);
+          return origEnq(task);
+        };
+        window.fobsDownloadQueue._fobsKdm419 = true;
+      }
+    };
+    setTimeout(patchKdmDl, 400);
+    setTimeout(patchKdmDl, 1800);
   }
 })();
