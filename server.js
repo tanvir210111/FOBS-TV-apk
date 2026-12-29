@@ -8996,55 +8996,111 @@ async function handleKdramasmazaStreamOrDownload(req, res, isDownload = false) {
     const q = parseInt(req.query.q || '720', 10) || 720;
     const isHead = req.method === 'HEAD';
 
-    const info = await kdramasmazaService.getStreamMediaInfo(slug, { se, ep, q });
-    const reqHeaders = {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-      'Accept': '*/*'
-    };
-    if (req.headers.range) reqHeaders['Range'] = req.headers.range;
-    else if (isHead) reqHeaders['Range'] = 'bytes=0-0';
+    const rawRange = req.headers.range || '';
+    const isSuffixRange = /^bytes=-/i.test(rawRange);
+    let reqStart = 0;
+    let reqEnd = null;
+    let hasExplicitRange = false;
+    if (rawRange && !isSuffixRange) {
+      const rm = rawRange.match(/^bytes=(\d+)-(\d*)$/i);
+      if (rm) {
+        hasExplicitRange = true;
+        reqStart = parseInt(rm[1], 10) || 0;
+        if (rm[2]) reqEnd = parseInt(rm[2], 10);
+      }
+    }
 
-    const upRes = await axios({
-      method: 'GET',
-      url: info.url,
-      headers: reqHeaders,
-      responseType: 'stream',
-      httpsAgent: streamHttpsAgent,
-      maxRedirects: 5,
-      timeout: 20000,
-      validateStatus: s => s >= 200 && s < 400
-    });
+    const DL_PROBE_CHUNK = 8 * 1024 * 1024;
+    let probeRange = rawRange;
+    if (isDownload && !isHead && !isSuffixRange) {
+      const probeEnd = (reqEnd !== null && reqEnd < reqStart + DL_PROBE_CHUNK)
+        ? reqEnd
+        : (reqStart + DL_PROBE_CHUNK - 1);
+      probeRange = `bytes=${reqStart}-${probeEnd}`;
+    } else if (isHead && !probeRange) {
+      probeRange = 'bytes=0-0';
+    }
 
+    const { upRes, info, usedUrl } = await kdramasmazaService.openWorkingUpstreamStream(
+      slug,
+      { se, ep, q },
+      { range: probeRange }
+    );
+
+    const upStatus = upRes.statusCode || 200;
     const upHeaders = upRes.headers || {};
+    const crHdr = String(upHeaders['content-range'] || '');
+    const crM = crHdr.match(/bytes\s+(\d+)-(\d+)\/(\d+|\*)/i);
+    const upCl = parseInt(upHeaders['content-length'], 10);
+    const exactTotalLen = (crM && crM[3] !== '*')
+      ? parseInt(crM[3], 10)
+      : (!isNaN(upCl) && upStatus === 200 ? upCl : null);
+
+    const etagKey = `kdm|${slug}|s${se}|e${ep}|q${info.resolution || q}|${exactTotalLen || 0}`;
+    const stableEtag = `"fobs-kdm-${crypto.createHash('sha1').update(etagKey).digest('hex').slice(0, 18)}"`;
+    const rawCt = String(upHeaders['content-type'] || '').toLowerCase();
+
     const outHeaders = {
       'Accept-Ranges': 'bytes',
+      'ETag': stableEtag,
+      'Last-Modified': 'Wed, 01 Jan 2025 00:00:00 GMT',
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Headers': 'Range, Content-Type, Accept',
-      'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges',
+      'Access-Control-Allow-Headers': 'Range, Content-Type, Accept, If-Range',
+      'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges, ETag, Last-Modified, X-Resolved-Resolution',
+      'X-Resolved-Resolution': String(info.resolution || q),
+      'X-Accel-Buffering': 'no',
       'Cache-Control': isDownload ? 'no-cache, no-transform' : 'no-store'
     };
-    if (upHeaders['content-length']) outHeaders['Content-Length'] = upHeaders['content-length'];
-    if (upHeaders['content-range']) outHeaders['Content-Range'] = upHeaders['content-range'];
 
     if (isDownload) {
       const dlName = (info.filename || `${slug}_ep${ep}.mkv`).replace(/[^a-zA-Z0-9._-]/g, '_');
-      outHeaders['Content-Type'] = upHeaders['content-type'] || 'video/x-matroska';
+      outHeaders['Content-Type'] = rawCt && !rawCt.includes('text/html') ? upHeaders['content-type'] : 'video/mp4';
       outHeaders['Content-Disposition'] = `attachment; filename="${dlName}"`;
     } else {
-      outHeaders['Content-Type'] = 'video/mp4';
+      outHeaders['Content-Type'] = (rawCt.includes('video/mp4') || rawCt.includes('video/webm')) ? upHeaders['content-type'] : 'video/mp4';
     }
 
     if (isHead) {
-      try { upRes.data.destroy(); } catch (_) {}
+      try { upRes.destroy(); } catch (_) {}
+      if (exactTotalLen) outHeaders['Content-Length'] = String(exactTotalLen);
       res.writeHead(200, outHeaders);
       return res.end();
     }
 
-    res.writeHead(upRes.status, outHeaders);
-    upRes.data.pipe(res);
-    const killUp = () => { try { upRes.data.destroy(); } catch (_) {} };
+    // Fast parallel range download (same 4x chunk engine as Rtally)
+    if (isDownload && !isSuffixRange && upStatus === 206 && exactTotalLen && exactTotalLen > 0 && usedUrl) {
+      const finalEnd = (reqEnd !== null) ? Math.min(reqEnd, exactTotalLen - 1) : (exactTotalLen - 1);
+      if (reqStart > finalEnd) {
+        try { upRes.destroy(); } catch (_) {}
+        res.writeHead(416, { ...outHeaders, 'Content-Range': `bytes */${exactTotalLen}`, 'Content-Length': '0' });
+        return res.end();
+      }
+      const deliverLen = finalEnd - reqStart + 1;
+      if (hasExplicitRange) {
+        outHeaders['Content-Range'] = `bytes ${reqStart}-${finalEnd}/${exactTotalLen}`;
+        res.writeHead(206, { ...outHeaders, 'Content-Length': String(deliverLen) });
+      } else {
+        res.writeHead(200, { ...outHeaders, 'Content-Length': String(deliverLen) });
+      }
+      if (typeof res.flushHeaders === 'function') res.flushHeaders();
+      const baseHeaders = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36', 'Accept': '*/*' };
+      await pipeParallelRangeDownload(
+        req, res, { data: upRes, headers: upHeaders }, usedUrl, baseHeaders, null, reqStart, finalEnd, exactTotalLen
+      );
+      return;
+    }
+
+    if (upHeaders['content-length']) outHeaders['Content-Length'] = upHeaders['content-length'];
+    else if (!hasExplicitRange && exactTotalLen) outHeaders['Content-Length'] = String(exactTotalLen);
+    if (upHeaders['content-range']) outHeaders['Content-Range'] = upHeaders['content-range'];
+
+    res.writeHead(upStatus, outHeaders);
+    if (typeof res.flushHeaders === 'function') res.flushHeaders();
+    upRes.pipe(res);
+    const killUp = () => { try { upRes.destroy(); } catch (_) {} };
     req.on('aborted', killUp);
     res.on('close', () => { if (!res.writableEnded) killUp(); });
+    upRes.on('error', () => { try { if (!res.writableEnded) res.end(); } catch (_) {} });
   } catch (err) {
     console.error('[KDramasMaza Proxy Error]', err.message);
     if (!res.headersSent) res.status(502).json({ success: false, error: err.message });

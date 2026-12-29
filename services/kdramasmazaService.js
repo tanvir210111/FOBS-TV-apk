@@ -231,8 +231,8 @@ async function getPostBySlug(slugOrUrl, resolveEpisodes = true) {
   const summary = mapWpPostSummary(post);
   if (!resolveEpisodes) return summary;
 
-  // Fetch archive pages in parallel (up to 6 archives)
-  const archives = await Promise.all(summary.archiveUrls.slice(0, 6).map(u => fetchArchiveEpisodes(u)));
+  // Fetch archive pages in parallel (up to 12 archives)
+  const archives = await Promise.all(summary.archiveUrls.slice(0, 12).map(u => fetchArchiveEpisodes(u)));
   const epMap = new Map();
   const nonZipFallback = [];
 
@@ -290,10 +290,10 @@ async function getPostBySlug(slugOrUrl, resolveEpisodes = true) {
   return summary;
 }
 
-async function resolveGdflixUrl(gdUrl) {
+async function resolveGdflixUrl(gdUrl, forceRefresh = false) {
   const key = String(gdUrl || '').trim();
   const cached = _streamCache[key];
-  if (cached && cached.url && (Date.now() - cached.ts) < STREAM_CACHE_TTL_MS) {
+  if (!forceRefresh && cached && cached.url && (Date.now() - cached.ts) < STREAM_CACHE_TTL_MS) {
     return cached;
   }
 
@@ -364,7 +364,7 @@ async function resolveGdflixUrl(gdUrl) {
   throw new Error('No playable stream found in GDFlix link');
 }
 
-async function getStreamMediaInfo(slug, { se = 1, ep = 1, q = 720 } = {}) {
+async function getStreamMediaInfo(slug, { se = 1, ep = 1, q = 720, forceRefresh = false } = {}) {
   const post = await getPostBySlug(slug, true);
   let targetGdUrl = '';
   let chosenRes = parseInt(q, 10) || 720;
@@ -383,14 +383,71 @@ async function getStreamMediaInfo(slug, { se = 1, ep = 1, q = 720 } = {}) {
   }
 
   if (!targetGdUrl) throw new Error(`No GDFlix URL found for ${slug} E${ep}`);
-  const resolved = await resolveGdflixUrl(targetGdUrl);
+  const resolved = await resolveGdflixUrl(targetGdUrl, forceRefresh);
   return {
     url: resolved.url,
     filename: resolved.filename,
     resolution: chosenRes,
     host: resolved.host,
-    title: post.title
+    title: post.title,
+    gdflixUrl: targetGdUrl
   };
+}
+
+async function openWorkingUpstreamStream(slug, { se = 1, ep = 1, q = 720 } = {}, { range = '' } = {}) {
+  const https = require('https');
+  const http = require('http');
+  const streamAgent = new https.Agent({ keepAlive: true, family: 4, rejectUnauthorized: false, timeout: 60000 });
+
+  const openOnce = (targetUrl) => new Promise((resolve, reject) => {
+    const parsed = new URL(targetUrl);
+    const mod = parsed.protocol === 'http:' ? http : https;
+    const headers = { 'User-Agent': UA, 'Accept': '*/*' };
+    if (range) headers['Range'] = range;
+    const req = mod.request(targetUrl, {
+      method: 'GET',
+      headers,
+      agent: parsed.protocol === 'https:' ? streamAgent : undefined,
+      timeout: 18000
+    }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        res.destroy();
+        const nextUrl = new URL(res.headers.location, targetUrl).toString();
+        return openOnce(nextUrl).then(resolve, reject);
+      }
+      resolve(res);
+    });
+    req.on('timeout', () => { req.destroy(new Error('Upstream timeout')); });
+    req.on('error', reject);
+    req.end();
+  });
+
+  // Attempt 1: cached or fresh
+  let info = await getStreamMediaInfo(slug, { se, ep, q, forceRefresh: false });
+  let upRes = null;
+  try {
+    upRes = await openOnce(info.url);
+    if (upRes.statusCode >= 400) {
+      upRes.destroy();
+      upRes = null;
+    }
+  } catch (_) {
+    upRes = null;
+  }
+
+  // Attempt 2: Auto-renew! Bypass cache & re-resolve fresh R2/Pixeldrain/cflare token
+  if (!upRes) {
+    if (info.gdflixUrl) delete _streamCache[info.gdflixUrl];
+    info = await getStreamMediaInfo(slug, { se, ep, q, forceRefresh: true });
+    upRes = await openOnce(info.url);
+    if (upRes.statusCode >= 400) {
+      const code = upRes.statusCode;
+      upRes.destroy();
+      throw new Error(`Upstream returned HTTP ${code} after auto-renew`);
+    }
+  }
+
+  return { upRes, info, usedUrl: info.url };
 }
 
 module.exports = {
@@ -398,5 +455,6 @@ module.exports = {
   search,
   getPostBySlug,
   resolveGdflixUrl,
-  getStreamMediaInfo
+  getStreamMediaInfo,
+  openWorkingUpstreamStream
 };
