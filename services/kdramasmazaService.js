@@ -247,7 +247,7 @@ async function fetchArchiveEpisodes(archiveEntry) {
       while ((m = gdRe.exec(html)) !== null) {
         if (!seenUrls.has(m[1])) {
           seenUrls.add(m[1]);
-          epLinks.push({ episodeNumber: idx++, resolution: defaultRes, label: `Part ${idx - 1}`, url: m[1], isZip: false });
+          epLinks.push({ episodeNumber: 0, resolution: defaultRes, label: `Link ${idx++}`, url: m[1], isZip: /zip|batch/i.test(pageTitle) });
         }
       }
     }
