@@ -683,5 +683,6 @@ module.exports = {
   resolvePlayableStreams,
   getRtallyMediaInfo,
   openWorkingUpstreamStream,
-  isHubOrVCloudLink
+  isHubOrVCloudLink,
+  resolveSingleHostUrl
 };

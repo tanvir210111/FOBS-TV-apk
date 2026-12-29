@@ -1,6 +1,7 @@
 const axios = require('axios');
 const fs = require('fs');
 const path = require('path');
+const rtallyService = require('./rtallyService');
 
 const KDM_API_BASE = 'https://kdramasmaza.net/wp-json/wp/v2';
 const STREAM_CACHE_FILE = path.join(__dirname, '..', 'data', 'kdramasmaza_stream_cache.json');
@@ -46,6 +47,8 @@ function parseTitleMeta(rawTitle = '') {
   else if (/chinese/i.test(decoded)) industry = 'Chinese';
   else if (/japanese/i.test(decoded)) industry = 'Japanese';
   else if (/thai\b/i.test(decoded)) industry = 'Thai';
+  else if (/philippine|filipino/i.test(decoded)) industry = 'Philippines';
+  else if (/pakistani/i.test(decoded)) industry = 'Pakistan';
 
   const seMatch = decoded.match(/\b(?:Season|S)\s*0?(\d+)\b/i) || decoded.match(/\bPart\s*0?(\d+)\b/i);
   const seasonNumber = seMatch ? (parseInt(seMatch[1], 10) || 1) : 1;
@@ -54,7 +57,7 @@ function parseTitleMeta(rawTitle = '') {
   let clean = decoded
     .replace(/\s*[–—-]\s*(?:Complete|All\s*Episodes|Episode\s*\d+[^–—]*|Ep\s*\d+[^–—]*|KDramas\s*Maza).*$/i, '')
     .replace(/\s*[–—-]\s*KDramas\s*Maza.*$/i, '')
-    .replace(/\[(?:Korean|Turkish|Chinese|Japanese|Thai)\s*Drama\]/gi, '')
+    .replace(/\[(?:Korean|Turkish|Chinese|Japanese|Thai|Philippine|Filipino|Pakistani)\s*Drama\]/gi, '')
     .replace(/\bin\s+(?:Urdu\s*Hindi|Hindi\s*Urdu|Hindi|Urdu)\s*Dubbed\b/gi, '')
     .replace(/\bAll\s*Parts\b/gi, '')
     .replace(/\s+/g, ' ')
@@ -195,29 +198,57 @@ async function fetchArchiveEpisodes(archiveEntry) {
       captions.push({ lang: 'English', label: 'English Sub', url: sm[1] });
     }
 
-    // Extract labeled links: <span class="ep-no">Episode 01</span> ... href="https://gdflix.vip/file/..."
+    // Extract labeled links:
+    // Pattern A: <span class="ep-no">Episode 01</span> ... href="(gdflix|hubcloud|vcloud)..."
     const epLinks = [];
-    const blockRe = /<span[^>]*class=["'][^"']*ep-no[^"']*["'][^>]*>([^<]+)<\/span>[\s\S]{0,700}?href=["'](https?:\/\/(?:gdflix\.vip|new\d*\.gdflix\.io)\/file\/[^"']+)["']/gi;
+    const seenUrls = new Set();
+    const hostPat = '(?:gdflix\\.vip|new\\d*\\.gdflix\\.io|hubcloud\\.[a-z0-9.]+|vcloud\\.[a-z0-9.]+|hubdrive\\.[a-z0-9.]+)';
+    const blockRe = new RegExp(`<span[^>]*class=["'][^"']*ep-no[^"']*["'][^>]*>([^<]+)<\\/span>[\\s\\S]{0,700}?href=["'](https?:\\/\\/${hostPat}\\/[^"']+)["']`, 'gi');
     let m;
     while ((m = blockRe.exec(html)) !== null) {
       const label = decodeHtml(m[1]).trim();
-      const gdUrl = m[2].trim();
+      const targetUrl = m[2].trim();
+      if (seenUrls.has(targetUrl)) continue;
+      seenUrls.add(targetUrl);
       const epM = label.match(/(?:Episode|Ep)\s*0*(\d+)/i);
       const qM = label.match(/(\d{3,4})p/i);
       const resNum = qM ? parseInt(qM[1], 10) : defaultRes;
       if (epM) {
-        epLinks.push({ episodeNumber: parseInt(epM[1], 10), resolution: resNum, label, url: gdUrl, isZip: false });
+        epLinks.push({ episodeNumber: parseInt(epM[1], 10), resolution: resNum, label, url: targetUrl, isZip: false });
       } else {
         const isZip = /zip|batch|\d+\s*gb/i.test(label + ' ' + pageTitle);
-        epLinks.push({ episodeNumber: 0, resolution: resNum, label, url: gdUrl, isZip });
+        epLinks.push({ episodeNumber: 0, resolution: resNum, label, url: targetUrl, isZip });
+      }
+    }
+
+    // Pattern B: <a href="(gdflix|hubcloud|vcloud)...">...<button>Episode 01</button>...</a>
+    if (epLinks.length === 0) {
+      const anchorRe = new RegExp(`<a[^>]+href=["'](https?:\\/\\/${hostPat}\\/[^"']+)["'][^>]*>([\\s\\S]*?)<\\/a>`, 'gi');
+      while ((m = anchorRe.exec(html)) !== null) {
+        const targetUrl = m[1].trim();
+        if (seenUrls.has(targetUrl)) continue;
+        seenUrls.add(targetUrl);
+        const label = decodeHtml(m[2].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+        const epM = label.match(/(?:Episode|Ep)\s*0*(\d+)/i);
+        const qM = label.match(/(\d{3,4})p/i);
+        const resNum = qM ? parseInt(qM[1], 10) : defaultRes;
+        if (epM) {
+          epLinks.push({ episodeNumber: parseInt(epM[1], 10), resolution: resNum, label, url: targetUrl, isZip: false });
+        } else {
+          const isZip = /zip|batch|\d+\s*gb/i.test(label + ' ' + pageTitle);
+          epLinks.push({ episodeNumber: 0, resolution: resNum, label, url: targetUrl, isZip });
+        }
       }
     }
 
     if (epLinks.length === 0) {
-      const gdRe = /href=["'](https?:\/\/(?:gdflix\.vip|new\d*\.gdflix\.io)\/file\/[^"']+)["']/gi;
+      const gdRe = new RegExp(`href=["'](https?:\\/\\/${hostPat}\\/[^"']+)["']`, 'gi');
       let idx = 1;
       while ((m = gdRe.exec(html)) !== null) {
-        epLinks.push({ episodeNumber: idx++, resolution: defaultRes, label: `Part ${idx - 1}`, url: m[1], isZip: false });
+        if (!seenUrls.has(m[1])) {
+          seenUrls.add(m[1]);
+          epLinks.push({ episodeNumber: idx++, resolution: defaultRes, label: `Part ${idx - 1}`, url: m[1], isZip: false });
+        }
       }
     }
     return { archiveUrl, pageTitle, items: epLinks, captions };
@@ -422,6 +453,25 @@ async function resolveGdflixUrl(gdUrl, forceRefresh = false) {
   throw new Error('No playable stream found in GDFlix link');
 }
 
+async function resolveAnySourceUrl(targetUrl, forceRefresh = false) {
+  if (rtallyService.isHubOrVCloudLink(targetUrl)) {
+    const key = String(targetUrl || '').trim();
+    const cached = _streamCache[key];
+    if (!forceRefresh && cached && cached.url && (Date.now() - cached.ts) < STREAM_CACHE_TTL_MS) {
+      return cached;
+    }
+    const res = await rtallyService.resolveSingleHostUrl(key);
+    const list = (res?.candidates || res?.urls || []).map(c => (typeof c === 'string' ? c : c?.url)).filter(Boolean);
+    const best = list.find(u => !/\.zip\b/i.test(u)) || list[0];
+    if (!best) throw new Error('No playable stream found in HubCloud link');
+    const out = { url: best, filename: res.filename || 'video.mkv', host: 'hubcloud', ts: Date.now() };
+    _streamCache[key] = out;
+    saveStreamCache();
+    return out;
+  }
+  return resolveGdflixUrl(targetUrl, forceRefresh);
+}
+
 async function getStreamMediaInfo(slug, { se = 1, ep = 1, q = 720, forceRefresh = false } = {}) {
   const epKey = `ep|${slug}|${se}|${ep}|${q}`;
   let epCached = _resolvedEpCache.get(epKey);
@@ -456,8 +506,8 @@ async function getStreamMediaInfo(slug, { se = 1, ep = 1, q = 720, forceRefresh 
     targetGdUrl = epObj.sources[String(chosenRes)]?.[0] || '';
   }
 
-  if (!targetGdUrl) throw new Error(`No GDFlix URL found for ${slug} E${ep}`);
-  const resolved = await resolveGdflixUrl(targetGdUrl, forceRefresh);
+  if (!targetGdUrl) throw new Error(`No stream URL found for ${slug} E${ep}`);
+  const resolved = await resolveAnySourceUrl(targetGdUrl, forceRefresh);
   const infoObj = {
     url: resolved.url,
     filename: cleanPublicFilename(resolved.filename, post.title),
