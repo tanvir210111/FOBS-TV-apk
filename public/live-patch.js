@@ -1,9 +1,9 @@
-// FOBS TV Live OTA Patch v4.1.5 - Refresh My Requests list immediately after badge submit
+// FOBS TV Live OTA Patch v4.1.6 - Force dynamic audio tracks whenever Select language sheet opens
 // All previous OTA fixes (through v3.9.46) are compiled inside public/app-core-patch.js.
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '4.1.5';
-  if (window._fobsForceReloginVer === '4.1.5') return;
-  window._fobsForceReloginVer = '4.1.5';
+  window.FOBS_LIVE_PATCH_VERSION = '4.1.6';
+  if (window._fobsForceReloginVer === '4.1.6') return;
+  window._fobsForceReloginVer = '4.1.6';
 
   const SESSION_KEYS = ['fobs_user', 'user', 'fobs_token', 'token', 'fobs_auth_token', 'authToken', 'fobs_tv_user'];
 
@@ -172,6 +172,20 @@
         return origRenderAudio404.apply(this, arguments);
       };
       window.renderAudioTrackOptions._fobsDynAudio404 = true;
+    }
+
+    if (typeof window.openLanguageSheet === 'function' && !window.openLanguageSheet._fobsDynSheet416) {
+      const origOpenLang416 = window.openLanguageSheet;
+      window.openLanguageSheet = function () {
+        try {
+          const media = window.appState?.currentMedia;
+          if (media && typeof window.renderAudioTrackOptions === 'function') {
+            window.renderAudioTrackOptions(media);
+          }
+        } catch (_) {}
+        return origOpenLang416.apply(this, arguments);
+      };
+      window.openLanguageSheet._fobsDynSheet416 = true;
     }
 
     // Hydrate paired series before switchAudioTrack runs so audio switching works on lite series
