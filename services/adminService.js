@@ -7810,8 +7810,8 @@ class AdminService {
     const highBadge = highestRes >= 2160 ? '4K UHD' : (highestRes >= 1080 ? '1080p FHD' : `${highestRes}p HD`);
     const qualLabels = resNums.map(r => (r >= 2160 ? '2160p' : `${r}p`));
 
-    const proxyImg = (u) => (u && /kdramasmaza\.net/i.test(u) && !u.startsWith('/api/proxy/image'))
-      ? `/api/proxy/image?url=${encodeURIComponent(u)}`
+    const proxyImg = (u) => (u && /kdramasmaza\.net/i.test(u) && !u.startsWith('/api/kdramasmaza/image'))
+      ? `/api/kdramasmaza/image?url=${encodeURIComponent(u)}`
       : (u || '');
     const safePoster = proxyImg(item.poster || '');
     const safeBackdrop = proxyImg(item.backdrop || item.poster || '');
@@ -8002,8 +8002,8 @@ class AdminService {
       const isSer = x.type === 'series' || (Array.isArray(x.seasons) && x.seasons.length > 0) || /^mb-s-|^rtally-s-|^kdm-s-|^turkish-s-/i.test(String(x.id || ''));
       if (nt) titleLangMap.set(`${isSer ? 's' : 'm'}|${nt}|${getLangKey(x)}`, x);
     }
-    const proxyImg = (u) => (u && /kdramasmaza\.net/i.test(u) && !u.startsWith('/api/proxy/image'))
-      ? `/api/proxy/image?url=${encodeURIComponent(u)}`
+    const proxyImg = (u) => (u && /kdramasmaza\.net/i.test(u) && !u.startsWith('/api/kdramasmaza/image'))
+      ? `/api/kdramasmaza/image?url=${encodeURIComponent(u)}`
       : (u || '');
     return (items || []).map(it => {
       const sl = String(it.slug || '').toLowerCase();
@@ -8070,8 +8070,8 @@ class AdminService {
     const highBadge = highestRes >= 1080 ? '1080p FHD' : `${highestRes}p HD`;
     const qualLabels = resNums.map(r => (r >= 2160 ? '2160p' : `${r}p`));
 
-    const proxyImg = (u) => (u && /kdramasmaza\.net/i.test(u) && !u.startsWith('/api/proxy/image'))
-      ? `/api/proxy/image?url=${encodeURIComponent(u)}`
+    const proxyImg = (u) => (u && /kdramasmaza\.net/i.test(u) && !u.startsWith('/api/kdramasmaza/image'))
+      ? `/api/kdramasmaza/image?url=${encodeURIComponent(u)}`
       : (u || '');
     const safePoster = proxyImg(item.poster || '');
     const safeBackdrop = proxyImg(item.backdrop || item.poster || '');

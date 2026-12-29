@@ -624,7 +624,7 @@ app.use((req, res, next) => {
 
   // 3. Block third-party sites that strip Referer (<meta name="referrer" content="no-referrer">) on JSON/API endpoints
   // (Allow media stream endpoints if Referer was omitted by Android WebView/ExoPlayer native <video> stack)
-  const isMediaStreamRoute = (p.startsWith('/api/moviebox/stream') && req.query.json !== '1') || p.startsWith('/api/hdhub4u/stream') || p.startsWith('/api/hdhub4u/proxy') || p.startsWith('/api/hdhub4u/download') || p.startsWith('/api/hdhub4u/subtitle.vtt') || p.startsWith('/api/rtally/stream') || p.startsWith('/api/rtally/download') || p.startsWith('/api/kdramasmaza/stream') || p.startsWith('/api/kdramasmaza/download') || p.startsWith('/api/request-badge/download') || p.startsWith('/api/stream') || p.startsWith('/api/live-proxy') || p.startsWith('/api/speedo');
+  const isMediaStreamRoute = (p.startsWith('/api/moviebox/stream') && req.query.json !== '1') || p.startsWith('/api/hdhub4u/stream') || p.startsWith('/api/hdhub4u/proxy') || p.startsWith('/api/hdhub4u/download') || p.startsWith('/api/hdhub4u/subtitle.vtt') || p.startsWith('/api/rtally/stream') || p.startsWith('/api/rtally/download') || p.startsWith('/api/kdramasmaza/stream') || p.startsWith('/api/kdramasmaza/download') || p.startsWith('/api/kdramasmaza/image') || p.startsWith('/api/request-badge/download') || p.startsWith('/api/stream') || p.startsWith('/api/live-proxy') || p.startsWith('/api/speedo');
   if (secFetchSite === 'cross-site' && !origin && !referer && !isMediaStreamRoute) {
     return res.status(403).json({ success: false, error: 'Forbidden: cross-site hotlinking blocked' });
   }
@@ -9111,6 +9111,25 @@ async function handleKdramasmazaStreamOrDownload(req, res, isDownload = false) {
 
 app.get('/api/kdramasmaza/stream/:slug', (req, res) => handleKdramasmazaStreamOrDownload(req, res, false));
 app.get('/api/kdramasmaza/download/:slug', (req, res) => handleKdramasmazaStreamOrDownload(req, res, true));
+app.get('/api/kdramasmaza/image', async (req, res) => {
+  try {
+    const rawUrl = String(req.query.url || '').trim();
+    if (!rawUrl || !/^https:\/\/kdramasmaza\.net\//i.test(rawUrl)) {
+      return res.status(400).send('Invalid image URL');
+    }
+    const resp = await axios.get(rawUrl, {
+      responseType: 'arraybuffer',
+      timeout: 12000,
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' }
+    });
+    res.setHeader('Content-Type', resp.headers['content-type'] || 'image/jpeg');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.send(Buffer.from(resp.data));
+  } catch (_) {
+    res.status(502).send('Image proxy failed');
+  }
+});
 
 app.get('/api/admin/kdramasmaza/feed', adminService.authenticate, async (req, res) => {
   try {
