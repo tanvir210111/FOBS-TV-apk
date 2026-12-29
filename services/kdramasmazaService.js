@@ -9,6 +9,8 @@ const STREAM_CACHE_TTL_MS = 45 * 60 * 1000;
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 
 let _feedCache = { items: [], timestamp: 0, filter: '' };
+const _postCache = new Map();
+const _resolvedEpCache = new Map();
 let _streamCache = {};
 try {
   if (fs.existsSync(STREAM_CACHE_FILE)) {
@@ -259,11 +261,17 @@ async function search(query = '') {
   return { success: true, items: posts.map(mapWpPostSummary).filter(x => x.archiveUrls.length > 0) };
 }
 
-async function getPostBySlug(slugOrUrl, resolveEpisodes = true) {
+async function getPostBySlug(slugOrUrl, resolveEpisodes = true, forceRefresh = false) {
   let slug = String(slugOrUrl || '').trim();
   const urlM = slug.match(/kdramasmaza\.net\/([^/?#]+)/i);
   if (urlM) slug = urlM[1];
   slug = slug.replace(/^\/+|\/+$/g, '');
+
+  const cacheKey = `${slug}|${resolveEpisodes ? '1' : '0'}`;
+  const cachedPost = _postCache.get(cacheKey);
+  if (!forceRefresh && cachedPost && (Date.now() - cachedPost.ts) < 30 * 60 * 1000) {
+    return cachedPost.data;
+  }
 
   const res = await axios.get(`${KDM_API_BASE}/posts?slug=${encodeURIComponent(slug)}&_embed=1`, {
     headers: { 'User-Agent': UA },
@@ -336,6 +344,7 @@ async function getPostBySlug(slugOrUrl, resolveEpisodes = true) {
   summary.episodesCount = episodes.length;
   summary.resolutions = resSorted.length > 0 ? resSorted : [720];
   summary.qualities = summary.resolutions.map(r => (r >= 2160 ? '2160p' : `${r}p`));
+  _postCache.set(cacheKey, { data: summary, ts: Date.now() });
   return summary;
 }
 
@@ -414,7 +423,13 @@ async function resolveGdflixUrl(gdUrl, forceRefresh = false) {
 }
 
 async function getStreamMediaInfo(slug, { se = 1, ep = 1, q = 720, forceRefresh = false } = {}) {
-  const post = await getPostBySlug(slug, true);
+  const epKey = `${slug}|${se}|${ep}|${q}`;
+  const epCached = _resolvedEpCache.get(epKey);
+  if (!forceRefresh && epCached && (Date.now() - epCached.ts) < STREAM_CACHE_TTL_MS) {
+    return epCached.data;
+  }
+
+  const post = await getPostBySlug(slug, true, forceRefresh);
   let targetGdUrl = '';
   let chosenRes = parseInt(q, 10) || 720;
 
@@ -433,7 +448,7 @@ async function getStreamMediaInfo(slug, { se = 1, ep = 1, q = 720, forceRefresh 
 
   if (!targetGdUrl) throw new Error(`No GDFlix URL found for ${slug} E${ep}`);
   const resolved = await resolveGdflixUrl(targetGdUrl, forceRefresh);
-  return {
+  const infoObj = {
     url: resolved.url,
     filename: cleanPublicFilename(resolved.filename, post.title),
     resolution: chosenRes,
@@ -441,6 +456,8 @@ async function getStreamMediaInfo(slug, { se = 1, ep = 1, q = 720, forceRefresh 
     title: post.title,
     gdflixUrl: targetGdUrl
   };
+  _resolvedEpCache.set(epKey, { data: infoObj, ts: Date.now() });
+  return infoObj;
 }
 
 async function openWorkingUpstreamStream(slug, { se = 1, ep = 1, q = 720 } = {}, { range = '' } = {}) {

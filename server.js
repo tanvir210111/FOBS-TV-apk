@@ -9049,7 +9049,7 @@ async function handleKdramasmazaStreamOrDownload(req, res, isDownload = false) {
       'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges, ETag, Last-Modified, X-Resolved-Resolution',
       'X-Resolved-Resolution': String(info.resolution || q),
       'X-Accel-Buffering': 'no',
-      'Cache-Control': isDownload ? 'no-cache, no-transform' : 'no-store'
+      'Cache-Control': isDownload ? 'no-cache, no-transform' : 'public, max-age=3600'
     };
 
     if (isDownload) {
@@ -9059,7 +9059,9 @@ async function handleKdramasmazaStreamOrDownload(req, res, isDownload = false) {
       outHeaders['Content-Type'] = rawCt && !rawCt.includes('text/html') ? upHeaders['content-type'] : 'video/mp4';
       outHeaders['Content-Disposition'] = `attachment; filename="${dlName}"`;
     } else {
-      outHeaders['Content-Type'] = (rawCt.includes('video/mp4') || rawCt.includes('video/webm')) ? upHeaders['content-type'] : 'video/mp4';
+      outHeaders['Content-Type'] = (rawCt.includes('matroska') || /\.mkv$/i.test(info.filename || ''))
+        ? 'video/x-matroska'
+        : ((rawCt.includes('video/mp4') || rawCt.includes('video/webm')) ? upHeaders['content-type'] : 'video/mp4');
     }
 
     if (isHead) {
