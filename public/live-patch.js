@@ -1,9 +1,9 @@
-// FOBS TV Live OTA Patch v4.1.6 - Force dynamic audio tracks whenever Select language sheet opens
+// FOBS TV Live OTA Patch v4.1.7 - Fix findPairedMedia cross-title IMDb collision (e.g. tt3243098 on Gift)
 // All previous OTA fixes (through v3.9.46) are compiled inside public/app-core-patch.js.
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '4.1.6';
-  if (window._fobsForceReloginVer === '4.1.6') return;
-  window._fobsForceReloginVer = '4.1.6';
+  window.FOBS_LIVE_PATCH_VERSION = '4.1.7';
+  if (window._fobsForceReloginVer === '4.1.7') return;
+  window._fobsForceReloginVer = '4.1.7';
 
   const SESSION_KEYS = ['fobs_user', 'user', 'fobs_token', 'token', 'fobs_auth_token', 'authToken', 'fobs_tv_user'];
 
@@ -146,6 +146,46 @@
         return origGetVar410.apply(this, arguments);
       };
       window.getMediaAudioVariant._fobsEngSupport410 = true;
+    }
+
+    if (typeof window.findPairedMedia === 'function' && !window.findPairedMedia._fobsTitleOnly417) {
+      const cleanPairingTitle417 = (rawTitle) => String(rawTitle || '')
+        .replace(/\[[^\]]*(?:hindi|bangla|bengali|urdu|orig|original|korean|english|tamil|telugu|japanese|chinese|dub|dubbed|dual|cam|hdtc|hdcam|hdrip|web-dl|webdl|bluray|brrip|4k|uhd|fhd|hd|sd|\d{3,4}p|v\d+|\bhi\b|\ben\b|\bbn\b)[^\]]*\]/gi, ' ')
+        .replace(/\([^)]*(?:hindi|bangla|bengali|urdu|orig|original|korean|english|tamil|telugu|japanese|chinese|dub|dubbed|dual|cam|hdtc|hdcam|hdrip|web-dl|webdl|bluray|brrip|4k|uhd|fhd|hd|sd|\d{3,4}p|\bv\d+\b|\b(19|20)\d{2}\b)[^)]*\)/gi, ' ')
+        .replace(/\b(season\s*\d+|s\d+(?:\s*-\s*s?\d+)?|v\d+)\b/gi, ' ')
+        .replace(/[:\-–—.,'"`!?()\[\]]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim().toLowerCase()
+        .replace(/^the\s+/i, '');
+      window.findPairedMedia = function (media, targetLang) {
+        if (!media || !media.title) return null;
+        const tl = String(targetLang || '').toLowerCase();
+        const targetVariant = /bangla|bengali/i.test(tl) ? 'bangla' : (/urdu/i.test(tl) ? 'urdu' : (/hindi/i.test(tl) ? 'hindi' : (/english/i.test(tl) ? 'english' : 'original')));
+        const cleanCurTitle = cleanPairingTitle417(media.title);
+        if (!cleanCurTitle) return null;
+        const st = window.appState || {};
+        const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || /^mb-s-|^rtally-s-/i.test(String(media.id || ''));
+        const catalogList = isSeries ? (st.content?.series || []) : (st.content?.movies || []);
+        const matches = catalogList.filter(item => {
+          if (!item || item.id === media.id) return false;
+          if (typeof window.getMediaAudioVariant === 'function' && window.getMediaAudioVariant(item) !== targetVariant) return false;
+          return cleanPairingTitle417(item.title) === cleanCurTitle;
+        });
+        if (matches.length === 0) return null;
+        matches.sort((a, b) => {
+          const score = (x) => {
+            const id = String(x.id || ''), u = String(x.streamUrl || '');
+            if (id.startsWith('mb-') || u.includes('/api/moviebox/stream')) return 3;
+            if (id.startsWith('rtally-') || u.includes('/api/rtally/stream')) return 2;
+            if (id.startsWith('hdhub-') || u.includes('/api/hdhub4u/stream')) return 1;
+            return 0;
+          };
+          const sd = score(b) - score(a);
+          return sd !== 0 ? sd : (Number(b.views) || 0) - (Number(a.views) || 0);
+        });
+        return matches[0];
+      };
+      window.findPairedMedia._fobsTitleOnly417 = true;
     }
 
     if (typeof window.renderAudioTrackOptions === 'function' && !window.renderAudioTrackOptions._fobsDynAudio404) {

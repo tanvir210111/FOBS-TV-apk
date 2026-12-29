@@ -17293,9 +17293,8 @@ function cleanMediaTitleForPairing(rawTitle) {
 function findPairedMedia(media, targetLang) {
   if (!media || !media.title) return null;
   const tl = String(targetLang || '').toLowerCase();
-  const targetVariant = /bangla|bengali/i.test(tl) ? 'bangla' : (/urdu/i.test(tl) ? 'urdu' : (/hindi/i.test(tl) ? 'hindi' : 'original'));
+  const targetVariant = /bangla|bengali/i.test(tl) ? 'bangla' : (/urdu/i.test(tl) ? 'urdu' : (/hindi/i.test(tl) ? 'hindi' : (/english/i.test(tl) ? 'english' : 'original')));
   const cleanCurTitle = cleanMediaTitleForPairing(media.title);
-  const curImdb = /^tt\d{6,}$/i.test(String(media.imdbId || '').trim()) ? String(media.imdbId).trim().toLowerCase() : '';
 
   const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-')) || (media.id && media.id.startsWith('rtally-s-'));
   const catalogList = isSeries ? (appState.content?.series || []) : (appState.content?.movies || []);
@@ -17304,9 +17303,7 @@ function findPairedMedia(media, targetLang) {
     if (!item || item.id === media.id) return false;
     if (getMediaAudioVariant(item) !== targetVariant) return false;
     const itemClean = cleanMediaTitleForPairing(item.title);
-    const itemImdb = /^tt\d{6,}$/i.test(String(item.imdbId || '').trim()) ? String(item.imdbId).trim().toLowerCase() : '';
     if (cleanCurTitle && itemClean === cleanCurTitle) return true;
-    if (curImdb && itemImdb && curImdb === itemImdb) return true;
     return false;
   });
 
