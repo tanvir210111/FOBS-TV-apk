@@ -9484,7 +9484,7 @@
   const episodeHydrateCache = new Map();
   async function hydrateLiteSeriesIfNeeded(media) {
     if (!media || typeof media !== 'object') return media;
-    const isSeries = media.type === 'series' || String(media.id || '').startsWith('mb-s-') || String(media.id || '').startsWith('rtally-s-') || String(media.id || '').startsWith('hdhub-s-') || Array.isArray(media.seasons);
+    const isSeries = media.type === 'series' || String(media.id || '').startsWith('mb-s-') || String(media.id || '').startsWith('rtally-s-') || String(media.id || '').startsWith('kdm-s-') || String(media.id || '').startsWith('hdhub-s-') || Array.isArray(media.seasons);
     if (!isSeries) return media;
     const hasEps = (Array.isArray(media.episodes) && media.episodes.length > 0) ||
       (Array.isArray(media.seasons) && media.seasons.some(s => Array.isArray(s?.episodes) && s.episodes.length > 0));
@@ -9923,7 +9923,7 @@
           const country = m.country || m.countryName || m.industry || '';
           const year = m.year || '2026';
           const lang = m.dubLanguage || m.language || m.selectedAudio || '';
-          const isSer = m.type === 'series' || Array.isArray(m.seasons) || String(m.id || '').startsWith('mb-s-') || String(m.id || '').startsWith('rtally-s-');
+          const isSer = m.type === 'series' || Array.isArray(m.seasons) || String(m.id || '').startsWith('mb-s-') || String(m.id || '').startsWith('rtally-s-') || String(m.id || '').startsWith('kdm-s-');
           const epMeta = isSer
             ? `${m.seasonsCount || (Array.isArray(m.seasons) ? m.seasons.length : 1)} Season${(m.seasonsCount || 1) > 1 ? 's' : ''}${m.episodesCount || m.totalEpisodes ? ` • ${m.episodesCount || m.totalEpisodes} Episodes` : ''}`
             : (m.duration || '');
@@ -10014,7 +10014,7 @@
         renderBody(media);
         const needsRich = !media._seasonInfoFetched || (!media._richInfoLoaded && (!media.description || String(media.description).endsWith('…') || !(Array.isArray(media.cast) && media.cast.length > 0)));
         if (needsRich && media.id) {
-          const mType = (media.type === 'series' || Array.isArray(media.seasons) || String(media.id).startsWith('mb-s-') || String(media.id).startsWith('rtally-s-')) ? 'series' : 'movie';
+          const mType = (media.type === 'series' || Array.isArray(media.seasons) || String(media.id).startsWith('mb-s-') || String(media.id).startsWith('rtally-s-') || String(media.id).startsWith('kdm-s-')) ? 'series' : 'movie';
           fetch(`${getApiBaseSafe()}/api/media-info/${mType}/${encodeURIComponent(media.id)}`)
             .then(r => (r && r.ok ? r.json() : null))
             .then(info => {

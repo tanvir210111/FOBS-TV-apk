@@ -5450,17 +5450,20 @@ app.get('/api/download', async (req, res) => {
   let explicitEp = (req.query.ep !== undefined && req.query.ep !== null && req.query.ep !== '') ? parseInt(req.query.ep, 10) : (parseInt(req.query.episode, 10) || 0);
   let explicitLang = req.query.lang || '';
 
-  // 0. Direct Rtally Unwrap: if any APK wrapped /api/rtally/(download|stream)/<slug> inside /api/download?url=..., delegate directly!
-  if (targetUrl && /\/api\/rtally\/(?:download|stream)\//i.test(String(targetUrl))) {
+  // 0. Direct Rtally / KDramasMaza Unwrap: if any APK wrapped /(rtally|kdramasmaza)/(download|stream)/<slug> inside /api/download?url=..., delegate directly!
+  if (targetUrl && /\/api\/(?:rtally|kdramasmaza)\/(?:download|stream)\//i.test(String(targetUrl))) {
     try {
       const parsedR = new URL(String(targetUrl).startsWith('http') ? String(targetUrl) : `http://127.0.0.1${String(targetUrl).startsWith('/') ? '' : '/'}${String(targetUrl)}`);
-      const slugM = parsedR.pathname.match(/\/api\/rtally\/(?:download|stream)\/([^/?#]+)/i);
-      if (slugM && slugM[1]) {
-        req.params = { ...(req.params || {}), slug: decodeURIComponent(slugM[1]) };
+      const slugM = parsedR.pathname.match(/\/api\/(rtally|kdramasmaza)\/(?:download|stream)\/([^/?#]+)/i);
+      if (slugM && slugM[2]) {
+        req.params = { ...(req.params || {}), slug: decodeURIComponent(slugM[2]) };
         req.query.q = req.query.q || parsedR.searchParams.get('q') || String(reqQ || 720);
         req.query.se = parsedR.searchParams.get('se') || req.query.se || '1';
         req.query.ep = parsedR.searchParams.get('ep') || req.query.ep || '1';
         if (parsedR.searchParams.get('title') && !req.query.title) req.query.title = parsedR.searchParams.get('title');
+        if (slugM[1].toLowerCase() === 'kdramasmaza') {
+          return handleKdramasmazaStreamOrDownload(req, res, true);
+        }
         return handleRtallyStreamOrDownload(req, res, true);
       }
     } catch (_) {}
@@ -8839,6 +8842,18 @@ async function handleRtallyStreamOrDownload(req, res, isDownload = false) {
 
     const upStatus = upRes.statusCode || 200;
     const upHeaders = upRes.headers || {};
+
+    if (upStatus === 416) {
+      try { upRes.destroy(); } catch (_) {}
+      res.writeHead(416, {
+        'Accept-Ranges': 'bytes',
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges',
+        'Content-Range': upHeaders['content-range'] || 'bytes */0',
+        'Content-Length': '0'
+      });
+      return res.end();
+    }
     const crHdr = String(upHeaders['content-range'] || '');
     const crM = crHdr.match(/bytes\s+(\d+)-(\d+)\/(\d+|\*)/i);
     const upCl = parseInt(upHeaders['content-length'], 10);
@@ -9029,6 +9044,18 @@ async function handleKdramasmazaStreamOrDownload(req, res, isDownload = false) {
 
     const upStatus = upRes.statusCode || 200;
     const upHeaders = upRes.headers || {};
+
+    if (upStatus === 416) {
+      try { upRes.destroy(); } catch (_) {}
+      res.writeHead(416, {
+        'Accept-Ranges': 'bytes',
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges',
+        'Content-Range': upHeaders['content-range'] || 'bytes */0',
+        'Content-Length': '0'
+      });
+      return res.end();
+    }
     const crHdr = String(upHeaders['content-range'] || '');
     const crM = crHdr.match(/bytes\s+(\d+)-(\d+)\/(\d+|\*)/i);
     const upCl = parseInt(upHeaders['content-length'], 10);

@@ -522,6 +522,9 @@ async function openWorkingUpstreamStream(slug, { se = 1, ep = 1, q = 720 } = {},
   let upRes = null;
   try {
     upRes = await openOnce(info.url);
+    if (upRes.statusCode === 416) {
+      return { upRes, info, usedUrl: info.url };
+    }
     if (upRes.statusCode >= 400) {
       upRes.destroy();
       upRes = null;
@@ -536,6 +539,9 @@ async function openWorkingUpstreamStream(slug, { se = 1, ep = 1, q = 720 } = {},
     _resolvedEpCache.delete(`ep|${slug}|${se}|${ep}|${q}`);
     info = await getStreamMediaInfo(slug, { se, ep, q, forceRefresh: true });
     upRes = await openOnce(info.url);
+    if (upRes.statusCode === 416) {
+      return { upRes, info, usedUrl: info.url };
+    }
     if (upRes.statusCode >= 400) {
       const code = upRes.statusCode;
       upRes.destroy();

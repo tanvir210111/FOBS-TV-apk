@@ -1,9 +1,9 @@
-// FOBS TV Live OTA Patch v4.1.7 - Fix findPairedMedia cross-title IMDb collision (e.g. tt3243098 on Gift)
+// FOBS TV Live OTA Patch v4.1.8 - Add kdm-s- series support alongside mb-s- & rtally-s-
 // All previous OTA fixes (through v3.9.46) are compiled inside public/app-core-patch.js.
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '4.1.7';
-  if (window._fobsForceReloginVer === '4.1.7') return;
-  window._fobsForceReloginVer = '4.1.7';
+  window.FOBS_LIVE_PATCH_VERSION = '4.1.8';
+  if (window._fobsForceReloginVer === '4.1.8') return;
+  window._fobsForceReloginVer = '4.1.8';
 
   const SESSION_KEYS = ['fobs_user', 'user', 'fobs_token', 'token', 'fobs_auth_token', 'authToken', 'fobs_tv_user'];
 
@@ -164,7 +164,7 @@
         const cleanCurTitle = cleanPairingTitle417(media.title);
         if (!cleanCurTitle) return null;
         const st = window.appState || {};
-        const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || /^mb-s-|^rtally-s-/i.test(String(media.id || ''));
+        const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || /^mb-s-|^rtally-s-|^kdm-s-/i.test(String(media.id || ''));
         const catalogList = isSeries ? (st.content?.series || []) : (st.content?.movies || []);
         const matches = catalogList.filter(item => {
           if (!item || item.id === media.id) return false;
