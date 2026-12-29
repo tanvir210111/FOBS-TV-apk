@@ -7810,6 +7810,12 @@ class AdminService {
     const highBadge = highestRes >= 2160 ? '4K UHD' : (highestRes >= 1080 ? '1080p FHD' : `${highestRes}p HD`);
     const qualLabels = resNums.map(r => (r >= 2160 ? '2160p' : `${r}p`));
 
+    const proxyImg = (u) => (u && /kdramasmaza\.net/i.test(u) && !u.startsWith('/api/proxy/image'))
+      ? `/api/proxy/image?url=${encodeURIComponent(u)}`
+      : (u || '');
+    const safePoster = proxyImg(item.poster || '');
+    const safeBackdrop = proxyImg(item.backdrop || item.poster || '');
+
     if (item.isSeries) {
       const srcEps = Array.isArray(item.episodes) && item.episodes.length > 0 ? item.episodes : [{ episodeNumber: 1 }];
       const seNum = parseInt(item.seasonNumber, 10) || 1;
@@ -7839,8 +7845,8 @@ class AdminService {
           season: seNum,
           seasonNumber: seNum,
           title: `Episode ${epNum}`,
-          still: item.backdrop || item.poster || '',
-          thumbnail: item.backdrop || item.poster || '',
+          still: safeBackdrop,
+          thumbnail: safeBackdrop,
           streamUrl: primaryUrl,
           downloadUrl: `/api/rtally/download/${encodeURIComponent(slug)}?se=${seNum}&ep=${epNum}&q=${epLow}`,
           qualities: epResList.map(r => (r >= 2160 ? '2160p' : `${r}p`)),
@@ -7869,9 +7875,9 @@ class AdminService {
         year: String(item.year || '2026'),
         rating: String(item.rating || '8.5'),
         imdbRating: String(item.rating || '8.5'),
-        poster: item.poster || '',
-        backdrop: item.backdrop || item.poster || '',
-        cover: item.backdrop || item.poster || '',
+        poster: safePoster,
+        backdrop: safeBackdrop,
+        cover: safeBackdrop,
         genre: item.genre || 'Drama, Action',
         industry,
         category,
@@ -7927,9 +7933,9 @@ class AdminService {
       year: String(item.year || '2026'),
       rating: String(item.rating || '8.4'),
       imdbRating: String(item.rating || '8.4'),
-      poster: item.poster || '',
-      backdrop: item.backdrop || item.poster || '',
-      cover: item.backdrop || item.poster || '',
+      poster: safePoster,
+      backdrop: safeBackdrop,
+      cover: safeBackdrop,
       genre: item.genre || 'Action, Drama',
       duration: item.duration || '2h 10m',
       industry,
@@ -7973,16 +7979,17 @@ class AdminService {
     const normTitle = (t = '') => String(t || '')
       .replace(/\[[^\]]*\]/g, ' ')
       .replace(/\([^\)]*\)/g, ' ')
-      .replace(/\b(?:season|part|s)\s*0?\d+\b/gi, ' ')
+      .replace(/\b(?:season|part|vol|s)\s*0?\d+\b/gi, ' ')
+      .replace(/&/g, ' and ')
       .replace(/[^a-z0-9\s]/gi, ' ')
       .replace(/\s+/g, ' ')
       .trim()
       .toLowerCase()
-      .replace(/^the\s+/i, '');
+      .replace(/^(?:the|a|an)\s+/i, '');
     const getLangKey = (x) => {
       const t = String(x.title || '').toLowerCase();
-      if (x.isUrdu || /\[urdu\]/i.test(t)) return 'urdu';
-      if (x.isHindi || /\[hindi\]/i.test(t)) return 'hindi';
+      if (x.isUrdu || /\[urdu\]|\(urdu\)/i.test(t)) return 'urdu';
+      if (x.isHindi || /\[hindi\]|\(hindi\)/i.test(t)) return 'hindi';
       if (x.isBangla || /\[bangla|bengali\]/i.test(t)) return 'bangla';
       return 'orig';
     };
@@ -7999,7 +8006,10 @@ class AdminService {
       const bySlug = slugSet.has(sl) || idSet.has(`kdm-s-${sl}`) || idSet.has(`kdm-m-${sl}`);
       const nt = normTitle(it.title);
       const lk = it.isUrdu ? 'urdu' : (it.isHindi ? 'hindi' : (it.isBangla ? 'bangla' : 'orig'));
-      const matchedExisting = nt ? titleLangMap.get(`${nt}|${lk}`) : null;
+      const isDualUrduHindi = /urdu\s*hindi|hindi\s*urdu/i.test(String(it.rawTitle || ''));
+      const matchedExisting = nt
+        ? (titleLangMap.get(`${nt}|${lk}`) || (isDualUrduHindi ? (titleLangMap.get(`${nt}|urdu`) || titleLangMap.get(`${nt}|hindi`)) : null))
+        : null;
       const alreadyImported = bySlug || !!matchedExisting;
       return {
         ...it,
@@ -8053,6 +8063,12 @@ class AdminService {
     const highBadge = highestRes >= 1080 ? '1080p FHD' : `${highestRes}p HD`;
     const qualLabels = resNums.map(r => (r >= 2160 ? '2160p' : `${r}p`));
 
+    const proxyImg = (u) => (u && /kdramasmaza\.net/i.test(u) && !u.startsWith('/api/proxy/image'))
+      ? `/api/proxy/image?url=${encodeURIComponent(u)}`
+      : (u || '');
+    const safePoster = proxyImg(item.poster || '');
+    const safeBackdrop = proxyImg(item.backdrop || item.poster || '');
+
     if (item.isSeries) {
       const srcEps = Array.isArray(item.episodes) && item.episodes.length > 0 ? item.episodes : [{ episodeNumber: 1 }];
       const seNum = parseInt(item.seasonNumber, 10) || 1;
@@ -8082,8 +8098,8 @@ class AdminService {
           season: seNum,
           seasonNumber: seNum,
           title: `Episode ${epNum}`,
-          still: item.backdrop || item.poster || '',
-          thumbnail: item.backdrop || item.poster || '',
+          still: safeBackdrop,
+          thumbnail: safeBackdrop,
           streamUrl: primaryUrl,
           downloadUrl: `/api/kdramasmaza/download/${encodeURIComponent(slug)}?se=${seNum}&ep=${epNum}&q=${epLow}`,
           qualities: epResList.map(r => `${r}p`),
@@ -8112,9 +8128,9 @@ class AdminService {
         year: String(item.year || '2026'),
         rating: String(item.rating || '8.2'),
         imdbRating: String(item.rating || '8.2'),
-        poster: item.poster || '',
-        backdrop: item.backdrop || item.poster || '',
-        cover: item.backdrop || item.poster || '',
+        poster: safePoster,
+        backdrop: safeBackdrop,
+        cover: safeBackdrop,
         genre: item.genre || 'Drama, Romance',
         industry: item.industry || 'Korean',
         category: item.category || 'Korean (Dubbed) Series',
@@ -8169,9 +8185,9 @@ class AdminService {
       year: String(item.year || '2026'),
       rating: String(item.rating || '8.2'),
       imdbRating: String(item.rating || '8.2'),
-      poster: item.poster || '',
-      backdrop: item.backdrop || item.poster || '',
-      cover: item.backdrop || item.poster || '',
+      poster: safePoster,
+      backdrop: safeBackdrop,
+      cover: safeBackdrop,
       genre: item.genre || 'Drama, Romance',
       industry: item.industry || 'Korean',
       category: item.category || 'Korean (Dubbed) Movies',
