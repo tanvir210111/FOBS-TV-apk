@@ -57,7 +57,7 @@ function parseTitleMeta(rawTitle = '') {
   let clean = decoded
     .replace(/\s*[–—-]\s*(?:Complete|All\s*Episodes|Episode\s*\d+[^–—]*|Ep\s*\d+[^–—]*|KDramas\s*Maza).*$/i, '')
     .replace(/\s*[–—-]\s*KDramas\s*Maza.*$/i, '')
-    .replace(/\[(?:Korean|Turkish|Chinese|Japanese|Thai|Philippine|Filipino|Pakistani)\s*Drama\]/gi, '')
+    .replace(/\[(?:Korean|Turkish|Chinese|Japanese|Thai|Philippines?|Filipino|Pakistani)\s*Drama\]/gi, '')
     .replace(/\bin\s+(?:Urdu\s*Hindi|Hindi\s*Urdu|Hindi|Urdu)\s*Dubbed\b/gi, '')
     .replace(/\bAll\s*Parts\b/gi, '')
     .replace(/\s+/g, ' ')
@@ -210,13 +210,14 @@ async function fetchArchiveEpisodes(archiveEntry) {
       const targetUrl = m[2].trim();
       if (seenUrls.has(targetUrl)) continue;
       seenUrls.add(targetUrl);
-      const epM = label.match(/(?:Episode|Ep)\s*0*(\d+)/i);
+      const isRangeBatch = /(?:Episode|Ep|E)\s*0*\d+\s*[-–~]+\s*0*\d+/i.test(label) || /\b(zip|batch)\b/i.test(label + ' ' + pageTitle);
+      const epM = !isRangeBatch ? label.match(/(?:Episode|Ep)\s*0*(\d+)/i) : null;
       const qM = label.match(/(\d{3,4})p/i);
       const resNum = qM ? parseInt(qM[1], 10) : defaultRes;
       if (epM) {
         epLinks.push({ episodeNumber: parseInt(epM[1], 10), resolution: resNum, label, url: targetUrl, isZip: false });
       } else {
-        const isZip = /zip|batch|\d+\s*gb/i.test(label + ' ' + pageTitle);
+        const isZip = isRangeBatch || /\d+\s*gb/i.test(label + ' ' + pageTitle);
         epLinks.push({ episodeNumber: 0, resolution: resNum, label, url: targetUrl, isZip });
       }
     }
@@ -229,13 +230,14 @@ async function fetchArchiveEpisodes(archiveEntry) {
         if (seenUrls.has(targetUrl)) continue;
         seenUrls.add(targetUrl);
         const label = decodeHtml(m[2].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
-        const epM = label.match(/(?:Episode|Ep)\s*0*(\d+)/i);
+        const isRangeBatch = /(?:Episode|Ep|E)\s*0*\d+\s*[-–~]+\s*0*\d+/i.test(label) || /\b(zip|batch)\b/i.test(label + ' ' + pageTitle);
+        const epM = !isRangeBatch ? label.match(/(?:Episode|Ep)\s*0*(\d+)/i) : null;
         const qM = label.match(/(\d{3,4})p/i);
         const resNum = qM ? parseInt(qM[1], 10) : defaultRes;
         if (epM) {
           epLinks.push({ episodeNumber: parseInt(epM[1], 10), resolution: resNum, label, url: targetUrl, isZip: false });
         } else {
-          const isZip = /zip|batch|\d+\s*gb/i.test(label + ' ' + pageTitle);
+          const isZip = isRangeBatch || /\d+\s*gb/i.test(label + ' ' + pageTitle);
           epLinks.push({ episodeNumber: 0, resolution: resNum, label, url: targetUrl, isZip });
         }
       }
@@ -490,31 +492,47 @@ async function getStreamMediaInfo(slug, { se = 1, ep = 1, q = 720, forceRefresh 
   }
 
   const post = await getPostBySlug(slug, true, forceRefresh);
-  let targetGdUrl = '';
+  let targetUrls = [];
   let chosenRes = parseInt(q, 10) || 720;
 
   if (!post.isSeries && post.movieSources) {
     const keys = Object.keys(post.movieSources).map(Number).sort((a, b) => a - b);
     chosenRes = keys.includes(chosenRes) ? chosenRes : (keys[0] || 720);
-    targetGdUrl = post.movieSources[String(chosenRes)]?.[0] || '';
+    targetUrls = post.movieSources[String(chosenRes)] || [];
   } else {
     const epNum = parseInt(ep, 10) || 1;
     const epObj = (post.episodes || []).find(e => e.episodeNumber === epNum) || (post.episodes || [])[0];
     if (!epObj) throw new Error(`Episode ${epNum} not found for ${slug}`);
     const keys = Object.keys(epObj.sources || {}).map(Number).sort((a, b) => a - b);
     chosenRes = keys.includes(chosenRes) ? chosenRes : (keys[0] || 720);
-    targetGdUrl = epObj.sources[String(chosenRes)]?.[0] || '';
+    targetUrls = epObj.sources[String(chosenRes)] || [];
   }
 
-  if (!targetGdUrl) throw new Error(`No stream URL found for ${slug} E${ep}`);
-  const resolved = await resolveAnySourceUrl(targetGdUrl, forceRefresh);
+  if (targetUrls.length === 0) throw new Error(`No stream URL found for ${slug} E${ep}`);
+  let resolved = null;
+  let usedSourceUrl = targetUrls[0];
+  for (const candUrl of targetUrls) {
+    try {
+      const r = await resolveAnySourceUrl(candUrl, forceRefresh);
+      if (r && r.url && !/\.zip\b/i.test(r.filename || '') && !/\.zip\b/i.test(r.url)) {
+        resolved = r;
+        usedSourceUrl = candUrl;
+        break;
+      }
+      if (!resolved) {
+        resolved = r;
+        usedSourceUrl = candUrl;
+      }
+    } catch (_) {}
+  }
+  if (!resolved || !resolved.url) throw new Error(`Failed to resolve stream for ${slug} E${ep}`);
   const infoObj = {
     url: resolved.url,
     filename: cleanPublicFilename(resolved.filename, post.title),
     resolution: chosenRes,
     host: resolved.host,
     title: post.title,
-    gdflixUrl: targetGdUrl
+    gdflixUrl: usedSourceUrl
   };
   const nowTs = Date.now();
   _resolvedEpCache.set(epKey, { data: infoObj, ts: nowTs });
