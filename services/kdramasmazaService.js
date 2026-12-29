@@ -300,8 +300,17 @@ async function getPostBySlug(slugOrUrl, resolveEpisodes = true, forceRefresh = f
   if (urlM) slug = urlM[1];
   slug = slug.replace(/^\/+|\/+$/g, '');
 
-  const cacheKey = `${slug}|${resolveEpisodes ? '1' : '0'}`;
-  const cachedPost = _postCache.get(cacheKey);
+  const cacheKey = `post|${slug}|${resolveEpisodes ? '1' : '0'}`;
+  let cachedPost = _postCache.get(cacheKey);
+  if (!forceRefresh && !cachedPost) {
+    try {
+      const disk = JSON.parse(fs.readFileSync(STREAM_CACHE_FILE, 'utf8')) || {};
+      if (disk[cacheKey] && (Date.now() - disk[cacheKey].ts) < 30 * 60 * 1000) {
+        cachedPost = disk[cacheKey];
+        _postCache.set(cacheKey, cachedPost);
+      }
+    } catch (_) {}
+  }
   if (!forceRefresh && cachedPost && (Date.now() - cachedPost.ts) < 30 * 60 * 1000) {
     return cachedPost.data;
   }
@@ -377,7 +386,10 @@ async function getPostBySlug(slugOrUrl, resolveEpisodes = true, forceRefresh = f
   summary.episodesCount = episodes.length;
   summary.resolutions = resSorted.length > 0 ? resSorted : [720];
   summary.qualities = summary.resolutions.map(r => (r >= 2160 ? '2160p' : `${r}p`));
-  _postCache.set(cacheKey, { data: summary, ts: Date.now() });
+  const postEntry = { data: summary, ts: Date.now() };
+  _postCache.set(cacheKey, postEntry);
+  _streamCache[cacheKey] = postEntry;
+  saveStreamCache();
   return summary;
 }
 
@@ -459,19 +471,22 @@ async function resolveAnySourceUrl(targetUrl, forceRefresh = false) {
   if (rtallyService.isHubOrVCloudLink(targetUrl)) {
     const key = String(targetUrl || '').trim();
     const cached = _streamCache[key];
-    if (!forceRefresh && cached && cached.url && (Date.now() - cached.ts) < STREAM_CACHE_TTL_MS) {
+    if (!forceRefresh && cached && cached.url && Array.isArray(cached.urls) && (Date.now() - cached.ts) < STREAM_CACHE_TTL_MS) {
       return cached;
     }
     const res = await rtallyService.resolveSingleHostUrl(key);
     const list = (res?.candidates || res?.urls || []).map(c => (typeof c === 'string' ? c : c?.url)).filter(Boolean);
-    const best = list.find(u => !/\.zip\b/i.test(u)) || list[0];
+    const nonZip = list.filter(u => !/\.zip\b/i.test(u));
+    const ordered = nonZip.length > 0 ? nonZip : list;
+    const best = ordered[0];
     if (!best) throw new Error('No playable stream found in HubCloud link');
-    const out = { url: best, filename: res.filename || 'video.mkv', host: 'hubcloud', ts: Date.now() };
+    const out = { url: best, urls: ordered, filename: res.filename || 'video.mkv', host: 'hubcloud', ts: Date.now() };
     _streamCache[key] = out;
     saveStreamCache();
     return out;
   }
-  return resolveGdflixUrl(targetUrl, forceRefresh);
+  const gd = await resolveGdflixUrl(targetUrl, forceRefresh);
+  return { ...gd, urls: [gd.url] };
 }
 
 async function getStreamMediaInfo(slug, { se = 1, ep = 1, q = 720, forceRefresh = false } = {}) {
@@ -528,6 +543,7 @@ async function getStreamMediaInfo(slug, { se = 1, ep = 1, q = 720, forceRefresh 
   if (!resolved || !resolved.url) throw new Error(`Failed to resolve stream for ${slug} E${ep}`);
   const infoObj = {
     url: resolved.url,
+    urls: Array.isArray(resolved.urls) && resolved.urls.length > 0 ? resolved.urls : [resolved.url],
     filename: cleanPublicFilename(resolved.filename, post.title),
     resolution: chosenRes,
     host: resolved.host,
@@ -557,7 +573,7 @@ async function openWorkingUpstreamStream(slug, { se = 1, ep = 1, q = 720 } = {},
         settled = true;
         req.destroy(new Error('Upstream connect timeout'));
       }
-    }, 15000);
+    }, 6000);
     const req = mod.request(targetUrl, {
       method: 'GET',
       headers,
@@ -585,39 +601,27 @@ async function openWorkingUpstreamStream(slug, { se = 1, ep = 1, q = 720 } = {},
     req.end();
   });
 
-  // Attempt 1: cached or fresh
-  let info = await getStreamMediaInfo(slug, { se, ep, q, forceRefresh: false });
-  let upRes = null;
-  try {
-    upRes = await openOnce(info.url);
-    if (upRes.statusCode === 416) {
-      return { upRes, info, usedUrl: info.url };
+  // Try all candidate URLs (pass 0: cached/fresh, pass 1: force-refresh on failure)
+  let info = null;
+  for (let pass = 0; pass < 2; pass++) {
+    if (pass === 1) {
+      if (info?.gdflixUrl) delete _streamCache[info.gdflixUrl];
+      _resolvedEpCache.delete(`ep|${slug}|${se}|${ep}|${q}`);
     }
-    if (upRes.statusCode >= 400) {
-      upRes.destroy();
-      upRes = null;
-    }
-  } catch (_) {
-    upRes = null;
-  }
-
-  // Attempt 2: Auto-renew! Bypass cache & re-resolve fresh R2/Pixeldrain/cflare token
-  if (!upRes) {
-    if (info.gdflixUrl) delete _streamCache[info.gdflixUrl];
-    _resolvedEpCache.delete(`ep|${slug}|${se}|${ep}|${q}`);
-    info = await getStreamMediaInfo(slug, { se, ep, q, forceRefresh: true });
-    upRes = await openOnce(info.url);
-    if (upRes.statusCode === 416) {
-      return { upRes, info, usedUrl: info.url };
-    }
-    if (upRes.statusCode >= 400) {
-      const code = upRes.statusCode;
-      upRes.destroy();
-      throw new Error(`Upstream returned HTTP ${code} after auto-renew`);
+    info = await getStreamMediaInfo(slug, { se, ep, q, forceRefresh: pass === 1 });
+    const candList = Array.isArray(info.urls) && info.urls.length > 0 ? info.urls : [info.url];
+    for (const candUrl of candList) {
+      try {
+        const upRes = await openOnce(candUrl);
+        if (upRes.statusCode === 416 || (upRes.statusCode >= 200 && upRes.statusCode < 400)) {
+          info.url = candUrl;
+          return { upRes, info, usedUrl: candUrl };
+        }
+        upRes.destroy();
+      } catch (_) {}
     }
   }
-
-  return { upRes, info, usedUrl: info.url };
+  throw new Error('All resolved upstream mirrors returned 404/error; please retry');
 }
 
 module.exports = {
