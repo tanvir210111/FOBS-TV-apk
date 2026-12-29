@@ -9320,7 +9320,13 @@ async function loadKdramasmazaFeed(filter = null, force = false, btnEl = null) {
   }
 
   try {
-    const res = await authFetch(`${API_BASE}/api/admin/kdramasmaza/feed?filter=${encodeURIComponent(activeFilter)}&limit=25${force ? '&refresh=true' : ''}`);
+    let res;
+    try {
+      res = await authFetch(`${API_BASE}/api/admin/kdramasmaza/feed?filter=${encodeURIComponent(activeFilter)}&limit=25${force ? '&refresh=true' : ''}`);
+    } catch (_) {
+      await new Promise(r => setTimeout(r, 700));
+      res = await authFetch(`${API_BASE}/api/admin/kdramasmaza/feed?filter=${encodeURIComponent(activeFilter)}&limit=25${force ? '&refresh=true' : ''}`);
+    }
     const data = await res.json();
     if (!data || !data.success) throw new Error(data?.error || 'Failed to load KDramasMaza feed');
     state.kdmRawItems = data.items || [];
@@ -9328,7 +9334,7 @@ async function loadKdramasmazaFeed(filter = null, force = false, btnEl = null) {
     if (badge) badge.textContent = String(state.kdmRawItems.length);
     applyKdramasmazaFilters();
   } catch (err) {
-    if (grid) grid.innerHTML = `<div class="empty-state" style="color:#f87171;">Failed to load KDramasMaza feed: ${escapeHtml(err.message)}</div>`;
+    if (grid) grid.innerHTML = `<div class="empty-state" style="color:#f87171;">Failed to load KDramasMaza feed: ${escapeHtml(err.message)}<br><button type="button" class="btn-secondary" style="margin-top:10px;" onclick="loadKdramasmazaFeed('${activeFilter}', true)"><i class="fa-solid fa-rotate"></i> Retry</button></div>`;
   }
 }
 
