@@ -7999,20 +7999,27 @@ class AdminService {
       if (x.kdmSlug) slugSet.add(String(x.kdmSlug).toLowerCase());
       if (x.id) idSet.add(String(x.id).toLowerCase());
       const nt = normTitle(x.title);
-      if (nt) titleLangMap.set(`${nt}|${getLangKey(x)}`, x);
+      const isSer = x.type === 'series' || (Array.isArray(x.seasons) && x.seasons.length > 0) || /^mb-s-|^rtally-s-|^kdm-s-|^turkish-s-/i.test(String(x.id || ''));
+      if (nt) titleLangMap.set(`${isSer ? 's' : 'm'}|${nt}|${getLangKey(x)}`, x);
     }
+    const proxyImg = (u) => (u && /kdramasmaza\.net/i.test(u) && !u.startsWith('/api/proxy/image'))
+      ? `/api/proxy/image?url=${encodeURIComponent(u)}`
+      : (u || '');
     return (items || []).map(it => {
       const sl = String(it.slug || '').toLowerCase();
       const bySlug = slugSet.has(sl) || idSet.has(`kdm-s-${sl}`) || idSet.has(`kdm-m-${sl}`);
       const nt = normTitle(it.title);
       const lk = it.isUrdu ? 'urdu' : (it.isHindi ? 'hindi' : (it.isBangla ? 'bangla' : 'orig'));
+      const tk = it.isSeries ? 's' : 'm';
       const isDualUrduHindi = /urdu\s*hindi|hindi\s*urdu/i.test(String(it.rawTitle || ''));
       const matchedExisting = nt
-        ? (titleLangMap.get(`${nt}|${lk}`) || (isDualUrduHindi ? (titleLangMap.get(`${nt}|urdu`) || titleLangMap.get(`${nt}|hindi`)) : null))
+        ? (titleLangMap.get(`${tk}|${nt}|${lk}`) || (isDualUrduHindi ? (titleLangMap.get(`${tk}|${nt}|urdu`) || titleLangMap.get(`${tk}|${nt}|hindi`)) : null))
         : null;
       const alreadyImported = bySlug || !!matchedExisting;
       return {
         ...it,
+        poster: proxyImg(it.poster || ''),
+        backdrop: proxyImg(it.backdrop || it.poster || ''),
         alreadyImported,
         alreadyAddedIn: bySlug ? 'KDramasMaza' : (matchedExisting ? (matchedExisting.source || 'Catalog') : '')
       };
