@@ -8598,7 +8598,7 @@ function renderHdhubFeedGrid(items) {
     return `
       <div class="importer-card" onclick="openHdhubAutoImportModal(${idx})" style="position:relative; cursor:pointer;">
         <div class="importer-card-poster-wrap">
-          <img src="${escapeHtml(item.poster || 'assets/fobs_logo.png')}" loading="lazy" decoding="async" onerror="this.src='assets/fobs_logo.png'" alt="${escapeHtml(item.title)}">
+          <img src="${escapeHtml(item.poster || 'assets/fobs_logo.png')}" referrerpolicy="no-referrer" loading="lazy" decoding="async" onerror="this.src='assets/fobs_logo.png'" alt="${escapeHtml(item.title)}">
           ${audioBadge}
           ${typeBadge}
           ${resBadge}
@@ -9241,7 +9241,7 @@ function renderRtallyFeedGrid(items) {
     return `
       <div class="importer-card" onclick="quickImportRtallyItem(${idx}, this.querySelector('button'))" style="position:relative; cursor:pointer;">
         <div class="importer-card-poster-wrap">
-          <img src="${escapeHtml(item.poster || 'assets/fobs_logo.png')}" loading="lazy" decoding="async" onerror="this.src='assets/fobs_logo.png'" alt="${escapeHtml(item.title)}">
+          <img src="${escapeHtml(item.poster || 'assets/fobs_logo.png')}" referrerpolicy="no-referrer" loading="lazy" decoding="async" onerror="this.src='assets/fobs_logo.png'" alt="${escapeHtml(item.title)}">
           ${audioBadge}
           ${typeBadge}
           ${resBadge}
@@ -9409,7 +9409,7 @@ function renderKdramasmazaFeedGrid(items) {
     return `
       <div class="importer-card" onclick="quickImportKdramasmazaItem(${idx}, this.querySelector('button'))" style="position:relative; cursor:pointer;">
         <div class="importer-card-poster-wrap">
-          <img src="${escapeHtml(item.poster || 'assets/fobs_logo.png')}" loading="lazy" decoding="async" onerror="this.src='assets/fobs_logo.png'" alt="${escapeHtml(item.title)}">
+          <img src="${escapeHtml(item.poster || 'assets/fobs_logo.png')}" referrerpolicy="no-referrer" loading="lazy" decoding="async" onerror="this.src='assets/fobs_logo.png'" alt="${escapeHtml(item.title)}">
           ${audioBadge}
           ${typeBadge}
         </div>

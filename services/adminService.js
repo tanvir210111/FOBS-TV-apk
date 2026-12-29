@@ -7973,11 +7973,12 @@ class AdminService {
     const normTitle = (t = '') => String(t || '')
       .replace(/\[[^\]]*\]/g, ' ')
       .replace(/\([^\)]*\)/g, ' ')
-      .replace(/\b(?:season|s)\s*0?\d+\b/gi, ' ')
+      .replace(/\b(?:season|part|s)\s*0?\d+\b/gi, ' ')
       .replace(/[^a-z0-9\s]/gi, ' ')
       .replace(/\s+/g, ' ')
       .trim()
-      .toLowerCase();
+      .toLowerCase()
+      .replace(/^the\s+/i, '');
     const getLangKey = (x) => {
       const t = String(x.title || '').toLowerCase();
       if (x.isUrdu || /\[urdu\]/i.test(t)) return 'urdu';
