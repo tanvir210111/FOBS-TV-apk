@@ -423,8 +423,18 @@ async function resolveGdflixUrl(gdUrl, forceRefresh = false) {
 }
 
 async function getStreamMediaInfo(slug, { se = 1, ep = 1, q = 720, forceRefresh = false } = {}) {
-  const epKey = `${slug}|${se}|${ep}|${q}`;
-  const epCached = _resolvedEpCache.get(epKey);
+  const epKey = `ep|${slug}|${se}|${ep}|${q}`;
+  let epCached = _resolvedEpCache.get(epKey);
+  if (!forceRefresh && !epCached) {
+    // Check shared disk cache (across all 8 PM2 workers)
+    try {
+      const disk = JSON.parse(fs.readFileSync(STREAM_CACHE_FILE, 'utf8')) || {};
+      if (disk[epKey] && (Date.now() - disk[epKey].ts) < STREAM_CACHE_TTL_MS) {
+        epCached = { data: disk[epKey].data, ts: disk[epKey].ts };
+        _resolvedEpCache.set(epKey, epCached);
+      }
+    } catch (_) {}
+  }
   if (!forceRefresh && epCached && (Date.now() - epCached.ts) < STREAM_CACHE_TTL_MS) {
     return epCached.data;
   }
@@ -456,35 +466,54 @@ async function getStreamMediaInfo(slug, { se = 1, ep = 1, q = 720, forceRefresh 
     title: post.title,
     gdflixUrl: targetGdUrl
   };
-  _resolvedEpCache.set(epKey, { data: infoObj, ts: Date.now() });
+  const nowTs = Date.now();
+  _resolvedEpCache.set(epKey, { data: infoObj, ts: nowTs });
+  _streamCache[epKey] = { data: infoObj, ts: nowTs };
+  saveStreamCache();
   return infoObj;
 }
 
 async function openWorkingUpstreamStream(slug, { se = 1, ep = 1, q = 720 } = {}, { range = '' } = {}) {
   const https = require('https');
   const http = require('http');
-  const streamAgent = new https.Agent({ keepAlive: true, family: 4, rejectUnauthorized: false, timeout: 60000 });
+  const streamAgent = new https.Agent({ keepAlive: true, keepAliveMsecs: 15000, family: 4, rejectUnauthorized: false, timeout: 0 });
 
   const openOnce = (targetUrl) => new Promise((resolve, reject) => {
     const parsed = new URL(targetUrl);
     const mod = parsed.protocol === 'http:' ? http : https;
     const headers = { 'User-Agent': UA, 'Accept': '*/*' };
     if (range) headers['Range'] = range;
+    let settled = false;
+    const connectTimer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        req.destroy(new Error('Upstream connect timeout'));
+      }
+    }, 15000);
     const req = mod.request(targetUrl, {
       method: 'GET',
       headers,
-      agent: parsed.protocol === 'https:' ? streamAgent : undefined,
-      timeout: 18000
+      agent: parsed.protocol === 'https:' ? streamAgent : undefined
     }, (res) => {
+      clearTimeout(connectTimer);
+      req.setTimeout(0);
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.destroy();
         const nextUrl = new URL(res.headers.location, targetUrl).toString();
         return openOnce(nextUrl).then(resolve, reject);
       }
-      resolve(res);
+      if (!settled) {
+        settled = true;
+        resolve(res);
+      }
     });
-    req.on('timeout', () => { req.destroy(new Error('Upstream timeout')); });
-    req.on('error', reject);
+    req.on('error', (err) => {
+      clearTimeout(connectTimer);
+      if (!settled) {
+        settled = true;
+        reject(err);
+      }
+    });
     req.end();
   });
 
@@ -504,6 +533,7 @@ async function openWorkingUpstreamStream(slug, { se = 1, ep = 1, q = 720 } = {},
   // Attempt 2: Auto-renew! Bypass cache & re-resolve fresh R2/Pixeldrain/cflare token
   if (!upRes) {
     if (info.gdflixUrl) delete _streamCache[info.gdflixUrl];
+    _resolvedEpCache.delete(`ep|${slug}|${se}|${ep}|${q}`);
     info = await getStreamMediaInfo(slug, { se, ep, q, forceRefresh: true });
     upRes = await openOnce(info.url);
     if (upRes.statusCode >= 400) {
