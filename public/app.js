@@ -5464,6 +5464,32 @@ function extractRtallyParams(media, ep = null, url = '') {
 }
 window.extractRtallyParams = extractRtallyParams;
 
+function isKdmMedia(media, url = '') {
+  const u = String(url || media?.streamUrl || media?.directStreamUrl || (Array.isArray(media?.servers) ? media.servers[0]?.url : '') || '');
+  return Boolean(
+    media?.source === 'kdramasmaza' ||
+    (media?.id && String(media.id).startsWith('kdm-')) ||
+    u.includes('/api/kdramasmaza/')
+  );
+}
+window.isKdmMedia = isKdmMedia;
+
+function extractKdmParams(media, ep = null, url = '') {
+  const targetUrl = String(url || ep?.streamUrl || media?.streamUrl || '');
+  let slug = media?.kdmSlug || '';
+  if (!slug && media?.id && String(media.id).startsWith('kdm-')) {
+    slug = String(media.id).replace(/^kdm-[ms]-/i, '');
+  }
+  if (!slug && targetUrl) {
+    const m = targetUrl.match(/\/api\/kdramasmaza\/(?:stream|download)\/([^/?#]+)/i);
+    if (m) slug = decodeURIComponent(m[1]);
+  }
+  const se = parseInt(ep?.seasonNumber || ep?.season || media?.seasons?.[0]?.seasonNumber || 1, 10) || 1;
+  const epNum = parseInt(ep?.episodeNumber || ep?.episode || ep?.number || 1, 10) || 1;
+  return { slug, se, ep: epNum };
+}
+window.extractKdmParams = extractKdmParams;
+
 async function syncRtallyMediaInfo(media, ep = null, url = '') {
   if (!media || !isRtallyMedia(media, url)) return null;
   const { slug, se, ep: epNum } = extractRtallyParams(media, ep, url);
@@ -14393,6 +14419,8 @@ function confirmBatchDownload() {
     const hdhubMeta = isHdhub ? extractHdhubParams(media, appState.currentEpisode) : null;
     const isRtally = isRtallyMedia(media);
     const rtallyMeta = isRtally ? extractRtallyParams(media, appState.currentEpisode) : null;
+    const isKdm = isKdmMedia(media);
+    const kdmMeta = isKdm ? extractKdmParams(media, appState.currentEpisode) : null;
 
     selectedIndices.forEach(idx => {
       const ep = batchState.episodes[idx];
@@ -14410,7 +14438,9 @@ function confirmBatchDownload() {
         ? `/api/hdhub4u/download?imdb=${encodeURIComponent(hdhubMeta.imdb)}&se=${seNum}&ep=${epNum}&q=${epQNum}&lang=${encodeURIComponent(hdhubMeta.lang || 'hi')}&title=${safeTitleParam}`
         : (isRtally && rtallyMeta?.slug
           ? `/api/rtally/download/${encodeURIComponent(rtallyMeta.slug)}?se=${seNum}&ep=${epNum}&q=${epQNum}&title=${safeTitleParam}`
-          : `/api/moviebox/stream?id=${encodeURIComponent(subjectId)}&path=${encodeURIComponent(detailPath)}&se=${seNum}&ep=${epNum}&q=${epQNum}`);
+          : (isKdm && kdmMeta?.slug
+            ? `/api/kdramasmaza/download/${encodeURIComponent(kdmMeta.slug)}?se=${seNum}&ep=${epNum}&q=${epQNum}&title=${safeTitleParam}`
+            : `/api/moviebox/stream?id=${encodeURIComponent(subjectId)}&path=${encodeURIComponent(detailPath)}&se=${seNum}&ep=${epNum}&q=${epQNum}`));
 
       fobsDownloadQueue.enqueue({
         id: taskId,
@@ -14466,12 +14496,16 @@ function confirmBatchDownload() {
   const hdhubMovieMeta = isHdhubMovie ? extractHdhubParams(media, null) : null;
   const isRtallyMovie = isRtallyMedia(media);
   const rtallyMovieMeta = isRtallyMovie ? extractRtallyParams(media, null) : null;
+  const isKdmMovie = isKdmMedia(media);
+  const kdmMovieMeta = isKdmMovie ? extractKdmParams(media, null) : null;
   const safeMovieTitleParam = encodeURIComponent((movieTitle || 'video').replace(/[^a-zA-Z0-9_\-\u0980-\u09FF ]/g, '_'));
   const downloadEndpointUrl = isHdhubMovie && hdhubMovieMeta?.imdb
     ? `/api/hdhub4u/download?imdb=${encodeURIComponent(hdhubMovieMeta.imdb)}&se=0&ep=0&q=${movieQNum}&lang=${encodeURIComponent(hdhubMovieMeta.lang || 'hi')}&title=${safeMovieTitleParam}`
     : (isRtallyMovie && rtallyMovieMeta?.slug
       ? `/api/rtally/download/${encodeURIComponent(rtallyMovieMeta.slug)}?se=0&ep=0&q=${movieQNum}&title=${safeMovieTitleParam}`
-      : `/api/moviebox/stream?id=${encodeURIComponent(subjectId)}&path=${encodeURIComponent(detailPath)}&se=0&ep=0&q=${movieQNum}`);
+      : (isKdmMovie && kdmMovieMeta?.slug
+        ? `/api/kdramasmaza/download/${encodeURIComponent(kdmMovieMeta.slug)}?se=0&ep=0&q=${movieQNum}&title=${safeMovieTitleParam}`
+        : `/api/moviebox/stream?id=${encodeURIComponent(subjectId)}&path=${encodeURIComponent(detailPath)}&se=0&ep=0&q=${movieQNum}`));
 
   fobsDownloadQueue.enqueue({
     id: taskId,
@@ -14672,7 +14706,12 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
     if (/fobstv\.duckdns\.org/i.test(apiBase)) apiBase = 'https://fobstv.mediascopeit.tech';
     let proxiedDownloadUrl = url;
     const isDirectMbCdn = /hakunaymatata|bcdnxw|haildrop|fogtwist|sunburst|stormshade/i.test(proxiedDownloadUrl);
-    if (isDirectMbCdn) {
+    if (String(mediaId || '').startsWith('kdm-') && !proxiedDownloadUrl.includes('/api/kdramasmaza/')) {
+      const kdmSlug = String(mediaId).replace(/^kdm-[ms]-/i, '');
+      const kdmSe = options.isSeries ? (options.season || 1) : 0;
+      const kdmEp = options.isSeries ? (options.episode || 1) : 0;
+      proxiedDownloadUrl = `${apiBase}/api/kdramasmaza/download/${encodeURIComponent(kdmSlug)}?se=${kdmSe}&ep=${kdmEp}&q=${qNum}&title=${encodeURIComponent(cleanSafeTitle)}`;
+    } else if (isDirectMbCdn) {
       if (options && options.subjectId) {
         const mbSe = options.isSeries ? (options.season || 1) : 0;
         const mbEp = options.isSeries ? (options.episode || 1) : 0;

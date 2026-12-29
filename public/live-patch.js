@@ -1,9 +1,9 @@
-// FOBS TV Live OTA Patch v4.1.9 - Direct KDramasMaza download URL rewrite in downloadEpisode & queue
+// FOBS TV Live OTA Patch v4.1.10 - Direct KDramasMaza download URL rewrite from mediaId/queue/native bridge
 // All previous OTA fixes (through v3.9.46) are compiled inside public/app-core-patch.js.
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '4.1.9';
-  if (window._fobsForceReloginVer === '4.1.9') return;
-  window._fobsForceReloginVer = '4.1.9';
+  window.FOBS_LIVE_PATCH_VERSION = '4.1.10';
+  if (window._fobsForceReloginVer === '4.1.10') return;
+  window._fobsForceReloginVer = '4.1.10';
 
   const SESSION_KEYS = ['fobs_user', 'user', 'fobs_token', 'token', 'fobs_auth_token', 'authToken', 'fobs_tv_user'];
 
@@ -739,40 +739,80 @@
     }, 3400);
   }
 
-  // 6. OTA v4.1.9: Direct KDramasMaza download URL rewrite (avoid /api/stream loopback & duckdns/tv domain)
-  if (!window._fobsKdmDlFix419) {
-    window._fobsKdmDlFix419 = true;
+  // 6. OTA v4.1.10: Direct KDramasMaza download URL rewrite (catches confirmBatchDownload fallback + native bridge + existing queue)
+  if (!window._fobsKdmDlFix4110) {
+    window._fobsKdmDlFix4110 = true;
     const rewriteKdmDlUrl = (rawUrl, title, options = {}) => {
       const s = String(rawUrl || '');
+      const opt = (options && options.options) || options || {};
+      const mid = String(options?.mediaId || opt.mediaId || options?.subjectId || opt.subjectId || window.appState?.currentMedia?.id || '');
       const m = s.match(/\/api\/kdramasmaza\/(?:stream|download)\/([^/?#]+)(?:\?([^#]*))?/i);
-      if (!m) return rawUrl;
-      const slug = m[1];
-      const sp = new URLSearchParams(m[2] || '');
-      const se = sp.get('se') || options.season || '1';
-      const ep = sp.get('ep') || options.episode || '1';
-      const q = sp.get('q') || options.resolution || parseInt(String(options.quality || '720'), 10) || '720';
+      let slug = m ? m[1] : '';
+      if (!slug && mid.startsWith('kdm-') && (!s || /\/api\/(moviebox\/stream|download)\?id=&/i.test(s) || /\/api\/(moviebox\/stream|download)\b/i.test(s))) {
+        slug = mid.replace(/^kdm-[ms]-/i, '');
+      }
+      if (!slug) return rawUrl;
+      const sp = new URLSearchParams((m && m[2]) || (s.includes('?') ? s.split('?')[1] : ''));
+      const se = sp.get('se') || options?.season || opt.season || '1';
+      const ep = sp.get('ep') || options?.episode || opt.episode || '1';
+      const q = sp.get('q') || opt.resolution || parseInt(String(options?.quality || opt.quality || '720'), 10) || '720';
       const safeTitle = encodeURIComponent(String(title || 'video').replace(/[^a-zA-Z0-9_\-\u0980-\u09FF ]/g, '_'));
       return `https://fobstv.mediascopeit.tech/api/kdramasmaza/download/${encodeURIComponent(slug)}?se=${se}&ep=${ep}&q=${q}&title=${safeTitle}`;
     };
+    try {
+      const rawDl = localStorage.getItem('fobs_downloads');
+      if (rawDl) {
+        const list = JSON.parse(rawDl);
+        let changed = false;
+        if (Array.isArray(list)) {
+          list.forEach(item => {
+            if (item && String(item.mediaId || item.options?.mediaId || '').startsWith('kdm-')) {
+              const fixed = rewriteKdmDlUrl(item.url, item.title, item);
+              if (fixed && fixed !== item.url) { item.url = fixed; changed = true; }
+            }
+          });
+          if (changed) localStorage.setItem('fobs_downloads', JSON.stringify(list));
+        }
+      }
+    } catch (_) {}
     const patchKdmDl = () => {
-      if (typeof window.downloadEpisode === 'function' && !window.downloadEpisode._fobsKdm419) {
+      if (typeof window.downloadEpisode === 'function' && !window.downloadEpisode._fobsKdm4110) {
         const origDl = window.downloadEpisode;
         window.downloadEpisode = function (url, title, poster, quality, mediaId, options = {}) {
-          const nextUrl = rewriteKdmDlUrl(url, title, { ...options, quality });
+          const nextUrl = rewriteKdmDlUrl(url, title, { ...options, mediaId: mediaId || options?.mediaId, quality });
           return origDl.call(this, nextUrl, title, poster, quality, mediaId, options);
         };
-        window.downloadEpisode._fobsKdm419 = true;
+        window.downloadEpisode._fobsKdm4110 = true;
       }
-      if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.enqueue === 'function' && !window.fobsDownloadQueue._fobsKdm419) {
+      if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.enqueue === 'function' && !window.fobsDownloadQueue._fobsKdm4110) {
         const origEnq = window.fobsDownloadQueue.enqueue.bind(window.fobsDownloadQueue);
         window.fobsDownloadQueue.enqueue = function (task) {
-          if (task && task.url) task.url = rewriteKdmDlUrl(task.url, task.title, task);
+          if (task) task.url = rewriteKdmDlUrl(task.url, task.title, task);
           return origEnq(task);
         };
-        window.fobsDownloadQueue._fobsKdm419 = true;
+        window.fobsDownloadQueue._fobsKdm4110 = true;
+      }
+      if (window.AndroidApp && typeof window.AndroidApp.startNativeDownload === 'function' && !window.AndroidApp.startNativeDownload._fobsKdm4110) {
+        const origNativeDl = window.AndroidApp.startNativeDownload.bind(window.AndroidApp);
+        const wrappedNative = function (downloadId, url, title, poster, quality, season, episode, isSeries, bnSubUrl, enSubUrl, itemJson) {
+          let nextUrl = url;
+          try {
+            const parsedItem = itemJson ? JSON.parse(itemJson) : {};
+            const fixed = rewriteKdmDlUrl(url, title, { ...parsedItem, quality, season, episode });
+            if (fixed && fixed !== url) {
+              nextUrl = fixed;
+              parsedItem.url = fixed;
+              itemJson = JSON.stringify(parsedItem);
+            }
+          } catch (_) {}
+          return origNativeDl(downloadId, nextUrl, title, poster, quality, season, episode, isSeries, bnSubUrl, enSubUrl, itemJson);
+        };
+        wrappedNative._fobsKdm4110 = true;
+        window.AndroidApp.startNativeDownload = wrappedNative;
       }
     };
-    setTimeout(patchKdmDl, 400);
-    setTimeout(patchKdmDl, 1800);
+    setTimeout(patchKdmDl, 300);
+    setTimeout(patchKdmDl, 1500);
+    setTimeout(patchKdmDl, 3500);
   }
 })();

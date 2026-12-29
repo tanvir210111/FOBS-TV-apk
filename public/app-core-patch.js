@@ -4413,6 +4413,19 @@
           u = `${hostBase}/api/download?url=${encodeURIComponent(u)}&q=${qNum}`;
         }
       }
+      if (/\/api\/kdramasmaza\/(?:stream|download)\//i.test(u) || String(item?.mediaId || item?.options?.mediaId || '').startsWith('kdm-')) {
+        const opt = (item && item.options) || {};
+        const kdmMid = String(item?.mediaId || opt.mediaId || '');
+        const mKdm = u.match(/\/api\/kdramasmaza\/(?:stream|download)\/([^/?#]+)/i);
+        const slug = mKdm ? decodeURIComponent(mKdm[1]) : kdmMid.replace(/^kdm-[ms]-/i, '');
+        if (slug) {
+          const se = item?.season || opt.season || 1;
+          const ep = item?.episode || opt.episode || 1;
+          const qNum = opt.resolution || parseInt((item && item.quality) || opt.quality || '720', 10) || 720;
+          const safeTitle = encodeURIComponent(String(item?.title || 'video').replace(/[^a-zA-Z0-9_\-\u0980-\u09FF ]/g, '_'));
+          return `${hostBase}/api/kdramasmaza/download/${encodeURIComponent(slug)}?se=${se}&ep=${ep}&q=${qNum}&title=${safeTitle}&_r=${Date.now()}`;
+        }
+      }
       if (/\/api\/hdhub4u\/download/i.test(u)) {
         u = u.replace(/https?:\/\/(fobstv\.duckdns\.org|fobstv\.mediascopeit\.tech|tv\.mediascopeit\.tech)/i, hostBase);
         if (item && item.title && !u.includes('title=')) {
