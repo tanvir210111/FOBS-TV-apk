@@ -17084,7 +17084,7 @@ window.deleteDownloadFolder = async function(seriesKey, e) {
   const grp = groupsMap.get(seriesKey);
   if (!grp || !grp.items.length) return;
   const targetItems = grp.items.map(x => x.item);
-  if (!confirm(`"${grp.seriesTitle}" ফোল্ডারের সব ${targetItems.length} টি এপিসোড ডিলিট করতে চান?`)) return;
+  if (!confirm(`Delete all ${targetItems.length} episodes in "${grp.seriesTitle}"?`)) return;
 
   const targetIds = new Set(targetItems.map(it => it.id));
   for (const it of targetItems) {
@@ -17111,7 +17111,7 @@ window.deleteDownloadFolder = async function(seriesKey, e) {
     window._openDownloadFolderKey = null;
   }
   renderDownloadsList();
-  showToast(`"${grp.seriesTitle}" ফোল্ডার ডিলিট করা হয়েছে`);
+  showToast(`Deleted "${grp.seriesTitle}" folder`);
   if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.processNext === 'function') {
     setTimeout(() => window.fobsDownloadQueue.processNext(), 400);
   }
@@ -17140,12 +17140,12 @@ function renderDownloadsList() {
   if (downloads.length === 0) {
     window._openDownloadFolderKey = null;
     container.innerHTML = `
-      <div class="mb-dl-empty" style="text-align: center; padding: ${isLarge ? '70px 24px' : '48px 16px'}; color: #64748b;">
-        <div style="width: ${isLarge ? '84px' : '68px'}; height: ${isLarge ? '84px' : '68px'}; border-radius: 50%; background: rgba(0, 242, 254, 0.12); color: #00f2fe; display: flex; align-items: center; justify-content: center; font-size: ${isLarge ? '36px' : '30px'}; margin: 0 auto 16px auto;">
+      <div class="mb-dl-empty" style="text-align: center; padding: ${isLarge ? '64px 24px' : '42px 18px'}; color: #94a3b8; background: rgba(255, 255, 255, 0.04); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 18px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);">
+        <div style="width: ${isLarge ? '76px' : '62px'}; height: ${isLarge ? '76px' : '62px'}; border-radius: 50%; background: rgba(0, 242, 254, 0.12); border: 1px solid rgba(0, 242, 254, 0.25); color: #00f2fe; display: flex; align-items: center; justify-content: center; font-size: ${isLarge ? '32px' : '26px'}; margin: 0 auto 14px auto;">
           <i class="fa-solid fa-cloud-arrow-down"></i>
         </div>
-        <h4 style="color: #fff; font-size: ${isLarge ? '20px' : '16px'}; font-weight: 800; margin: 0 0 8px 0;">কোনো ডাউনলোড নেই</h4>
-        <p style="font-size: ${isLarge ? '15px' : '13px'}; line-height: 1.6; margin: 0 auto; max-width: ${isLarge ? '440px' : '300px'}; color: #94a3b8;">যেকোনো ভিডিওর নিচে "Download" বাটনে চাপ দিন। এপের ভিতরেই ডাউনলোড হবে এবং ইন্টারনেট ছাড়াই অফলাইনে দেখতে পারবেন।</p>
+        <h4 style="color: #fff; font-size: ${isLarge ? '19px' : '16px'}; font-weight: 700; margin: 0 0 8px 0;">No Downloads Yet</h4>
+        <p style="font-size: ${isLarge ? '14px' : '13px'}; line-height: 1.55; margin: 0 auto; max-width: ${isLarge ? '420px' : '290px'}; color: #94a3b8;">Tap "Download" on any movie or episode to save it for offline playback.</p>
       </div>
     `;
     return;
@@ -17217,7 +17217,7 @@ function renderDownloadsList() {
 window.renderDownloadsList = renderDownloadsList;
 
 async function clearDownloadsHistory() {
-  if (confirm('সব অফলাইন ডাউনলোড মুছে ফেলতে চান? (Clear all downloaded offline videos?)')) {
+  if (confirm('Clear all downloaded offline videos?')) {
     try {
       const downloads = getStoredDownloadsList();
       for (const item of downloads) {

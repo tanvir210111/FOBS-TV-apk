@@ -1,9 +1,9 @@
-// FOBS TV Live OTA Patch v4.1.10 - Direct KDramasMaza download URL rewrite from mediaId/queue/native bridge
+// FOBS TV Live OTA Patch v4.1.11 - Full English + Simple Glassy Downloads UI
 // All previous OTA fixes (through v3.9.46) are compiled inside public/app-core-patch.js.
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '4.1.10';
-  if (window._fobsForceReloginVer === '4.1.10') return;
-  window._fobsForceReloginVer = '4.1.10';
+  window.FOBS_LIVE_PATCH_VERSION = '4.1.11';
+  if (window._fobsForceReloginVer === '4.1.11') return;
+  window._fobsForceReloginVer = '4.1.11';
 
   const SESSION_KEYS = ['fobs_user', 'user', 'fobs_token', 'token', 'fobs_auth_token', 'authToken', 'fobs_tv_user'];
 
@@ -814,5 +814,116 @@
     setTimeout(patchKdmDl, 300);
     setTimeout(patchKdmDl, 1500);
     setTimeout(patchKdmDl, 3500);
+  }
+
+  // 7. OTA v4.1.11: Full English + Simple Glassy Downloads Page UI
+  if (!window._fobsGlassyDl4111) {
+    window._fobsGlassyDl4111 = true;
+    const injectGlassyCss = () => {
+      if (document.getElementById('fobsGlassyDownloadsCss4111')) return;
+      const st = document.createElement('style');
+      st.id = 'fobsGlassyDownloadsCss4111';
+      st.textContent = `
+        #downloadsOverlay {
+          background: radial-gradient(circle at 15% 10%, rgba(0, 242, 254, 0.1), transparent 45%),
+                      radial-gradient(circle at 85% 90%, rgba(56, 189, 248, 0.08), transparent 45%),
+                      rgba(9, 13, 22, 0.94) !important;
+          backdrop-filter: blur(22px) !important;
+          -webkit-backdrop-filter: blur(22px) !important;
+        }
+        #downloadsOverlay .mb-page-header {
+          background: rgba(15, 23, 42, 0.65) !important;
+          backdrop-filter: blur(18px) !important;
+          -webkit-backdrop-filter: blur(18px) !important;
+          border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+        }
+        #downloadsOverlay .mb-offline-storage-banner {
+          background: rgba(255, 255, 255, 0.045) !important;
+          backdrop-filter: blur(16px) !important;
+          -webkit-backdrop-filter: blur(16px) !important;
+          border: 1px solid rgba(255, 255, 255, 0.12) !important;
+          box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+          border-radius: 16px !important;
+        }
+        #downloadsOverlay .mb-dl-storage-stat {
+          background: rgba(255, 255, 255, 0.06) !important;
+          border: 1px solid rgba(255, 255, 255, 0.1) !important;
+          color: #cbd5e1 !important;
+          padding: 4px 10px !important;
+          border-radius: 999px !important;
+        }
+        #downloadsOverlay .mb-dl-card,
+        #downloadsOverlay .fobs-dl-folder-card,
+        #downloadsOverlay .fobs-dl-folder-topbar {
+          background: rgba(255, 255, 255, 0.045) !important;
+          backdrop-filter: blur(16px) !important;
+          -webkit-backdrop-filter: blur(16px) !important;
+          border: 1px solid rgba(255, 255, 255, 0.11) !important;
+          box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.07) !important;
+          border-radius: 16px !important;
+        }
+        #downloadsOverlay .mb-dl-filter-pill {
+          background: rgba(255, 255, 255, 0.06) !important;
+          border: 1px solid rgba(255, 255, 255, 0.12) !important;
+          color: #cbd5e1 !important;
+          backdrop-filter: blur(12px) !important;
+        }
+        #downloadsOverlay .mb-dl-filter-pill.active {
+          background: rgba(0, 242, 254, 0.18) !important;
+          color: #00f2fe !important;
+          border-color: rgba(0, 242, 254, 0.45) !important;
+        }
+        #downloadsOverlay .mb-dl-empty {
+          background: rgba(255, 255, 255, 0.04) !important;
+          backdrop-filter: blur(16px) !important;
+          -webkit-backdrop-filter: blur(16px) !important;
+          border: 1px solid rgba(255, 255, 255, 0.1) !important;
+          border-radius: 18px !important;
+        }
+      `;
+      document.head.appendChild(st);
+    };
+    const localizeDownloadsDom = () => {
+      const ov = document.getElementById('downloadsOverlay');
+      if (!ov) return;
+      const bannerH4 = ov.querySelector('.mb-offline-storage-banner h4');
+      if (bannerH4) bannerH4.textContent = 'Offline Library';
+      const bannerP = ov.querySelector('.mb-offline-storage-banner p');
+      if (bannerP) bannerP.textContent = 'Watch your downloaded movies & series anytime without internet.';
+      const secTitle = ov.querySelector('.mb-dl-sec-title');
+      if (secTitle) secTitle.textContent = 'Download History';
+      const list = document.getElementById('downloadsListContainer');
+      if (list) {
+        const emptyH4 = list.querySelector('.mb-dl-empty h4');
+        if (emptyH4 && /কোনো ডাউনলোড নেই/.test(emptyH4.textContent)) {
+          emptyH4.textContent = 'No Downloads Yet';
+        }
+        const emptyP = list.querySelector('.mb-dl-empty p');
+        if (emptyP && /যেকোনো ভিডিওর নিচে/.test(emptyP.textContent)) {
+          emptyP.textContent = 'Tap "Download" on any movie or episode to save it for offline playback.';
+        }
+        list.querySelectorAll('[id^="dl_status_"], .mb-dl-item-status, span').forEach(el => {
+          const txt = el.textContent || '';
+          if (txt.includes('(লাইনে অপেক্ষমাণ)')) el.textContent = txt.replace(/\s*\(লাইনে অপেক্ষমাণ\)/g, '');
+          if (txt.includes('(অফলাইন)')) el.textContent = txt.replace(/\s*\(অফলাইন\)/g, '');
+        });
+      }
+    };
+    const patchRender = () => {
+      injectGlassyCss();
+      localizeDownloadsDom();
+      if (typeof window.renderDownloadsList === 'function' && !window.renderDownloadsList._fobsGlassy4111) {
+        const origR = window.renderDownloadsList;
+        window.renderDownloadsList = function () {
+          const res = origR.apply(this, arguments);
+          localizeDownloadsDom();
+          return res;
+        };
+        window.renderDownloadsList._fobsGlassy4111 = true;
+      }
+    };
+    setTimeout(patchRender, 200);
+    setTimeout(patchRender, 1200);
+    setTimeout(patchRender, 3000);
   }
 })();
