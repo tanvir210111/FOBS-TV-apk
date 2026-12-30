@@ -43,20 +43,27 @@
     }
 
     /* Soft Glass Ambient Background */
-    .ambient-bg { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
-    .orb { position: absolute; border-radius: 50%; filter: blur(110px); opacity: 0.48; }
-    .orb-1 { width: 460px; height: 460px; top: -140px; left: -100px; background: radial-gradient(circle, rgba(0, 242, 254, 0.28), transparent 70%); }
-    .orb-2 { width: 520px; height: 460px; top: 80px; right: -150px; background: radial-gradient(circle, rgba(59, 130, 246, 0.24), transparent 70%); }
-    .orb-3 { width: 420px; height: 420px; bottom: 4%; left: 30%; background: radial-gradient(circle, rgba(168, 85, 247, 0.16), transparent 70%); }
+    .ambient-bg {
+      position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden;
+      background:
+        radial-gradient(circle at 12% 14%, rgba(0, 242, 254, 0.22) 0%, transparent 42%),
+        radial-gradient(circle at 88% 18%, rgba(59, 130, 246, 0.24) 0%, transparent 45%),
+        radial-gradient(circle at 50% 65%, rgba(168, 85, 247, 0.16) 0%, transparent 48%),
+        radial-gradient(circle at 80% 90%, rgba(16, 185, 129, 0.14) 0%, transparent 42%);
+    }
+    .orb { position: absolute; border-radius: 50%; filter: blur(95px); opacity: 0.72; }
+    .orb-1 { width: 420px; height: 420px; top: -110px; left: -90px; background: radial-gradient(circle, rgba(0, 242, 254, 0.42), transparent 70%); }
+    .orb-2 { width: 480px; height: 440px; top: 90px; right: -140px; background: radial-gradient(circle, rgba(59, 130, 246, 0.36), transparent 70%); }
+    .orb-3 { width: 400px; height: 400px; bottom: 6%; left: 26%; background: radial-gradient(circle, rgba(168, 85, 247, 0.28), transparent 70%); }
 
     .container { width: 100%; max-width: 1120px; margin: 0 auto; padding: 0 20px; position: relative; z-index: 1; }
 
     .glass {
-      background: var(--glass-bg);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
-      border: 1px solid var(--glass-border);
-      box-shadow: var(--glass-shadow);
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.035) 100%);
+      backdrop-filter: blur(24px) saturate(165%);
+      -webkit-backdrop-filter: blur(24px) saturate(165%);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.24);
     }
 
     /* In-App Browser Alert */
@@ -79,10 +86,10 @@
     .navbar {
       display: flex; align-items: center; justify-content: space-between; gap: 16px;
       padding: 10px 16px; border-radius: 18px;
-      background: rgba(12, 18, 32, 0.68);
-      backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.11), rgba(15, 23, 42, 0.58));
+      backdrop-filter: blur(26px) saturate(170%); -webkit-backdrop-filter: blur(26px) saturate(170%);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.22);
     }
     .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: inherit; min-width: 0; }
     .brand img { width: 38px; height: 38px; border-radius: 10px; object-fit: cover; border: 1px solid rgba(255,255,255,0.14); flex-shrink: 0; }
@@ -130,7 +137,9 @@
 
     .update-note {
       display: flex; align-items: flex-start; gap: 12px; text-align: left;
-      padding: 14px 16px; border-radius: 16px; margin: 0 auto 28px; max-width: 660px; font-size: 13px; color: var(--text-sub);
+      padding: 15px 18px; border-radius: 18px; margin: 0 auto 28px; max-width: 660px; font-size: 13px; color: var(--text-sub);
+      background: linear-gradient(135deg, rgba(0, 242, 254, 0.12), rgba(59, 130, 246, 0.06)) !important;
+      border-color: rgba(0, 242, 254, 0.26) !important;
     }
     .update-note i { color: var(--cyan); font-size: 16px; margin-top: 3px; flex-shrink: 0; }
 
@@ -148,10 +157,13 @@
     .btn-glass {
       display: inline-flex; align-items: center; gap: 8px; cursor: pointer; text-decoration: none;
       padding: 14px 18px; border-radius: 15px; font-size: 14px; font-weight: 700; color: var(--text-main);
-      background: var(--glass-bg); backdrop-filter: blur(16px); border: 1px solid var(--glass-border);
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.04));
+      backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.2);
       transition: all 0.18s; font-family: inherit;
     }
-    .btn-glass:hover { background: var(--glass-bg-hover); border-color: var(--glass-border-hover); transform: translateY(-1px); }
+    .btn-glass:hover { background: rgba(255, 255, 255, 0.15); border-color: var(--glass-border-hover); transform: translateY(-1px); }
 
     .trust-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; font-size: 12.5px; color: var(--text-muted); font-weight: 600; }
     .trust-row span { display: inline-flex; align-items: center; gap: 6px; }
@@ -409,7 +421,7 @@
       <div class="update-note glass">
         <i class="fa-solid fa-sparkles"></i>
         <div>
-          <strong>What's New in v3.3.5:</strong> Faster streaming, KDramasMaza &amp; Multi-Audio support, Bangla/English dual subtitles with 14 fonts, Ratings &amp; Reviews, and high-speed offline downloads.
+          <strong>What's New in v3.3.5:</strong> Faster HD streaming, Asian &amp; Turkish drama collections, multi-audio dubs, Bangla/English dual subtitles with 14 fonts, Ratings &amp; Reviews, and high-speed offline downloads.
         </div>
       </div>
 
