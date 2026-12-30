@@ -6765,7 +6765,7 @@
     if (isReady) {
       statusColor = '#22c55e'; statusIcon = 'fa-solid fa-circle-check'; statusText = 'Ready (Offline)';
     } else if (isQueued) {
-      statusColor = '#f59e0b'; statusIcon = 'fa-solid fa-clock'; statusText = (item.statusText || 'Waiting in Queue').replace(/\s*\(লাইনে অপেক্ষমাণ\)/g, '');
+      statusColor = '#f59e0b'; statusIcon = 'fa-solid fa-clock'; statusText = item.statusText || 'Waiting in Queue (লাইনে অপেক্ষমাণ)';
     } else if (isPaused) {
       statusColor = '#f59e0b'; statusIcon = 'fa-solid fa-circle-pause'; statusText = `Paused (${livePct}%)${liveRec > 0 && liveTot > 0 ? ` • ${fmtMb(liveRec)} / ${fmtMb(liveTot)}` : ''}`;
     } else if (isFailed) {
@@ -6962,7 +6962,7 @@
       const grp = groupsMap.get(seriesKey);
       if (!grp || !grp.items.length) return;
       const targetItems = grp.items.map(x => x.item);
-      if (!confirm(`Delete all ${targetItems.length} episodes in "${grp.seriesTitle}"?`)) return;
+      if (!confirm(`"${grp.seriesTitle}" ফোল্ডারের সব ${targetItems.length} টি এপিসোড ডিলিট করতে চান?`)) return;
       const targetIds = new Set(targetItems.map(it => it.id));
       for (const it of targetItems) {
         if (window.activeDownloadTasks && window.activeDownloadTasks[it.id]) {
@@ -6982,7 +6982,7 @@
       } catch (_) {}
       if (window._openDownloadFolderKey === seriesKey) window._openDownloadFolderKey = null;
       window.renderDownloadsList();
-      if (typeof window.showToast === 'function') window.showToast(`Deleted "${grp.seriesTitle}" folder`);
+      if (typeof window.showToast === 'function') window.showToast(`"${grp.seriesTitle}" ফোল্ডার ডিলিট করা হয়েছে`);
       if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.processNext === 'function') {
         setTimeout(() => window.fobsDownloadQueue.processNext(), 400);
       }

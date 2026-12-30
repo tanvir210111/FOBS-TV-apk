@@ -7404,11 +7404,9 @@ body.is-fullscreen .ls-bottom-bar {
 }
 
 .mb-dl-filter-pill {
-  background: rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #cbd5e1;
+  background: #181b24;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  color: #94a3b8;
   font-family: inherit;
   font-size: 12.5px;
   font-weight: 600;
@@ -7416,81 +7414,23 @@ body.is-fullscreen .ls-bottom-bar {
   border-radius: 20px;
   cursor: pointer;
   white-space: nowrap;
-  transition: all 0.18s ease;
 }
 
 .mb-dl-filter-pill.active {
-  background: rgba(0, 242, 254, 0.18);
-  color: #00f2fe;
+  background: #ffffff;
+  color: #0d0f14;
   font-weight: 700;
-  border-color: rgba(0, 242, 254, 0.45);
-}
-
-#downloadsOverlay {
-  background: radial-gradient(circle at 15% 10%, rgba(0, 242, 254, 0.1), transparent 45%),
-              radial-gradient(circle at 85% 90%, rgba(56, 189, 248, 0.08), transparent 45%),
-              rgba(9, 13, 22, 0.94) !important;
-  backdrop-filter: blur(22px) !important;
-  -webkit-backdrop-filter: blur(22px) !important;
-}
-
-#downloadsOverlay .mb-page-header {
-  background: rgba(15, 23, 42, 0.65);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.mb-offline-storage-banner {
-  background: rgba(255, 255, 255, 0.045);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  border-radius: 16px;
-  padding: 14px 16px;
-  margin-bottom: 16px;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.mb-offline-banner-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  background: rgba(0, 242, 254, 0.14);
-  border: 1px solid rgba(0, 242, 254, 0.28);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #00f2fe;
-  font-size: 19px;
-  flex-shrink: 0;
-}
-
-.mb-dl-storage-stat {
-  font-size: 12px;
-  color: #cbd5e1;
-  font-weight: 600;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  padding: 4px 10px;
-  border-radius: 999px;
+  border-color: #ffffff;
 }
 
 .mb-dl-card {
   display: flex;
   align-items: center;
   gap: 12px;
-  background: rgba(255, 255, 255, 0.045);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.07);
-  border-radius: 16px;
-  padding: 12px;
-  transition: border-color 0.18s ease, transform 0.18s ease;
+  background: #141720;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 12px;
+  padding: 10px;
 }
 
 /* Landscape Horizontal Series Folder Card (Mobile-first 2-zone + Desktop single-row) */
@@ -7502,12 +7442,9 @@ body.is-fullscreen .ls-bottom-bar {
   grid-template-columns: 118px minmax(0, 1fr) !important;
   align-items: center !important;
   gap: 10px 12px !important;
-  background: rgba(255, 255, 255, 0.05) !important;
-  backdrop-filter: blur(16px) !important;
-  -webkit-backdrop-filter: blur(16px) !important;
-  border: 1px solid rgba(255, 255, 255, 0.13) !important;
-  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
-  border-radius: 16px !important;
+  background: linear-gradient(135deg, rgba(0, 242, 254, 0.1), rgba(17, 24, 39, 0.94)) !important;
+  border: 1px solid rgba(0, 242, 254, 0.3) !important;
+  border-radius: 14px !important;
   padding: 12px !important;
   margin-bottom: 12px !important;
   cursor: pointer !important;
