@@ -220,6 +220,24 @@
     .mirror-note a { color: var(--cyan); text-decoration: none; font-weight: 600; }
     .mirror-note a:hover { text-decoration: underline; }
 
+    /* iOS Coming Soon Glass Card */
+    .ios-release-card {
+      margin-top: 18px; padding: 20px 24px; border-radius: 20px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px;
+      border-color: rgba(255, 255, 255, 0.14);
+    }
+    .ios-left { display: flex; align-items: center; gap: 14px; min-width: 0; }
+    .ios-icon {
+      width: 48px; height: 48px; border-radius: 14px; display: flex; align-items: center; justify-content: center;
+      background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #fff; font-size: 24px; flex-shrink: 0;
+    }
+    .ios-release-pill {
+      display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 13px;
+      background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #fde68a; font-size: 13px; font-weight: 700; white-space: nowrap;
+    }
+
     /* Features */
     .features-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
     .feat-card { padding: 20px; border-radius: 18px; }
@@ -402,7 +420,7 @@
       <div class="trust-row">
         <span><i class="fa-solid fa-shield-halved"></i> 100% Clean &amp; Safe</span>
         <span><i class="fa-solid fa-bolt"></i> Zero-Buffer CDN</span>
-        <span><i class="fa-solid fa-closed-captioning"></i> Dual Subtitles</span>
+        <span><i class="fa-brands fa-apple"></i> iOS Release: 1 Jan 2027</span>
       </div>
     </section>
 
@@ -518,6 +536,23 @@
           <div class="mirror-note">
             Extract ZIP and open <strong>FOBS TV.exe</strong>
           </div>
+        </div>
+      </div>
+
+      <!-- iOS Upcoming Release -->
+      <div class="ios-release-card glass" id="ios-edition">
+        <div class="ios-left">
+          <div class="ios-icon"><i class="fa-brands fa-apple"></i></div>
+          <div>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <h3 style="font-size:18px; font-weight:800; margin:0;">iOS App (iPhone &amp; iPad)</h3>
+              <span class="dl-badge">Coming Soon</span>
+            </div>
+            <p style="font-size:13px; color:var(--text-muted); margin:3px 0 0;">Native FOBS TV experience for iPhone &amp; iPad is on the way.</p>
+          </div>
+        </div>
+        <div class="ios-release-pill">
+          <i class="fa-regular fa-calendar-check"></i> Releasing 1 Jan 2027
         </div>
       </div>
     </section>
