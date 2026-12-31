@@ -6634,6 +6634,11 @@ window.getMediaDisplayCountry = getMediaDisplayCountry;
     if (typeof window.loadMediaReviews === 'function') {
       window.loadMediaReviews(media);
     }
+  } else if (media && media.type === 'liveTv') {
+    const listEl = document.getElementById('rrFeedList');
+    if (listEl) listEl.innerHTML = '<div class="rr-empty-state"><i class="fa-solid fa-tv" style="font-size:24px;color:#64748b;"></i><span>Ratings &amp; reviews are available for Movies &amp; Series.</span></div>';
+    const writeBtn = document.getElementById('rrWriteBtn');
+    if (writeBtn) writeBtn.style.display = 'none';
   }
 
   // Setup MovieBox Subtitles and Quality options

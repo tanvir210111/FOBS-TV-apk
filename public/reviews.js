@@ -204,12 +204,18 @@
     if (badge) { badge.textContent = ''; badge.style.display = 'none'; }
     const summaryEl = document.getElementById('rrSummaryCard');
     if (summaryEl) summaryEl.innerHTML = '';
+    const isLiveTv = window.appState?.currentMedia?.type === 'liveTv';
     const listEl = document.getElementById('rrFeedList');
-    if (listEl) listEl.innerHTML = '<div class="rr-empty-state"><div class="rr-spinner"></div><span>Loading ratings &amp; reviews...</span></div>';
+    if (listEl) {
+      listEl.innerHTML = isLiveTv
+        ? '<div class="rr-empty-state"><i class="fa-solid fa-tv" style="font-size:24px;color:#64748b;"></i><span>Ratings &amp; reviews are available for Movies &amp; Series.</span></div>'
+        : '<div class="rr-empty-state"><div class="rr-spinner"></div><span>Loading ratings &amp; reviews...</span></div>';
+    }
     const moreWrap = document.getElementById('rrLoadMoreWrap');
     if (moreWrap) moreWrap.style.display = 'none';
     const writeBtn = document.getElementById('rrWriteBtn');
     if (writeBtn) {
+      writeBtn.style.display = isLiveTv ? 'none' : '';
       writeBtn.innerHTML = '<i class="fa-solid fa-pen-to-square"></i><span>Write a Review</span>';
     }
   }
@@ -219,6 +225,10 @@
     const meta = resolveMediaMeta(mediaOrId);
     if (!meta.id) return;
     if (meta.type === 'liveTv' || (window.appState?.currentMedia?.type === 'liveTv')) {
+      const listEl = document.getElementById('rrFeedList');
+      if (listEl) listEl.innerHTML = '<div class="rr-empty-state"><i class="fa-solid fa-tv" style="font-size:24px;color:#64748b;"></i><span>Ratings &amp; reviews are available for Movies &amp; Series.</span></div>';
+      const writeBtn = document.getElementById('rrWriteBtn');
+      if (writeBtn) writeBtn.style.display = 'none';
       return;
     }
 

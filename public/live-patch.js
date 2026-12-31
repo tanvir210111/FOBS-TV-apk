@@ -1,9 +1,9 @@
-// FOBS TV Live OTA Patch v4.1.12 - Direct KDramasMaza download URL rewrite from mediaId/queue/native bridge
+// FOBS TV Live OTA Patch v4.1.13 - Fix infinite Ratings & Reviews spinner on Live TV channels
 // All previous OTA fixes (through v3.9.46) are compiled inside public/app-core-patch.js.
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '4.1.12';
-  if (window._fobsForceReloginVer === '4.1.12') return;
-  window._fobsForceReloginVer = '4.1.12';
+  window.FOBS_LIVE_PATCH_VERSION = '4.1.13';
+  if (window._fobsForceReloginVer === '4.1.13') return;
+  window._fobsForceReloginVer = '4.1.13';
 
   const SESSION_KEYS = ['fobs_user', 'user', 'fobs_token', 'token', 'fobs_auth_token', 'authToken', 'fobs_tv_user'];
 
@@ -814,5 +814,42 @@
     setTimeout(patchKdmDl, 300);
     setTimeout(patchKdmDl, 1500);
     setTimeout(patchKdmDl, 3500);
+  }
+
+  // 7. OTA v4.1.13: Stop infinite Ratings & Reviews loading spinner on Live TV channels
+  if (!window._fobsLiveTvReviewFix4113) {
+    window._fobsLiveTvReviewFix4113 = true;
+    const clearLiveTvReviewsSpinner = () => {
+      if (window.appState?.currentMedia?.type !== 'liveTv') return;
+      const listEl = document.getElementById('rrFeedList');
+      if (listEl) {
+        listEl.innerHTML = '<div class="rr-empty-state"><i class="fa-solid fa-tv" style="font-size:24px;color:#64748b;"></i><span>Ratings &amp; reviews are available for Movies &amp; Series.</span></div>';
+      }
+      const writeBtn = document.getElementById('rrWriteBtn');
+      if (writeBtn) writeBtn.style.display = 'none';
+    };
+    const hookLiveReviews = () => {
+      if (typeof window.resetMediaReviews === 'function' && !window.resetMediaReviews._fobsLiveFix4113) {
+        const origReset = window.resetMediaReviews;
+        window.resetMediaReviews = function () {
+          const r = origReset.apply(this, arguments);
+          clearLiveTvReviewsSpinner();
+          return r;
+        };
+        window.resetMediaReviews._fobsLiveFix4113 = true;
+      }
+      if (typeof window.openPlayer === 'function' && !window.openPlayer._fobsLiveReviewFix4113) {
+        const origOpen = window.openPlayer;
+        window.openPlayer = function (media) {
+          const r = origOpen.apply(this, arguments);
+          if (media && media.type === 'liveTv') setTimeout(clearLiveTvReviewsSpinner, 30);
+          return r;
+        };
+        window.openPlayer._fobsLiveReviewFix4113 = true;
+      }
+      clearLiveTvReviewsSpinner();
+    };
+    setTimeout(hookLiveReviews, 300);
+    setTimeout(hookLiveReviews, 1600);
   }
 })();
