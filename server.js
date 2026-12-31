@@ -2573,6 +2573,12 @@ app.get('/api/hdhub4u/download', async (req, res) => {
 // API: MovieBox Stream Redirect — resolves CDN URL and redirects to it
 // Use this as a direct video src: /api/moviebox/stream?id=X&se=1&ep=1
 // The video player follows the 302 redirect to the real CDN mp4/hls stream
+const MY_DEAR_GUARDIAN_EP_OVERRIDES = {
+  13: { url: 'https://archive.org/download/my-dear-guardian-13/My%20Dear%20Guardian13.mp4', size: '418850152' },
+  14: { url: 'https://archive.org/download/my-dear-guardian-14/My%20Dear%20Guardian14.mp4', size: '246833557' },
+  16: { url: 'https://archive.org/download/my-dear-guardian-16a/My%20Dear%20Guardian16a.mp4', size: '437956985' }
+};
+
 app.get('/api/moviebox/stream', async (req, res) => {
   let { id, path: detailPath, se, ep } = req.query;
   if (!id) return res.status(400).send('Missing id parameter');
@@ -2783,6 +2789,10 @@ app.get('/api/moviebox/stream', async (req, res) => {
         const resolveTask = (async () => {
           let reqSe = seNum;
           let reqEp = epNum;
+          if (cleanId === '3430007696655877520' && reqSe === 1 && MY_DEAR_GUARDIAN_EP_OVERRIDES[reqEp]) {
+            const ov = MY_DEAR_GUARDIAN_EP_OVERRIDES[reqEp];
+            return { streamUrl: ov.url, resolution: 720, size: ov.size, qualities: [{ resolution: 720, url: ov.url, size: ov.size }] };
+          }
           // If a TV series was requested with se=0 & ep=0, auto-correct to Season 1 Episode 1
           if (reqSe === 0 && reqEp === 0) {
             try {
@@ -5562,6 +5572,12 @@ app.get('/api/download', async (req, res) => {
   let actualDeliveredResolution = targetRes;
   let resolvedUrl = null;
   let mbParams = null;
+
+  // 2b. My Dear Guardian (3430007696655877520) Ep 13, 14, 16 override (MovieBox uploaded wrong videos for these slots)
+  if (explicitId && String(explicitId).includes('3430007696655877520') && explicitSe === 1 && MY_DEAR_GUARDIAN_EP_OVERRIDES[explicitEp]) {
+    targetUrl = MY_DEAR_GUARDIAN_EP_OVERRIDES[explicitEp].url;
+    explicitId = null;
+  }
 
   // 3. Direct MovieBox resolution
   if (explicitId) {
