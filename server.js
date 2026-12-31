@@ -2781,7 +2781,14 @@ app.get('/api/moviebox/stream', async (req, res) => {
     const requestedQ = parseInt(req.query.q || req.query.quality || '0', 10);
     // Unified cache key across all bitrates so all qualities/probes share one instant resolution
     const mediaCacheKey = `${cleanId}_s${seNum}_e${epNum}`;
-    let media = getValidCachedMovieBoxMedia(mediaCacheKey);
+    let media = (cleanId === '3430007696655877520' && seNum === 1 && MY_DEAR_GUARDIAN_EP_OVERRIDES[epNum])
+      ? {
+          streamUrl: MY_DEAR_GUARDIAN_EP_OVERRIDES[epNum].url,
+          resolution: 720,
+          size: MY_DEAR_GUARDIAN_EP_OVERRIDES[epNum].size,
+          qualities: [{ resolution: 720, url: MY_DEAR_GUARDIAN_EP_OVERRIDES[epNum].url, size: MY_DEAR_GUARDIAN_EP_OVERRIDES[epNum].size }]
+        }
+      : getValidCachedMovieBoxMedia(mediaCacheKey);
     if (!media) {
       if (movieboxResolvingMap.has(mediaCacheKey)) {
         media = await movieboxResolvingMap.get(mediaCacheKey);
