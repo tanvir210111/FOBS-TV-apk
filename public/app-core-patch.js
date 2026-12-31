@@ -1567,8 +1567,9 @@
   let vc = 0, vn = '';
   try {
     if (window.FobsDesktop || /FOBS-TV-PC|Electron/i.test(navigator.userAgent || '')) {
-      vc = 27;
-      vn = '3.3.4';
+      const uaVerM = String(navigator.userAgent || '').match(/FOBS-TV-PC-App\/([\d.]+)/i);
+      vn = (window.FobsDesktop && window.FobsDesktop.version) ? String(window.FobsDesktop.version) : (uaVerM ? uaVerM[1] : '3.3.5');
+      vc = vn.indexOf('3.3.5') === 0 ? 29 : (vn.indexOf('3.3.4') === 0 ? 27 : 29);
     } else if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionCode === 'function') {
       vc = Number(window.AndroidBridge.getAppVersionCode()) || 0;
       vn = String(window.AndroidBridge.getAppVersionName() || '');

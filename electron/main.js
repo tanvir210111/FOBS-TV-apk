@@ -3,7 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const https = require('https');
 
-const APP_VERSION = '3.3.4';
+const APP_VERSION = '3.3.5';
 
 // Hardware Acceleration & Smooth 60-120fps Video Decode Switches
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
@@ -327,7 +327,7 @@ async function connectAndLoadApp(win) {
 
   activeOrigin = best;
   try {
-    await win.loadURL(`${activeOrigin}/?fobs_app=pc`, {
+    await win.loadURL(`${activeOrigin}/?fobs_app=pc&v=${APP_VERSION}`, {
       userAgent: FOBS_PC_UA,
       extraHeaders: 'X-FOBS-Client: pc-app\n'
     });
@@ -545,8 +545,17 @@ app.on('second-instance', () => {
   }
 });
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   configureSession();
+  // One-time cache clear when upgrading PC app version so fresh UI/JS/fonts load immediately
+  try {
+    const verFile = path.join(app.getPath('userData'), 'last-app-version.txt');
+    const prevVer = fs.existsSync(verFile) ? fs.readFileSync(verFile, 'utf8').trim() : '';
+    if (prevVer !== APP_VERSION) {
+      await session.defaultSession.clearCache();
+      fs.writeFileSync(verFile, APP_VERSION, 'utf8');
+    }
+  } catch (_) {}
   createWindow();
 });
 

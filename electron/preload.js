@@ -3,7 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('FobsDesktop', {
   isDesktopApp: true,
   platform: 'win32',
-  version: '3.3.4',
+  version: '3.3.5',
   toggleFullscreen: () => ipcRenderer.invoke('fobs:toggle-fullscreen'),
   setFullscreen: (flag) => ipcRenderer.invoke('fobs:set-fullscreen', !!flag),
   isFullscreen: () => ipcRenderer.invoke('fobs:is-fullscreen'),
