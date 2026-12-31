@@ -17413,6 +17413,7 @@ function renderAudioTrackOptions(media) {
     if (ownSid && sIdM && sIdM[1] === ownSid) return false;
     return true;
   };
+  const curEp = (typeof appState !== 'undefined' && appState) ? appState.currentEpisode : null;
   const distinctServers = [
     ...(Array.isArray(media.servers) ? media.servers.filter(isDistinctAudioServer) : []),
     ...(curEp && Array.isArray(curEp.servers) ? curEp.servers.filter(isDistinctAudioServer) : [])
