@@ -1,9 +1,9 @@
-// FOBS TV Live OTA Patch v4.2.0 - Famelack Earth + List Live TV UI & 6,750+ Live TV Channels
+// FOBS TV Live OTA Patch v4.2.1 - Add All Countries dropdown filter inside Live TV channel list
 // All previous OTA fixes (through v3.9.46) are compiled inside public/app-core-patch.js.
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '4.2.0';
-  if (window._fobsForceReloginVer === '4.2.0') return;
-  window._fobsForceReloginVer = '4.2.0';
+  window.FOBS_LIVE_PATCH_VERSION = '4.2.1';
+  if (window._fobsForceReloginVer === '4.2.1') return;
+  window._fobsForceReloginVer = '4.2.1';
 
   const SESSION_KEYS = ['fobs_user', 'user', 'fobs_token', 'token', 'fobs_auth_token', 'authToken', 'fobs_tv_user'];
 
@@ -1033,8 +1033,20 @@
           .famelack-ch-title{font-size:13.5px;font-weight:700;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
           .famelack-ch-sub{font-size:11.5px;color:#9ca3af;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
           .famelack-ch-play{width:34px;height:34px;border-radius:50%;background:rgba(100,210,255,.16);color:#64d2ff;display:flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0}
+          .famelack-list-country-row{display:flex;align-items:center;gap:10px;margin:0 14px 10px 14px}
+          .famelack-list-country-label{font-size:12.5px;font-weight:700;color:#64d2ff;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+          .famelack-list-country-select{flex:1;min-width:0;padding:9px 12px;border-radius:12px;background:rgba(32,33,36,.92);border:1px solid rgba(100,210,255,.25);color:#f8fafc;font-size:13px;font-weight:600;outline:none}
         `;
         document.head.appendChild(st);
+      }
+      if (!document.getElementById('famelackAllCountriesSelect')) {
+        const catBar = document.getElementById('liveTvCategoryBar');
+        if (catBar && catBar.parentNode) {
+          const row = document.createElement('div');
+          row.className = 'famelack-list-country-row';
+          row.innerHTML = `<label for="famelackAllCountriesSelect" class="famelack-list-country-label"><i class="fa-solid fa-earth-asia"></i> Country</label><select id="famelackAllCountriesSelect" class="famelack-list-country-select" onchange="window.selectFamelackCountry && window.selectFamelackCountry(this.value)"><option value="ALL">🌐 All Countries</option></select>`;
+          catBar.parentNode.insertBefore(row, catBar);
+        }
       }
       if (!document.getElementById('famelackEarthCard')) {
         const heading = liveView.querySelector('.section-heading-bar');

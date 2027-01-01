@@ -4990,7 +4990,6 @@ function selectFamelackCountry(code) {
 
 function renderFamelackCountryBar() {
   const bar = document.getElementById('famelackCountryBar');
-  if (!bar) return;
   const pinned = ['bd', 'in', 'pk', 'us', 'gb', 'ae', 'sa', 'tr', 'jp', 'kr', 'ca', 'au'];
   const extra = famelackCountriesList
     .map(c => c.code)
@@ -4998,15 +4997,36 @@ function renderFamelackCountryBar() {
     .slice(0, 12);
   const codes = [...pinned, ...extra];
 
-  let html = `<button type="button" class="famelack-country-chip ${currentFamelackCountry === 'ALL' ? 'active' : ''}" onclick="selectFamelackCountry('ALL')">🌐 All</button>`;
-  for (const lc of codes) {
-    const info = FAMELACK_COUNTRY_COORDS[lc];
-    const meta = famelackCountriesList.find(c => c.code === lc);
-    const label = info ? `${info[2]} ${meta?.name || info[3]}` : lc.toUpperCase();
-    const active = currentFamelackCountry === lc.toUpperCase() ? 'active' : '';
-    html += `<button type="button" class="famelack-country-chip ${active}" onclick="selectFamelackCountry('${lc.toUpperCase()}')">${label}</button>`;
+  if (bar) {
+    let html = `<button type="button" class="famelack-country-chip ${currentFamelackCountry === 'ALL' ? 'active' : ''}" onclick="selectFamelackCountry('ALL')">🌐 All</button>`;
+    for (const lc of codes) {
+      const info = FAMELACK_COUNTRY_COORDS[lc];
+      const meta = famelackCountriesList.find(c => c.code === lc);
+      const label = info ? `${info[2]} ${meta?.name || info[3]}` : lc.toUpperCase();
+      const active = currentFamelackCountry === lc.toUpperCase() ? 'active' : '';
+      html += `<button type="button" class="famelack-country-chip ${active}" onclick="selectFamelackCountry('${lc.toUpperCase()}')">${label}</button>`;
+    }
+    bar.innerHTML = html;
   }
-  bar.innerHTML = html;
+
+  const sel = document.getElementById('famelackAllCountriesSelect');
+  if (sel) {
+    const totalCount = (appState.content.liveTv || []).length;
+    let opts = `<option value="ALL">🌐 All Countries (${totalCount})</option>`;
+    const allList = famelackCountriesList.length > 0
+      ? famelackCountriesList
+      : Object.entries(FAMELACK_COUNTRY_COORDS).map(([code, info]) => ({ code, name: info[3], count: 0 }));
+    for (const c of allList) {
+      const lc = String(c.code || '').toLowerCase();
+      const uc = lc.toUpperCase();
+      const info = FAMELACK_COUNTRY_COORDS[lc];
+      const flag = info ? info[2] : '🏳️';
+      const countTxt = c.count ? ` (${c.count})` : '';
+      opts += `<option value="${uc}">${flag} ${c.name || uc}${countTxt}</option>`;
+    }
+    sel.innerHTML = opts;
+    sel.value = currentFamelackCountry || 'ALL';
+  }
 }
 
 function initFamelackEarth() {

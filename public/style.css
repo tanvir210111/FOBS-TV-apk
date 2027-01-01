@@ -1150,6 +1150,36 @@ body {
   font-weight: 700;
 }
 
+.famelack-list-country-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 14px 10px 14px;
+}
+
+.famelack-list-country-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #64d2ff;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.famelack-list-country-select {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: rgba(32, 33, 36, 0.92);
+  border: 1px solid rgba(100, 210, 255, 0.25);
+  color: #f8fafc;
+  font-size: 13px;
+  font-weight: 600;
+  outline: none;
+}
+
 .live-tv-grid.famelack-channel-list {
   display: flex;
   flex-direction: column;

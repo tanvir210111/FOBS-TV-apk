@@ -1071,6 +1071,16 @@
         <!-- Adsterra 320x50 Banner (Live TV: Right Below Search Bar) -->
         <div class="fobs-ad-banner-slot fobs-ad-livetv-search-banner" id="fobsAdLiveTvSearchBanner" data-ad-slot="livetv-search"></div>
 
+        <!-- All Countries Filter inside Channel List Controls -->
+        <div class="famelack-list-country-row">
+          <label for="famelackAllCountriesSelect" class="famelack-list-country-label">
+            <i class="fa-solid fa-earth-asia"></i> Country
+          </label>
+          <select id="famelackAllCountriesSelect" class="famelack-list-country-select" onchange="selectFamelackCountry(this.value)">
+            <option value="ALL">🌐 All Countries</option>
+          </select>
+        </div>
+
         <!-- Live TV Category Pills Filter -->
         <div class="livetv-category-bar" id="liveTvCategoryBar">
           <button class="livetv-cat-pill active" onclick="filterLiveTvCategory('All')">All</button>
