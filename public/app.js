@@ -14426,8 +14426,9 @@ function confirmBatchDownload() {
     const rtallyMeta = isRtally ? extractRtallyParams(media, appState.currentEpisode) : null;
     const isKdm = isKdmMedia(media);
     const kdmMeta = isKdm ? extractKdmParams(media, appState.currentEpisode) : null;
-    const spM = String(media.streamUrl || media.seasons?.[0]?.episodes?.[0]?.streamUrl || media.id || '').match(/(?:\/api\/speedo\/|speedo-[sm]-)([a-zA-Z0-9]+)/i);
-    const speedoId = spM ? spM[1] : '';
+    const spUrlCandidate = String(media.streamUrl || media.seasons?.[0]?.episodes?.[0]?.streamUrl || media.servers?.[0]?.url || '');
+    const spM = spUrlCandidate.match(/\/api\/speedo\/(?:download\/)?([a-zA-Z0-9]+)/i);
+    const speedoId = (spM && !/^(?:playlist|seg|info)$/i.test(spM[1])) ? spM[1] : '';
 
     selectedIndices.forEach(idx => {
       const ep = batchState.episodes[idx];
@@ -14507,8 +14508,8 @@ function confirmBatchDownload() {
   const rtallyMovieMeta = isRtallyMovie ? extractRtallyParams(media, null) : null;
   const isKdmMovie = isKdmMedia(media);
   const kdmMovieMeta = isKdmMovie ? extractKdmParams(media, null) : null;
-  const spMovieM = String(media.streamUrl || media.id || '').match(/(?:\/api\/speedo\/|speedo-[sm]-)([a-zA-Z0-9]+)/i);
-  const speedoMovieId = spMovieM ? spMovieM[1] : '';
+  const spMovieM = String(media.streamUrl || media.servers?.[0]?.url || '').match(/\/api\/speedo\/(?:download\/)?([a-zA-Z0-9]+)/i);
+  const speedoMovieId = (spMovieM && !/^(?:playlist|seg|info)$/i.test(spMovieM[1])) ? spMovieM[1] : '';
   const safeMovieTitleParam = encodeURIComponent((movieTitle || 'video').replace(/[^a-zA-Z0-9_\-\u0980-\u09FF ]/g, '_'));
   const downloadEndpointUrl = isHdhubMovie && hdhubMovieMeta?.imdb
     ? `/api/hdhub4u/download?imdb=${encodeURIComponent(hdhubMovieMeta.imdb)}&se=0&ep=0&q=${movieQNum}&lang=${encodeURIComponent(hdhubMovieMeta.lang || 'hi')}&title=${safeMovieTitleParam}`
@@ -14725,8 +14726,9 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
       const kdmEp = options.isSeries ? (options.episode || 1) : 0;
       proxiedDownloadUrl = `${apiBase}/api/kdramasmaza/download/${encodeURIComponent(kdmSlug)}?se=${kdmSe}&ep=${kdmEp}&q=${qNum}&title=${encodeURIComponent(cleanSafeTitle)}`;
     } else if ((String(mediaId || '').startsWith('speedo-') || proxiedDownloadUrl.includes('/api/speedo/')) && !proxiedDownloadUrl.includes('/api/speedo/download/')) {
-      const spIdM = (proxiedDownloadUrl + ' ' + String(mediaId || '')).match(/(?:\/api\/speedo\/|speedo-[sm]-)([a-zA-Z0-9]+)/i);
-      if (spIdM) {
+      const spSrc = [proxiedDownloadUrl, window.appState?.currentEpisode?.streamUrl, window.appState?.currentMedia?.streamUrl, window.appState?.currentMedia?.seasons?.[0]?.episodes?.[0]?.streamUrl].filter(Boolean).join(' ');
+      const spIdM = spSrc.match(/\/api\/speedo\/(?:download\/)?([a-zA-Z0-9]+)/i);
+      if (spIdM && !/^(?:playlist|seg|info)$/i.test(spIdM[1])) {
         proxiedDownloadUrl = `${apiBase}/api/speedo/download/${encodeURIComponent(spIdM[1])}?q=${qNum}&title=${encodeURIComponent(cleanSafeTitle)}`;
       }
     } else if (isDirectMbCdn) {

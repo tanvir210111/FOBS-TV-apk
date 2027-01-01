@@ -1,9 +1,9 @@
-// FOBS TV Live OTA Patch v4.1.14 - SpeedoStream MP4 Download + Size Info + Live TV Review fix
+// FOBS TV Live OTA Patch v4.1.15 - Fix SpeedoStream download ID extraction from streamUrl
 // All previous OTA fixes (through v3.9.46) are compiled inside public/app-core-patch.js.
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '4.1.14';
-  if (window._fobsForceReloginVer === '4.1.14') return;
-  window._fobsForceReloginVer = '4.1.14';
+  window.FOBS_LIVE_PATCH_VERSION = '4.1.15';
+  if (window._fobsForceReloginVer === '4.1.15') return;
+  window._fobsForceReloginVer = '4.1.15';
 
   const SESSION_KEYS = ['fobs_user', 'user', 'fobs_token', 'token', 'fobs_auth_token', 'authToken', 'fobs_tv_user'];
 
@@ -853,48 +853,86 @@
     setTimeout(hookLiveReviews, 1600);
   }
 
-  // 8. OTA v4.1.14: SpeedoStream MP4 Download URL Rewrite & Real Size Info
-  if (!window._fobsSpeedoDlFix4114) {
-    window._fobsSpeedoDlFix4114 = true;
+  // 8. OTA v4.1.15: SpeedoStream MP4 Download URL Rewrite & Real Size Info
+  if (!window._fobsSpeedoDlFix4115) {
+    window._fobsSpeedoDlFix4115 = true;
+    const findSpeedoStreamId = (rawUrl, options = {}) => {
+      const opt = (options && options.options) || options || {};
+      const mid = String(options?.mediaId || opt.mediaId || window.appState?.currentMedia?.id || '');
+      const candidates = [
+        String(rawUrl || ''),
+        String(opt.streamUrl || ''),
+        String(window.appState?.currentEpisode?.streamUrl || ''),
+        String(window.appState?.currentMedia?.streamUrl || ''),
+        String(window.appState?.currentMedia?.seasons?.[0]?.episodes?.[0]?.streamUrl || ''),
+        String(window.appState?.currentMedia?.servers?.[0]?.url || '')
+      ];
+      if (!candidates.some(c => c.includes('/api/speedo/')) && !mid.startsWith('speedo-')) return '';
+      for (const c of candidates) {
+        const m = c.match(/\/api\/speedo\/(?:download\/)?([a-zA-Z0-9]{8,24})/i);
+        if (m && m[1] && !/^(?:playlist|seg|info)$/i.test(m[1])) return m[1];
+      }
+      return '';
+    };
     const rewriteSpeedoUrl = (rawUrl, title, options = {}) => {
       const s = String(rawUrl || '');
       const opt = (options && options.options) || options || {};
-      const mid = String(options?.mediaId || opt.mediaId || window.appState?.currentMedia?.id || '');
-      const spM = (s + ' ' + mid).match(/(?:\/api\/speedo\/(?:download\/)?|speedo-[sm]-)([a-zA-Z0-9]+)/i);
-      if (!spM || !spM[1] || /^(?:playlist|seg|info)$/i.test(spM[1])) return rawUrl;
-      if (!mid.startsWith('speedo-') && !s.includes('/api/speedo/')) return rawUrl;
+      const spId = findSpeedoStreamId(rawUrl, options);
+      if (!spId) return rawUrl;
       const sp = new URLSearchParams(s.includes('?') ? s.split('?')[1] : '');
       const q = sp.get('q') || opt.resolution || parseInt(String(options?.quality || opt.quality || '720'), 10) || '720';
       const safeTitle = encodeURIComponent(String(title || 'video').replace(/[^a-zA-Z0-9_\-\u0980-\u09FF ]/g, '_'));
-      return `https://fobstv.mediascopeit.tech/api/speedo/download/${encodeURIComponent(spM[1])}?q=${q}&title=${safeTitle}`;
+      return `https://fobstv.mediascopeit.tech/api/speedo/download/${encodeURIComponent(spId)}?q=${q}&title=${safeTitle}`;
     };
+    try {
+      const rawDl = localStorage.getItem('fobs_downloads');
+      if (rawDl) {
+        const list = JSON.parse(rawDl);
+        let changed = false;
+        if (Array.isArray(list)) {
+          list.forEach(item => {
+            if (item && String(item.url || '').includes('/api/speedo/download/') && !/\/api\/speedo\/download\/[a-zA-Z0-9]{8,24}/i.test(String(item.url || ''))) {
+              const allSeries = (window.appState?.content?.series || []).concat(window.appState?.content?.movies || []);
+              const mObj = allSeries.find(x => x && x.id === item.mediaId);
+              const spUrl = mObj?.streamUrl || mObj?.seasons?.[0]?.episodes?.[0]?.streamUrl || '';
+              const spM = String(spUrl).match(/\/api\/speedo\/([a-zA-Z0-9]{8,24})/i);
+              if (spM && spM[1]) {
+                item.url = String(item.url).replace(/\/api\/speedo\/download\/[^/?#]+/i, `/api/speedo/download/${spM[1]}`);
+                changed = true;
+              }
+            }
+          });
+          if (changed) localStorage.setItem('fobs_downloads', JSON.stringify(list));
+        }
+      }
+    } catch (_) {}
     const hookSpeedoDl = () => {
-      if (typeof window.downloadEpisode === 'function' && !window.downloadEpisode._fobsSpeedo4114) {
+      if (typeof window.downloadEpisode === 'function' && !window.downloadEpisode._fobsSpeedo4115) {
         const origDl = window.downloadEpisode;
         window.downloadEpisode = function (url, title, poster, quality, mediaId, options = {}) {
           const nextUrl = rewriteSpeedoUrl(url, title, { ...options, mediaId: mediaId || options?.mediaId, quality });
           return origDl.call(this, nextUrl, title, poster, quality, mediaId, options);
         };
-        window.downloadEpisode._fobsSpeedo4114 = true;
+        window.downloadEpisode._fobsSpeedo4115 = true;
       }
-      if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.enqueue === 'function' && !window.fobsDownloadQueue._fobsSpeedo4114) {
+      if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.enqueue === 'function' && !window.fobsDownloadQueue._fobsSpeedo4115) {
         const origEnq = window.fobsDownloadQueue.enqueue.bind(window.fobsDownloadQueue);
         window.fobsDownloadQueue.enqueue = function (task) {
           if (task) task.url = rewriteSpeedoUrl(task.url, task.title, task);
           return origEnq(task);
         };
-        window.fobsDownloadQueue._fobsSpeedo4114 = true;
+        window.fobsDownloadQueue._fobsSpeedo4115 = true;
       }
-      if (typeof window.triggerDownload === 'function' && !window.triggerDownload._fobsSpeedo4114) {
+      if (typeof window.triggerDownload === 'function' && !window.triggerDownload._fobsSpeedo4115) {
         const origTrig = window.triggerDownload;
         window.triggerDownload = function () {
           const res = origTrig.apply(this, arguments);
           try {
             const media = window.appState?.currentMedia;
-            const spM = String(media?.streamUrl || media?.seasons?.[0]?.episodes?.[0]?.streamUrl || media?.id || '').match(/(?:\/api\/speedo\/|speedo-[sm]-)([a-zA-Z0-9]+)/i);
-            if (media && spM && spM[1] && !media._speedoInfoLoaded) {
+            const spId = findSpeedoStreamId(media?.streamUrl || '', { mediaId: media?.id });
+            if (media && spId && !media._speedoInfoLoaded) {
               media._speedoInfoLoaded = true;
-              fetch(`https://fobstv.mediascopeit.tech/api/speedo/info/${encodeURIComponent(spM[1])}`)
+              fetch(`https://fobstv.mediascopeit.tech/api/speedo/info/${encodeURIComponent(spId)}`)
                 .then(r => r.json())
                 .then(d => {
                   if (d && d.success && Array.isArray(d.qualities) && d.qualities.length > 0) {
@@ -908,7 +946,7 @@
           } catch (_) {}
           return res;
         };
-        window.triggerDownload._fobsSpeedo4114 = true;
+        window.triggerDownload._fobsSpeedo4115 = true;
       }
     };
     setTimeout(hookSpeedoDl, 350);
