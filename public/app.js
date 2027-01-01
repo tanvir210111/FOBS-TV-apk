@@ -21699,3 +21699,282 @@ if (document.readyState === 'loading') {
 } else {
   setupPlayerKeyboardShortcuts();
 }
+
+// ==========================================
+// 3-DOT CATEGORY MENU DRAWER & SMART FILTER
+// ==========================================
+const FOBS_MENU_SECTIONS = [
+  {
+    title: '🎬 Movies & Series',
+    items: [
+      { key: '1080p', label: '1080p FHD' },
+      { key: 'bangla_dub', label: 'Bangla Dubbed' },
+      { key: 'bengali', label: 'Bengali Movies & Series' },
+      { key: 'bollywood', label: 'Bollywood Movies & Series' },
+      { key: 'dual_audio', label: 'Dual / Multi Audio' },
+      { key: 'hollywood', label: 'Hollywood' },
+      { key: 'hindi_dub', label: 'Hindi Dubbed' },
+      { key: 'south_indian', label: 'South Indian' },
+      { key: 'tamil', label: 'Tamil' },
+      { key: 'telugu', label: 'Telugu' },
+      { key: 'malayalam', label: 'Malayalam' },
+      { key: 'korean', label: 'Korean Movies & Drama' },
+      { key: 'turkish', label: 'Turkish Drama' },
+      { key: 'chinese', label: 'Chinese Movies & Drama' },
+      { key: 'japanese', label: 'Japanese Movies & Series' },
+      { key: 'thai', label: 'Thai Drama & Movies' },
+      { key: 'pakistani', label: 'Pakistani Drama' },
+      { key: 'web_series', label: 'TV Series / Web Series' },
+      { key: 'ongoing', label: 'Ongoing Series' }
+    ]
+  },
+  {
+    title: '🎞️ Genres',
+    items: [
+      { key: 'anime', label: 'Anime' },
+      { key: 'genre:animation', label: 'Animation' },
+      { key: 'genre:action', label: 'Action' },
+      { key: 'genre:adventure', label: 'Adventure' },
+      { key: 'genre:comedy', label: 'Comedy' },
+      { key: 'genre:crime', label: 'Crime' },
+      { key: 'genre:drama', label: 'Drama' },
+      { key: 'genre:family', label: 'Family' },
+      { key: 'genre:fantasy', label: 'Fantasy' },
+      { key: 'genre:history', label: 'History' },
+      { key: 'genre:horror', label: 'Horror' },
+      { key: 'genre:mystery', label: 'Mystery' },
+      { key: 'genre:romance', label: 'Romance' },
+      { key: 'genre:sci-fi', label: 'Sci-Fi' },
+      { key: 'genre:thriller', label: 'Thriller' },
+      { key: 'genre:war', label: 'War' },
+      { key: 'genre:documentary', label: 'Documentary' },
+      { key: 'genre:sports', label: 'Sports' }
+    ]
+  },
+  {
+    title: '📁 Special Categories',
+    items: [
+      { key: 'fobs_special', label: 'FOBS Team Special' },
+      { key: 'imdb_top', label: 'IMDb Top Rated (8.0+)' },
+      { key: 'marvel_dc', label: 'Marvel / DC Universe' },
+      { key: 'latest_2026', label: '2026 - 2027 Releases' },
+      { key: 'bongo', label: 'Bongo BD' },
+      { key: 'hoichoi', label: 'Hoichoi Originals' },
+      { key: 'chorki', label: 'Chorki Originals' },
+      { key: 'binge', label: 'Binge' },
+      { key: 'zee5', label: 'ZEE5' },
+      { key: 'hotstar', label: 'Hotstar' },
+      { key: 'netflix', label: 'NetFlix' },
+      { key: 'prime', label: 'Prime Video' }
+    ]
+  }
+];
+
+function getAllCategorizableContent() {
+  const movies = Array.isArray(appState?.content?.movies) ? appState.content.movies : [];
+  const series = Array.isArray(appState?.content?.series) ? appState.content.series : [];
+  const seen = new Set();
+  const out = [];
+  for (const m of movies) {
+    if (m && m.id && !seen.has(m.id)) { seen.add(m.id); out.push({ ...m, _mediaType: 'movie' }); }
+  }
+  for (const s of series) {
+    if (s && s.id && !seen.has(s.id)) { seen.add(s.id); out.push({ ...s, _mediaType: 'series' }); }
+  }
+  return out;
+}
+
+function matchItemToMenuCategory(item, key) {
+  if (!item) return false;
+  const title = String(item.title || '').toLowerCase();
+  const cat = String(item.category || '').toLowerCase();
+  const genre = String(item.genre || '').toLowerCase();
+  const country = String(item.country || '').toLowerCase();
+  const lang = String(item.language || '').toLowerCase();
+  const tracks = Array.isArray(item.audioTracks) ? item.audioTracks.join(' ').toLowerCase() : '';
+  const desc = String(item.description || '').toLowerCase();
+  const hay = `${title} ${cat} ${genre} ${country} ${lang} ${tracks} ${desc}`;
+
+  if (key.startsWith('exactcat:')) {
+    return cat === key.slice(9).toLowerCase();
+  }
+  if (key.startsWith('genre:')) {
+    const g = key.slice(6);
+    if (g === 'sci-fi') return /sci-?fi|science fiction/i.test(genre + ' ' + cat);
+    if (g === 'sports') return /sport|cricket|football|wwe/i.test(hay);
+    return genre.includes(g) || cat.includes(g);
+  }
+
+  switch (key) {
+    case '1080p':
+      return /1080p|fhd|4k/i.test(`${item.quality || ''} ${item.badge || ''} ${title}`) || (Array.isArray(item.qualities) && item.qualities.some(q => /1080|2160|4k/i.test(String(q))));
+    case 'bangla_dub':
+      return !!item.isBangla || /bangla|bengali dub/i.test(`${lang} ${tracks} ${cat} ${title}`);
+    case 'bengali':
+      return /bengali|bangla/i.test(`${cat} ${country} ${lang}`) && !/bangla dub/i.test(cat);
+    case 'bollywood':
+      return /bollywood|indian/i.test(cat) || ((country === 'india' || country === 'in') && !/south|tamil|telugu|malayalam|kannada|bengali/i.test(hay));
+    case 'dual_audio':
+      return (Array.isArray(item.audioTracks) && item.audioTracks.length > 1) || /dual|multi/i.test(`${lang} ${tracks} ${title}`);
+    case 'hollywood':
+      return /hollywood/i.test(cat) || /usa|united states|uk|united kingdom/i.test(country);
+    case 'hindi_dub':
+      return !!item.isHindi || /hindi/i.test(`${lang} ${tracks} ${cat}`) || /\[hindi\]/i.test(title);
+    case 'south_indian':
+      return /south|tamil|telugu|malayalam|kannada/i.test(`${cat} ${lang} ${title}`);
+    case 'tamil':
+      return /tamil/i.test(`${cat} ${lang} ${title}`);
+    case 'telugu':
+      return /telugu/i.test(`${cat} ${lang} ${title}`);
+    case 'malayalam':
+      return /malayalam/i.test(`${cat} ${lang} ${title}`);
+    case 'korean':
+      return /korean|korea|k-drama|kdrama/i.test(`${cat} ${country} ${title}`);
+    case 'turkish':
+      return /turkish|turkey/i.test(`${cat} ${country} ${title}`);
+    case 'chinese':
+      return /chinese|china|c-drama|cdrama/i.test(`${cat} ${country} ${title}`);
+    case 'japanese':
+      return /japanese|japan|j-drama/i.test(`${cat} ${country} ${title}`);
+    case 'thai':
+      return /thai|thailand/i.test(`${cat} ${country} ${title}`);
+    case 'pakistani':
+      return /pakistan/i.test(`${cat} ${country} ${title}`);
+    case 'web_series':
+      return item._mediaType === 'series' || item.type === 'series' || /series/i.test(cat);
+    case 'ongoing':
+      return !!item.isOngoing;
+    case 'anime':
+      return /anime/i.test(`${cat} ${genre} ${title}`);
+    case 'fobs_special':
+      return /fobs/i.test(cat) || !!item.isFobsSpecial;
+    case 'imdb_top':
+      return parseFloat(item.imdbRating || item.rating || '0') >= 8.0;
+    case 'marvel_dc':
+      return /marvel|dc /i.test(`${cat} ${title}`) || /avengers|spider-man|batman|superman|iron man|thor|deadpool/i.test(title);
+    case 'latest_2026':
+      return Number(item.year) >= 2026;
+    case 'bongo':
+      return /bongo/i.test(hay);
+    case 'hoichoi':
+      return /hoichoi/i.test(hay);
+    case 'chorki':
+      return /chorki/i.test(hay);
+    case 'binge':
+      return /binge/i.test(hay);
+    case 'zee5':
+      return /zee5/i.test(hay);
+    case 'hotstar':
+      return /hotstar/i.test(hay);
+    case 'netflix':
+      return /netflix/i.test(hay);
+    case 'prime':
+      return /prime video|amazon/i.test(hay);
+    default:
+      return cat.includes(key.toLowerCase());
+  }
+}
+
+function renderCategoryMenuDrawerBody() {
+  const body = document.getElementById('categoryMenuBody');
+  if (!body) return;
+  const allItems = getAllCategorizableContent();
+
+  // Also include any existing app categories that aren't empty
+  const dynamicCatMap = new Map();
+  for (const it of allItems) {
+    const c = String(it.category || '').trim();
+    if (c) dynamicCatMap.set(c, (dynamicCatMap.get(c) || 0) + 1);
+  }
+  const topAppCats = Array.from(dynamicCatMap.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 20)
+    .map(([c, cnt]) => ({ key: `exactcat:${c}`, label: c, count: cnt }));
+
+  const sections = [
+    ...FOBS_MENU_SECTIONS,
+    ...(topAppCats.length ? [{ title: '📺 App Catalog Categories', items: topAppCats }] : [])
+  ];
+
+  body.innerHTML = sections.map(sec => {
+    const itemsHtml = sec.items.map(it => {
+      const cnt = typeof it.count === 'number'
+        ? it.count
+        : allItems.filter(x => matchItemToMenuCategory(x, it.key)).length;
+      if (cnt === 0) return '';
+      const safeLabel = String(it.label).replace(/'/g, "\\'");
+      const safeKey = String(it.key).replace(/'/g, "\\'");
+      return `
+        <button type="button" class="cat-menu-item" onclick="openCategoryFilterResults('${safeKey}', '${safeLabel}')">
+          <span class="cat-menu-item-name">- ${it.label}</span>
+          <span class="cat-menu-item-cnt">${cnt}</span>
+        </button>
+      `;
+    }).join('');
+    if (!itemsHtml.trim()) return '';
+    return `
+      <div class="cat-menu-section">
+        <div class="cat-menu-sec-title">${sec.title}</div>
+        <div class="cat-menu-grid">${itemsHtml}</div>
+      </div>
+    `;
+  }).join('');
+}
+
+function toggleCategoryMenuDrawer(forceState) {
+  const drawer = document.getElementById('categoryMenuDrawer');
+  if (!drawer) return;
+  const shouldOpen = typeof forceState === 'boolean' ? forceState : drawer.classList.contains('hidden');
+  if (shouldOpen) {
+    renderCategoryMenuDrawerBody();
+    drawer.classList.remove('hidden');
+  } else {
+    drawer.classList.add('hidden');
+  }
+}
+
+function openCategoryFilterResults(catKey, catLabel) {
+  toggleCategoryMenuDrawer(false);
+  const modal = document.getElementById('categoryResultsModal');
+  const titleEl = document.getElementById('categoryResultsTitle');
+  const countEl = document.getElementById('categoryResultsCount');
+  const grid = document.getElementById('categoryResultsGrid');
+  if (!modal || !grid) return;
+
+  const allItems = getAllCategorizableContent();
+  const matched = allItems.filter(x => matchItemToMenuCategory(x, catKey));
+  if (titleEl) titleEl.textContent = catLabel || 'Category';
+  if (countEl) countEl.textContent = `${matched.length} Items`;
+
+  if (matched.length === 0) {
+    grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:40px 16px;color:#94a3b8;">No content found in this category yet.</div>`;
+  } else {
+    grid.innerHTML = matched.slice(0, 180).map(item => {
+      const isSeries = item._mediaType === 'series' || item.type === 'series';
+      const poster = typeof getOptimizedPoster === 'function' ? getOptimizedPoster(item.poster) : (item.poster || 'assets/fobs_logo.png');
+      const leftBadge = typeof getCardBadgeLeft === 'function' ? getCardBadgeLeft(item) : '';
+      const rightBadge = typeof getCardBadgeRightHtml === 'function' ? getCardBadgeRightHtml(item, isSeries ? 'Series' : 'Movie') : '';
+      return `
+        <div class="media-card" onclick="closeCategoryResultsModal(); openPlayerById('${isSeries ? 'series' : 'movie'}', '${item.id}')">
+          <div class="card-poster-wrap">
+            <img src="${poster}" alt="${String(item.title || '').replace(/"/g, '&quot;')}" class="card-poster-img" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='assets/fobs_logo.png';">
+            ${leftBadge}
+            ${rightBadge}
+          </div>
+          <div class="card-title">${item.title}</div>
+          <div class="card-meta">⭐ ${item.imdbRating || item.rating || '8.0'} • ${item.year || '2026'}</div>
+        </div>
+      `;
+    }).join('');
+  }
+  modal.classList.remove('hidden');
+}
+
+function closeCategoryResultsModal() {
+  const modal = document.getElementById('categoryResultsModal');
+  if (modal) modal.classList.add('hidden');
+}
+
+window.toggleCategoryMenuDrawer = toggleCategoryMenuDrawer;
+window.openCategoryFilterResults = openCategoryFilterResults;
+window.closeCategoryResultsModal = closeCategoryResultsModal;

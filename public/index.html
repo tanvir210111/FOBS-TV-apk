@@ -328,7 +328,7 @@
   <link rel="stylesheet" href="fonts/subtitle-fonts.css?v=3.3.5">
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="apple-touch-icon" href="assets/fobs_logo.png">
-  <link rel="stylesheet" href="style.css?v=4.2.6">
+  <link rel="stylesheet" href="style.css?v=4.2.7">
   <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
 </head>
 
@@ -410,6 +410,10 @@
               autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="search">
             <button class="search-btn" onclick="handleSearch()">Search</button>
           </div>
+
+          <button type="button" id="headerCategoryMenuBtn" class="header-three-dot-btn" onclick="toggleCategoryMenuDrawer()" title="Categories Menu" aria-label="Categories Menu">
+            <i class="fa-solid fa-ellipsis-vertical"></i>
+          </button>
 
           <button class="nav-me-btn tv-nav-item" id="desktopMeBtn" data-tab="me" onclick="switchMainTab('me')"
             title="My Profile & Settings">
@@ -4494,7 +4498,30 @@
                                                           </div>
                                                         </div>
 
-                                                        <script src="app.js?v=4.2.6"></script>
+  <!-- 3-DOT CATEGORY MENU DRAWER (Joya9-style 2-column categories) -->
+  <div id="categoryMenuDrawer" class="cat-menu-drawer hidden" onclick="if(event.target===this) toggleCategoryMenuDrawer(false)">
+    <div class="cat-menu-panel">
+      <div class="cat-menu-topbar">
+        <div class="cat-menu-brand"><i class="fa-solid fa-layer-group"></i> All Categories</div>
+        <button type="button" class="cat-menu-close" onclick="toggleCategoryMenuDrawer(false)"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="cat-menu-scroll" id="categoryMenuBody">
+        <!-- Populated dynamically by JS -->
+      </div>
+    </div>
+  </div>
+
+  <!-- CATEGORY RESULTS OVERLAY -->
+  <div id="categoryResultsModal" class="cat-results-modal hidden">
+    <div class="cat-results-header">
+      <button type="button" class="cat-results-back" onclick="closeCategoryResultsModal()"><i class="fa-solid fa-arrow-left"></i></button>
+      <h3 id="categoryResultsTitle">Category</h3>
+      <span id="categoryResultsCount" class="cat-results-count">0</span>
+    </div>
+    <div id="categoryResultsGrid" class="cat-results-grid"></div>
+  </div>
+
+                                                        <script src="app.js?v=4.2.7"></script>
                                                         <script src="app-core-patch.js?v=3.3.5"></script>
                                                         <script src="reviews.js?v=3.3.5"></script>
                                                         <script src="tv-nav.js?v=3.8.0" defer></script>

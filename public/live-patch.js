@@ -1,9 +1,9 @@
-// FOBS TV Live OTA Patch v4.2.3 - Keep Famelack 6,758 channels merged after /api/content loads
+// FOBS TV Live OTA Patch v4.2.7 - Add Header 3-Dot Category Drawer & Smart Filter for Bundled APKs
 // All previous OTA fixes (through v3.9.46) are compiled inside public/app-core-patch.js.
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '4.2.3';
-  if (window._fobsForceReloginVer === '4.2.3') return;
-  window._fobsForceReloginVer = '4.2.3';
+  window.FOBS_LIVE_PATCH_VERSION = '4.2.7';
+  if (window._fobsForceReloginVer === '4.2.7') return;
+  window._fobsForceReloginVer = '4.2.7';
 
   const SESSION_KEYS = ['fobs_user', 'user', 'fobs_token', 'token', 'fobs_auth_token', 'authToken', 'fobs_tv_user'];
 
@@ -1300,5 +1300,208 @@
     };
     setTimeout(hookFamelackLive, 600);
     setTimeout(hookFamelackLive, 2200);
+  }
+
+  // 11. OTA v4.2.7: Header 3-Dot Category Drawer & Smart Content Matcher
+  if (!window._fobsCatDrawer427) {
+    window._fobsCatDrawer427 = true;
+    const ensureCatDrawerOta = () => {
+      if (!document.getElementById('fobsCatDrawerOtaCss')) {
+        const st = document.createElement('style');
+        st.id = 'fobsCatDrawerOtaCss';
+        st.textContent = `
+          .header-three-dot-btn{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.08);border:1px solid rgba(0,242,254,.25);color:#e2f6ff;display:inline-flex;align-items:center;justify-content:center;font-size:16px;cursor:pointer;flex-shrink:0}
+          .cat-menu-drawer{position:fixed;inset:0;z-index:9500;background:rgba(4,7,14,.86);backdrop-filter:blur(10px);display:flex;justify-content:flex-end}
+          .cat-menu-drawer.hidden,.cat-results-modal.hidden{display:none!important}
+          .cat-menu-panel{width:100%;max-width:460px;height:100%;background:#0d111a;border-left:1px solid rgba(255,255,255,.1);display:flex;flex-direction:column}
+          .cat-menu-topbar{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid rgba(255,255,255,.08);background:rgba(15,23,42,.8)}
+          .cat-menu-brand{font-size:15px;font-weight:800;color:#00f2fe;display:flex;align-items:center;gap:8px}
+          .cat-menu-close{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.08);border:none;color:#fff;font-size:16px;cursor:pointer}
+          .cat-menu-scroll{flex:1;overflow-y:auto;padding:14px 16px 32px 16px}
+          .cat-menu-section{margin-bottom:20px}
+          .cat-menu-sec-title{font-size:14.5px;font-weight:800;color:#fff;margin-bottom:10px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,.08)}
+          .cat-menu-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}
+          .cat-menu-item{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);border-radius:8px;padding:8px 10px;color:#cbd5e1;font-size:12.5px;font-weight:600;text-align:left;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:6px}
+          .cat-menu-item-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+          .cat-menu-item-cnt{font-size:10.5px;color:#64d2ff;background:rgba(100,210,255,.12);padding:2px 6px;border-radius:999px;flex-shrink:0}
+          .cat-results-modal{position:fixed;inset:0;z-index:9600;background:#080b12;display:flex;flex-direction:column}
+          .cat-results-header{display:flex;align-items:center;gap:10px;padding:12px 16px;background:rgba(15,23,42,.95);border-bottom:1px solid rgba(255,255,255,.09)}
+          .cat-results-back{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.08);border:none;color:#fff;cursor:pointer}
+          .cat-results-header h3{flex:1;margin:0;font-size:15px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+          .cat-results-count{font-size:12px;font-weight:700;color:#00f2fe;background:rgba(0,242,254,.14);padding:4px 10px;border-radius:999px}
+          .cat-results-grid{flex:1;overflow-y:auto;padding:14px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-content:start}
+        `;
+        document.head.appendChild(st);
+      }
+      if (!document.getElementById('headerCategoryMenuBtn')) {
+        const sb = document.querySelector('.header-right-actions .search-bar-wrapper');
+        if (sb && sb.parentNode) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.id = 'headerCategoryMenuBtn';
+          btn.className = 'header-three-dot-btn';
+          btn.title = 'Categories Menu';
+          btn.innerHTML = '<i class="fa-solid fa-ellipsis-vertical"></i>';
+          btn.onclick = () => window.toggleCategoryMenuDrawer && window.toggleCategoryMenuDrawer();
+          if (sb.nextSibling) sb.parentNode.insertBefore(btn, sb.nextSibling);
+          else sb.parentNode.appendChild(btn);
+        }
+      }
+      if (!document.getElementById('categoryMenuDrawer')) {
+        const d = document.createElement('div');
+        d.id = 'categoryMenuDrawer';
+        d.className = 'cat-menu-drawer hidden';
+        d.onclick = (e) => { if (e.target === d && window.toggleCategoryMenuDrawer) window.toggleCategoryMenuDrawer(false); };
+        d.innerHTML = `<div class="cat-menu-panel"><div class="cat-menu-topbar"><div class="cat-menu-brand"><i class="fa-solid fa-layer-group"></i> All Categories</div><button type="button" class="cat-menu-close" onclick="window.toggleCategoryMenuDrawer(false)"><i class="fa-solid fa-xmark"></i></button></div><div class="cat-menu-scroll" id="categoryMenuBody"></div></div>`;
+        document.body.appendChild(d);
+      }
+      if (!document.getElementById('categoryResultsModal')) {
+        const m = document.createElement('div');
+        m.id = 'categoryResultsModal';
+        m.className = 'cat-results-modal hidden';
+        m.innerHTML = `<div class="cat-results-header"><button type="button" class="cat-results-back" onclick="window.closeCategoryResultsModal()"><i class="fa-solid fa-arrow-left"></i></button><h3 id="categoryResultsTitle">Category</h3><span id="categoryResultsCount" class="cat-results-count">0</span></div><div id="categoryResultsGrid" class="cat-results-grid"></div>`;
+        document.body.appendChild(m);
+      }
+    };
+
+    const getAllContentOta = () => {
+      const movies = Array.isArray(window.appState?.content?.movies) ? window.appState.content.movies : [];
+      const series = Array.isArray(window.appState?.content?.series) ? window.appState.content.series : [];
+      const seen = new Set(), out = [];
+      for (const m of movies) if (m && m.id && !seen.has(m.id)) { seen.add(m.id); out.push({ ...m, _mediaType: 'movie' }); }
+      for (const s of series) if (s && s.id && !seen.has(s.id)) { seen.add(s.id); out.push({ ...s, _mediaType: 'series' }); }
+      return out;
+    };
+
+    const matchOta = (item, key) => {
+      if (!item) return false;
+      const title = String(item.title || '').toLowerCase();
+      const cat = String(item.category || '').toLowerCase();
+      const genre = String(item.genre || '').toLowerCase();
+      const country = String(item.country || '').toLowerCase();
+      const lang = String(item.language || '').toLowerCase();
+      const tracks = Array.isArray(item.audioTracks) ? item.audioTracks.join(' ').toLowerCase() : '';
+      const hay = `${title} ${cat} ${genre} ${country} ${lang} ${tracks}`;
+      if (key.startsWith('exactcat:')) return cat === key.slice(9).toLowerCase();
+      if (key.startsWith('genre:')) {
+        const g = key.slice(6);
+        if (g === 'sci-fi') return /sci-?fi|science fiction/i.test(genre + ' ' + cat);
+        if (g === 'sports') return /sport|cricket|football|wwe/i.test(hay);
+        return genre.includes(g) || cat.includes(g);
+      }
+      switch (key) {
+        case '1080p': return /1080p|fhd|4k/i.test(`${item.quality || ''} ${item.badge || ''} ${title}`);
+        case 'bangla_dub': return !!item.isBangla || /bangla|bengali dub/i.test(`${lang} ${tracks} ${cat} ${title}`);
+        case 'bengali': return /bengali|bangla/i.test(`${cat} ${country} ${lang}`) && !/bangla dub/i.test(cat);
+        case 'bollywood': return /bollywood|indian/i.test(cat) || ((country === 'india' || country === 'in') && !/south|tamil|telugu|malayalam|kannada|bengali/i.test(hay));
+        case 'dual_audio': return (Array.isArray(item.audioTracks) && item.audioTracks.length > 1) || /dual|multi/i.test(`${lang} ${tracks} ${title}`);
+        case 'hollywood': return /hollywood/i.test(cat) || /usa|united states|uk|united kingdom/i.test(country);
+        case 'hindi_dub': return !!item.isHindi || /hindi/i.test(`${lang} ${tracks} ${cat}`) || /\[hindi\]/i.test(title);
+        case 'south_indian': return /south|tamil|telugu|malayalam|kannada/i.test(`${cat} ${lang} ${title}`);
+        case 'korean': return /korean|korea|k-drama|kdrama/i.test(`${cat} ${country} ${title}`);
+        case 'turkish': return /turkish|turkey/i.test(`${cat} ${country} ${title}`);
+        case 'chinese': return /chinese|china|c-drama|cdrama/i.test(`${cat} ${country} ${title}`);
+        case 'japanese': return /japanese|japan|j-drama/i.test(`${cat} ${country} ${title}`);
+        case 'thai': return /thai|thailand/i.test(`${cat} ${country} ${title}`);
+        case 'pakistani': return /pakistan/i.test(`${cat} ${country} ${title}`);
+        case 'web_series': return item._mediaType === 'series' || item.type === 'series' || /series/i.test(cat);
+        case 'ongoing': return !!item.isOngoing;
+        case 'anime': return /anime/i.test(`${cat} ${genre} ${title}`);
+        case 'fobs_special': return /fobs/i.test(cat) || !!item.isFobsSpecial;
+        case 'imdb_top': return parseFloat(item.imdbRating || item.rating || '0') >= 8.0;
+        case 'marvel_dc': return /marvel|dc /i.test(`${cat} ${title}`) || /avengers|spider-man|batman|superman/i.test(title);
+        case 'latest_2026': return Number(item.year) >= 2026;
+        case 'bongo': return /bongo/i.test(hay);
+        case 'hoichoi': return /hoichoi/i.test(hay);
+        case 'chorki': return /chorki/i.test(hay);
+        case 'binge': return /binge/i.test(hay);
+        case 'zee5': return /zee5/i.test(hay);
+        case 'hotstar': return /hotstar/i.test(hay);
+        case 'netflix': return /netflix/i.test(hay);
+        case 'prime': return /prime video|amazon/i.test(hay);
+        default: return cat.includes(key.toLowerCase());
+      }
+    };
+
+    const SECTIONS_OTA = [
+      { title: '🎬 Movies & Series', items: [
+        { key: '1080p', label: '1080p FHD' }, { key: 'bangla_dub', label: 'Bangla Dubbed' },
+        { key: 'bengali', label: 'Bengali Movies & Series' }, { key: 'bollywood', label: 'Bollywood Movies & Series' },
+        { key: 'dual_audio', label: 'Dual / Multi Audio' }, { key: 'hollywood', label: 'Hollywood' },
+        { key: 'hindi_dub', label: 'Hindi Dubbed' }, { key: 'south_indian', label: 'South Indian' },
+        { key: 'korean', label: 'Korean Movies & Drama' }, { key: 'turkish', label: 'Turkish Drama' },
+        { key: 'chinese', label: 'Chinese Movies & Drama' }, { key: 'japanese', label: 'Japanese Movies & Series' },
+        { key: 'thai', label: 'Thai Drama & Movies' }, { key: 'pakistani', label: 'Pakistani Drama' },
+        { key: 'web_series', label: 'TV Series / Web Series' }, { key: 'ongoing', label: 'Ongoing Series' }
+      ]},
+      { title: '🎞️ Genres', items: [
+        { key: 'anime', label: 'Anime' }, { key: 'genre:animation', label: 'Animation' },
+        { key: 'genre:action', label: 'Action' }, { key: 'genre:adventure', label: 'Adventure' },
+        { key: 'genre:comedy', label: 'Comedy' }, { key: 'genre:crime', label: 'Crime' },
+        { key: 'genre:drama', label: 'Drama' }, { key: 'genre:family', label: 'Family' },
+        { key: 'genre:fantasy', label: 'Fantasy' }, { key: 'genre:history', label: 'History' },
+        { key: 'genre:horror', label: 'Horror' }, { key: 'genre:mystery', label: 'Mystery' },
+        { key: 'genre:romance', label: 'Romance' }, { key: 'genre:sci-fi', label: 'Sci-Fi' },
+        { key: 'genre:thriller', label: 'Thriller' }, { key: 'genre:war', label: 'War' },
+        { key: 'genre:documentary', label: 'Documentary' }, { key: 'genre:sports', label: 'Sports' }
+      ]},
+      { title: '📁 Special Categories', items: [
+        { key: 'fobs_special', label: 'FOBS Team Special' }, { key: 'imdb_top', label: 'IMDb Top Rated (8.0+)' },
+        { key: 'marvel_dc', label: 'Marvel / DC Universe' }, { key: 'latest_2026', label: '2026 - 2027 Releases' },
+        { key: 'bongo', label: 'Bongo BD' }, { key: 'hoichoi', label: 'Hoichoi Originals' },
+        { key: 'chorki', label: 'Chorki Originals' }, { key: 'binge', label: 'Binge' },
+        { key: 'zee5', label: 'ZEE5' }, { key: 'hotstar', label: 'Hotstar' },
+        { key: 'netflix', label: 'NetFlix' }, { key: 'prime', label: 'Prime Video' }
+      ]}
+    ];
+
+    if (typeof window.toggleCategoryMenuDrawer !== 'function') {
+      window.toggleCategoryMenuDrawer = (force) => {
+        ensureCatDrawerOta();
+        const drawer = document.getElementById('categoryMenuDrawer');
+        const body = document.getElementById('categoryMenuBody');
+        if (!drawer) return;
+        const open = typeof force === 'boolean' ? force : drawer.classList.contains('hidden');
+        if (open && body) {
+          const all = getAllContentOta();
+          const dynMap = new Map();
+          for (const it of all) { const c = String(it.category || '').trim(); if (c) dynMap.set(c, (dynMap.get(c) || 0) + 1); }
+          const dyn = Array.from(dynMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 20).map(([c, cnt]) => ({ key: `exactcat:${c}`, label: c, count: cnt }));
+          const secs = [...SECTIONS_OTA, ...(dyn.length ? [{ title: '📺 App Catalog Categories', items: dyn }] : [])];
+          body.innerHTML = secs.map(s => {
+            const ih = s.items.map(it => {
+              const cnt = typeof it.count === 'number' ? it.count : all.filter(x => matchOta(x, it.key)).length;
+              if (!cnt) return '';
+              return `<button type="button" class="cat-menu-item" onclick="window.openCategoryFilterResults('${it.key.replace(/'/g, "\\'")}','${it.label.replace(/'/g, "\\'")}')"><span class="cat-menu-item-name">- ${it.label}</span><span class="cat-menu-item-cnt">${cnt}</span></button>`;
+            }).join('');
+            return ih ? `<div class="cat-menu-section"><div class="cat-menu-sec-title">${s.title}</div><div class="cat-menu-grid">${ih}</div></div>` : '';
+          }).join('');
+          drawer.classList.remove('hidden');
+        } else drawer.classList.add('hidden');
+      };
+      window.openCategoryFilterResults = (key, label) => {
+        window.toggleCategoryMenuDrawer(false);
+        ensureCatDrawerOta();
+        const modal = document.getElementById('categoryResultsModal'), titleEl = document.getElementById('categoryResultsTitle'), cntEl = document.getElementById('categoryResultsCount'), grid = document.getElementById('categoryResultsGrid');
+        if (!modal || !grid) return;
+        const matched = getAllContentOta().filter(x => matchOta(x, key));
+        if (titleEl) titleEl.textContent = label || 'Category';
+        if (cntEl) cntEl.textContent = `${matched.length} Items`;
+        grid.innerHTML = matched.length === 0
+          ? `<div style="grid-column:1/-1;text-align:center;padding:40px 16px;color:#94a3b8;">No content found.</div>`
+          : matched.slice(0, 180).map(item => {
+              const isS = item._mediaType === 'series' || item.type === 'series';
+              const poster = typeof window.getOptimizedPoster === 'function' ? window.getOptimizedPoster(item.poster) : (item.poster || 'assets/fobs_logo.png');
+              return `<div class="media-card" onclick="window.closeCategoryResultsModal(); openPlayerById('${isS ? 'series' : 'movie'}','${item.id}')"><div class="card-poster-wrap"><img src="${poster}" class="card-poster-img" loading="lazy" onerror="this.onerror=null;this.src='assets/fobs_logo.png';"></div><div class="card-title">${item.title}</div><div class="card-meta">⭐ ${item.imdbRating || item.rating || '8.0'} • ${item.year || '2026'}</div></div>`;
+            }).join('');
+        modal.classList.remove('hidden');
+      };
+      window.closeCategoryResultsModal = () => {
+        const m = document.getElementById('categoryResultsModal');
+        if (m) m.classList.add('hidden');
+      };
+    }
+    setTimeout(ensureCatDrawerOta, 650);
+    setTimeout(ensureCatDrawerOta, 2200);
   }
 })();
