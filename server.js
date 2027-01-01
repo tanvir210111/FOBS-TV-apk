@@ -9353,9 +9353,15 @@ app.post('/api/admin/speedo/import', adminService.authenticate, async (req, res)
     const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
     const listKey = isSeries ? 'series' : 'movies';
     if (!Array.isArray(d[listKey])) d[listKey] = [];
+    const removedIds = [];
 
     if (b.replaceExisting) {
-      d[listKey] = d[listKey].filter(x => norm(x.title) !== norm(b.title) && x.id !== `speedo-${isSeries ? 's' : 'm'}-${speedoId}`);
+      for (const x of d[listKey]) {
+        if (x && x.id && x.id !== `speedo-${isSeries ? 's' : 'm'}-${speedoId}` && norm(x.title) === norm(b.title)) {
+          removedIds.push(x.id);
+        }
+      }
+      d[listKey] = d[listKey].filter(x => !removedIds.includes(x.id) && x.id !== `speedo-${isSeries ? 's' : 'm'}-${speedoId}`);
     } else {
       d[listKey] = d[listKey].filter(x => x.id !== `speedo-${isSeries ? 's' : 'm'}-${speedoId}`);
     }
@@ -9401,9 +9407,8 @@ app.post('/api/admin/speedo/import', adminService.authenticate, async (req, res)
     d[listKey].unshift(newItem);
     const newVer = Date.now();
     d._catalogVersion = newVer;
-    fs.writeFileSync(path.join(__dirname, 'data', 'content.json'), JSON.stringify(d, null, 2));
-    try { fs.writeFileSync(path.join(__dirname, 'data', 'catalog_version.txt'), String(newVer)); } catch (_) {}
-    _contentApiCache = { payload: null, etag: null, timestamp: 0 };
+    adminService.writeContent(d, removedIds.length ? { deletedIds: removedIds } : {});
+    invalidateContentApiCache();
 
     res.json({ success: true, item: newItem });
   } catch (err) {
