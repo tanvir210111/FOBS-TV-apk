@@ -4475,6 +4475,7 @@ function renderSpeedoExtractPreview(item) {
           </select>
           <input type="text" id="sp-ext-year" value="${item.year || '2026'}" placeholder="Year" style="padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);background:rgba(0,0,0,0.3);color:#fff;font-size:13px;">
         </div>
+        <input type="text" id="sp-ext-poster" value="${String(item.poster || '').replace(/"/g, '&quot;')}" placeholder="Poster URL (auto-fetched or paste custom)" style="padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);background:rgba(0,0,0,0.3);color:#fff;font-size:12.5px;">
         <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:#cbd5e1;cursor:pointer;">
           <input type="checkbox" id="sp-ext-replace" ${item.alreadyAdded ? 'checked' : ''}>
           <span>Replace existing "${String(item.title || '').replace(/</g, '&lt;')}" entries in catalog</span>
@@ -4500,6 +4501,8 @@ async function quickImportSpeedoExtracted() {
       type: document.getElementById('sp-ext-type')?.value || currentSpeedoExtracted.type,
       language: document.getElementById('sp-ext-lang')?.value || currentSpeedoExtracted.language,
       year: document.getElementById('sp-ext-year')?.value.trim() || currentSpeedoExtracted.year,
+      poster: document.getElementById('sp-ext-poster')?.value.trim() || currentSpeedoExtracted.poster,
+      backdrop: document.getElementById('sp-ext-poster')?.value.trim() || currentSpeedoExtracted.backdrop,
       replaceExisting: !!document.getElementById('sp-ext-replace')?.checked
     };
     const res = await authFetch(`${API_BASE}/api/admin/speedo/import`, {

@@ -9292,9 +9292,9 @@ app.post('/api/admin/speedo/extract-link', adminService.authenticate, async (req
     let baseTitle = rawTitle
       .replace(/^Watch\s+/i, '')
       .replace(/^Prmovies\s+/i, '')
-      .replace(/\(\s*(?:19|20)\d{2}\s*\)/g, '')
-      .replace(/\b(?:Hindi|Bangla|Bengali|Urdu|English)\s*(?:Dubbed|Dub)?\b/gi, '')
-      .replace(/\b(?:480p|720p|1080p|2160p|4K|HD|WEB-DL|HDRip)\b/gi, '')
+      .replace(/\[.*?\]|\{.*?\}|\(\s*(?:19|20)\d{2}\s*\)/g, ' ')
+      .replace(/\b(?:Hindi|Bangla|Bengali|Urdu|English|Tamil|Telugu|Dual\s*Audio|Multi\s*Audio)\s*(?:Dubbed|Dub|Org|Line)?\b/gi, ' ')
+      .replace(/\b(?:480p|720p|1080p|2160p|4K|HD|FHD|HQ|CAMRip|CAM|PreDVD|DVDRip|WEBRip|WEB-DL|HDRip|BluRay|HDTS|TS|TC|x264|x265|HEVC|10bit|ESub|MSub|UNCUT|Extended|Clean|Full\s*Movie|Full\s*Series)\b/gi, ' ')
       .replace(/\s+/g, ' ')
       .trim() || `Speedo Title ${speedoId}`;
 
@@ -9306,10 +9306,28 @@ app.post('/api/admin/speedo/extract-link', adminService.authenticate, async (req
       });
       const list = (tmdbRes.data?.results || []).filter(x => x && (x.media_type === 'movie' || x.media_type === 'tv'));
       tmdbMatch = list.find(x => String((x.first_air_date || x.release_date || '')).startsWith(year)) || list[0] || null;
+      if (!tmdbMatch && baseTitle.includes(':')) {
+        const shortQ = baseTitle.split(':')[0].trim();
+        const r2 = await axios.get('https://api.themoviedb.org/3/search/multi', {
+          params: { api_key: TMDB_API_KEY, query: shortQ, include_adult: false, page: 1 },
+          timeout: 6000
+        });
+        const l2 = (r2.data?.results || []).filter(x => x && (x.media_type === 'movie' || x.media_type === 'tv'));
+        tmdbMatch = l2[0] || null;
+      }
     } catch (_) {}
 
-    const isTv = tmdbMatch ? tmdbMatch.media_type === 'tv' : true;
-    const finalBase = tmdbMatch ? (tmdbMatch.name || tmdbMatch.title || baseTitle) : baseTitle;
+    let mbFallback = null;
+    if (!tmdbMatch || !tmdbMatch.poster_path) {
+      try {
+        const mbRes = await movieboxService.search(baseTitle, 1);
+        const mbList = Array.isArray(mbRes?.items) ? mbRes.items : (Array.isArray(mbRes) ? mbRes : []);
+        mbFallback = mbList[0] || null;
+      } catch (_) {}
+    }
+
+    const isTv = tmdbMatch ? tmdbMatch.media_type === 'tv' : (mbFallback ? mbFallback.type === 'series' : false);
+    const finalBase = tmdbMatch ? (tmdbMatch.name || tmdbMatch.title || baseTitle) : (mbFallback?.title ? String(mbFallback.title).replace(/\[.*?\]/g, '').trim() : baseTitle);
     const audioSuffix = isBangla ? ' [Bangla]' : (isUrdu ? ' [Urdu]' : (isHindi ? ' [Hindi]' : ''));
     const displayTitle = `${finalBase}${audioSuffix}`;
     const langLabel = isBangla ? 'Bangla' : (isUrdu ? 'Urdu' : (isHindi ? 'Hindi' : 'Original'));
@@ -9319,6 +9337,13 @@ app.post('/api/admin/speedo/extract-link', adminService.authenticate, async (req
     const pool = isTv ? (content.series || []) : (content.movies || []);
     const existingMatches = pool.filter(x => norm(x.title) === norm(displayTitle) || String(x.id || '').includes(speedoId));
 
+    const finalPoster = tmdbMatch?.poster_path
+      ? `https://image.tmdb.org/t/p/w500${tmdbMatch.poster_path}`
+      : (mbFallback?.poster || '');
+    const finalBackdrop = tmdbMatch?.backdrop_path
+      ? `https://image.tmdb.org/t/p/w780${tmdbMatch.backdrop_path}`
+      : (mbFallback?.backdrop || finalPoster);
+
     res.json({
       success: true,
       item: {
@@ -9327,11 +9352,11 @@ app.post('/api/admin/speedo/extract-link', adminService.authenticate, async (req
         title: displayTitle,
         baseTitle: finalBase,
         type: isTv ? 'series' : 'movie',
-        year: (tmdbMatch && (tmdbMatch.first_air_date || tmdbMatch.release_date)) ? String(tmdbMatch.first_air_date || tmdbMatch.release_date).slice(0, 4) : year,
-        rating: tmdbMatch?.vote_average ? Number(tmdbMatch.vote_average).toFixed(1) : '8.0',
-        poster: tmdbMatch?.poster_path ? `https://image.tmdb.org/t/p/w500${tmdbMatch.poster_path}` : '',
-        backdrop: tmdbMatch?.backdrop_path ? `https://image.tmdb.org/t/p/w780${tmdbMatch.backdrop_path}` : (tmdbMatch?.poster_path ? `https://image.tmdb.org/t/p/w500${tmdbMatch.poster_path}` : ''),
-        description: tmdbMatch?.overview || '',
+        year: (tmdbMatch && (tmdbMatch.first_air_date || tmdbMatch.release_date)) ? String(tmdbMatch.first_air_date || tmdbMatch.release_date).slice(0, 4) : (mbFallback?.year || year),
+        rating: tmdbMatch?.vote_average ? Number(tmdbMatch.vote_average).toFixed(1) : (mbFallback?.rating || '8.0'),
+        poster: finalPoster,
+        backdrop: finalBackdrop,
+        description: tmdbMatch?.overview || mbFallback?.description || '',
         country: tmdbMatch?.original_language === 'ko' ? 'South Korea' : (tmdbMatch?.original_language === 'zh' ? 'China' : (tmdbMatch?.original_language === 'tr' ? 'Turkey' : 'International')),
         category: isTv ? (isHindi ? 'Korean (Dubbed) Series' : 'Web Series') : (isHindi ? 'Hindi Dubbed Movies' : 'Movies'),
         language: langLabel,
@@ -9373,6 +9398,7 @@ app.post('/api/admin/speedo/import', adminService.authenticate, async (req, res)
       d[listKey] = d[listKey].filter(x => x.id !== `speedo-${isSeries ? 's' : 'm'}-${speedoId}`);
     }
 
+    const nowIso = new Date().toISOString();
     const newItem = {
       id: `speedo-${isSeries ? 's' : 'm'}-${speedoId}`,
       title: String(b.title).trim(),
@@ -9381,6 +9407,7 @@ app.post('/api/admin/speedo/import', adminService.authenticate, async (req, res)
       imdbRating: String(b.rating || '8.0'),
       poster: b.poster || '',
       backdrop: b.backdrop || b.poster || '',
+      cover: b.poster || '',
       description: b.description || '',
       country: b.country || 'South Korea',
       genre: b.genre || 'Drama',
@@ -9388,6 +9415,10 @@ app.post('/api/admin/speedo/import', adminService.authenticate, async (req, res)
       language: b.language || (b.isHindi ? 'Hindi' : 'Original'),
       audioTracks: [audioTrack],
       isHindi: !!(b.isHindi || b.language === 'Hindi'),
+      isCustom: true,
+      addedAt: nowIso,
+      createdAt: nowIso,
+      updatedAt: nowIso,
       type: isSeries ? 'series' : 'movie',
       ...(isSeries ? {
         seasons: [{
