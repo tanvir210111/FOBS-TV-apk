@@ -637,11 +637,64 @@ async function openWorkingUpstreamStream(slug, { se = 1, ep = 1, q = 720 } = {},
   throw new Error('All resolved upstream mirrors returned 404/error; please retry');
 }
 
+async function openDirectGdflixStream(fileId, { range = '' } = {}) {
+  const https = require('https');
+  const http = require('http');
+  const streamAgent = new https.Agent({ keepAlive: true, keepAliveMsecs: 15000, family: 4, rejectUnauthorized: false, timeout: 0 });
+  const gdUrl = `https://gdflix.vip/file/${String(fileId || '').replace(/[^a-zA-Z0-9_-]/g, '')}`;
+
+  const openOnce = (targetUrl) => new Promise((resolve, reject) => {
+    const parsed = new URL(targetUrl);
+    const mod = parsed.protocol === 'http:' ? http : https;
+    const headers = { 'User-Agent': UA, 'Accept': '*/*' };
+    if (range) headers['Range'] = range;
+    let settled = false;
+    const connectTimer = setTimeout(() => {
+      if (!settled) { settled = true; req.destroy(new Error('Upstream connect timeout')); }
+    }, 6000);
+    const req = mod.request(targetUrl, {
+      method: 'GET',
+      headers,
+      agent: parsed.protocol === 'https:' ? streamAgent : undefined
+    }, (res) => {
+      clearTimeout(connectTimer);
+      req.setTimeout(0);
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        res.destroy();
+        return openOnce(new URL(res.headers.location, targetUrl).toString()).then(resolve, reject);
+      }
+      if (!settled) { settled = true; resolve(res); }
+    });
+    req.on('error', (err) => {
+      clearTimeout(connectTimer);
+      if (!settled) { settled = true; reject(err); }
+    });
+    req.end();
+  });
+
+  for (let pass = 0; pass < 2; pass++) {
+    if (pass === 1) delete _streamCache[gdUrl];
+    const resolved = await resolveGdflixUrl(gdUrl);
+    const candList = Array.isArray(resolved.urls) && resolved.urls.length > 0 ? resolved.urls : [resolved.url];
+    for (const candUrl of candList) {
+      try {
+        const upRes = await openOnce(candUrl);
+        if (upRes.statusCode === 416 || (upRes.statusCode >= 200 && upRes.statusCode < 400)) {
+          return { upRes, info: resolved, usedUrl: candUrl };
+        }
+        upRes.destroy();
+      } catch (_) {}
+    }
+  }
+  throw new Error('All GDFlix upstream mirrors returned 404/error; please retry');
+}
+
 module.exports = {
   fetchFeed,
   search,
   getPostBySlug,
   resolveGdflixUrl,
   getStreamMediaInfo,
-  openWorkingUpstreamStream
+  openWorkingUpstreamStream,
+  openDirectGdflixStream
 };

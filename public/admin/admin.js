@@ -4151,6 +4151,13 @@ async function handleLinkExtract() {
     handleSpeedoExtractorInput(rawInput);
     return handleSpeedoLinkExtract();
   }
+  if (/joya9links|gdflix/i.test(rawInput)) {
+    if (typeof switchTab === 'function') switchTab('joya9-extractor');
+    const j9In = document.getElementById('joya9-link-input');
+    if (j9In) j9In.value = rawInput;
+    handleJoya9ExtractorInput(rawInput);
+    return handleJoya9LinkExtract();
+  }
   if (!rawInput) {
     showToast('Please enter or paste a MovieBox link or share message', 'warning');
     return;
@@ -4514,6 +4521,164 @@ async function quickImportSpeedoExtracted() {
     if (!data.success) throw new Error(data.error || 'Import failed');
     showToast(`✅ "${payload.title}" added to app!`, 'success');
     clearSpeedoLinkExtractor();
+  } catch (err) {
+    showToast(err.message, 'error');
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-plus"></i> Add to App Now'; }
+  }
+}
+
+let currentJoya9Extracted = null;
+
+function handleJoya9ExtractorInput(val) {
+  const clearBtn = document.getElementById('btn-clear-joya9-link');
+  if (clearBtn) clearBtn.style.display = val && val.trim() ? 'flex' : 'none';
+}
+
+function clearJoya9LinkExtractor() {
+  const input = document.getElementById('joya9-link-input');
+  const clearBtn = document.getElementById('btn-clear-joya9-link');
+  const preview = document.getElementById('joya9-extract-preview-container');
+  if (input) input.value = '';
+  if (clearBtn) clearBtn.style.display = 'none';
+  if (preview) {
+    preview.innerHTML = '';
+    preview.style.display = 'none';
+  }
+  currentJoya9Extracted = null;
+}
+
+async function handleJoya9LinkExtract() {
+  const inputEl = document.getElementById('joya9-link-input');
+  const rawInput = (inputEl ? inputEl.value : '').trim();
+  if (!rawInput) {
+    showToast('Please paste a Joya9Links or GDFlix URL', 'error');
+    return;
+  }
+
+  const btn = document.getElementById('btn-extract-joya9-link');
+  const preview = document.getElementById('joya9-extract-preview-container');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Extracting...';
+  }
+  if (preview) {
+    preview.style.display = 'block';
+    preview.innerHTML = '<div style="padding:18px;color:var(--text-muted);text-align:center;"><i class="fa-solid fa-spinner fa-spin"></i> Resolving Joya9Links / GDFlix &amp; fetching TMDB metadata...</div>';
+  }
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/joya9/extract-link`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ link: rawInput })
+    });
+    const data = await res.json();
+    if (!data.success || !data.item) throw new Error(data.error || 'Extraction failed');
+    currentJoya9Extracted = data.item;
+    renderJoya9ExtractPreview(data.item);
+  } catch (err) {
+    if (preview) {
+      preview.innerHTML = `<div style="padding:16px;color:#ef4444;background:rgba(239,68,68,0.1);border-radius:10px;">❌ ${err.message}</div>`;
+    }
+    showToast(err.message, 'error');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> Extract &amp; Preview';
+    }
+  }
+}
+
+function renderJoya9ExtractPreview(item) {
+  const preview = document.getElementById('joya9-extract-preview-container');
+  if (!preview) return;
+  const eps = Array.isArray(item.episodes) ? item.episodes : [];
+  const epCount = eps.length;
+  const posterHtml = item.poster
+    ? `<img src="${item.poster}" style="width:92px;height:134px;object-fit:cover;border-radius:8px;flex-shrink:0;" onerror="this.style.display='none'">`
+    : `<div style="width:92px;height:134px;border-radius:8px;background:rgba(255,255,255,0.06);display:flex;align-items:center;justify-content:center;color:var(--text-muted);font-size:11px;flex-shrink:0;">No Poster</div>`;
+
+  const alreadyBanner = item.alreadyAdded
+    ? `<div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.35);color:#fbbf24;font-size:12px;">
+         <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+           <input type="checkbox" id="joya9-replace-existing" checked>
+           <span>Already in catalog (${item.alreadyAdded.existingTitle || item.title}). Check to update/replace existing entry.</span>
+         </label>
+       </div>`
+    : '';
+
+  const epListPreview = eps.slice(0, 8).map(ep =>
+    `<span style="display:inline-block;padding:3px 8px;border-radius:6px;background:rgba(16,185,129,0.12);color:#34d399;font-size:11px;margin:2px;">Ep ${ep.episode || ep.episodeNumber || '?'} (${ep.quality || '1080p'})</span>`
+  ).join('') + (epCount > 8 ? `<span style="font-size:11px;color:var(--text-muted);margin-left:4px;">+${epCount - 8} more</span>` : '');
+
+  preview.style.display = 'block';
+  preview.innerHTML = `
+    <div style="background:rgba(15,23,42,0.75);border:1px solid rgba(255,255,255,0.1);border-radius:12px;padding:16px;">
+      <div style="display:flex;gap:14px;align-items:flex-start;">
+        ${posterHtml}
+        <div style="flex:1;min-width:0;">
+          <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;">
+            <span style="padding:3px 9px;border-radius:999px;background:rgba(56,189,248,0.16);color:#38bdf8;font-size:11px;font-weight:600;">GDFlix Direct Auto-Renew</span>
+            <span style="padding:3px 9px;border-radius:999px;background:rgba(16,185,129,0.16);color:#34d399;font-size:11px;font-weight:600;">${epCount} Episode${epCount === 1 ? '' : 's'} Ready</span>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 110px;gap:8px;margin-bottom:8px;">
+            <input id="joya9-edit-title" type="text" value="${String(item.title || '').replace(/"/g, '&quot;')}" style="padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.14);background:rgba(0,0,0,0.28);color:#fff;font-size:13px;" placeholder="Title">
+            <select id="joya9-edit-type" style="padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.14);background:rgba(0,0,0,0.28);color:#fff;font-size:13px;">
+              <option value="series" ${item.type !== 'movie' ? 'selected' : ''}>Series</option>
+              <option value="movie" ${item.type === 'movie' ? 'selected' : ''}>Movie</option>
+            </select>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 90px 90px;gap:8px;margin-bottom:8px;">
+            <select id="joya9-edit-lang" style="padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.14);background:rgba(0,0,0,0.28);color:#fff;font-size:13px;">
+              <option value="Bangla Dub" ${item.isBangla || /bangla/i.test(item.language || '') ? 'selected' : ''}>Bangla Dub</option>
+              <option value="Hindi Dub" ${item.isHindi || /hindi/i.test(item.language || '') ? 'selected' : ''}>Hindi Dub</option>
+              <option value="Urdu Dub" ${item.isUrdu || /urdu/i.test(item.language || '') ? 'selected' : ''}>Urdu Dub</option>
+              <option value="Original" ${!item.isBangla && !item.isHindi && !item.isUrdu ? 'selected' : ''}>Original</option>
+            </select>
+            <input id="joya9-edit-season" type="number" min="1" value="${item.seasonNumber || 1}" style="padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.14);background:rgba(0,0,0,0.28);color:#fff;font-size:13px;" title="Season">
+            <input id="joya9-edit-year" type="number" value="${item.year || new Date().getFullYear()}" style="padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.14);background:rgba(0,0,0,0.28);color:#fff;font-size:13px;" title="Year">
+          </div>
+          <input id="joya9-edit-poster" type="text" value="${String(item.poster || '').replace(/"/g, '&quot;')}" style="width:100%;padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.14);background:rgba(0,0,0,0.28);color:#fff;font-size:12px;margin-bottom:8px;" placeholder="Poster URL (auto-fetched from TMDB if available)">
+          <div style="margin-bottom:8px;">${epListPreview}</div>
+          ${alreadyBanner}
+          <div style="margin-top:12px;display:flex;gap:8px;">
+            <button id="btn-import-joya9-extracted" class="btn-primary" onclick="quickImportJoya9Extracted()" style="padding:9px 16px;border-radius:8px;font-weight:600;cursor:pointer;">
+              <i class="fa-solid fa-plus"></i> Add to App Now
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>`;
+}
+
+async function quickImportJoya9Extracted() {
+  if (!currentJoya9Extracted) return;
+  const btn = document.getElementById('btn-import-joya9-extracted');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Importing...';
+  }
+  try {
+    const replaceEl = document.getElementById('joya9-replace-existing');
+    const payload = {
+      ...currentJoya9Extracted,
+      title: (document.getElementById('joya9-edit-title')?.value || currentJoya9Extracted.title || '').trim(),
+      type: document.getElementById('joya9-edit-type')?.value || currentJoya9Extracted.type || 'series',
+      language: document.getElementById('joya9-edit-lang')?.value || currentJoya9Extracted.language || 'Original',
+      seasonNumber: Number(document.getElementById('joya9-edit-season')?.value || currentJoya9Extracted.seasonNumber || 1),
+      year: Number(document.getElementById('joya9-edit-year')?.value || currentJoya9Extracted.year || new Date().getFullYear()),
+      poster: (document.getElementById('joya9-edit-poster')?.value || currentJoya9Extracted.poster || '').trim(),
+      replaceExisting: replaceEl ? !!replaceEl.checked : false
+    };
+    const res = await authFetch(`${API_BASE}/api/admin/joya9/import`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error || 'Import failed');
+    showToast(`✅ "${payload.title}" added to app!`, 'success');
+    clearJoya9LinkExtractor();
   } catch (err) {
     showToast(err.message, 'error');
     if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-plus"></i> Add to App Now'; }

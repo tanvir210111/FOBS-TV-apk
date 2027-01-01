@@ -624,7 +624,7 @@ app.use((req, res, next) => {
 
   // 3. Block third-party sites that strip Referer (<meta name="referrer" content="no-referrer">) on JSON/API endpoints
   // (Allow media stream endpoints if Referer was omitted by Android WebView/ExoPlayer native <video> stack)
-  const isMediaStreamRoute = (p.startsWith('/api/moviebox/stream') && req.query.json !== '1') || p.startsWith('/api/hdhub4u/stream') || p.startsWith('/api/hdhub4u/proxy') || p.startsWith('/api/hdhub4u/download') || p.startsWith('/api/hdhub4u/subtitle.vtt') || p.startsWith('/api/rtally/stream') || p.startsWith('/api/rtally/download') || p.startsWith('/api/kdramasmaza/stream') || p.startsWith('/api/kdramasmaza/download') || p.startsWith('/api/kdramasmaza/image') || p.startsWith('/api/request-badge/download') || p.startsWith('/api/stream') || p.startsWith('/api/live-proxy') || p.startsWith('/api/speedo');
+  const isMediaStreamRoute = (p.startsWith('/api/moviebox/stream') && req.query.json !== '1') || p.startsWith('/api/hdhub4u/stream') || p.startsWith('/api/hdhub4u/proxy') || p.startsWith('/api/hdhub4u/download') || p.startsWith('/api/hdhub4u/subtitle.vtt') || p.startsWith('/api/rtally/stream') || p.startsWith('/api/rtally/download') || p.startsWith('/api/kdramasmaza/stream') || p.startsWith('/api/kdramasmaza/download') || p.startsWith('/api/kdramasmaza/image') || p.startsWith('/api/gdflix/') || p.startsWith('/api/request-badge/download') || p.startsWith('/api/stream') || p.startsWith('/api/live-proxy') || p.startsWith('/api/speedo');
   if (secFetchSite === 'cross-site' && !origin && !referer && !isMediaStreamRoute) {
     return res.status(403).json({ success: false, error: 'Forbidden: cross-site hotlinking blocked' });
   }
@@ -4356,17 +4356,21 @@ async function streamMediaDirect(req, res, inputTargetUrl, mbContext = null) {
 // Stream Proxy: Handles Google Drive, V-Cloud, and Direct links with Range (Byte-level Seeking)
 app.all('/api/stream', async (req, res) => {
   const rawU = String(req.query.url || '');
-  if (rawU && /\/api\/(?:rtally|kdramasmaza)\/(?:download|stream)\//i.test(rawU)) {
+  if (rawU && /\/api\/(?:rtally|kdramasmaza|gdflix)\/(?:download|stream)\//i.test(rawU)) {
     try {
       const parsedR = new URL(rawU.startsWith('http') ? rawU : `http://127.0.0.1${rawU.startsWith('/') ? '' : '/'}${rawU}`);
-      const slugM = parsedR.pathname.match(/\/api\/(rtally|kdramasmaza)\/(download|stream)\/([^/?#]+)/i);
+      const slugM = parsedR.pathname.match(/\/api\/(rtally|kdramasmaza|gdflix)\/(download|stream)\/([^/?#]+)/i);
       if (slugM && slugM[3]) {
+        const isDl = slugM[2].toLowerCase() === 'download';
+        if (parsedR.searchParams.get('title') && !req.query.title) req.query.title = parsedR.searchParams.get('title');
+        if (slugM[1].toLowerCase() === 'gdflix') {
+          req.params = { ...(req.params || {}), fileId: decodeURIComponent(slugM[3]) };
+          return handleGdflixStreamOrDownload(req, res, isDl);
+        }
         req.params = { ...(req.params || {}), slug: decodeURIComponent(slugM[3]) };
         req.query.q = req.query.q || parsedR.searchParams.get('q') || '720';
         req.query.se = parsedR.searchParams.get('se') || req.query.se || '1';
         req.query.ep = parsedR.searchParams.get('ep') || req.query.ep || '1';
-        if (parsedR.searchParams.get('title') && !req.query.title) req.query.title = parsedR.searchParams.get('title');
-        const isDl = slugM[2].toLowerCase() === 'download';
         if (slugM[1].toLowerCase() === 'kdramasmaza') {
           return handleKdramasmazaStreamOrDownload(req, res, isDl);
         }
@@ -5494,16 +5498,20 @@ app.get('/api/download', async (req, res) => {
       return handleSpeedoDownload(req, res);
     }
   }
-  if (targetUrl && /\/api\/(?:rtally|kdramasmaza)\/(?:download|stream)\//i.test(String(targetUrl))) {
+  if (targetUrl && /\/api\/(?:rtally|kdramasmaza|gdflix)\/(?:download|stream)\//i.test(String(targetUrl))) {
     try {
       const parsedR = new URL(String(targetUrl).startsWith('http') ? String(targetUrl) : `http://127.0.0.1${String(targetUrl).startsWith('/') ? '' : '/'}${String(targetUrl)}`);
-      const slugM = parsedR.pathname.match(/\/api\/(rtally|kdramasmaza)\/(?:download|stream)\/([^/?#]+)/i);
+      const slugM = parsedR.pathname.match(/\/api\/(rtally|kdramasmaza|gdflix)\/(?:download|stream)\/([^/?#]+)/i);
       if (slugM && slugM[2]) {
+        if (parsedR.searchParams.get('title') && !req.query.title) req.query.title = parsedR.searchParams.get('title');
+        if (slugM[1].toLowerCase() === 'gdflix') {
+          req.params = { ...(req.params || {}), fileId: decodeURIComponent(slugM[2]) };
+          return handleGdflixStreamOrDownload(req, res, true);
+        }
         req.params = { ...(req.params || {}), slug: decodeURIComponent(slugM[2]) };
         req.query.q = req.query.q || parsedR.searchParams.get('q') || String(reqQ || 720);
         req.query.se = parsedR.searchParams.get('se') || req.query.se || '1';
         req.query.ep = parsedR.searchParams.get('ep') || req.query.ep || '1';
-        if (parsedR.searchParams.get('title') && !req.query.title) req.query.title = parsedR.searchParams.get('title');
         if (slugM[1].toLowerCase() === 'kdramasmaza') {
           return handleKdramasmazaStreamOrDownload(req, res, true);
         }
@@ -9189,6 +9197,321 @@ async function handleKdramasmazaStreamOrDownload(req, res, isDownload = false) {
 
 app.get('/api/kdramasmaza/stream/:slug', (req, res) => handleKdramasmazaStreamOrDownload(req, res, false));
 app.get('/api/kdramasmaza/download/:slug', (req, res) => handleKdramasmazaStreamOrDownload(req, res, true));
+
+// ============================================================
+// JOYA9LINKS / GDFLIX DIRECT AUTO-RENEWING STREAM & EXTRACTOR
+// ============================================================
+async function handleGdflixStreamOrDownload(req, res, isDownload = false) {
+  try {
+    const fileId = String(req.params.fileId || '').replace(/[^a-zA-Z0-9_-]/g, '');
+    if (!fileId) return res.status(400).send('Missing fileId');
+    const isHead = req.method === 'HEAD';
+    const rawRange = req.headers.range || '';
+    const isSuffixRange = /^bytes=-/i.test(rawRange);
+    let reqStart = 0;
+    let reqEnd = null;
+    let hasExplicitRange = false;
+    if (rawRange && !isSuffixRange) {
+      const rm = rawRange.match(/^bytes=(\d+)-(\d*)$/i);
+      if (rm) {
+        hasExplicitRange = true;
+        reqStart = parseInt(rm[1], 10) || 0;
+        if (rm[2]) reqEnd = parseInt(rm[2], 10);
+      }
+    }
+    const DL_PROBE_CHUNK = 8 * 1024 * 1024;
+    let probeRange = rawRange;
+    if (isDownload && !isHead && !isSuffixRange) {
+      const probeEnd = (reqEnd !== null && reqEnd < reqStart + DL_PROBE_CHUNK) ? reqEnd : (reqStart + DL_PROBE_CHUNK - 1);
+      probeRange = `bytes=${reqStart}-${probeEnd}`;
+    } else if (isHead && !probeRange) {
+      probeRange = 'bytes=0-0';
+    }
+
+    const { upRes, info, usedUrl } = await kdramasmazaService.openDirectGdflixStream(fileId, { range: probeRange });
+    const upStatus = upRes.statusCode || 200;
+    const upHeaders = upRes.headers || {};
+
+    if (upStatus === 416) {
+      try { upRes.destroy(); } catch (_) {}
+      res.writeHead(416, {
+        'Accept-Ranges': 'bytes',
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges',
+        'Content-Range': upHeaders['content-range'] || 'bytes */0',
+        'Content-Length': '0'
+      });
+      return res.end();
+    }
+
+    const crHdr = String(upHeaders['content-range'] || '');
+    const crM = crHdr.match(/bytes\s+(\d+)-(\d+)\/(\d+|\*)/i);
+    const upCl = parseInt(upHeaders['content-length'], 10);
+    const exactTotalLen = (crM && crM[3] !== '*') ? parseInt(crM[3], 10) : (!isNaN(upCl) && upStatus === 200 ? upCl : null);
+    const stableEtag = `"fobs-gd-${crypto.createHash('sha1').update(`${fileId}|${exactTotalLen || 0}`).digest('hex').slice(0, 18)}"`;
+    const rawCt = String(upHeaders['content-type'] || '').toLowerCase();
+
+    const outHeaders = {
+      'Accept-Ranges': 'bytes',
+      'ETag': stableEtag,
+      'Last-Modified': 'Wed, 01 Jan 2025 00:00:00 GMT',
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': 'Range, Content-Type, Accept, If-Range',
+      'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges, ETag, Last-Modified',
+      'X-Accel-Buffering': 'no',
+      'Cache-Control': isDownload ? 'no-cache, no-transform' : 'public, max-age=3600'
+    };
+
+    if (isDownload) {
+      const cleanBase = String(req.query.title || info.filename || fileId).replace(/[^a-zA-Z0-9._\-\u0980-\u09FF ]/g, '_').replace(/\s+/g, '_');
+      const ext = (info.filename && /\.mp4$/i.test(info.filename)) ? 'mp4' : 'mkv';
+      outHeaders['Content-Type'] = rawCt && !rawCt.includes('text/html') ? upHeaders['content-type'] : 'video/mp4';
+      outHeaders['Content-Disposition'] = `attachment; filename="${cleanBase}_FOBS_TV.${ext}"`;
+    } else {
+      outHeaders['Content-Type'] = (rawCt.includes('matroska') || /\.mkv$/i.test(info.filename || ''))
+        ? 'video/x-matroska'
+        : ((rawCt.includes('video/mp4') || rawCt.includes('video/webm')) ? upHeaders['content-type'] : 'video/mp4');
+    }
+
+    if (isHead) {
+      try { upRes.destroy(); } catch (_) {}
+      if (exactTotalLen) outHeaders['Content-Length'] = String(exactTotalLen);
+      res.writeHead(200, outHeaders);
+      return res.end();
+    }
+
+    if (isDownload && !isSuffixRange && upStatus === 206 && exactTotalLen > 0) {
+      const finalEnd = (reqEnd !== null && reqEnd < exactTotalLen) ? reqEnd : (exactTotalLen - 1);
+      if (reqStart >= exactTotalLen || reqStart > finalEnd) {
+        try { upRes.destroy(); } catch (_) {}
+        res.writeHead(416, { 'Content-Range': `bytes */${exactTotalLen}`, 'Content-Length': '0' });
+        return res.end();
+      }
+      outHeaders['Content-Length'] = String(finalEnd - reqStart + 1);
+      if (hasExplicitRange) outHeaders['Content-Range'] = `bytes ${reqStart}-${finalEnd}/${exactTotalLen}`;
+      res.writeHead(hasExplicitRange ? 206 : 200, outHeaders);
+      return pipeParallelRangeDownload(req, res, usedUrl, upRes, reqStart, finalEnd, {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+      });
+    }
+
+    if (upStatus === 206 && upHeaders['content-range']) {
+      outHeaders['Content-Range'] = upHeaders['content-range'];
+      if (upHeaders['content-length']) outHeaders['Content-Length'] = upHeaders['content-length'];
+    } else if (upHeaders['content-length']) {
+      outHeaders['Content-Length'] = upHeaders['content-length'];
+    }
+    res.writeHead(upStatus === 206 ? 206 : 200, outHeaders);
+    req.on('close', () => { try { upRes.destroy(); } catch (_) {} });
+    upRes.pipe(res);
+  } catch (err) {
+    console.error('[GDFlix Proxy Error]', err.message);
+    if (!res.headersSent) res.status(502).json({ success: false, error: err.message });
+  }
+}
+
+app.get('/api/gdflix/stream/:fileId', (req, res) => handleGdflixStreamOrDownload(req, res, false));
+app.get('/api/gdflix/download/:fileId', (req, res) => handleGdflixStreamOrDownload(req, res, true));
+app.head('/api/gdflix/download/:fileId', (req, res) => handleGdflixStreamOrDownload(req, res, true));
+
+app.post('/api/admin/joya9/extract-link', adminService.authenticate, async (req, res) => {
+  try {
+    const raw = String(req.body?.link || req.body?.url || '').trim();
+    if (!raw) return res.status(400).json({ success: false, error: 'Joya9Links or GDFlix URL is required' });
+
+    let entries = [];
+    const directGd = raw.match(/gdflix\.(?:vip|io|dad)\/file\/([a-zA-Z0-9_-]+)/i);
+    if (/joya9links\.com\/view\//i.test(raw)) {
+      const pageRes = await axios.get(raw, {
+        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+        timeout: 12000
+      });
+      const html = String(pageRes.data || '');
+      const gdRe = /href=["'](https?:\/\/(?:new\d*\.)?gdflix\.[^"']+\/file\/([a-zA-Z0-9_-]+))["']/gi;
+      const seen = new Set();
+      let m;
+      while ((m = gdRe.exec(html)) !== null) {
+        const fId = m[2];
+        if (seen.has(fId)) continue;
+        seen.add(fId);
+        const before = html.slice(Math.max(0, m.index - 400), m.index);
+        const pMatches = [...before.matchAll(/<p[^>]*>([^<]+)<\/p>/gi)];
+        const label = pMatches.length ? pMatches[pMatches.length - 1][1].trim() : '';
+        const epM = label.match(/(?:Episode|Ep|E)\s*0*(\d+)/i);
+        const qM = label.match(/(\d{3,4})p/i);
+        entries.push({
+          fileId: fId,
+          gdUrl: m[1],
+          label,
+          episodeNumber: epM ? parseInt(epM[1], 10) : 0,
+          resolution: qM ? parseInt(qM[1], 10) : 1080
+        });
+      }
+    } else if (directGd) {
+      entries.push({ fileId: directGd[1], gdUrl: raw, label: '', episodeNumber: 1, resolution: 1080 });
+    }
+
+    if (entries.length === 0) {
+      return res.status(404).json({ success: false, error: 'No GDFlix links found on this page' });
+    }
+
+    const firstResolved = await kdramasmazaService.resolveGdflixUrl(`https://gdflix.vip/file/${entries[0].fileId}`);
+    const fname = String(firstResolved.filename || '').replace(/\.[^.]+$/, '');
+    const seasonM = fname.match(/S0*(\d+)\s*E0*\d+/i) || fname.match(/Season\s*0*(\d+)/i);
+    const seasonNumber = seasonM ? parseInt(seasonM[1], 10) : 1;
+    const isSeries = entries.length > 1 || /S\d+E\d+|Episode/i.test(fname + ' ' + entries[0].label);
+    const yearM = fname.match(/\b(19\d{2}|20\d{2})\b/);
+    const year = yearM ? yearM[1] : '2026';
+    const isBangla = /bengali|bangla|bongobd/i.test(fname);
+    const isHindi = /\bhindi\b/i.test(fname);
+    const isUrdu = /\burdu\b/i.test(fname);
+
+    let baseTitle = fname
+      .replace(/^[a-z0-9.-]+\.com-/i, '')
+      .replace(/\(?\b(?:19|20)\d{2}\)?/g, ' ')
+      .replace(/S0*\d+\s*E0*\d+/gi, ' ')
+      .replace(/Season\s*0*\d+/gi, ' ')
+      .replace(/\b(?:Bengali|Bangla|Hindi|Urdu|English|Dual\s*Audio|Dubbed|ORG|BongoBD|WEB-DL|WEBRip|HDRip|BluRay|H264|x264|x265|HEVC|AAC|10bit|480p|720p|1080p|2160p)\b/gi, ' ')
+      .replace(/[._-]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim() || 'Joya9 Title';
+
+    let tmdbMatch = null;
+    try {
+      const tmdbRes = await axios.get('https://api.themoviedb.org/3/search/multi', {
+        params: { api_key: TMDB_API_KEY, query: baseTitle, include_adult: false, page: 1 },
+        timeout: 6000
+      });
+      const list = (tmdbRes.data?.results || []).filter(x => x && (x.media_type === 'movie' || x.media_type === 'tv'));
+      tmdbMatch = list.find(x => isSeries ? x.media_type === 'tv' : x.media_type === 'movie') || list[0] || null;
+    } catch (_) {}
+
+    const finalBase = tmdbMatch ? (tmdbMatch.name || tmdbMatch.title || baseTitle) : baseTitle;
+    const suffix = isBangla ? ' [Bangla]' : (isUrdu ? ' [Urdu]' : (isHindi ? ' [Hindi]' : ''));
+    const displayTitle = `${finalBase}${suffix}`;
+    const langLabel = isBangla ? 'Bangla' : (isUrdu ? 'Urdu' : (isHindi ? 'Hindi' : 'Original'));
+
+    entries.forEach((e, idx) => {
+      if (!e.episodeNumber) e.episodeNumber = entries.length - idx;
+    });
+    entries.sort((a, b) => a.episodeNumber - b.episodeNumber);
+
+    const slug = finalBase.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + (suffix ? `-${langLabel.toLowerCase()}` : '');
+    const id = `gdflix-${isSeries ? 's' : 'm'}-${slug}`;
+    const content = getContentData();
+    const pool = isSeries ? (content.series || []) : (content.movies || []);
+    const existing = pool.find(x => x && (x.id === id || String(x.title || '').toLowerCase() === displayTitle.toLowerCase()));
+
+    res.json({
+      success: true,
+      item: {
+        id,
+        title: displayTitle,
+        baseTitle: finalBase,
+        type: isSeries ? 'series' : 'movie',
+        seasonNumber,
+        year: (tmdbMatch && (tmdbMatch.first_air_date || tmdbMatch.release_date)) ? String(tmdbMatch.first_air_date || tmdbMatch.release_date).slice(0, 4) : year,
+        rating: tmdbMatch?.vote_average ? Number(tmdbMatch.vote_average).toFixed(1) : '8.0',
+        poster: tmdbMatch?.poster_path ? `https://image.tmdb.org/t/p/w500${tmdbMatch.poster_path}` : '',
+        backdrop: tmdbMatch?.backdrop_path ? `https://image.tmdb.org/t/p/w780${tmdbMatch.backdrop_path}` : (tmdbMatch?.poster_path ? `https://image.tmdb.org/t/p/w500${tmdbMatch.poster_path}` : ''),
+        description: tmdbMatch?.overview || '',
+        country: tmdbMatch?.original_language === 'tr' ? 'Turkey' : (tmdbMatch?.original_language === 'ko' ? 'South Korea' : 'International'),
+        category: isSeries ? (isBangla ? 'Turkish (Bangla Dubbed) Series' : 'Web Series') : 'Movies',
+        language: langLabel,
+        isBangla,
+        isHindi,
+        isUrdu,
+        episodes: entries,
+        alreadyAdded: !!existing
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/joya9/import', adminService.authenticate, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const episodes = Array.isArray(b.episodes) ? b.episodes : [];
+    if (!b.title || episodes.length === 0) {
+      return res.status(400).json({ success: false, error: 'Title and at least 1 GDFlix episode/file are required' });
+    }
+    const isSeries = b.type !== 'movie';
+    const seasonNum = parseInt(b.seasonNumber || '1', 10) || 1;
+    const audioTrack = b.language === 'Bangla' ? 'Bangla Dub' : (b.language === 'Urdu' ? 'Urdu Dub' : (b.language === 'Hindi' || b.isHindi ? 'Hindi Dub' : 'Original Audio'));
+    const nowIso = new Date().toISOString();
+    const d = getContentData();
+    const listKey = isSeries ? 'series' : 'movies';
+    if (!Array.isArray(d[listKey])) d[listKey] = [];
+
+    const itemId = String(b.id || `gdflix-${isSeries ? 's' : 'm'}-${Date.now()}`);
+    const existingIdx = d[listKey].findIndex(x => x && x.id === itemId);
+    const mappedEps = episodes.map((ep, idx) => {
+      const epNum = parseInt(ep.episodeNumber || (idx + 1), 10) || (idx + 1);
+      const streamUrl = `/api/gdflix/stream/${ep.fileId}`;
+      const resLabel = `${ep.resolution || 1080}p`;
+      return {
+        id: `${itemId}_s${seasonNum}_e${epNum}`,
+        episodeNumber: epNum,
+        seasonNumber: seasonNum,
+        title: `Episode ${epNum}`,
+        streamUrl,
+        servers: [{ name: `Server 1 (${resLabel} Auto-Renewing)`, url: streamUrl, quality: resLabel, audio: audioTrack, isDirect: true }]
+      };
+    });
+
+    let finalSeasons = [{ seasonNumber: seasonNum, title: `Season ${seasonNum}`, name: `Season ${seasonNum}`, episodes: mappedEps }];
+    if (isSeries && existingIdx >= 0 && !b.replaceExisting) {
+      const prevSeasons = Array.isArray(d[listKey][existingIdx].seasons) ? [...d[listKey][existingIdx].seasons] : [];
+      const sIdx = prevSeasons.findIndex(s => Number(s.seasonNumber) === seasonNum);
+      if (sIdx >= 0) prevSeasons[sIdx] = finalSeasons[0];
+      else prevSeasons.push(finalSeasons[0]);
+      prevSeasons.sort((a, b2) => Number(a.seasonNumber) - Number(b2.seasonNumber));
+      finalSeasons = prevSeasons;
+    }
+
+    const totalEpisodes = finalSeasons.reduce((acc, s) => acc + (s.episodes?.length || 0), 0);
+    const newItem = {
+      id: itemId,
+      title: String(b.title).trim(),
+      year: String(b.year || '2026'),
+      rating: String(b.rating || '8.0'),
+      imdbRating: String(b.rating || '8.0'),
+      poster: b.poster || '',
+      backdrop: b.backdrop || b.poster || '',
+      cover: b.poster || '',
+      description: b.description || '',
+      country: b.country || 'Turkey',
+      genre: b.genre || 'Drama',
+      category: b.category || (isSeries ? 'Web Series' : 'Movies'),
+      language: b.language || 'Bangla',
+      audioTracks: [audioTrack],
+      isBangla: b.language === 'Bangla',
+      isHindi: b.language === 'Hindi',
+      isUrdu: b.language === 'Urdu',
+      isCustom: true,
+      addedAt: nowIso,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      type: isSeries ? 'series' : 'movie',
+      ...(isSeries ? { seasons: finalSeasons, totalEpisodes } : {
+        streamUrl: mappedEps[0].streamUrl,
+        servers: mappedEps[0].servers
+      })
+    };
+
+    d[listKey] = d[listKey].filter(x => x && x.id !== itemId);
+    d[listKey].unshift(newItem);
+    d._catalogVersion = Date.now();
+    adminService.writeContent(d);
+    invalidateContentApiCache();
+
+    res.json({ success: true, item: newItem });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
 app.get('/api/kdramasmaza/image', async (req, res) => {
   try {
     const rawUrl = String(req.query.url || '').trim();

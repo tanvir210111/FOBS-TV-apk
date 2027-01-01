@@ -1,9 +1,9 @@
-// FOBS TV Live OTA Patch v4.1.15 - Fix SpeedoStream download ID extraction from streamUrl
+// FOBS TV Live OTA Patch v4.1.16 - Add Joya9Links / GDFlix direct download URL rewrite
 // All previous OTA fixes (through v3.9.46) are compiled inside public/app-core-patch.js.
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '4.1.15';
-  if (window._fobsForceReloginVer === '4.1.15') return;
-  window._fobsForceReloginVer = '4.1.15';
+  window.FOBS_LIVE_PATCH_VERSION = '4.1.16';
+  if (window._fobsForceReloginVer === '4.1.16') return;
+  window._fobsForceReloginVer = '4.1.16';
 
   const SESSION_KEYS = ['fobs_user', 'user', 'fobs_token', 'token', 'fobs_auth_token', 'authToken', 'fobs_tv_user'];
 
@@ -951,5 +951,56 @@
     };
     setTimeout(hookSpeedoDl, 350);
     setTimeout(hookSpeedoDl, 1700);
+  }
+
+  // 9. OTA v4.1.16: GDFlix / Joya9Links Direct Download URL Rewrite
+  if (!window._fobsGdflixDlFix4116) {
+    window._fobsGdflixDlFix4116 = true;
+    const findGdflixFileId = (rawUrl, options = {}) => {
+      const opt = (options && options.options) || options || {};
+      const mid = String(options?.mediaId || opt.mediaId || window.appState?.currentMedia?.id || '');
+      const candidates = [
+        String(rawUrl || ''),
+        String(opt.streamUrl || ''),
+        String(window.appState?.currentEpisode?.streamUrl || ''),
+        String(window.appState?.currentMedia?.streamUrl || ''),
+        String(window.appState?.currentMedia?.seasons?.[0]?.episodes?.[0]?.streamUrl || ''),
+        String(window.appState?.currentMedia?.servers?.[0]?.url || '')
+      ];
+      if (!candidates.some(c => c.includes('/api/gdflix/')) && !mid.startsWith('gdflix-')) return '';
+      for (const c of candidates) {
+        const m = c.match(/\/api\/gdflix\/(?:stream|download)\/([a-zA-Z0-9_-]+)/i);
+        if (m && m[1]) return m[1];
+      }
+      return '';
+    };
+    const rewriteGdflixUrl = (rawUrl, title, options = {}) => {
+      const s = String(rawUrl || '');
+      if (s.includes('/api/gdflix/download/')) return rawUrl;
+      const fileId = findGdflixFileId(rawUrl, options);
+      if (!fileId) return rawUrl;
+      const safeTitle = encodeURIComponent(String(title || 'video').replace(/[^a-zA-Z0-9_\-\u0980-\u09FF ]/g, '_'));
+      return `https://fobstv.mediascopeit.tech/api/gdflix/download/${encodeURIComponent(fileId)}?title=${safeTitle}`;
+    };
+    const hookGdflixDl = () => {
+      if (typeof window.downloadEpisode === 'function' && !window.downloadEpisode._fobsGdflix4116) {
+        const origDl = window.downloadEpisode;
+        window.downloadEpisode = function (url, title, poster, quality, mediaId, options = {}) {
+          const nextUrl = rewriteGdflixUrl(url, title, { ...options, mediaId: mediaId || options?.mediaId, quality });
+          return origDl.call(this, nextUrl, title, poster, quality, mediaId, options);
+        };
+        window.downloadEpisode._fobsGdflix4116 = true;
+      }
+      if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.enqueue === 'function' && !window.fobsDownloadQueue._fobsGdflix4116) {
+        const origEnq = window.fobsDownloadQueue.enqueue.bind(window.fobsDownloadQueue);
+        window.fobsDownloadQueue.enqueue = function (task) {
+          if (task) task.url = rewriteGdflixUrl(task.url, task.title, task);
+          return origEnq(task);
+        };
+        window.fobsDownloadQueue._fobsGdflix4116 = true;
+      }
+    };
+    setTimeout(hookGdflixDl, 350);
+    setTimeout(hookGdflixDl, 1700);
   }
 })();

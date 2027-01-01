@@ -14441,6 +14441,9 @@ function confirmBatchDownload() {
       const epRealSize = ep?.realSizeText || getEpisodeEstimatedSize(epRealQuality, ep, idx);
       const epRealBytes = ep?.realSizeBytes || 0;
 
+      const epGdM = String(ep?.streamUrl || ep?.url || media.streamUrl || media.servers?.[0]?.url || '').match(/\/api\/gdflix\/(?:stream|download)\/([a-zA-Z0-9_-]+)/i);
+      const epGdFileId = epGdM && epGdM[1] ? epGdM[1] : '';
+
       const safeTitleParam = encodeURIComponent((epTitle || 'video').replace(/[^a-zA-Z0-9_\-\u0980-\u09FF ]/g, '_'));
       const downloadEndpointUrl = isHdhub && hdhubMeta?.imdb
         ? `/api/hdhub4u/download?imdb=${encodeURIComponent(hdhubMeta.imdb)}&se=${seNum}&ep=${epNum}&q=${epQNum}&lang=${encodeURIComponent(hdhubMeta.lang || 'hi')}&title=${safeTitleParam}`
@@ -14450,7 +14453,9 @@ function confirmBatchDownload() {
             ? `/api/kdramasmaza/download/${encodeURIComponent(kdmMeta.slug)}?se=${seNum}&ep=${epNum}&q=${epQNum}&title=${safeTitleParam}`
             : (speedoId
               ? `/api/speedo/download/${encodeURIComponent(speedoId)}?q=${epQNum}&title=${safeTitleParam}`
-              : `/api/moviebox/stream?id=${encodeURIComponent(subjectId)}&path=${encodeURIComponent(detailPath)}&se=${seNum}&ep=${epNum}&q=${epQNum}`)));
+              : (epGdFileId
+                ? `/api/gdflix/download/${encodeURIComponent(epGdFileId)}?title=${safeTitleParam}`
+                : `/api/moviebox/stream?id=${encodeURIComponent(subjectId)}&path=${encodeURIComponent(detailPath)}&se=${seNum}&ep=${epNum}&q=${epQNum}`))));
 
       fobsDownloadQueue.enqueue({
         id: taskId,
@@ -14510,6 +14515,8 @@ function confirmBatchDownload() {
   const kdmMovieMeta = isKdmMovie ? extractKdmParams(media, null) : null;
   const spMovieM = String(media.streamUrl || media.servers?.[0]?.url || '').match(/\/api\/speedo\/(?:download\/)?([a-zA-Z0-9]+)/i);
   const speedoMovieId = (spMovieM && !/^(?:playlist|seg|info)$/i.test(spMovieM[1])) ? spMovieM[1] : '';
+  const gdMovieM = String(media.streamUrl || media.servers?.[0]?.url || '').match(/\/api\/gdflix\/(?:stream|download)\/([a-zA-Z0-9_-]+)/i);
+  const gdMovieFileId = gdMovieM && gdMovieM[1] ? gdMovieM[1] : '';
   const safeMovieTitleParam = encodeURIComponent((movieTitle || 'video').replace(/[^a-zA-Z0-9_\-\u0980-\u09FF ]/g, '_'));
   const downloadEndpointUrl = isHdhubMovie && hdhubMovieMeta?.imdb
     ? `/api/hdhub4u/download?imdb=${encodeURIComponent(hdhubMovieMeta.imdb)}&se=0&ep=0&q=${movieQNum}&lang=${encodeURIComponent(hdhubMovieMeta.lang || 'hi')}&title=${safeMovieTitleParam}`
@@ -14519,7 +14526,9 @@ function confirmBatchDownload() {
         ? `/api/kdramasmaza/download/${encodeURIComponent(kdmMovieMeta.slug)}?se=0&ep=0&q=${movieQNum}&title=${safeMovieTitleParam}`
         : (speedoMovieId
           ? `/api/speedo/download/${encodeURIComponent(speedoMovieId)}?q=${movieQNum}&title=${safeMovieTitleParam}`
-          : `/api/moviebox/stream?id=${encodeURIComponent(subjectId)}&path=${encodeURIComponent(detailPath)}&se=0&ep=0&q=${movieQNum}`)));
+          : (gdMovieFileId
+            ? `/api/gdflix/download/${encodeURIComponent(gdMovieFileId)}?title=${safeMovieTitleParam}`
+            : `/api/moviebox/stream?id=${encodeURIComponent(subjectId)}&path=${encodeURIComponent(detailPath)}&se=0&ep=0&q=${movieQNum}`))));
 
   fobsDownloadQueue.enqueue({
     id: taskId,
@@ -14730,6 +14739,12 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
       const spIdM = spSrc.match(/\/api\/speedo\/(?:download\/)?([a-zA-Z0-9]+)/i);
       if (spIdM && !/^(?:playlist|seg|info)$/i.test(spIdM[1])) {
         proxiedDownloadUrl = `${apiBase}/api/speedo/download/${encodeURIComponent(spIdM[1])}?q=${qNum}&title=${encodeURIComponent(cleanSafeTitle)}`;
+      }
+    } else if ((String(mediaId || '').startsWith('gdflix-') || proxiedDownloadUrl.includes('/api/gdflix/')) && !proxiedDownloadUrl.includes('/api/gdflix/download/')) {
+      const gdSrc = [proxiedDownloadUrl, window.appState?.currentEpisode?.streamUrl, window.appState?.currentMedia?.streamUrl, window.appState?.currentMedia?.seasons?.[0]?.episodes?.[0]?.streamUrl].filter(Boolean).join(' ');
+      const gdIdM = gdSrc.match(/\/api\/gdflix\/(?:stream|download)\/([a-zA-Z0-9_-]+)/i);
+      if (gdIdM && gdIdM[1]) {
+        proxiedDownloadUrl = `${apiBase}/api/gdflix/download/${encodeURIComponent(gdIdM[1])}?title=${encodeURIComponent(cleanSafeTitle)}`;
       }
     } else if (isDirectMbCdn) {
       if (options && options.subjectId) {

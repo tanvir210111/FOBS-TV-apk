@@ -172,6 +172,11 @@
           <span>SpeedoStream Extractor</span>
           <span class="badge-pill live" style="background: rgba(16, 185, 129, 0.2); color: #34d399; border-color: rgba(16, 185, 129, 0.45); margin-left: auto;">1-Click</span>
         </a>
+        <a href="#joya9-extractor" class="nav-item highlight-cyan" data-tab="joya9-extractor">
+          <i class="fa-solid fa-bolt-lightning" style="color: #fbbf24;"></i>
+          <span>Joya9Links / GDFlix</span>
+          <span class="badge-pill live" style="background: rgba(245, 158, 11, 0.2); color: #fbbf24; border-color: rgba(245, 158, 11, 0.45); margin-left: auto;">Auto</span>
+        </a>
 
         <div class="nav-section-label">DYNAMIC APP CONTROL</div>
         <a href="#organize" class="nav-item highlight-cyan" data-tab="organize">
@@ -2809,6 +2814,41 @@
             </button>
           </div>
           <div id="speedo-extract-preview-container" class="extractor-preview-area" style="display:none;"></div>
+        </div>
+      </section>
+
+      <!-- TAB: JOYA9LINKS / GDFLIX EXTRACTOR -->
+      <section id="tab-joya9-extractor" class="tab-content">
+        <div class="section-top-bar glass">
+          <div class="section-desc">
+            <h3><i class="fa-solid fa-bolt-lightning" style="color: #fbbf24;"></i> Joya9Links / GDFlix Extractor</h3>
+            <p>Paste any <code>joya9links.com/view/...</code> or <code>gdflix.vip/file/...</code> link to auto-extract all episodes with auto-renewing 1080p streams &amp; TMDB metadata.</p>
+          </div>
+        </div>
+
+        <div class="link-extractor-card glass">
+          <div class="extractor-header">
+            <div class="extractor-badge" style="background: rgba(245, 158, 11, 0.16); color: #fbbf24; border-color: rgba(245, 158, 11, 0.35);"><i class="fa-solid fa-bolt-lightning"></i> Joya9Links / GDFlix Auto-Renewing Extractor</div>
+            <h4 class="extractor-title">Import by Joya9Links or GDFlix Link</h4>
+            <p class="extractor-desc">Paste <code>https://joya9links.com/view/O4ZNlUKQ</code> or any <code>gdflix.vip/file/...</code> link to extract all episodes, merge seasons, and add in 1 click.</p>
+          </div>
+          <div class="extractor-input-row">
+            <div class="extractor-input-wrap">
+              <i class="fa-solid fa-link extractor-input-icon"></i>
+              <input type="text" id="joya9-link-input"
+                placeholder="Paste Joya9Links or GDFlix URL (e.g. https://joya9links.com/view/O4ZNlUKQ)..."
+                oninput="handleJoya9ExtractorInput(this.value)" onkeydown="if(event.key==='Enter') handleJoya9LinkExtract()">
+              <button type="button" class="extractor-clear-btn" id="btn-clear-joya9-link" onclick="clearJoya9LinkExtractor()"
+                title="Clear" style="display:none;">
+                <i class="fa-solid fa-xmark"></i>
+              </button>
+            </div>
+            <button type="button" class="btn-primary glow extractor-action-btn" id="btn-extract-joya9-link"
+              onclick="handleJoya9LinkExtract()">
+              <i class="fa-solid fa-wand-magic-sparkles"></i> Extract &amp; Preview
+            </button>
+          </div>
+          <div id="joya9-extract-preview-container" class="extractor-preview-area" style="display:none;"></div>
         </div>
       </section>
 
