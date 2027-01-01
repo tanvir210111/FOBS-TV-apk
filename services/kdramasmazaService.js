@@ -454,17 +454,58 @@ async function resolveGdflixUrl(gdUrl, forceRefresh = false) {
     return out;
   }
 
-  // 3. Fallback: /cflare/... or /cloud/... on GDFlix
+  // 3. Fallback: /cflare/... or /cloud/... on GDFlix (strip HTML comments first so commented /cflare/ is skipped)
+  const cleanHtml = html.replace(/<!--[\s\S]*?-->/g, '');
   const baseOriginM = (res.request?.res?.responseUrl || key).match(/^(https?:\/\/[^/]+)/i);
   const origin = baseOriginM ? baseOriginM[1] : 'https://new12.gdflix.io';
-  const cfPathM = html.match(/href=["'](\/(?:cflare|cloud)\/[^"']+)["']/i);
+  const cfPathM = cleanHtml.match(/href=["'](\/(?:cflare|cloud)\/[^"']+)["']/i) || html.match(/href=["'](\/(?:cflare|cloud)\/[^"']+)["']/i);
   if (cfPathM && cfPathM[1]) {
-    const cfRes = await axios.get(`${origin}${cfPathM[1]}`, {
+    const cfPageUrl = `${origin}${cfPathM[1]}`;
+    const workerRx = /href=["'](https:\/\/(?:cloud-dl\.[^"']+\.workers\.dev|quick\.cloudpaglu\.site)\/[^"']+)["']/i;
+    const cfRes = await axios.get(cfPageUrl, {
       headers: { 'User-Agent': UA, Referer: key },
       timeout: 15000
     });
-    const cfHtml = String(cfRes.data || '');
-    const workerM = cfHtml.match(/href=["'](https:\/\/(?:cloud-dl\.[^"']+\.workers\.dev|quick\.cloudpaglu\.site)\/[^"']+)["']/i);
+    let cfHtml = String(cfRes.data || '');
+    let workerM = cfHtml.match(workerRx);
+
+    if (!workerM) {
+      const keyM = cfHtml.match(/formData\.append\(\s*["']key["']\s*,\s*["']([^"']+)["']\s*\)/i);
+      if (keyM && keyM[1]) {
+        try {
+          const originHost = origin.replace(/^https?:\/\//i, '');
+          const fd = new FormData();
+          fd.append('action', 'cloud');
+          fd.append('key', keyM[1]);
+          fd.append('action_token', '');
+          const postRes = await fetch(cfPageUrl, {
+            method: 'POST',
+            headers: { 'User-Agent': UA, 'x-token': originHost, Referer: cfPageUrl },
+            body: fd
+          });
+          const postData = await postRes.json().catch(() => null);
+          if (postData && postData.url) {
+            const nextUrl = postData.url.startsWith('http') ? postData.url : `${origin}${postData.url}`;
+            if (/workers\.dev|cloudpaglu\.site/i.test(nextUrl)) {
+              workerM = [nextUrl, nextUrl];
+            } else {
+              // Trigger upload & poll cfPageUrl briefly up to 4 times (2.5s each)
+              await fetch(nextUrl, { headers: { 'User-Agent': UA, Referer: cfPageUrl } }).catch(() => {});
+              for (let attempt = 0; attempt < 4 && !workerM; attempt++) {
+                await new Promise(r => setTimeout(r, 2500));
+                const pollRes = await axios.get(cfPageUrl, {
+                  headers: { 'User-Agent': UA, Referer: key },
+                  timeout: 12000
+                });
+                cfHtml = String(pollRes.data || '');
+                workerM = cfHtml.match(workerRx);
+              }
+            }
+          }
+        } catch (_) {}
+      }
+    }
+
     if (workerM && workerM[1]) {
       const out = { url: workerM[1], filename: rawTitle || 'video.mkv', host: 'cflare', ts: Date.now() };
       _streamCache[key] = out;

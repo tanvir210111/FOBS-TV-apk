@@ -9250,6 +9250,103 @@ async function handleGdflixStreamOrDownload(req, res, isDownload = false) {
     const exactTotalLen = (crM && crM[3] !== '*') ? parseInt(crM[3], 10) : (!isNaN(upCl) && upStatus === 200 ? upCl : null);
     const stableEtag = `"fobs-gd-${crypto.createHash('sha1').update(`${fileId}|${exactTotalLen || 0}`).digest('hex').slice(0, 18)}"`;
     const rawCt = String(upHeaders['content-type'] || '').toLowerCase();
+    const isZipArchive = rawCt.includes('zip') || /\.zip(?:\?|$)/i.test(String(usedUrl || ''));
+
+    if (isZipArchive) {
+      if (isHead) {
+        try { upRes.destroy(); } catch (_) {}
+        const zHead = {
+          'Access-Control-Allow-Origin': '*',
+          'Cache-Control': 'no-cache, no-transform',
+          'Content-Type': 'video/x-matroska'
+        };
+        if (isDownload) {
+          const cleanBase = String(req.query.title || info.filename || fileId).replace(/\.zip$/i, '').replace(/[^a-zA-Z0-9._\-\u0980-\u09FF ]/g, '_').replace(/\s+/g, '_');
+          zHead['Content-Disposition'] = `attachment; filename="${cleanBase}_FOBS_TV.mkv"`;
+        }
+        res.writeHead(200, zHead);
+        return res.end();
+      }
+
+      // Stream-unzip inner MKV/MP4 from ZIP archive on the fly
+      let zipStream = upRes;
+      if (reqStart > 0 || upStatus === 206) {
+        try { upRes.destroy(); } catch (_) {}
+        const fullOpen = await kdramasmazaService.openDirectGdflixStream(fileId, { range: '' });
+        zipStream = fullOpen.upRes;
+      }
+
+      const zHeaders = {
+        'Access-Control-Allow-Origin': '*',
+        'X-Accel-Buffering': 'no',
+        'Cache-Control': 'no-cache, no-transform',
+        'Content-Type': 'video/x-matroska'
+      };
+      if (isDownload) {
+        const cleanBase = String(req.query.title || info.filename || fileId).replace(/\.zip$/i, '').replace(/[^a-zA-Z0-9._\-\u0980-\u09FF ]/g, '_').replace(/\s+/g, '_');
+        zHeaders['Content-Disposition'] = `attachment; filename="${cleanBase}_FOBS_TV.mkv"`;
+      }
+      res.writeHead(200, zHeaders);
+
+      let hdrBuf = Buffer.alloc(0);
+      let dataOffset = -1;
+      let method = 0;
+      let outPipe = null;
+      const cleanupZip = () => {
+        try { zipStream.destroy(); } catch (_) {}
+        try { if (outPipe) outPipe.destroy(); } catch (_) {}
+      };
+      req.on('close', cleanupZip);
+
+      zipStream.on('data', (chunk) => {
+        if (dataOffset === -1) {
+          hdrBuf = Buffer.concat([hdrBuf, chunk]);
+          if (hdrBuf.length < 30) return;
+          if (hdrBuf.readUInt32LE(0) !== 0x04034b50) {
+            cleanupZip();
+            if (!res.writableEnded) res.end();
+            return;
+          }
+          method = hdrBuf.readUInt16LE(8);
+          const fnLen = hdrBuf.readUInt16LE(26);
+          const exLen = hdrBuf.readUInt16LE(28);
+          const totalHdr = 30 + fnLen + exLen;
+          if (hdrBuf.length < totalHdr) return;
+          dataOffset = totalHdr;
+          const payload = hdrBuf.slice(totalHdr);
+          hdrBuf = null;
+          if (method === 8) {
+            outPipe = require('zlib').createInflateRaw();
+            outPipe.on('error', () => { if (!res.writableEnded) res.end(); });
+            outPipe.pipe(res);
+            if (payload.length > 0) outPipe.write(payload);
+          } else {
+            if (payload.length > 0) res.write(payload);
+          }
+        } else {
+          if (outPipe) {
+            if (!outPipe.write(chunk)) {
+              zipStream.pause();
+              outPipe.once('drain', () => zipStream.resume());
+            }
+          } else {
+            if (!res.write(chunk)) {
+              zipStream.pause();
+              res.once('drain', () => zipStream.resume());
+            }
+          }
+        }
+      });
+      zipStream.on('end', () => {
+        if (outPipe) outPipe.end();
+        else if (!res.writableEnded) res.end();
+      });
+      zipStream.on('error', () => {
+        cleanupZip();
+        if (!res.writableEnded) res.end();
+      });
+      return;
+    }
 
     const outHeaders = {
       'Accept-Ranges': 'bytes',
