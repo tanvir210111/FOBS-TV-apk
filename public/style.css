@@ -1021,7 +1021,219 @@ body {
   max-width: 100%;
 }
 
-/* Live TV Channel Cards */
+/* Live TV Channel Cards & Famelack Earth + List UI */
+.famelack-earth-card {
+  margin: 6px 14px 10px 14px;
+  border-radius: 18px;
+  background: radial-gradient(circle at 50% 42%, #0e1c2f 0%, #06080c 72%, #040507 100%);
+  border: 1px solid rgba(100, 210, 255, 0.22);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55), inset 0 0 30px rgba(100, 210, 255, 0.06);
+  overflow: hidden;
+  position: relative;
+}
+
+.famelack-earth-hud-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px 0 12px;
+  gap: 8px;
+}
+
+.famelack-earth-selected {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.8);
+  border: 1px solid rgba(100, 210, 255, 0.35);
+  color: #e2f6ff;
+  font-size: 12px;
+  font-weight: 600;
+  max-width: 72%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.earth-dot-live {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #79c447;
+  box-shadow: 0 0 8px #79c447;
+  flex-shrink: 0;
+}
+
+.famelack-earth-reset-btn {
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(100, 210, 255, 0.14);
+  border: 1px solid rgba(100, 210, 255, 0.35);
+  color: #64d2ff;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.famelack-globe-wrap {
+  position: relative;
+  width: 100%;
+  height: 235px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+
+#famelackGlobeCanvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+}
+
+#famelackGlobeCanvas:active {
+  cursor: grabbing;
+}
+
+.famelack-earth-hint {
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.55);
+  background: rgba(6, 8, 12, 0.68);
+  padding: 3px 10px;
+  border-radius: 999px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.famelack-country-strip {
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  padding: 8px 12px 11px 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(6, 8, 12, 0.65);
+  scrollbar-width: none;
+}
+
+.famelack-country-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.famelack-country-chip {
+  flex-shrink: 0;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #d1d5db;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.18s ease;
+}
+
+.famelack-country-chip.active {
+  background: #64d2ff;
+  border-color: #64d2ff;
+  color: #0b1320;
+  font-weight: 700;
+}
+
+.live-tv-grid.famelack-channel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 14px 20px 14px;
+}
+
+@media (min-width: 768px) {
+  .live-tv-grid.famelack-channel-list {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+}
+
+.famelack-channel-row {
+  background: rgba(32, 33, 36, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  cursor: pointer;
+  transition: border-color 0.18s ease, background 0.18s ease, transform 0.15s ease;
+}
+
+.famelack-channel-row:hover,
+.famelack-channel-row:active {
+  border-color: rgba(100, 210, 255, 0.55);
+  background: rgba(54, 55, 58, 0.92);
+}
+
+.famelack-ch-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  object-fit: contain;
+  background: rgba(255, 255, 255, 0.06);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 14px;
+  color: #fff;
+}
+
+.famelack-ch-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.famelack-ch-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.famelack-ch-sub {
+  font-size: 11.5px;
+  color: #9ca3af;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.famelack-ch-play {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(100, 210, 255, 0.16);
+  color: #64d2ff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
 .live-tv-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);

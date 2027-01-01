@@ -710,6 +710,154 @@ class LiveTVService {
 
     return merged;
   }
+  /**
+   * Fetch full Famelack Live TV catalog (v2 JSON: countries metadata + all channels with direct streams)
+   * Cached in memory and disk for 2 hours.
+   */
+  async getFamelackCatalog(forceRefresh = false) {
+    const CACHE_TTL_MS = 2 * 60 * 60 * 1000;
+    const now = Date.now();
+    if (!forceRefresh && this._famelackCatalogCache && this._famelackCatalogCache.expireAt > now) {
+      return this._famelackCatalogCache.data;
+    }
+
+    const fs = require('fs');
+    const path = require('path');
+    const cacheFile = path.join(__dirname, '..', 'data', 'famelack_catalog_cache.json');
+
+    if (!forceRefresh && fs.existsSync(cacheFile)) {
+      try {
+        const stat = fs.statSync(cacheFile);
+        if (now - stat.mtimeMs < CACHE_TTL_MS) {
+          const parsed = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+          if (parsed && Array.isArray(parsed.channels) && parsed.channels.length > 0) {
+            this._famelackCatalogCache = { data: parsed, expireAt: now + CACHE_TTL_MS };
+            return parsed;
+          }
+        }
+      } catch (_) {}
+    }
+
+    const FAMELACK_V2_ROOT = 'https://data.famelack.com/v2/tv';
+    const [metaRes, allRes] = await Promise.all([
+      axios.get(`${FAMELACK_V2_ROOT}/countries_metadata.json`, {
+        timeout: 15000,
+        headers: { 'User-Agent': 'Mozilla/5.0 (FOBS-TV)' }
+      }),
+      axios.get(`${FAMELACK_V2_ROOT}/categories/all.json`, {
+        timeout: 25000,
+        headers: { 'User-Agent': 'Mozilla/5.0 (FOBS-TV)' }
+      })
+    ]);
+
+    const countriesMeta = (metaRes.data && typeof metaRes.data === 'object') ? metaRes.data : {};
+    const rawChannels = Array.isArray(allRes.data) ? allRes.data : [];
+
+    const langMap = {
+      ben: 'Bangla', hin: 'Hindi', eng: 'English', urd: 'Urdu', ara: 'Arabic',
+      spa: 'Spanish', fra: 'French', por: 'Portuguese', deu: 'German', rus: 'Russian',
+      tur: 'Turkish', kor: 'Korean', jpn: 'Japanese', zho: 'Chinese', tam: 'Tamil',
+      tel: 'Telugu', mal: 'Malayalam', kan: 'Kannada', pan: 'Punjabi', mar: 'Marathi',
+      ind: 'Indonesian', msa: 'Malay', tha: 'Thai', vie: 'Vietnamese', fas: 'Persian'
+    };
+
+    const catDisplay = (rawCat, countryCode) => {
+      const c = String(rawCat || '').toLowerCase();
+      if (!c) {
+        if (countryCode === 'bd') return 'Bangladesh';
+        if (countryCode === 'in') return 'India';
+        return 'Live TV';
+      }
+      if (c === 'religious') return 'Islamic / Religious';
+      if (c === 'top-news') return 'News';
+      return c.charAt(0).toUpperCase() + c.slice(1);
+    };
+
+    const channels = [];
+    const categoryCounts = new Map();
+    const countryCounts = new Map();
+
+    for (const ch of rawChannels) {
+      if (!ch || !ch.sources || !Array.isArray(ch.sources.streams) || ch.sources.streams.length === 0) continue;
+      const validStreams = ch.sources.streams
+        .map(s => (s && s.url ? String(s.url).trim() : ''))
+        .filter(u => /^https?:\/\//i.test(u));
+      if (validStreams.length === 0) continue;
+
+      const cc = String(ch.country || '').toLowerCase();
+      const meta = countriesMeta[cc.toUpperCase()] || {};
+      const countryName = meta.country || cc.toUpperCase() || 'International';
+      const rawCats = Array.isArray(ch.categories) ? ch.categories.map(x => String(x).toLowerCase()) : [];
+      const primaryCat = catDisplay(rawCats[0], cc);
+      const rawLang = Array.isArray(ch.languages) && ch.languages[0] ? String(ch.languages[0]).toLowerCase() : '';
+      const language = langMap[rawLang] || (rawLang ? rawLang.toUpperCase() : 'Live');
+
+      const servers = validStreams.slice(0, 4).map((u, idx) => ({
+        name: `Server ${idx + 1}`,
+        url: u,
+        isDirect: true
+      }));
+
+      channels.push({
+        id: `famelack-${ch.nanoid || channels.length}`,
+        name: ch.name || 'Live Channel',
+        title: ch.name || 'Live Channel',
+        type: 'liveTv',
+        country: cc,
+        countryName,
+        category: primaryCat,
+        categories: rawCats,
+        groupTitle: [countryName, ...rawCats].filter(Boolean).join(' '),
+        language,
+        streamUrl: validStreams[0],
+        servers,
+        streamType: 'hls',
+        logo: '',
+        poster: '',
+        badge: 'LIVE',
+        isFamelack: true
+      });
+
+      countryCounts.set(cc, (countryCounts.get(cc) || 0) + 1);
+      for (const rc of rawCats) {
+        categoryCounts.set(rc, (categoryCounts.get(rc) || 0) + 1);
+      }
+    }
+
+    const countries = Object.entries(countriesMeta)
+      .map(([code, info]) => {
+        const lc = code.toLowerCase();
+        const streamCount = countryCounts.get(lc) || 0;
+        return {
+          code: lc,
+          upper: code,
+          name: info.country || code,
+          capital: info.capital || '',
+          count: streamCount
+        };
+      })
+      .filter(c => c.count > 0)
+      .sort((a, b) => b.count - a.count);
+
+    const categories = Array.from(categoryCounts.entries())
+      .map(([slug, count]) => ({ slug, name: catDisplay(slug, ''), count }))
+      .sort((a, b) => b.count - a.count);
+
+    const payload = {
+      updatedAt: new Date().toISOString(),
+      total: channels.length,
+      countries,
+      categories,
+      channels
+    };
+
+    this._famelackCatalogCache = { data: payload, expireAt: now + CACHE_TTL_MS };
+    try {
+      fs.writeFileSync(cacheFile, JSON.stringify(payload));
+    } catch (_) {}
+
+    return payload;
+  }
 }
 
 module.exports = new LiveTVService();

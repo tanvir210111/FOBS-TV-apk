@@ -10579,6 +10579,18 @@ app.get('/api/mbsports/stream/:matchId', async (req, res) => {
   }
 });
 
+// Full Famelack Live TV Catalog (176+ countries, ~6,750+ direct .m3u8 channels)
+app.get('/api/livetv/famelack', async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    const force = req.query.refresh === '1';
+    const catalog = await liveTvService.getFamelackCatalog(force);
+    res.json({ success: true, ...catalog });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message, countries: [], categories: [], channels: [] });
+  }
+});
+
 // Admin Upcoming Releases CRUD
 app.get('/api/admin/upcoming', adminService.authenticate, async (req, res) => {
   try {

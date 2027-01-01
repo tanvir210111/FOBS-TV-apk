@@ -4877,6 +4877,355 @@ function renderAllAnime() {
 let currentLiveTvCategory = 'All';
 let currentLiveTvSearchQuery = '';
 let liveTvDisplayLimit = 120;
+let currentFamelackCountry = 'ALL';
+let famelackCountriesList = [];
+let famelackLoadingStarted = false;
+
+const FAMELACK_COUNTRY_COORDS = {
+  bd: [23.685, 90.356, '🇧🇩', 'Bangladesh'],
+  in: [20.594, 78.963, '🇮🇳', 'India'],
+  pk: [30.375, 69.345, '🇵🇰', 'Pakistan'],
+  us: [37.090, -95.713, '🇺🇸', 'USA'],
+  gb: [55.378, -3.436, '🇬🇧', 'UK'],
+  ae: [23.424, 53.848, '🇦🇪', 'UAE'],
+  sa: [23.886, 45.079, '🇸🇦', 'Saudi Arabia'],
+  tr: [38.964, 35.243, '🇹🇷', 'Turkey'],
+  jp: [36.205, 138.253, '🇯🇵', 'Japan'],
+  kr: [35.908, 127.767, '🇰🇷', 'South Korea'],
+  ca: [56.130, -106.347, '🇨🇦', 'Canada'],
+  au: [-25.274, 133.775, '🇦🇺', 'Australia'],
+  de: [51.166, 10.452, '🇩🇪', 'Germany'],
+  fr: [46.228, 2.214, '🇫🇷', 'France'],
+  es: [40.464, -3.749, '🇪🇸', 'Spain'],
+  it: [41.872, 12.567, '🇮🇹', 'Italy'],
+  br: [-14.235, -51.925, '🇧🇷', 'Brazil'],
+  ru: [61.524, 105.319, '🇷🇺', 'Russia'],
+  id: [-0.789, 113.921, '🇮🇩', 'Indonesia'],
+  my: [4.210, 101.976, '🇲🇾', 'Malaysia'],
+  eg: [26.821, 30.802, '🇪🇬', 'Egypt'],
+  cn: [35.862, 104.195, '🇨🇳', 'China'],
+  mx: [23.635, -102.553, '🇲🇽', 'Mexico'],
+  ar: [-38.416, -63.617, '🇦🇷', 'Argentina'],
+  za: [-30.559, 22.938, '🇿🇦', 'South Africa'],
+  ng: [9.082, 8.675, '🇳🇬', 'Nigeria'],
+  ir: [32.428, 53.688, '🇮🇷', 'Iran'],
+  th: [15.870, 100.993, '🇹🇭', 'Thailand'],
+  vn: [14.058, 108.277, '🇻🇳', 'Vietnam'],
+  np: [28.395, 84.124, '🇳🇵', 'Nepal']
+};
+
+function mergeFamelackIntoLiveTv(famelackChannels) {
+  if (!Array.isArray(famelackChannels) || famelackChannels.length === 0) return;
+  const existing = Array.isArray(appState.content.liveTv) ? appState.content.liveTv : [];
+  const byId = new Set(existing.map(c => c && c.id).filter(Boolean));
+  const byName = new Map();
+  existing.forEach(c => {
+    if (!c) return;
+    const k = String(c.name || c.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (k && !byName.has(k)) byName.set(k, c);
+  });
+
+  for (const ch of famelackChannels) {
+    if (!ch || !ch.streamUrl || byId.has(ch.id)) continue;
+    const key = String(ch.name || ch.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const dup = key ? byName.get(key) : null;
+    if (dup) {
+      if (!dup.country && ch.country) dup.country = ch.country;
+      if (!dup.countryName && ch.countryName) dup.countryName = ch.countryName;
+      if (!Array.isArray(dup.servers)) {
+        dup.servers = dup.streamUrl ? [{ name: 'Server 1', url: dup.streamUrl, isDirect: true }] : [];
+      }
+      if (!dup.servers.some(s => s && s.url === ch.streamUrl) && dup.servers.length < 4) {
+        dup.servers.push({ name: `Server ${dup.servers.length + 1}`, url: ch.streamUrl, isDirect: true });
+      }
+    } else {
+      existing.push(ch);
+      byId.add(ch.id);
+      if (key) byName.set(key, ch);
+    }
+  }
+  appState.content.liveTv = existing;
+}
+
+async function ensureFamelackCatalogLoaded() {
+  if (window._famelackCatalogLoaded || famelackLoadingStarted) return;
+  famelackLoadingStarted = true;
+  try {
+    const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || '';
+    const res = await fetch(`${apiBase}/api/livetv/famelack`);
+    const data = await res.json();
+    if (data && data.success && Array.isArray(data.channels)) {
+      window._famelackCatalogLoaded = true;
+      famelackCountriesList = Array.isArray(data.countries) ? data.countries : [];
+      mergeFamelackIntoLiveTv(data.channels);
+      renderFamelackCountryBar();
+      renderLiveTv();
+    }
+  } catch (err) {
+    famelackLoadingStarted = false;
+  }
+}
+
+function selectFamelackCountry(code) {
+  currentFamelackCountry = String(code || 'ALL').toUpperCase();
+  liveTvDisplayLimit = 120;
+  const pillText = document.getElementById('famelackSelectedCountryText');
+  if (pillText) {
+    if (currentFamelackCountry === 'ALL') {
+      pillText.textContent = '🌐 All Countries';
+    } else {
+      const lc = currentFamelackCountry.toLowerCase();
+      const info = FAMELACK_COUNTRY_COORDS[lc];
+      const meta = famelackCountriesList.find(c => c.code === lc);
+      const label = info ? `${info[2]} ${meta?.name || info[3]}` : `${currentFamelackCountry} ${meta?.name || ''}`;
+      pillText.textContent = label.trim();
+      if (info && window._famelackGlobeCtrl) {
+        window._famelackGlobeCtrl.focusLatLng(info[0], info[1]);
+      }
+    }
+  }
+  renderFamelackCountryBar();
+  renderLiveTv();
+}
+
+function renderFamelackCountryBar() {
+  const bar = document.getElementById('famelackCountryBar');
+  if (!bar) return;
+  const pinned = ['bd', 'in', 'pk', 'us', 'gb', 'ae', 'sa', 'tr', 'jp', 'kr', 'ca', 'au'];
+  const extra = famelackCountriesList
+    .map(c => c.code)
+    .filter(c => !pinned.includes(c) && FAMELACK_COUNTRY_COORDS[c])
+    .slice(0, 12);
+  const codes = [...pinned, ...extra];
+
+  let html = `<button type="button" class="famelack-country-chip ${currentFamelackCountry === 'ALL' ? 'active' : ''}" onclick="selectFamelackCountry('ALL')">🌐 All</button>`;
+  for (const lc of codes) {
+    const info = FAMELACK_COUNTRY_COORDS[lc];
+    const meta = famelackCountriesList.find(c => c.code === lc);
+    const label = info ? `${info[2]} ${meta?.name || info[3]}` : lc.toUpperCase();
+    const active = currentFamelackCountry === lc.toUpperCase() ? 'active' : '';
+    html += `<button type="button" class="famelack-country-chip ${active}" onclick="selectFamelackCountry('${lc.toUpperCase()}')">${label}</button>`;
+  }
+  bar.innerHTML = html;
+}
+
+function initFamelackEarth() {
+  const canvas = document.getElementById('famelackGlobeCanvas');
+  if (!canvas || canvas._famelackInited) return;
+  canvas._famelackInited = true;
+
+  let rotLon = -85; // start near BD/Asia
+  let rotLat = 20;
+  let targetLon = null;
+  let targetLat = null;
+  let dragging = false;
+  let dragMoved = false;
+  let lastX = 0;
+  let lastY = 0;
+  let projectedDots = [];
+
+  // Simplified land mass points [lat, lon] for crisp 3D globe silhouette
+  const landPts = [
+    [24,90],[22,79],[30,70],[35,104],[36,138],[37,127],[14,101],[4,102],[-2,114],
+    [24,45],[25,55],[33,44],[39,35],[27,31],[9,8],[-30,23],[15,20],[0,22],
+    [51,10],[47,2],[40,-4],[42,12],[55,-3],[60,15],[52,21],[55,37],[62,90],[65,130],
+    [38,-96],[45,-100],[56,-106],[23,-102],[19,-99],[34,-118],[40,-74],
+    [-14,-52],[-23,-46],[-34,-58],[-12,-77],[4,-74],[-25,134],[-33,151],[-37,145]
+  ];
+
+  const project = (latDeg, lonDeg, cx, cy, r) => {
+    const lat = latDeg * Math.PI / 180;
+    const lon = (lonDeg + rotLon) * Math.PI / 180;
+    const tilt = rotLat * Math.PI / 180;
+    const cosLat = Math.cos(lat);
+    const x0 = cosLat * Math.sin(lon);
+    const y0 = Math.sin(lat);
+    const z0 = cosLat * Math.cos(lon);
+    const y1 = y0 * Math.cos(tilt) - z0 * Math.sin(tilt);
+    const z1 = y0 * Math.sin(tilt) + z0 * Math.cos(tilt);
+    return { x: cx + x0 * r, y: cy - y1 * r, z: z1 };
+  };
+
+  const draw = () => {
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (canvas.width !== Math.round(rect.width * dpr) || canvas.height !== Math.round(rect.height * dpr)) {
+        canvas.width = Math.round(rect.width * dpr);
+        canvas.height = Math.round(rect.height * dpr);
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      const w = rect.width;
+      const h = rect.height;
+      const cx = w / 2;
+      const cy = h / 2;
+      const r = Math.min(w, h) * 0.41;
+
+      ctx.clearRect(0, 0, w, h);
+
+      // Outer atmosphere glow
+      const glow = ctx.createRadialGradient(cx, cy, r * 0.78, cx, cy, r * 1.18);
+      glow.addColorStop(0, 'rgba(100, 210, 255, 0.16)');
+      glow.addColorStop(1, 'rgba(100, 210, 255, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 1.18, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Sphere body
+      const sphereGrad = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.3, r * 0.1, cx, cy, r);
+      sphereGrad.addColorStop(0, '#17324d');
+      sphereGrad.addColorStop(0.65, '#0b1829');
+      sphereGrad.addColorStop(1, '#050a12');
+      ctx.fillStyle = sphereGrad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(100, 210, 255, 0.32)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      // Grid lines
+      ctx.strokeStyle = 'rgba(100, 210, 255, 0.08)';
+      ctx.lineWidth = 0.8;
+      for (let lat = -60; lat <= 60; lat += 30) {
+        ctx.beginPath();
+        let started = false;
+        for (let lon = -180; lon <= 180; lon += 10) {
+          const p = project(lat, lon, cx, cy, r);
+          if (p.z > 0) {
+            if (!started) { ctx.moveTo(p.x, p.y); started = true; }
+            else ctx.lineTo(p.x, p.y);
+          } else {
+            started = false;
+          }
+        }
+        ctx.stroke();
+      }
+      for (let lon = -180; lon < 180; lon += 30) {
+        ctx.beginPath();
+        let started = false;
+        for (let lat = -85; lat <= 85; lat += 8) {
+          const p = project(lat, lon, cx, cy, r);
+          if (p.z > 0) {
+            if (!started) { ctx.moveTo(p.x, p.y); started = true; }
+            else ctx.lineTo(p.x, p.y);
+          } else {
+            started = false;
+          }
+        }
+        ctx.stroke();
+      }
+
+      // Subtle continent clusters
+      for (const [lat, lon] of landPts) {
+        const p = project(lat, lon, cx, cy, r);
+        if (p.z > 0.05) {
+          ctx.fillStyle = `rgba(121, 196, 71, ${0.18 + p.z * 0.22})`;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 4.5 + p.z * 3.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Interactive country markers
+      projectedDots = [];
+      for (const [code, info] of Object.entries(FAMELACK_COUNTRY_COORDS)) {
+        const p = project(info[0], info[1], cx, cy, r);
+        if (p.z > 0.05) {
+          const isSel = currentFamelackCountry === code.toUpperCase();
+          projectedDots.push({ code: code.toUpperCase(), x: p.x, y: p.y, z: p.z, info });
+
+          ctx.fillStyle = isSel ? '#79c447' : 'rgba(100, 210, 255, 0.92)';
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, isSel ? 5.5 : 3.6, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (isSel || p.z > 0.62) {
+            ctx.fillStyle = isSel ? '#d2ebc1' : 'rgba(226, 246, 255, 0.85)';
+            ctx.font = `${isSel ? '700 11px' : '600 9.5px'} sans-serif`;
+            ctx.fillText(code.toUpperCase(), p.x + 6, p.y + 3);
+          }
+        }
+      }
+      ctx.restore();
+    }
+
+    if (!dragging) {
+      if (targetLon !== null) {
+        rotLon += (targetLon - rotLon) * 0.12;
+        rotLat += (targetLat - rotLat) * 0.12;
+        if (Math.abs(targetLon - rotLon) < 0.4) { targetLon = null; targetLat = null; }
+      } else {
+        rotLon = (rotLon + 0.22) % 360;
+      }
+    }
+    requestAnimationFrame(draw);
+  };
+
+  window._famelackGlobeCtrl = {
+    focusLatLng(lat, lon) {
+      targetLon = -lon;
+      targetLat = Math.max(-45, Math.min(45, lat));
+    }
+  };
+
+  const getPt = (e) => {
+    const t = e.touches ? e.touches[0] : e;
+    const rect = canvas.getBoundingClientRect();
+    return { x: t.clientX - rect.left, y: t.clientY - rect.top };
+  };
+
+  const onDown = (e) => {
+    const pt = getPt(e);
+    dragging = true;
+    dragMoved = false;
+    targetLon = null;
+    lastX = pt.x;
+    lastY = pt.y;
+  };
+  const onMove = (e) => {
+    if (!dragging) return;
+    const pt = getPt(e);
+    const dx = pt.x - lastX;
+    const dy = pt.y - lastY;
+    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) dragMoved = true;
+    rotLon += dx * 0.45;
+    rotLat = Math.max(-60, Math.min(60, rotLat + dy * 0.35));
+    lastX = pt.x;
+    lastY = pt.y;
+  };
+  const onUp = (e) => {
+    if (!dragging) return;
+    dragging = false;
+    if (!dragMoved) {
+      const rect = canvas.getBoundingClientRect();
+      const t = (e.changedTouches && e.changedTouches[0]) || e;
+      const px = t.clientX - rect.left;
+      const py = t.clientY - rect.top;
+      let hit = null;
+      let bestDist = 22;
+      for (const d of projectedDots) {
+        const dist = Math.hypot(d.x - px, d.y - py);
+        if (dist < bestDist) { bestDist = dist; hit = d; }
+      }
+      if (hit) selectFamelackCountry(hit.code);
+    }
+  };
+
+  canvas.addEventListener('mousedown', onDown);
+  window.addEventListener('mousemove', onMove);
+  window.addEventListener('mouseup', onUp);
+  canvas.addEventListener('touchstart', onDown, { passive: true });
+  canvas.addEventListener('touchmove', onMove, { passive: true });
+  canvas.addEventListener('touchend', onUp, { passive: true });
+
+  renderFamelackCountryBar();
+  requestAnimationFrame(draw);
+}
 
 function handleLiveTvSearch(val) {
   currentLiveTvSearchQuery = (val || '').trim().toLowerCase();
@@ -4940,38 +5289,51 @@ function getChannelLogoFallback(name) {
   return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
 }
 
-// Render Live TV Tab
+// Render Live TV Tab (Famelack Earth + List UI, FOBS Player)
 function renderLiveTv() {
+  ensureFamelackCatalogLoaded();
+  initFamelackEarth();
+
   const liveTv = appState.content.liveTv || [];
   const grid = document.getElementById('liveTvGrid');
   if (!grid) return;
 
   let filtered = liveTv;
+  if (currentFamelackCountry && currentFamelackCountry !== 'ALL') {
+    const ccLower = currentFamelackCountry.toLowerCase();
+    filtered = filtered.filter(c => {
+      const cCountry = String(c.country || '').toLowerCase();
+      if (cCountry === ccLower) return true;
+      if (ccLower === 'bd' && String(c.category || '').toLowerCase() === 'bangladesh') return true;
+      if (ccLower === 'in' && String(c.category || '').toLowerCase().includes('india')) return true;
+      return false;
+    });
+  }
+
   if (currentLiveTvCategory !== 'All') {
     const cLower = currentLiveTvCategory.toLowerCase();
     filtered = filtered.filter(c => {
       const cat = (c.category || '').toLowerCase();
       const grp = (c.groupTitle || '').toLowerCase();
-      if (cat.includes(cLower) || grp.includes(cLower)) return true;
-      if (currentLiveTvCategory === 'Bangladesh' && (c.country === 'bd' || c.language === 'Bangla')) return true;
-      if (currentLiveTvCategory === 'India' && (c.country === 'in' || c.language === 'Hindi')) return true;
+      const catsArr = Array.isArray(c.categories) ? c.categories.join(' ').toLowerCase() : '';
+      if (cat.includes(cLower) || grp.includes(cLower) || catsArr.includes(cLower)) return true;
       if (currentLiveTvCategory === 'Sports' && (cat.includes('sport') || grp.includes('sport'))) return true;
       if (currentLiveTvCategory === 'News' && (cat.includes('news') || grp.includes('news'))) return true;
-      if (currentLiveTvCategory === 'Entertainment' && (cat.includes('entertainment') || grp.includes('movie') || grp.includes('cinema'))) return true;
+      if (currentLiveTvCategory === 'Movies' && (cat.includes('movie') || grp.includes('movie') || catsArr.includes('movies'))) return true;
+      if (currentLiveTvCategory === 'Entertainment' && (cat.includes('entertainment') || grp.includes('entertainment'))) return true;
       if (currentLiveTvCategory === 'Kids' && (cat.includes('kids') || grp.includes('kids') || grp.includes('cartoon') || grp.includes('animation'))) return true;
       if (currentLiveTvCategory === 'Music' && (cat.includes('music') || grp.includes('music'))) return true;
-      if (currentLiveTvCategory === 'Islamic' && (cat.includes('islamic') || grp.includes('islamic') || grp.includes('quran'))) return true;
-      if (currentLiveTvCategory === 'USA' && (c.country === 'us' || grp.includes('usa'))) return true;
-      if (currentLiveTvCategory === 'UK' && (c.country === 'uk' || grp.includes('uk'))) return true;
+      if (currentLiveTvCategory === 'Islamic' && (cat.includes('islamic') || cat.includes('religious') || grp.includes('islamic') || grp.includes('quran'))) return true;
       return false;
     });
   }
 
   if (currentLiveTvSearchQuery) {
     const q = currentLiveTvSearchQuery;
-    filtered = filtered.filter(c => 
-      (c.title && c.title.toLowerCase().includes(q)) || 
+    filtered = filtered.filter(c =>
+      (c.title && c.title.toLowerCase().includes(q)) ||
       (c.name && c.name.toLowerCase().includes(q)) ||
+      (c.countryName && c.countryName.toLowerCase().includes(q)) ||
       (c.groupTitle && c.groupTitle.toLowerCase().includes(q))
     );
   }
@@ -4982,19 +5344,27 @@ function renderLiveTv() {
   }
 
   if (filtered.length === 0) {
-    grid.innerHTML = `<div class="empty-category-msg"><i class="fa-solid fa-satellite-dish"></i> No channels found${currentLiveTvSearchQuery ? ` matching "${currentLiveTvSearchQuery}"` : ' in this category'}</div>`;
+    grid.innerHTML = `<div class="empty-category-msg"><i class="fa-solid fa-satellite-dish"></i> No channels found${currentLiveTvSearchQuery ? ` matching "${currentLiveTvSearchQuery}"` : ' in this filter'}</div>`;
     return;
   }
 
   const visibleChannels = filtered.slice(0, liveTvDisplayLimit);
   const cardsHtml = visibleChannels.map(item => {
-    const logoUrl = item.logo || item.poster || 'assets/channels/channels.svg';
+    const cc = String(item.country || '').toLowerCase();
+    const flag = (FAMELACK_COUNTRY_COORDS[cc] && FAMELACK_COUNTRY_COORDS[cc][2]) || '📺';
+    const srvCount = Array.isArray(item.servers) && item.servers.length > 1 ? ` • ${item.servers.length} Servers` : '';
+    const subLine = `${flag} ${item.countryName || item.category || 'Live TV'} • ${item.language || 'HD'}${srvCount}`;
+    const avatarHtml = item.logo
+      ? `<img src="${item.logo}" alt="${item.title}" class="famelack-ch-avatar" loading="lazy" data-name="${encodeURIComponent(item.title || '')}" onerror="handleLiveChannelImgError(this)">`
+      : `<div class="famelack-ch-avatar" style="background:linear-gradient(135deg,#0f2942,#1b4b72);">${flag}</div>`;
     return `
-      <div class="live-channel-card" onclick='openLiveTvPlayer("${item.id}")'>
-        <span class="live-tag-pill">● LIVE</span>
-        <img src="${logoUrl}" alt="${item.title}" class="channel-logo-img" loading="lazy" data-name="${encodeURIComponent(item.title || '')}" onerror="handleLiveChannelImgError(this)">
-        <div class="channel-title">${item.title}</div>
-        <div class="channel-sub">${item.category || 'Live TV'} • ${item.language || 'HD'}</div>
+      <div class="famelack-channel-row" onclick='openLiveTvPlayer("${item.id}")'>
+        ${avatarHtml}
+        <div class="famelack-ch-meta">
+          <div class="famelack-ch-title">${item.title}</div>
+          <div class="famelack-ch-sub">${subLine}</div>
+        </div>
+        <div class="famelack-ch-play"><i class="fa-solid fa-play"></i></div>
       </div>
     `;
   }).join('');

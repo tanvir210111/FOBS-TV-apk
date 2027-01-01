@@ -1,9 +1,9 @@
-// FOBS TV Live OTA Patch v4.1.16 - Add Joya9Links / GDFlix direct download URL rewrite
+// FOBS TV Live OTA Patch v4.2.0 - Famelack Earth + List Live TV UI & 6,750+ Live TV Channels
 // All previous OTA fixes (through v3.9.46) are compiled inside public/app-core-patch.js.
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '4.1.16';
-  if (window._fobsForceReloginVer === '4.1.16') return;
-  window._fobsForceReloginVer = '4.1.16';
+  window.FOBS_LIVE_PATCH_VERSION = '4.2.0';
+  if (window._fobsForceReloginVer === '4.2.0') return;
+  window._fobsForceReloginVer = '4.2.0';
 
   const SESSION_KEYS = ['fobs_user', 'user', 'fobs_token', 'token', 'fobs_auth_token', 'authToken', 'fobs_tv_user'];
 
@@ -1002,5 +1002,70 @@
     };
     setTimeout(hookGdflixDl, 350);
     setTimeout(hookGdflixDl, 1700);
+  }
+
+  // 10. OTA v4.2.0: Famelack Earth + List Live TV UI & Catalog for Bundled APKs
+  if (!window._fobsFamelackLiveTv420) {
+    window._fobsFamelackLiveTv420 = true;
+    const ensureFamelackOtaUi = () => {
+      const liveView = document.getElementById('livetvView');
+      if (!liveView) return;
+      if (!document.getElementById('famelackOtaStyles')) {
+        const st = document.createElement('style');
+        st.id = 'famelackOtaStyles';
+        st.textContent = `
+          .famelack-earth-card{margin:6px 14px 10px 14px;border-radius:18px;background:radial-gradient(circle at 50% 42%,#0e1c2f 0%,#06080c 72%,#040507 100%);border:1px solid rgba(100,210,255,.22);box-shadow:0 12px 32px rgba(0,0,0,.55);overflow:hidden;position:relative}
+          .famelack-earth-hud-top{display:flex;align-items:center;justify-content:space-between;padding:10px 12px 0 12px;gap:8px}
+          .famelack-earth-selected{display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border-radius:999px;background:rgba(15,23,42,.8);border:1px solid rgba(100,210,255,.35);color:#e2f6ff;font-size:12px;font-weight:600}
+          .earth-dot-live{width:8px;height:8px;border-radius:50%;background:#79c447;box-shadow:0 0 8px #79c447}
+          .famelack-earth-reset-btn{padding:5px 11px;border-radius:999px;background:rgba(100,210,255,.14);border:1px solid rgba(100,210,255,.35);color:#64d2ff;font-size:11.5px;font-weight:700;cursor:pointer}
+          .famelack-globe-wrap{position:relative;width:100%;height:235px;touch-action:none}
+          #famelackGlobeCanvas{width:100%;height:100%;display:block}
+          .famelack-earth-hint{position:absolute;bottom:6px;left:50%;transform:translateX(-50%);font-size:10.5px;color:rgba(255,255,255,.55);background:rgba(6,8,12,.68);padding:3px 10px;border-radius:999px;pointer-events:none;white-space:nowrap}
+          .famelack-country-strip{display:flex;gap:7px;overflow-x:auto;padding:8px 12px 11px 12px;border-top:1px solid rgba(255,255,255,.08);background:rgba(6,8,12,.65);scrollbar-width:none}
+          .famelack-country-strip::-webkit-scrollbar{display:none}
+          .famelack-country-chip{flex-shrink:0;padding:5px 11px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);color:#d1d5db;font-size:11.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+          .famelack-country-chip.active{background:#64d2ff;border-color:#64d2ff;color:#0b1320;font-weight:700}
+          .live-tv-grid.famelack-channel-list{display:flex;flex-direction:column;gap:8px;padding:0 14px 20px 14px}
+          .famelack-channel-row{background:rgba(32,33,36,.85);border:1px solid rgba(255,255,255,.09);border-radius:12px;padding:10px 12px;display:flex;align-items:center;gap:11px;cursor:pointer}
+          .famelack-ch-avatar{width:42px;height:42px;border-radius:10px;background:rgba(255,255,255,.06);flex-shrink:0;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;color:#fff;object-fit:contain}
+          .famelack-ch-meta{flex:1;min-width:0}
+          .famelack-ch-title{font-size:13.5px;font-weight:700;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+          .famelack-ch-sub{font-size:11.5px;color:#9ca3af;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+          .famelack-ch-play{width:34px;height:34px;border-radius:50%;background:rgba(100,210,255,.16);color:#64d2ff;display:flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0}
+        `;
+        document.head.appendChild(st);
+      }
+      if (!document.getElementById('famelackEarthCard')) {
+        const heading = liveView.querySelector('.section-heading-bar');
+        const card = document.createElement('div');
+        card.className = 'famelack-earth-card';
+        card.id = 'famelackEarthCard';
+        card.innerHTML = `
+          <div class="famelack-earth-hud-top">
+            <div class="famelack-earth-selected"><span class="earth-dot-live"></span><span id="famelackSelectedCountryText">🌐 All Countries</span></div>
+            <button type="button" class="famelack-earth-reset-btn" onclick="window.selectFamelackCountry && window.selectFamelackCountry('ALL')"><i class="fa-solid fa-globe"></i> All</button>
+          </div>
+          <div class="famelack-globe-wrap"><canvas id="famelackGlobeCanvas"></canvas><div class="famelack-earth-hint">Drag Earth • Tap a glowing country dot to filter</div></div>
+          <div class="famelack-country-strip" id="famelackCountryBar"></div>
+        `;
+        if (heading && heading.nextSibling) heading.parentNode.insertBefore(card, heading.nextSibling);
+        else liveView.prepend(card);
+        const grid = document.getElementById('liveTvGrid');
+        if (grid) grid.classList.add('famelack-channel-list');
+      }
+    };
+
+    const hookFamelackLive = () => {
+      ensureFamelackOtaUi();
+      if (typeof window.initFamelackEarth === 'function') {
+        window.initFamelackEarth();
+      }
+      if (typeof window.ensureFamelackCatalogLoaded === 'function') {
+        window.ensureFamelackCatalogLoaded();
+      }
+    };
+    setTimeout(hookFamelackLive, 600);
+    setTimeout(hookFamelackLive, 2200);
   }
 })();
