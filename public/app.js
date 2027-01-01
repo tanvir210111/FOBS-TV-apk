@@ -14426,6 +14426,8 @@ function confirmBatchDownload() {
     const rtallyMeta = isRtally ? extractRtallyParams(media, appState.currentEpisode) : null;
     const isKdm = isKdmMedia(media);
     const kdmMeta = isKdm ? extractKdmParams(media, appState.currentEpisode) : null;
+    const spM = String(media.streamUrl || media.seasons?.[0]?.episodes?.[0]?.streamUrl || media.id || '').match(/(?:\/api\/speedo\/|speedo-[sm]-)([a-zA-Z0-9]+)/i);
+    const speedoId = spM ? spM[1] : '';
 
     selectedIndices.forEach(idx => {
       const ep = batchState.episodes[idx];
@@ -14445,7 +14447,9 @@ function confirmBatchDownload() {
           ? `/api/rtally/download/${encodeURIComponent(rtallyMeta.slug)}?se=${seNum}&ep=${epNum}&q=${epQNum}&title=${safeTitleParam}`
           : (isKdm && kdmMeta?.slug
             ? `/api/kdramasmaza/download/${encodeURIComponent(kdmMeta.slug)}?se=${seNum}&ep=${epNum}&q=${epQNum}&title=${safeTitleParam}`
-            : `/api/moviebox/stream?id=${encodeURIComponent(subjectId)}&path=${encodeURIComponent(detailPath)}&se=${seNum}&ep=${epNum}&q=${epQNum}`));
+            : (speedoId
+              ? `/api/speedo/download/${encodeURIComponent(speedoId)}?q=${epQNum}&title=${safeTitleParam}`
+              : `/api/moviebox/stream?id=${encodeURIComponent(subjectId)}&path=${encodeURIComponent(detailPath)}&se=${seNum}&ep=${epNum}&q=${epQNum}`)));
 
       fobsDownloadQueue.enqueue({
         id: taskId,
@@ -14503,6 +14507,8 @@ function confirmBatchDownload() {
   const rtallyMovieMeta = isRtallyMovie ? extractRtallyParams(media, null) : null;
   const isKdmMovie = isKdmMedia(media);
   const kdmMovieMeta = isKdmMovie ? extractKdmParams(media, null) : null;
+  const spMovieM = String(media.streamUrl || media.id || '').match(/(?:\/api\/speedo\/|speedo-[sm]-)([a-zA-Z0-9]+)/i);
+  const speedoMovieId = spMovieM ? spMovieM[1] : '';
   const safeMovieTitleParam = encodeURIComponent((movieTitle || 'video').replace(/[^a-zA-Z0-9_\-\u0980-\u09FF ]/g, '_'));
   const downloadEndpointUrl = isHdhubMovie && hdhubMovieMeta?.imdb
     ? `/api/hdhub4u/download?imdb=${encodeURIComponent(hdhubMovieMeta.imdb)}&se=0&ep=0&q=${movieQNum}&lang=${encodeURIComponent(hdhubMovieMeta.lang || 'hi')}&title=${safeMovieTitleParam}`
@@ -14510,7 +14516,9 @@ function confirmBatchDownload() {
       ? `/api/rtally/download/${encodeURIComponent(rtallyMovieMeta.slug)}?se=0&ep=0&q=${movieQNum}&title=${safeMovieTitleParam}`
       : (isKdmMovie && kdmMovieMeta?.slug
         ? `/api/kdramasmaza/download/${encodeURIComponent(kdmMovieMeta.slug)}?se=0&ep=0&q=${movieQNum}&title=${safeMovieTitleParam}`
-        : `/api/moviebox/stream?id=${encodeURIComponent(subjectId)}&path=${encodeURIComponent(detailPath)}&se=0&ep=0&q=${movieQNum}`));
+        : (speedoMovieId
+          ? `/api/speedo/download/${encodeURIComponent(speedoMovieId)}?q=${movieQNum}&title=${safeMovieTitleParam}`
+          : `/api/moviebox/stream?id=${encodeURIComponent(subjectId)}&path=${encodeURIComponent(detailPath)}&se=0&ep=0&q=${movieQNum}`)));
 
   fobsDownloadQueue.enqueue({
     id: taskId,
@@ -14716,6 +14724,11 @@ async function downloadMedia(url, title, options = {}, resumeExistingId = null) 
       const kdmSe = options.isSeries ? (options.season || 1) : 0;
       const kdmEp = options.isSeries ? (options.episode || 1) : 0;
       proxiedDownloadUrl = `${apiBase}/api/kdramasmaza/download/${encodeURIComponent(kdmSlug)}?se=${kdmSe}&ep=${kdmEp}&q=${qNum}&title=${encodeURIComponent(cleanSafeTitle)}`;
+    } else if ((String(mediaId || '').startsWith('speedo-') || proxiedDownloadUrl.includes('/api/speedo/')) && !proxiedDownloadUrl.includes('/api/speedo/download/')) {
+      const spIdM = (proxiedDownloadUrl + ' ' + String(mediaId || '')).match(/(?:\/api\/speedo\/|speedo-[sm]-)([a-zA-Z0-9]+)/i);
+      if (spIdM) {
+        proxiedDownloadUrl = `${apiBase}/api/speedo/download/${encodeURIComponent(spIdM[1])}?q=${qNum}&title=${encodeURIComponent(cleanSafeTitle)}`;
+      }
     } else if (isDirectMbCdn) {
       if (options && options.subjectId) {
         const mbSe = options.isSeries ? (options.season || 1) : 0;

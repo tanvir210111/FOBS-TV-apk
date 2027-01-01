@@ -5486,7 +5486,14 @@ app.get('/api/download', async (req, res) => {
   let explicitEp = (req.query.ep !== undefined && req.query.ep !== null && req.query.ep !== '') ? parseInt(req.query.ep, 10) : (parseInt(req.query.episode, 10) || 0);
   let explicitLang = req.query.lang || '';
 
-  // 0. Direct Rtally / KDramasMaza Unwrap: if any APK wrapped /(rtally|kdramasmaza)/(download|stream)/<slug> inside /api/download?url=..., delegate directly!
+  // 0. Direct Rtally / KDramasMaza / SpeedoStream Unwrap: delegate directly!
+  if (targetUrl && /\/api\/speedo\//i.test(String(targetUrl))) {
+    const spM = String(targetUrl).match(/\/api\/speedo\/(?:download\/)?([a-zA-Z0-9]+)/i);
+    if (spM && spM[1] && spM[1] !== 'playlist' && spM[1] !== 'seg' && spM[1] !== 'info') {
+      req.params = { ...(req.params || {}), id: spM[1] };
+      return handleSpeedoDownload(req, res);
+    }
+  }
   if (targetUrl && /\/api\/(?:rtally|kdramasmaza)\/(?:download|stream)\//i.test(String(targetUrl))) {
     try {
       const parsedR = new URL(String(targetUrl).startsWith('http') ? String(targetUrl) : `http://127.0.0.1${String(targetUrl).startsWith('/') ? '' : '/'}${String(targetUrl)}`);
@@ -10580,39 +10587,153 @@ app.get('/api/speedo/seg', async (req, res) => {
 });
 
 const _speedoMasterCache = new Map();
-app.get('/api/speedo/:id', async (req, res) => {
-  try {
-    const id = String(req.params.id || '').replace(/\.m3u8$/i, '').replace(/[^a-zA-Z0-9]/g, '');
-    if (!id) return res.status(400).send('Missing id');
-    let masterUrl = '';
-    const cached = _speedoMasterCache.get(id);
-    if (cached && cached.expiresAt > Date.now()) {
-      masterUrl = cached.masterUrl;
-    } else {
-      const embedRes = await axios.get(`https://speedostream1.com/embed-${id}.html`, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-          'Referer': 'https://prmovies.moe/'
-        },
-        timeout: 12000
-      });
-      const m = String(embedRes.data || '').match(/https?:\/\/[^\s"'<>]+\.m3u8[^\s"'<>]*/i);
-      if (!m) return res.status(404).send('Speedo stream not found');
-      masterUrl = m[0];
-      _speedoMasterCache.set(id, { masterUrl, expiresAt: Date.now() + 30 * 60 * 1000 });
-    }
-    const masterRes = await axios.get(masterUrl, {
+const _speedoInfoCache = new Map();
+
+async function getSpeedoMasterData(rawId) {
+  const id = String(rawId || '').replace(/\.m3u8$/i, '').replace(/[^a-zA-Z0-9]/g, '');
+  if (!id) throw new Error('Missing Speedo id');
+  let masterUrl = '';
+  const cached = _speedoMasterCache.get(id);
+  if (cached && cached.expiresAt > Date.now()) {
+    masterUrl = cached.masterUrl;
+  } else {
+    const embedRes = await axios.get(`https://speedostream1.com/embed-${id}.html`, {
       headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-        'Referer': 'https://speedostream1.com/'
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+        'Referer': 'https://prmovies.moe/'
       },
       timeout: 12000
     });
-    const baseUrl = masterUrl.substring(0, masterUrl.lastIndexOf('/') + 1);
-    const rewritten = String(masterRes.data || '').split('\n').map(line => {
+    const m = String(embedRes.data || '').match(/https?:\/\/[^\s"'<>]+\.m3u8[^\s"'<>]*/i);
+    if (!m) throw new Error('Speedo stream not found');
+    masterUrl = m[0];
+    _speedoMasterCache.set(id, { masterUrl, expiresAt: Date.now() + 30 * 60 * 1000 });
+  }
+  const masterRes = await axios.get(masterUrl, {
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+      'Referer': 'https://speedostream1.com/'
+    },
+    timeout: 12000
+  });
+  const baseUrl = masterUrl.substring(0, masterUrl.lastIndexOf('/') + 1);
+  const lines = String(masterRes.data || '').split('\n');
+  const variants = [];
+  for (let i = 0; i < lines.length; i++) {
+    const t = lines[i].trim();
+    if (t.startsWith('#EXT-X-STREAM-INF:')) {
+      const bwM = t.match(/BANDWIDTH=(\d+)/i);
+      const resM = t.match(/RESOLUTION=\d+x(\d+)/i);
+      const nextUrl = (lines[i + 1] || '').trim();
+      if (nextUrl && !nextUrl.startsWith('#')) {
+        const abs = nextUrl.startsWith('http') ? nextUrl : new URL(nextUrl, baseUrl).href;
+        variants.push({
+          resolution: resM ? parseInt(resM[1], 10) : 720,
+          bandwidth: bwM ? parseInt(bwM[1], 10) : 900000,
+          url: abs
+        });
+      }
+    }
+  }
+  return { id, masterUrl, baseUrl, rawMaster: String(masterRes.data || ''), variants };
+}
+
+app.get('/api/speedo/info/:id', async (req, res) => {
+  try {
+    const id = String(req.params.id || '').replace(/\.m3u8$/i, '').replace(/[^a-zA-Z0-9]/g, '');
+    if (!id) return res.status(400).json({ success: false, error: 'Missing id' });
+    const cached = _speedoInfoCache.get(id);
+    if (cached && cached.expiresAt > Date.now()) {
+      return res.json(cached.payload);
+    }
+    const data = await getSpeedoMasterData(id);
+    const variants = data.variants.length > 0 ? data.variants : [{ resolution: 720, bandwidth: 950000, url: data.masterUrl }];
+    const sampleUrl = variants[variants.length - 1].url;
+    const plRes = await axios.get(sampleUrl, {
+      headers: { 'User-Agent': 'Mozilla/5.0', 'Referer': 'https://speedostream1.com/' },
+      timeout: 12000
+    });
+    let durationSec = 0;
+    const durRe = /#EXTINF:([\d.]+)/g;
+    let dm;
+    while ((dm = durRe.exec(String(plRes.data || ''))) !== null) {
+      durationSec += parseFloat(dm[1]) || 0;
+    }
+    const qualities = variants.map(v => {
+      const bytes = durationSec > 0 ? Math.round((v.bandwidth * durationSec) / 8) : 0;
+      const mb = bytes > 0 ? (bytes / (1024 * 1024)) : 0;
+      const sizeText = mb >= 1024 ? `~${(mb / 1024).toFixed(2)} GB` : (mb > 0 ? `~${Math.round(mb)} MB` : 'HD');
+      return { resolution: v.resolution, sizeBytes: bytes, sizeText };
+    }).sort((a, b) => a.resolution - b.resolution);
+    const payload = { success: true, id, durationSec: Math.round(durationSec), qualities };
+    _speedoInfoCache.set(id, { payload, expiresAt: Date.now() + 30 * 60 * 1000 });
+    res.json(payload);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+async function handleSpeedoDownload(req, res) {
+  try {
+    const id = String(req.params.id || '').replace(/\.m3u8$/i, '').replace(/[^a-zA-Z0-9]/g, '');
+    if (!id) return res.status(400).send('Missing id');
+    const reqQ = parseInt(req.query.q || req.query.resolution || '720', 10) || 720;
+    const rawTitle = String(req.query.title || `Speedo_${id}`).replace(/[^a-zA-Z0-9_\-\u0980-\u09FF ]/g, '_').trim();
+    const safeFilename = `${rawTitle.replace(/\s+/g, '_')}_FOBS_TV.mp4`;
+
+    const data = await getSpeedoMasterData(id);
+    const variants = [...data.variants].sort((a, b) => a.resolution - b.resolution);
+    const chosen = variants.find(v => v.resolution === reqQ)
+      || variants.sort((a, b) => Math.abs(a.resolution - reqQ) - Math.abs(b.resolution - reqQ))[0]
+      || { url: data.masterUrl };
+
+    res.setHeader('Content-Type', 'video/mp4');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.method === 'HEAD') return res.status(200).end();
+
+    req.setTimeout(3600000);
+    res.setTimeout(3600000);
+    const localPlaylist = `http://127.0.0.1:${PORT}/api/speedo/playlist.m3u8?url=${encodeURIComponent(chosen.url)}`;
+    const { spawn } = require('child_process');
+    const ff = spawn('ffmpeg', [
+      '-y', '-loglevel', 'error',
+      '-i', localPlaylist,
+      '-c', 'copy', '-bsf:a', 'aac_adtstoasc',
+      '-movflags', 'frag_keyframe+empty_moov',
+      '-f', 'mp4', 'pipe:1'
+    ], { stdio: ['ignore', 'pipe', 'pipe'] });
+
+    ff.stdout.pipe(res);
+    let errBuf = '';
+    ff.stderr.on('data', chunk => { if (errBuf.length < 1000) errBuf += chunk.toString(); });
+    ff.on('error', err => {
+      if (!res.headersSent) res.status(500).send('FFmpeg error: ' + err.message);
+      else res.end();
+    });
+    ff.on('close', code => {
+      if (code !== 0 && errBuf && !res.headersSent) {
+        res.status(502).send('Stream remux error: ' + errBuf);
+      }
+    });
+    res.on('close', () => {
+      try { ff.kill('SIGKILL'); } catch (_) {}
+    });
+  } catch (err) {
+    if (!res.headersSent) res.status(500).send('Speedo download error: ' + err.message);
+  }
+}
+
+app.get('/api/speedo/download/:id', handleSpeedoDownload);
+app.head('/api/speedo/download/:id', handleSpeedoDownload);
+
+app.get('/api/speedo/:id', async (req, res) => {
+  try {
+    const data = await getSpeedoMasterData(req.params.id);
+    const rewritten = data.rawMaster.split('\n').map(line => {
       const t = line.trim();
       if (!t || t.startsWith('#')) return line;
-      const abs = t.startsWith('http') ? t : new URL(t, baseUrl).href;
+      const abs = t.startsWith('http') ? t : new URL(t, data.baseUrl).href;
       return `/api/speedo/playlist.m3u8?url=${encodeURIComponent(abs)}`;
     }).join('\n');
     applySafeCorsHeaders(req, res);
@@ -10620,7 +10741,7 @@ app.get('/api/speedo/:id', async (req, res) => {
     res.setHeader('Cache-Control', 'no-cache');
     res.send(rewritten);
   } catch (err) {
-    res.status(500).send('Speedo master error: ' + err.message);
+    res.status(err.message === 'Speedo stream not found' ? 404 : 500).send('Speedo master error: ' + err.message);
   }
 });
 

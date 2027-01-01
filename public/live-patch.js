@@ -1,9 +1,9 @@
-// FOBS TV Live OTA Patch v4.1.13 - Fix infinite Ratings & Reviews spinner on Live TV channels
+// FOBS TV Live OTA Patch v4.1.14 - SpeedoStream MP4 Download + Size Info + Live TV Review fix
 // All previous OTA fixes (through v3.9.46) are compiled inside public/app-core-patch.js.
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '4.1.13';
-  if (window._fobsForceReloginVer === '4.1.13') return;
-  window._fobsForceReloginVer = '4.1.13';
+  window.FOBS_LIVE_PATCH_VERSION = '4.1.14';
+  if (window._fobsForceReloginVer === '4.1.14') return;
+  window._fobsForceReloginVer = '4.1.14';
 
   const SESSION_KEYS = ['fobs_user', 'user', 'fobs_token', 'token', 'fobs_auth_token', 'authToken', 'fobs_tv_user'];
 
@@ -851,5 +851,67 @@
     };
     setTimeout(hookLiveReviews, 300);
     setTimeout(hookLiveReviews, 1600);
+  }
+
+  // 8. OTA v4.1.14: SpeedoStream MP4 Download URL Rewrite & Real Size Info
+  if (!window._fobsSpeedoDlFix4114) {
+    window._fobsSpeedoDlFix4114 = true;
+    const rewriteSpeedoUrl = (rawUrl, title, options = {}) => {
+      const s = String(rawUrl || '');
+      const opt = (options && options.options) || options || {};
+      const mid = String(options?.mediaId || opt.mediaId || window.appState?.currentMedia?.id || '');
+      const spM = (s + ' ' + mid).match(/(?:\/api\/speedo\/(?:download\/)?|speedo-[sm]-)([a-zA-Z0-9]+)/i);
+      if (!spM || !spM[1] || /^(?:playlist|seg|info)$/i.test(spM[1])) return rawUrl;
+      if (!mid.startsWith('speedo-') && !s.includes('/api/speedo/')) return rawUrl;
+      const sp = new URLSearchParams(s.includes('?') ? s.split('?')[1] : '');
+      const q = sp.get('q') || opt.resolution || parseInt(String(options?.quality || opt.quality || '720'), 10) || '720';
+      const safeTitle = encodeURIComponent(String(title || 'video').replace(/[^a-zA-Z0-9_\-\u0980-\u09FF ]/g, '_'));
+      return `https://fobstv.mediascopeit.tech/api/speedo/download/${encodeURIComponent(spM[1])}?q=${q}&title=${safeTitle}`;
+    };
+    const hookSpeedoDl = () => {
+      if (typeof window.downloadEpisode === 'function' && !window.downloadEpisode._fobsSpeedo4114) {
+        const origDl = window.downloadEpisode;
+        window.downloadEpisode = function (url, title, poster, quality, mediaId, options = {}) {
+          const nextUrl = rewriteSpeedoUrl(url, title, { ...options, mediaId: mediaId || options?.mediaId, quality });
+          return origDl.call(this, nextUrl, title, poster, quality, mediaId, options);
+        };
+        window.downloadEpisode._fobsSpeedo4114 = true;
+      }
+      if (window.fobsDownloadQueue && typeof window.fobsDownloadQueue.enqueue === 'function' && !window.fobsDownloadQueue._fobsSpeedo4114) {
+        const origEnq = window.fobsDownloadQueue.enqueue.bind(window.fobsDownloadQueue);
+        window.fobsDownloadQueue.enqueue = function (task) {
+          if (task) task.url = rewriteSpeedoUrl(task.url, task.title, task);
+          return origEnq(task);
+        };
+        window.fobsDownloadQueue._fobsSpeedo4114 = true;
+      }
+      if (typeof window.triggerDownload === 'function' && !window.triggerDownload._fobsSpeedo4114) {
+        const origTrig = window.triggerDownload;
+        window.triggerDownload = function () {
+          const res = origTrig.apply(this, arguments);
+          try {
+            const media = window.appState?.currentMedia;
+            const spM = String(media?.streamUrl || media?.seasons?.[0]?.episodes?.[0]?.streamUrl || media?.id || '').match(/(?:\/api\/speedo\/|speedo-[sm]-)([a-zA-Z0-9]+)/i);
+            if (media && spM && spM[1] && !media._speedoInfoLoaded) {
+              media._speedoInfoLoaded = true;
+              fetch(`https://fobstv.mediascopeit.tech/api/speedo/info/${encodeURIComponent(spM[1])}`)
+                .then(r => r.json())
+                .then(d => {
+                  if (d && d.success && Array.isArray(d.qualities) && d.qualities.length > 0) {
+                    media._episodesInfo = [{ episode: 1, isMovie: media.type !== 'series', qualities: d.qualities }];
+                    if (typeof window.renderBatchEpisodesList === 'function' && window.appState?._batchDownload) {
+                      window.renderBatchEpisodesList(window.appState._batchDownload.season || 1);
+                    }
+                  }
+                }).catch(() => {});
+            }
+          } catch (_) {}
+          return res;
+        };
+        window.triggerDownload._fobsSpeedo4114 = true;
+      }
+    };
+    setTimeout(hookSpeedoDl, 350);
+    setTimeout(hookSpeedoDl, 1700);
   }
 })();
