@@ -4948,7 +4948,15 @@ function mergeFamelackIntoLiveTv(famelackChannels) {
 }
 
 async function ensureFamelackCatalogLoaded() {
-  if (window._famelackCatalogLoaded || famelackLoadingStarted) return;
+  if (window._famelackChannelsCache && Array.isArray(window._famelackChannelsCache)) {
+    const cur = Array.isArray(appState.content.liveTv) ? appState.content.liveTv : [];
+    if (!cur.some(c => c && c.isFamelack)) {
+      mergeFamelackIntoLiveTv(window._famelackChannelsCache);
+      renderFamelackCountryBar();
+    }
+    return;
+  }
+  if (famelackLoadingStarted) return;
   famelackLoadingStarted = true;
   try {
     const apiBase = (typeof window.getApiBaseUrl === 'function' ? window.getApiBaseUrl() : '') || window.API_BASE_URL || '';
@@ -4956,6 +4964,7 @@ async function ensureFamelackCatalogLoaded() {
     const data = await res.json();
     if (data && data.success && Array.isArray(data.channels)) {
       window._famelackCatalogLoaded = true;
+      window._famelackChannelsCache = data.channels;
       famelackCountriesList = Array.isArray(data.countries) ? data.countries : [];
       mergeFamelackIntoLiveTv(data.channels);
       renderFamelackCountryBar();

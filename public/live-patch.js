@@ -1,9 +1,9 @@
-// FOBS TV Live OTA Patch v4.2.2 - Self-contained Famelack Earth, Country Filter & 6,758 Channels for Bundled APKs
+// FOBS TV Live OTA Patch v4.2.3 - Keep Famelack 6,758 channels merged after /api/content loads
 // All previous OTA fixes (through v3.9.46) are compiled inside public/app-core-patch.js.
 (function () {
-  window.FOBS_LIVE_PATCH_VERSION = '4.2.2';
-  if (window._fobsForceReloginVer === '4.2.2') return;
-  window._fobsForceReloginVer = '4.2.2';
+  window.FOBS_LIVE_PATCH_VERSION = '4.2.3';
+  if (window._fobsForceReloginVer === '4.2.3') return;
+  window._fobsForceReloginVer = '4.2.3';
 
   const SESSION_KEYS = ['fobs_user', 'user', 'fobs_token', 'token', 'fobs_auth_token', 'authToken', 'fobs_tv_user'];
 
@@ -1206,23 +1206,33 @@
       requestAnimationFrame(draw);
     };
 
+    const mergeFamelackOta = (channels) => {
+      if (!Array.isArray(channels) || !window.appState || !window.appState.content) return;
+      const existing = Array.isArray(window.appState.content.liveTv) ? window.appState.content.liveTv : [];
+      if (existing.some(c => c && c.isFamelack)) return;
+      const byId = new Set(existing.map(c => c && c.id).filter(Boolean));
+      for (const ch of channels) {
+        if (ch && ch.streamUrl && !byId.has(ch.id)) { existing.push(ch); byId.add(ch.id); }
+      }
+      window.appState.content.liveTv = existing;
+    };
+
     const loadCatalogOta = async () => {
-      if (window._famelackCatalogLoaded || catalogLoading) return;
+      if (window._famelackChannelsCache && Array.isArray(window._famelackChannelsCache)) {
+        mergeFamelackOta(window._famelackChannelsCache);
+        renderBars();
+        return;
+      }
+      if (catalogLoading) return;
       catalogLoading = true;
       try {
         const res = await fetch('https://fobstv.mediascopeit.tech/api/livetv/famelack');
         const data = await res.json();
         if (data && data.success && Array.isArray(data.channels)) {
           window._famelackCatalogLoaded = true;
+          window._famelackChannelsCache = data.channels;
           countriesList = Array.isArray(data.countries) ? data.countries : [];
-          if (window.appState && window.appState.content) {
-            const existing = Array.isArray(window.appState.content.liveTv) ? window.appState.content.liveTv : [];
-            const byId = new Set(existing.map(c => c && c.id).filter(Boolean));
-            for (const ch of data.channels) {
-              if (ch && ch.streamUrl && !byId.has(ch.id)) { existing.push(ch); byId.add(ch.id); }
-            }
-            window.appState.content.liveTv = existing;
-          }
+          mergeFamelackOta(data.channels);
           renderBars();
           if (typeof window.renderLiveTv === 'function') window.renderLiveTv();
         }
@@ -1256,7 +1266,9 @@
               const ccL = selCountry.toLowerCase();
               filtered = filtered.filter(c => String(c.country || '').toLowerCase() === ccL || (ccL === 'bd' && String(c.category || '').toLowerCase() === 'bangladesh') || (ccL === 'in' && String(c.category || '').toLowerCase().includes('india')));
             }
-            const cat = (window.currentLiveTvCategory || 'All').toLowerCase();
+            const activeCatEl = document.querySelector('#liveTvCategoryBar .livetv-cat-pill.active');
+            const rawCat = activeCatEl ? activeCatEl.innerText.replace(/[^\x00-\x7F]/g, '').trim().toLowerCase() : (window.currentLiveTvCategory || 'all').toLowerCase();
+            const cat = rawCat || 'all';
             if (cat !== 'all') {
               filtered = filtered.filter(c => (c.category || '').toLowerCase().includes(cat) || (c.groupTitle || '').toLowerCase().includes(cat) || (Array.isArray(c.categories) && c.categories.join(' ').toLowerCase().includes(cat)));
             }
