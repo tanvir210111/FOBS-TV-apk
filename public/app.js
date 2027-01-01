@@ -17340,7 +17340,7 @@ function findPairedMedia(media, targetLang) {
   const targetVariant = /bangla|bengali/i.test(tl) ? 'bangla' : (/urdu/i.test(tl) ? 'urdu' : (/hindi/i.test(tl) ? 'hindi' : (/english/i.test(tl) ? 'english' : 'original')));
   const cleanCurTitle = cleanMediaTitleForPairing(media.title);
 
-  const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-')) || (media.id && media.id.startsWith('rtally-s-'));
+  const isSeries = media.type === 'series' || !!(media.seasons && media.seasons.length > 0) || (media.id && media.id.startsWith('mb-s-')) || (media.id && media.id.startsWith('rtally-s-')) || (media.id && media.id.startsWith('kdm-s-'));
   const catalogList = isSeries ? (appState.content?.series || []) : (appState.content?.movies || []);
 
   const matches = catalogList.filter(item => {

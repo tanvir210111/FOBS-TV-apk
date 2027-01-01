@@ -199,26 +199,39 @@ async function fetchArchiveEpisodes(archiveEntry) {
     }
 
     // Extract labeled links:
-    // Pattern A: <span class="ep-no">Episode 01</span> ... href="(gdflix|hubcloud|vcloud)..."
+    // Pattern A: <span class="ep-no">Episode 01</span> ... ALL href="(gdflix|hubcloud|vcloud)..." in that row
     const epLinks = [];
     const seenUrls = new Set();
     const hostPat = '(?:gdflix\\.vip|new\\d*\\.gdflix\\.io|hubcloud\\.[a-z0-9.]+|vcloud\\.[a-z0-9.]+|hubdrive\\.[a-z0-9.]+)';
-    const blockRe = new RegExp(`<span[^>]*class=["'][^"']*ep-no[^"']*["'][^>]*>([^<]+)<\\/span>[\\s\\S]{0,700}?href=["'](https?:\\/\\/${hostPat}\\/[^"']+)["']`, 'gi');
+    const rowRe = /<span[^>]*class=["'][^"']*ep-no[^"']*["'][^>]*>([^<]+)<\/span>([\s\S]*?)(?=<span[^>]*class=["'][^"']*ep-no|<\/section|$)/gi;
+    const rowLinkRe = new RegExp(`href=["'](https?:\\/\\/${hostPat}\\/[^"']+)["']`, 'gi');
     let m;
-    while ((m = blockRe.exec(html)) !== null) {
+    while ((m = rowRe.exec(html)) !== null) {
       const label = decodeHtml(m[1]).trim();
-      const targetUrl = m[2].trim();
-      if (seenUrls.has(targetUrl)) continue;
-      seenUrls.add(targetUrl);
+      const rowBody = String(m[2] || '').slice(0, 1200);
       const isRangeBatch = /(?:Episode|Ep|E)\s*0*\d+\s*[-–~]+\s*0*\d+/i.test(label) || /\b(zip|batch)\b/i.test(label + ' ' + pageTitle);
       const epM = !isRangeBatch ? label.match(/(?:Episode|Ep)\s*0*(\d+)/i) : null;
       const qM = label.match(/(\d{3,4})p/i);
       const resNum = qM ? parseInt(qM[1], 10) : defaultRes;
-      if (epM) {
-        epLinks.push({ episodeNumber: parseInt(epM[1], 10), resolution: resNum, label, url: targetUrl, isZip: false });
-      } else {
-        const isZip = isRangeBatch || /\d+\s*gb/i.test(label + ' ' + pageTitle);
-        epLinks.push({ episodeNumber: 0, resolution: resNum, label, url: targetUrl, isZip });
+      const rowUrls = [];
+      let lm;
+      rowLinkRe.lastIndex = 0;
+      while ((lm = rowLinkRe.exec(rowBody)) !== null) {
+        const u = lm[1].trim();
+        if (!seenUrls.has(u)) {
+          seenUrls.add(u);
+          rowUrls.push(u);
+        }
+      }
+      // Prefer GDFlix mirrors before HubCloud/VCloud for faster multi-CDN resolution
+      rowUrls.sort((a, b) => (/gdflix/i.test(b) ? 1 : 0) - (/gdflix/i.test(a) ? 1 : 0));
+      for (const targetUrl of rowUrls) {
+        if (epM) {
+          epLinks.push({ episodeNumber: parseInt(epM[1], 10), resolution: resNum, label, url: targetUrl, isZip: false });
+        } else {
+          const isZip = isRangeBatch || /\d+\s*gb/i.test(label + ' ' + pageTitle);
+          epLinks.push({ episodeNumber: 0, resolution: resNum, label, url: targetUrl, isZip });
+        }
       }
     }
 
