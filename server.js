@@ -9236,6 +9236,181 @@ app.post('/api/admin/kdramasmaza/import', adminService.authenticate, async (req,
   }
 });
 
+// SpeedoStream Link Extractor & 1-Click Importer (speedostream1.com)
+function extractSpeedoIdFromInput(input) {
+  const raw = String(input || '').trim();
+  const m = raw.match(/(?:embed-|\/api\/speedo\/|speedostream\d*\.[a-z]+\/(?:embed-)?)([a-zA-Z0-9]{6,24})/i);
+  if (m) return m[1];
+  if (/^[a-zA-Z0-9]{8,20}$/.test(raw)) return raw;
+  return '';
+}
+
+app.post('/api/admin/speedo/extract-link', adminService.authenticate, async (req, res) => {
+  try {
+    const raw = (req.body && (req.body.link || req.body.url)) || '';
+    const speedoId = extractSpeedoIdFromInput(raw);
+    if (!speedoId) {
+      return res.status(400).json({ success: false, error: 'Valid SpeedoStream link or ID is required (e.g. https://speedostream1.com/mjuwfxxx28g3.html)' });
+    }
+
+    const headers = {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+      'Referer': 'https://prmovies.moe/'
+    };
+    const [pageRes, embedRes] = await Promise.all([
+      axios.get(`https://speedostream1.com/${speedoId}.html`, { headers, timeout: 12000 }).catch(() => ({ data: '' })),
+      axios.get(`https://speedostream1.com/embed-${speedoId}.html`, { headers, timeout: 12000 })
+    ]);
+
+    const embedHtml = String(embedRes.data || '');
+    const m3u8Match = embedHtml.match(/https?:\/\/[^\s"'<>]+\.m3u8[^\s"'<>]*/i);
+    if (!m3u8Match) {
+      return res.status(404).json({ success: false, error: 'No playable .m3u8 stream found in this SpeedoStream link' });
+    }
+    _speedoMasterCache.set(speedoId, { masterUrl: m3u8Match[0], expiresAt: Date.now() + 30 * 60 * 1000 });
+
+    const pageHtml = String(pageRes.data || '');
+    const titleM = pageHtml.match(/<title>([^<]+)<\/title>/i);
+    let rawTitle = (titleM ? titleM[1] : '')
+      .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+      .replace(/&amp;/g, '&')
+      .trim();
+
+    const isHindi = /\bhindi\b/i.test(rawTitle);
+    const isBangla = /\bbangla|bengali\b/i.test(rawTitle);
+    const isUrdu = /\burdu\b/i.test(rawTitle);
+    const yearM = rawTitle.match(/\b(19\d{2}|20\d{2})\b/);
+    const year = yearM ? yearM[1] : '2026';
+
+    let baseTitle = rawTitle
+      .replace(/^Watch\s+/i, '')
+      .replace(/^Prmovies\s+/i, '')
+      .replace(/\(\s*(?:19|20)\d{2}\s*\)/g, '')
+      .replace(/\b(?:Hindi|Bangla|Bengali|Urdu|English)\s*(?:Dubbed|Dub)?\b/gi, '')
+      .replace(/\b(?:480p|720p|1080p|2160p|4K|HD|WEB-DL|HDRip)\b/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim() || `Speedo Title ${speedoId}`;
+
+    let tmdbMatch = null;
+    try {
+      const tmdbRes = await axios.get('https://api.themoviedb.org/3/search/multi', {
+        params: { api_key: TMDB_API_KEY, query: baseTitle, include_adult: false, page: 1 },
+        timeout: 6000
+      });
+      const list = (tmdbRes.data?.results || []).filter(x => x && (x.media_type === 'movie' || x.media_type === 'tv'));
+      tmdbMatch = list.find(x => String((x.first_air_date || x.release_date || '')).startsWith(year)) || list[0] || null;
+    } catch (_) {}
+
+    const isTv = tmdbMatch ? tmdbMatch.media_type === 'tv' : true;
+    const finalBase = tmdbMatch ? (tmdbMatch.name || tmdbMatch.title || baseTitle) : baseTitle;
+    const audioSuffix = isBangla ? ' [Bangla]' : (isUrdu ? ' [Urdu]' : (isHindi ? ' [Hindi]' : ''));
+    const displayTitle = `${finalBase}${audioSuffix}`;
+    const langLabel = isBangla ? 'Bangla' : (isUrdu ? 'Urdu' : (isHindi ? 'Hindi' : 'Original'));
+
+    const content = getContentData();
+    const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const pool = isTv ? (content.series || []) : (content.movies || []);
+    const existingMatches = pool.filter(x => norm(x.title) === norm(displayTitle) || String(x.id || '').includes(speedoId));
+
+    res.json({
+      success: true,
+      item: {
+        speedoId,
+        id: `speedo-${isTv ? 's' : 'm'}-${speedoId}`,
+        title: displayTitle,
+        baseTitle: finalBase,
+        type: isTv ? 'series' : 'movie',
+        year: (tmdbMatch && (tmdbMatch.first_air_date || tmdbMatch.release_date)) ? String(tmdbMatch.first_air_date || tmdbMatch.release_date).slice(0, 4) : year,
+        rating: tmdbMatch?.vote_average ? Number(tmdbMatch.vote_average).toFixed(1) : '8.0',
+        poster: tmdbMatch?.poster_path ? `https://image.tmdb.org/t/p/w500${tmdbMatch.poster_path}` : '',
+        backdrop: tmdbMatch?.backdrop_path ? `https://image.tmdb.org/t/p/w780${tmdbMatch.backdrop_path}` : (tmdbMatch?.poster_path ? `https://image.tmdb.org/t/p/w500${tmdbMatch.poster_path}` : ''),
+        description: tmdbMatch?.overview || '',
+        country: tmdbMatch?.original_language === 'ko' ? 'South Korea' : (tmdbMatch?.original_language === 'zh' ? 'China' : (tmdbMatch?.original_language === 'tr' ? 'Turkey' : 'International')),
+        category: isTv ? (isHindi ? 'Korean (Dubbed) Series' : 'Web Series') : (isHindi ? 'Hindi Dubbed Movies' : 'Movies'),
+        language: langLabel,
+        isHindi,
+        streamUrl: `/api/speedo/${speedoId}.m3u8`,
+        alreadyAdded: existingMatches.length > 0,
+        existingCount: existingMatches.length
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/speedo/import', adminService.authenticate, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const speedoId = extractSpeedoIdFromInput(b.speedoId || b.streamUrl || b.link);
+    if (!speedoId || !b.title) {
+      return res.status(400).json({ success: false, error: 'Valid speedoId and title are required' });
+    }
+    const isSeries = b.type !== 'movie';
+    const streamPath = `/api/speedo/${speedoId}.m3u8`;
+    const audioTrack = b.language === 'Bangla' ? 'Bangla Dub' : (b.language === 'Urdu' ? 'Urdu Dub' : (b.language === 'Hindi' || b.isHindi ? 'Hindi Dub' : 'Original Audio'));
+    const d = getContentData();
+    const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const listKey = isSeries ? 'series' : 'movies';
+    if (!Array.isArray(d[listKey])) d[listKey] = [];
+
+    if (b.replaceExisting) {
+      d[listKey] = d[listKey].filter(x => norm(x.title) !== norm(b.title) && x.id !== `speedo-${isSeries ? 's' : 'm'}-${speedoId}`);
+    } else {
+      d[listKey] = d[listKey].filter(x => x.id !== `speedo-${isSeries ? 's' : 'm'}-${speedoId}`);
+    }
+
+    const newItem = {
+      id: `speedo-${isSeries ? 's' : 'm'}-${speedoId}`,
+      title: String(b.title).trim(),
+      year: String(b.year || '2026'),
+      rating: String(b.rating || '8.0'),
+      imdbRating: String(b.rating || '8.0'),
+      poster: b.poster || '',
+      backdrop: b.backdrop || b.poster || '',
+      description: b.description || '',
+      country: b.country || 'South Korea',
+      genre: b.genre || 'Drama',
+      category: b.category || (isSeries ? 'Web Series' : 'Movies'),
+      language: b.language || (b.isHindi ? 'Hindi' : 'Original'),
+      audioTracks: [audioTrack],
+      isHindi: !!(b.isHindi || b.language === 'Hindi'),
+      type: isSeries ? 'series' : 'movie',
+      ...(isSeries ? {
+        seasons: [{
+          seasonNumber: 1,
+          title: 'Season 1',
+          episodes: [{
+            id: `speedo-s-${speedoId}_s1_e1`,
+            episodeNumber: 1,
+            seasonNumber: 1,
+            title: `Full ${audioTrack} (720p HD)`,
+            streamUrl: streamPath,
+            streamType: 'hls',
+            servers: [{ name: 'Server 1 (720p HD Auto-Renewing)', url: streamPath, quality: '720p', audio: audioTrack, isDirect: true }]
+          }]
+        }],
+        totalEpisodes: 1
+      } : {
+        streamUrl: streamPath,
+        streamType: 'hls',
+        servers: [{ name: 'Server 1 (720p HD Auto-Renewing)', url: streamPath, quality: '720p', audio: audioTrack, isDirect: true }]
+      })
+    };
+
+    d[listKey].unshift(newItem);
+    const newVer = Date.now();
+    d._catalogVersion = newVer;
+    fs.writeFileSync(path.join(__dirname, 'data', 'content.json'), JSON.stringify(d, null, 2));
+    try { fs.writeFileSync(path.join(__dirname, 'data', 'catalog_version.txt'), String(newVer)); } catch (_) {}
+    _contentApiCache = { payload: null, etag: null, timestamp: 0 };
+
+    res.json({ success: true, item: newItem });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // Unified Auto-Detect for Add Movie & Add Series Modals
 app.get('/api/admin/auto-detect', adminService.authenticate, async (req, res) => {
   try {

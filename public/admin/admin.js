@@ -4144,6 +4144,12 @@ function clearLinkExtractor() {
 async function handleLinkExtract() {
   const inputEl = document.getElementById('mb-link-input');
   const rawInput = (inputEl ? inputEl.value : '').trim();
+  if (/speedostream/i.test(rawInput)) {
+    const spIn = document.getElementById('speedo-link-input');
+    if (spIn) spIn.value = rawInput;
+    handleSpeedoExtractorInput(rawInput);
+    return handleSpeedoLinkExtract();
+  }
   if (!rawInput) {
     showToast('Please enter or paste a MovieBox link or share message', 'warning');
     return;
@@ -4371,6 +4377,143 @@ async function quickImportExtractedItem() {
 function customizeExtractedItem() {
   if (!currentExtractedItem) return;
   openImportModal(currentExtractedItem);
+}
+
+// ==========================================
+// SPEEDOSTREAM LINK EXTRACTOR & 1-CLICK IMPORTER
+// ==========================================
+let currentSpeedoExtracted = null;
+
+function handleSpeedoExtractorInput(val) {
+  const btn = document.getElementById('btn-clear-speedo-link');
+  if (btn) btn.style.display = val && val.trim() ? 'flex' : 'none';
+}
+
+function clearSpeedoLinkExtractor() {
+  const inp = document.getElementById('speedo-link-input');
+  const btn = document.getElementById('btn-clear-speedo-link');
+  const prev = document.getElementById('speedo-extract-preview-container');
+  if (inp) inp.value = '';
+  if (btn) btn.style.display = 'none';
+  if (prev) { prev.style.display = 'none'; prev.innerHTML = ''; }
+  currentSpeedoExtracted = null;
+}
+
+async function handleSpeedoLinkExtract() {
+  const inputEl = document.getElementById('speedo-link-input');
+  const rawInput = (inputEl ? inputEl.value : '').trim();
+  if (!rawInput) {
+    showToast('Please paste a SpeedoStream link', 'warning');
+    return;
+  }
+  const btnEl = document.getElementById('btn-extract-speedo-link');
+  const container = document.getElementById('speedo-extract-preview-container');
+  if (!container) return;
+
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Extracting...';
+  }
+  container.style.display = 'block';
+  container.innerHTML = `
+    <div class="extractor-loading-state">
+      <i class="fa-solid fa-spinner fa-spin" style="font-size: 26px; color: #34d399;"></i>
+      <div>
+        <div style="font-weight: 600; font-size: 14px; color: #f8fafc; margin-bottom: 4px;">Extracting SpeedoStream HLS &amp; TMDB Metadata...</div>
+        <div style="font-size: 12px; color: var(--text-muted, #94a3b8);">Resolving 720p stream and matching poster &amp; details...</div>
+      </div>
+    </div>
+  `;
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/speedo/extract-link`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ link: rawInput })
+    });
+    const data = await res.json();
+    if (!data.success || !data.item) throw new Error(data.error || 'Failed to extract SpeedoStream link');
+    currentSpeedoExtracted = data.item;
+    renderSpeedoExtractPreview(data.item);
+    showToast(`Extracted: "${data.item.title}"`, 'success');
+  } catch (err) {
+    container.innerHTML = `<div style="padding:14px;color:#fda4af;font-size:13px;"><i class="fa-solid fa-triangle-exclamation"></i> ${err.message}</div>`;
+    showToast(err.message, 'error');
+  } finally {
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> Extract &amp; Preview';
+    }
+  }
+}
+
+function renderSpeedoExtractPreview(item) {
+  const container = document.getElementById('speedo-extract-preview-container');
+  if (!container) return;
+  const poster = item.poster || 'https://via.placeholder.com/140x210?text=No+Poster';
+  container.innerHTML = `
+    <div style="display:flex;flex-wrap:wrap;gap:16px;padding:16px;background:rgba(15,23,42,0.7);border:1px solid rgba(255,255,255,0.12);border-radius:14px;margin-top:12px;">
+      <img src="${poster}" alt="" style="width:105px;height:155px;object-fit:cover;border-radius:10px;border:1px solid rgba(255,255,255,0.14);flex-shrink:0;">
+      <div style="flex:1;min-width:220px;display:flex;flex-direction:column;gap:8px;">
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+          <span style="font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:rgba(52,211,153,0.18);color:#34d399;">HLS 720p Ready</span>
+          <span style="font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:rgba(56,189,248,0.16);color:#38bdf8;">${item.streamUrl}</span>
+          ${item.alreadyAdded ? `<span style="font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:rgba(245,158,11,0.2);color:#fbbf24;">Already in catalog (${item.existingCount})</span>` : ''}
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;">
+          <input type="text" id="sp-ext-title" value="${String(item.title || '').replace(/"/g, '&quot;')}" placeholder="Title" style="padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);background:rgba(0,0,0,0.3);color:#fff;font-size:13px;">
+          <select id="sp-ext-type" style="padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);background:#0f172a;color:#fff;font-size:13px;">
+            <option value="series" ${item.type === 'series' ? 'selected' : ''}>Series</option>
+            <option value="movie" ${item.type === 'movie' ? 'selected' : ''}>Movie</option>
+          </select>
+          <select id="sp-ext-lang" style="padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);background:#0f172a;color:#fff;font-size:13px;">
+            <option value="Hindi" ${item.language === 'Hindi' ? 'selected' : ''}>Hindi Dub</option>
+            <option value="Bangla" ${item.language === 'Bangla' ? 'selected' : ''}>Bangla Dub</option>
+            <option value="Urdu" ${item.language === 'Urdu' ? 'selected' : ''}>Urdu Dub</option>
+            <option value="Original" ${item.language === 'Original' ? 'selected' : ''}>Original Audio</option>
+          </select>
+          <input type="text" id="sp-ext-year" value="${item.year || '2026'}" placeholder="Year" style="padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);background:rgba(0,0,0,0.3);color:#fff;font-size:13px;">
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:#cbd5e1;cursor:pointer;">
+          <input type="checkbox" id="sp-ext-replace" ${item.alreadyAdded ? 'checked' : ''}>
+          <span>Replace existing "${String(item.title || '').replace(/</g, '&lt;')}" entries in catalog</span>
+        </label>
+        <div style="display:flex;gap:10px;margin-top:4px;">
+          <button type="button" id="btn-speedo-quick-import" class="btn-primary glow" onclick="quickImportSpeedoExtracted()" style="padding:9px 18px;font-size:13px;">
+            <i class="fa-solid fa-plus"></i> Add to App Now
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+async function quickImportSpeedoExtracted() {
+  if (!currentSpeedoExtracted) return;
+  const btn = document.getElementById('btn-speedo-quick-import');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Adding...'; }
+  try {
+    const payload = {
+      ...currentSpeedoExtracted,
+      title: document.getElementById('sp-ext-title')?.value.trim() || currentSpeedoExtracted.title,
+      type: document.getElementById('sp-ext-type')?.value || currentSpeedoExtracted.type,
+      language: document.getElementById('sp-ext-lang')?.value || currentSpeedoExtracted.language,
+      year: document.getElementById('sp-ext-year')?.value.trim() || currentSpeedoExtracted.year,
+      replaceExisting: !!document.getElementById('sp-ext-replace')?.checked
+    };
+    const res = await authFetch(`${API_BASE}/api/admin/speedo/import`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error || 'Import failed');
+    showToast(`✅ "${payload.title}" added to app!`, 'success');
+    clearSpeedoLinkExtractor();
+  } catch (err) {
+    showToast(err.message, 'error');
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-plus"></i> Add to App Now'; }
+  }
 }
 
 // Live typing search debounce for importer
