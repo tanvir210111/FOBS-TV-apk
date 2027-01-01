@@ -166,6 +166,13 @@
           <span id="badge-kdm-count" class="badge-pill live" style="background: rgba(244, 114, 182, 0.2); color: #f472b6; border-color: rgba(244, 114, 182, 0.45); margin-left: auto;">Auto</span>
         </a>
 
+        <div class="nav-section-label">STREAM EXTRACTORS</div>
+        <a href="#speedo-extractor" class="nav-item highlight-cyan" data-tab="speedo-extractor">
+          <i class="fa-solid fa-play" style="color: #34d399;"></i>
+          <span>SpeedoStream Extractor</span>
+          <span class="badge-pill live" style="background: rgba(16, 185, 129, 0.2); color: #34d399; border-color: rgba(16, 185, 129, 0.45); margin-left: auto;">1-Click</span>
+        </a>
+
         <div class="nav-section-label">DYNAMIC APP CONTROL</div>
         <a href="#organize" class="nav-item highlight-cyan" data-tab="organize">
           <i class="fa-solid fa-shapes" style="color: #38bdf8;"></i>
@@ -2770,6 +2777,41 @@
         </div>
       </section>
 
+      <!-- TAB: SPEEDOSTREAM LINK EXTRACTOR -->
+      <section id="tab-speedo-extractor" class="tab-content">
+        <div class="section-top-bar glass">
+          <div class="section-desc">
+            <h3><i class="fa-solid fa-play" style="color: #34d399;"></i> SpeedoStream Link Extractor</h3>
+            <p>Paste any <code>speedostream1.com</code> link to extract auto-renewing 720p HLS streams, TMDB metadata &amp; 1-click import.</p>
+          </div>
+        </div>
+
+        <div class="link-extractor-card glass">
+          <div class="extractor-header">
+            <div class="extractor-badge" style="background: rgba(16, 185, 129, 0.16); color: #34d399; border-color: rgba(16, 185, 129, 0.35);"><i class="fa-solid fa-play"></i> SpeedoStream Link Extractor</div>
+            <h4 class="extractor-title">Import by SpeedoStream Link (<code>speedostream1.com</code>)</h4>
+            <p class="extractor-desc">Paste any SpeedoStream link (e.g. <code>https://speedostream1.com/mjuwfxxx28g3.html</code>) to extract the 720p HLS stream, auto-fetch TMDB poster &amp; details, and add to the app in 1 click.</p>
+          </div>
+          <div class="extractor-input-row">
+            <div class="extractor-input-wrap">
+              <i class="fa-solid fa-link extractor-input-icon"></i>
+              <input type="text" id="speedo-link-input"
+                placeholder="Paste SpeedoStream link (e.g. https://speedostream1.com/mjuwfxxx28g3.html)..."
+                oninput="handleSpeedoExtractorInput(this.value)" onkeydown="if(event.key==='Enter') handleSpeedoLinkExtract()">
+              <button type="button" class="extractor-clear-btn" id="btn-clear-speedo-link" onclick="clearSpeedoLinkExtractor()"
+                title="Clear" style="display:none;">
+                <i class="fa-solid fa-xmark"></i>
+              </button>
+            </div>
+            <button type="button" class="btn-primary glow extractor-action-btn" id="btn-extract-speedo-link"
+              onclick="handleSpeedoLinkExtract()">
+              <i class="fa-solid fa-wand-magic-sparkles"></i> Extract &amp; Preview
+            </button>
+          </div>
+          <div id="speedo-extract-preview-container" class="extractor-preview-area" style="display:none;"></div>
+        </div>
+      </section>
+
       <!-- TAB 9: MOVIEBOX IMPORTER -->
       <section id="tab-importer" class="tab-content">
         <div class="section-top-bar glass">
@@ -2805,32 +2847,6 @@
             </button>
           </div>
           <div id="link-extract-preview-container" class="extractor-preview-area" style="display:none;"></div>
-        </div>
-
-        <!-- DIRECT SPEEDOSTREAM LINK EXTRACTOR & 1-CLICK IMPORTER -->
-        <div class="link-extractor-card glass" style="margin-top: 18px;">
-          <div class="extractor-header">
-            <div class="extractor-badge" style="background: rgba(16, 185, 129, 0.16); color: #34d399; border-color: rgba(16, 185, 129, 0.35);"><i class="fa-solid fa-play"></i> SpeedoStream Link Extractor</div>
-            <h4 class="extractor-title">Import by SpeedoStream Link (<code>speedostream1.com</code>)</h4>
-            <p class="extractor-desc">Paste any SpeedoStream link (e.g. <code>https://speedostream1.com/mjuwfxxx28g3.html</code>) to extract the 720p HLS stream, auto-fetch TMDB poster &amp; details, and add to the app in 1 click.</p>
-          </div>
-          <div class="extractor-input-row">
-            <div class="extractor-input-wrap">
-              <i class="fa-solid fa-link extractor-input-icon"></i>
-              <input type="text" id="speedo-link-input"
-                placeholder="Paste SpeedoStream link (e.g. https://speedostream1.com/mjuwfxxx28g3.html)..."
-                oninput="handleSpeedoExtractorInput(this.value)" onkeydown="if(event.key==='Enter') handleSpeedoLinkExtract()">
-              <button type="button" class="extractor-clear-btn" id="btn-clear-speedo-link" onclick="clearSpeedoLinkExtractor()"
-                title="Clear" style="display:none;">
-                <i class="fa-solid fa-xmark"></i>
-              </button>
-            </div>
-            <button type="button" class="btn-primary glow extractor-action-btn" id="btn-extract-speedo-link"
-              onclick="handleSpeedoLinkExtract()">
-              <i class="fa-solid fa-wand-magic-sparkles"></i> Extract &amp; Preview
-            </button>
-          </div>
-          <div id="speedo-extract-preview-container" class="extractor-preview-area" style="display:none;"></div>
         </div>
 
         <div class="importer-search-wrap glass">

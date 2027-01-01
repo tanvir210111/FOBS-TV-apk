@@ -4145,6 +4145,7 @@ async function handleLinkExtract() {
   const inputEl = document.getElementById('mb-link-input');
   const rawInput = (inputEl ? inputEl.value : '').trim();
   if (/speedostream/i.test(rawInput)) {
+    if (typeof switchTab === 'function') switchTab('speedo-extractor');
     const spIn = document.getElementById('speedo-link-input');
     if (spIn) spIn.value = rawInput;
     handleSpeedoExtractorInput(rawInput);
