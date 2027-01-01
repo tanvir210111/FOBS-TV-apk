@@ -4594,9 +4594,11 @@ function renderJoya9ExtractPreview(item) {
   if (!preview) return;
   const eps = Array.isArray(item.episodes) ? item.episodes : [];
   const epCount = eps.length;
-  const posterHtml = item.poster
-    ? `<img src="${item.poster}" style="width:92px;height:134px;object-fit:cover;border-radius:8px;flex-shrink:0;" onerror="this.style.display='none'">`
-    : `<div style="width:92px;height:134px;border-radius:8px;background:rgba(255,255,255,0.06);display:flex;align-items:center;justify-content:center;color:var(--text-muted);font-size:11px;flex-shrink:0;">No Poster</div>`;
+  const posterHtml = `<div id="joya9-poster-preview-wrap" style="width:92px;height:134px;border-radius:8px;background:rgba(255,255,255,0.06);display:flex;align-items:center;justify-content:center;color:var(--text-muted);font-size:11px;flex-shrink:0;overflow:hidden;">${
+    item.poster
+      ? `<img src="${item.poster}" style="width:100%;height:100%;object-fit:cover;" onerror="this.parentNode.innerHTML='No Poster'">`
+      : 'No Poster'
+  }</div>`;
 
   const alreadyBanner = item.alreadyAdded
     ? `<div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.35);color:#fbbf24;font-size:12px;">
@@ -4638,7 +4640,7 @@ function renderJoya9ExtractPreview(item) {
             <input id="joya9-edit-season" type="number" min="1" value="${item.seasonNumber || 1}" style="padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.14);background:rgba(0,0,0,0.28);color:#fff;font-size:13px;" title="Season">
             <input id="joya9-edit-year" type="number" value="${item.year || new Date().getFullYear()}" style="padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.14);background:rgba(0,0,0,0.28);color:#fff;font-size:13px;" title="Year">
           </div>
-          <input id="joya9-edit-poster" type="text" value="${String(item.poster || '').replace(/"/g, '&quot;')}" style="width:100%;padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.14);background:rgba(0,0,0,0.28);color:#fff;font-size:12px;margin-bottom:8px;" placeholder="Poster URL (auto-fetched from TMDB if available)">
+          <input id="joya9-edit-poster" type="text" value="${String(item.poster || '').replace(/"/g, '&quot;')}" oninput="(function(v){var w=document.getElementById('joya9-poster-preview-wrap');if(w)w.innerHTML=v?'<img src=&quot;'+v+'&quot; style=&quot;width:100%;height:100%;object-fit:cover;&quot; onerror=&quot;this.parentNode.innerHTML=\'No Poster\'&quot;>':'No Poster';})(this.value.trim())" style="width:100%;padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.14);background:rgba(0,0,0,0.28);color:#fff;font-size:12px;margin-bottom:8px;" placeholder="Poster URL (auto-fetched or paste custom)">
           <div style="margin-bottom:8px;">${epListPreview}</div>
           ${alreadyBanner}
           <div style="margin-top:12px;display:flex;gap:8px;">

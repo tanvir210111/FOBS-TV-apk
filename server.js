@@ -9376,15 +9376,71 @@ app.post('/api/admin/joya9/extract-link', adminService.authenticate, async (req,
       .replace(/\s+/g, ' ')
       .trim() || 'Joya9 Title';
 
-    let tmdbMatch = null;
-    try {
-      const tmdbRes = await axios.get('https://api.themoviedb.org/3/search/multi', {
-        params: { api_key: TMDB_API_KEY, query: baseTitle, include_adult: false, page: 1 },
-        timeout: 6000
+    const content = getContentData();
+    const pool = isSeries ? (content.series || []) : (content.movies || []);
+
+    const BANG_TO_TMDB_ALIASES = [
+      [/ananta\s*(?:b|v)halobasha/i, 'Kara Sevda'],
+      [/sultan\s*salahuddin/i, 'Salahuddin Ayyubi'],
+      [/kurulus\s*osman/i, 'Kurulus Osman'],
+      [/dirilis\s*ertugrul/i, 'Dirilis Ertugrul'],
+      [/alparslan/i, 'Alparslan Buyuk Selcuklu'],
+      [/barbaros/i, 'Barbaroslar'],
+      [/destan/i, 'Destan'],
+      [/yali\s*capkini/i, 'Yali Capkini'],
+      [/kizilcik\s*serbeti/i, 'Kizilcik Serbeti'],
+      [/uzak\s*sehir/i, 'Uzak Sehir'],
+      [/esref\s*ruya/i, 'Esref Ruya']
+    ];
+
+    const searchTmdbBest = async (q) => {
+      try {
+        const tmdbRes = await axios.get('https://api.themoviedb.org/3/search/multi', {
+          params: { api_key: TMDB_API_KEY, query: q, include_adult: false, page: 1 },
+          timeout: 6000
+        });
+        const list = (tmdbRes.data?.results || []).filter(x => x && (x.media_type === 'movie' || x.media_type === 'tv'));
+        return list.find(x => isSeries ? x.media_type === 'tv' : x.media_type === 'movie') || list[0] || null;
+      } catch (_) { return null; }
+    };
+
+    let tmdbMatch = await searchTmdbBest(baseTitle);
+    if (!tmdbMatch) {
+      for (const [rx, alias] of BANG_TO_TMDB_ALIASES) {
+        if (rx.test(baseTitle)) {
+          tmdbMatch = await searchTmdbBest(alias);
+          if (tmdbMatch) break;
+        }
+      }
+    }
+
+    let fallbackPoster = '';
+    let fallbackBackdrop = '';
+    if (!tmdbMatch || !tmdbMatch.poster_path) {
+      const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      const bNorm = norm(baseTitle);
+      const localMatch = [...(content.series || []), ...(content.movies || [])].find(x => {
+        if (!x || !x.poster) return false;
+        const xt = norm(x.title);
+        return xt.includes(bNorm) || (bNorm.includes('ananta') && /endless love|kara sevda/i.test(x.title || ''));
       });
-      const list = (tmdbRes.data?.results || []).filter(x => x && (x.media_type === 'movie' || x.media_type === 'tv'));
-      tmdbMatch = list.find(x => isSeries ? x.media_type === 'tv' : x.media_type === 'movie') || list[0] || null;
-    } catch (_) {}
+      if (localMatch && localMatch.poster) {
+        fallbackPoster = localMatch.poster;
+        fallbackBackdrop = localMatch.backdrop || localMatch.poster;
+      }
+    }
+
+    if ((!tmdbMatch || !tmdbMatch.poster_path) && !fallbackPoster) {
+      try {
+        const bingRes = await axios.get('https://www.bing.com/images/search', {
+          params: { q: `${baseTitle} ${isSeries ? 'series' : 'movie'} poster` },
+          timeout: 6000,
+          headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' }
+        });
+        const m = String(bingRes.data || '').match(/murl&quot;:&quot;(https?:\/\/[^&"]+\.(?:jpg|jpeg|png|webp)[^&"]*)/i);
+        if (m && m[1]) fallbackPoster = m[1];
+      } catch (_) {}
+    }
 
     const finalBase = tmdbMatch ? (tmdbMatch.name || tmdbMatch.title || baseTitle) : baseTitle;
     const suffix = isBangla ? ' [Bangla]' : (isUrdu ? ' [Urdu]' : (isHindi ? ' [Hindi]' : ''));
@@ -9398,8 +9454,6 @@ app.post('/api/admin/joya9/extract-link', adminService.authenticate, async (req,
 
     const slug = finalBase.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + (suffix ? `-${langLabel.toLowerCase()}` : '');
     const id = `gdflix-${isSeries ? 's' : 'm'}-${slug}`;
-    const content = getContentData();
-    const pool = isSeries ? (content.series || []) : (content.movies || []);
     const existing = pool.find(x => x && (x.id === id || String(x.title || '').toLowerCase() === displayTitle.toLowerCase()));
 
     res.json({
@@ -9412,8 +9466,8 @@ app.post('/api/admin/joya9/extract-link', adminService.authenticate, async (req,
         seasonNumber,
         year: (tmdbMatch && (tmdbMatch.first_air_date || tmdbMatch.release_date)) ? String(tmdbMatch.first_air_date || tmdbMatch.release_date).slice(0, 4) : year,
         rating: tmdbMatch?.vote_average ? Number(tmdbMatch.vote_average).toFixed(1) : '8.0',
-        poster: tmdbMatch?.poster_path ? `https://image.tmdb.org/t/p/w500${tmdbMatch.poster_path}` : '',
-        backdrop: tmdbMatch?.backdrop_path ? `https://image.tmdb.org/t/p/w780${tmdbMatch.backdrop_path}` : (tmdbMatch?.poster_path ? `https://image.tmdb.org/t/p/w500${tmdbMatch.poster_path}` : ''),
+        poster: tmdbMatch?.poster_path ? `https://image.tmdb.org/t/p/w500${tmdbMatch.poster_path}` : fallbackPoster,
+        backdrop: tmdbMatch?.backdrop_path ? `https://image.tmdb.org/t/p/w780${tmdbMatch.backdrop_path}` : (tmdbMatch?.poster_path ? `https://image.tmdb.org/t/p/w500${tmdbMatch.poster_path}` : (fallbackBackdrop || fallbackPoster)),
         description: tmdbMatch?.overview || '',
         country: tmdbMatch?.original_language === 'tr' ? 'Turkey' : (tmdbMatch?.original_language === 'ko' ? 'South Korea' : 'International'),
         category: isSeries ? (isBangla ? 'Turkish (Bangla Dubbed) Series' : 'Web Series') : 'Movies',
