@@ -9454,7 +9454,13 @@ app.post('/api/admin/joya9/extract-link', adminService.authenticate, async (req,
 
     const slug = finalBase.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + (suffix ? `-${langLabel.toLowerCase()}` : '');
     const id = `gdflix-${isSeries ? 's' : 'm'}-${slug}`;
-    const existing = pool.find(x => x && (x.id === id || String(x.title || '').toLowerCase() === displayTitle.toLowerCase()));
+    const normTitle = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const baseNorm = normTitle(finalBase);
+    const existing = pool.find(x => x && (
+      x.id === id ||
+      normTitle(x.title) === normTitle(displayTitle) ||
+      (baseNorm.length >= 5 && normTitle(x.title).includes(baseNorm))
+    ));
 
     res.json({
       success: true,
@@ -9476,7 +9482,7 @@ app.post('/api/admin/joya9/extract-link', adminService.authenticate, async (req,
         isHindi,
         isUrdu,
         episodes: entries,
-        alreadyAdded: !!existing
+        alreadyAdded: existing ? { existingId: existing.id, existingTitle: existing.title } : null
       }
     });
   } catch (err) {
@@ -9493,7 +9499,12 @@ app.post('/api/admin/joya9/import', adminService.authenticate, async (req, res) 
     }
     const isSeries = b.type !== 'movie';
     const seasonNum = parseInt(b.seasonNumber || '1', 10) || 1;
-    const audioTrack = b.language === 'Bangla' ? 'Bangla Dub' : (b.language === 'Urdu' ? 'Urdu Dub' : (b.language === 'Hindi' || b.isHindi ? 'Hindi Dub' : 'Original Audio'));
+    const rawLang = String(b.language || '');
+    const isBng = /bangla|bengali/i.test(rawLang) || !!b.isBangla;
+    const isUrd = /urdu/i.test(rawLang) || !!b.isUrdu;
+    const isHin = /hindi/i.test(rawLang) || !!b.isHindi;
+    const cleanLang = isBng ? 'Bangla' : (isUrd ? 'Urdu' : (isHin ? 'Hindi' : 'Original'));
+    const audioTrack = isBng ? 'Bangla Dub' : (isUrd ? 'Urdu Dub' : (isHin ? 'Hindi Dub' : 'Original Audio'));
     const nowIso = new Date().toISOString();
     const d = getContentData();
     const listKey = isSeries ? 'series' : 'movies';
@@ -9501,6 +9512,7 @@ app.post('/api/admin/joya9/import', adminService.authenticate, async (req, res) 
 
     const itemId = String(b.id || `gdflix-${isSeries ? 's' : 'm'}-${Date.now()}`);
     const existingIdx = d[listKey].findIndex(x => x && x.id === itemId);
+    const replaceTargetId = b.alreadyAdded && b.alreadyAdded.existingId ? String(b.alreadyAdded.existingId) : '';
     const mappedEps = episodes.map((ep, idx) => {
       const epNum = parseInt(ep.episodeNumber || (idx + 1), 10) || (idx + 1);
       const streamUrl = `/api/gdflix/stream/${ep.fileId}`;
@@ -9539,15 +9551,16 @@ app.post('/api/admin/joya9/import', adminService.authenticate, async (req, res) 
       country: b.country || 'Turkey',
       genre: b.genre || 'Drama',
       category: b.category || (isSeries ? 'Web Series' : 'Movies'),
-      language: b.language || 'Bangla',
+      language: cleanLang,
       audioTracks: [audioTrack],
-      isBangla: b.language === 'Bangla',
-      isHindi: b.language === 'Hindi',
-      isUrdu: b.language === 'Urdu',
+      isBangla: isBng,
+      isHindi: isHin,
+      isUrdu: isUrd,
       isCustom: true,
       addedAt: nowIso,
       createdAt: nowIso,
       updatedAt: nowIso,
+      lastEpisodeAddedAt: nowIso,
       type: isSeries ? 'series' : 'movie',
       ...(isSeries ? { seasons: finalSeasons, totalEpisodes } : {
         streamUrl: mappedEps[0].streamUrl,
@@ -9555,7 +9568,7 @@ app.post('/api/admin/joya9/import', adminService.authenticate, async (req, res) 
       })
     };
 
-    d[listKey] = d[listKey].filter(x => x && x.id !== itemId);
+    d[listKey] = d[listKey].filter(x => x && x.id !== itemId && (!b.replaceExisting || !replaceTargetId || x.id !== replaceTargetId));
     d[listKey].unshift(newItem);
     d._catalogVersion = Date.now();
     adminService.writeContent(d);
