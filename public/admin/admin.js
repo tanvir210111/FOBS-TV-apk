@@ -603,7 +603,7 @@ function renderMoviesTable(moviesList) {
   tbody.innerHTML = sorted.map(m => `
     <tr>
       <td>
-        <img class="table-poster" src="${m.poster || 'assets/fobs_logo.png'}" onerror="this.src='assets/fobs_logo.png'" alt="">
+        <img class="table-poster" src="${m.poster || '/assets/fobs_logo.png'}" onerror="this.onerror=null;this.src='/assets/fobs_logo.png'" alt="">
       </td>
       <td>
         <div class="table-title-bold">${escapeHtml(m.title)}</div>
@@ -931,7 +931,7 @@ function renderSeriesTable(seriesList) {
     return `
       <tr>
         <td>
-          <img class="table-poster" src="${s.poster || 'assets/fobs_logo.png'}" onerror="this.src='assets/fobs_logo.png'" alt="">
+          <img class="table-poster" src="${s.poster || '/assets/fobs_logo.png'}" onerror="this.onerror=null;this.src='/assets/fobs_logo.png'" alt="">
         </td>
         <td>
           <div class="table-title-bold">${escapeHtml(s.title)}</div>
@@ -1573,7 +1573,7 @@ function renderChannelsTable(channelsList) {
   tbody.innerHTML = channelsList.map(c => `
     <tr>
       <td>
-        <img class="table-poster" style="height: 44px; object-fit: contain; background: #000;" src="${c.logo || c.image || 'assets/fobs_logo.png'}" onerror="this.src='assets/fobs_logo.png'" alt="">
+        <img class="table-poster" style="height: 44px; object-fit: contain; background: #000;" src="${c.logo || c.image || '/assets/fobs_logo.png'}" onerror="this.onerror=null;this.src='/assets/fobs_logo.png'" alt="">
       </td>
       <td class="table-title-bold">${escapeHtml(c.name)}</td>
       <td><span class="badge-tag quality">${escapeHtml(c.category || 'General')}</span></td>
@@ -4220,7 +4220,7 @@ function renderLinkExtractPreview(item) {
   if (!container) return;
 
   const isSeries = item.type === 'series';
-  const posterUrl = item.poster || 'assets/fobs_logo.png';
+  const posterUrl = item.poster || '/assets/fobs_logo.png';
   const ratingBadge = `<span class="card-badge-rating"><i class="fa-solid fa-star"></i> ${escapeHtml(item.rating || '8.2')}</span>`;
   const typeBadge = `<span class="card-badge-top-right"><i class="fa-solid ${isSeries ? 'fa-tv' : 'fa-film'}"></i> ${isSeries ? ((item.seasonsCount > 1 || (item.seasons && item.seasons.length > 1)) ? `${item.seasonsCount || item.seasons.length} Seasons` : 'Series') : 'Movie'}</span>`;
 
@@ -4279,7 +4279,7 @@ function renderLinkExtractPreview(item) {
       </div>
       <div class="importer-card" style="width: 230px; box-shadow: 0 10px 30px rgba(0,0,0,0.65); border: 1.5px solid rgba(0, 242, 254, 0.45); background: rgba(15, 23, 42, 0.95); position: relative; overflow: hidden;">
         <div class="importer-card-poster-wrap">
-          <img src="${getOptimizedImageUrl(posterUrl)}" loading="lazy" decoding="async" onerror="this.src='assets/fobs_logo.png'" alt="${escapeHtml(item.title)}">
+          <img src="${getOptimizedImageUrl(posterUrl)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='/assets/fobs_logo.png'" alt="${escapeHtml(item.title)}">
           ${audioBadge}
           ${typeBadge}
           ${ratingBadge}
@@ -5075,7 +5075,7 @@ function isItemAlreadyImported(item) {
 }
 
 function getOptimizedImageUrl(url) {
-  if (!url) return 'assets/fobs_logo.png';
+  if (!url) return '/assets/fobs_logo.png';
   if (url.includes('image.tmdb.org/t/p/')) {
     return url.replace(/\/t\/p\/(?:w\d+|original)\//, '/t/p/w342/');
   }
@@ -5187,7 +5187,7 @@ function renderImporterGrid(items) {
     return `
       <div class="importer-card" onclick="openImporterCardClick(${idx})" style="cursor: pointer; position:relative;">
         <div class="importer-card-poster-wrap">
-          <img src="${getOptimizedImageUrl(item.poster)}" loading="lazy" decoding="async" onerror="this.src='assets/fobs_logo.png'" alt="${escapeHtml(item.title)}">
+          <img src="${getOptimizedImageUrl(item.poster)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='/assets/fobs_logo.png'" alt="${escapeHtml(item.title)}">
           ${comingSoonBadgeHtml || audioBadgeHtml}
           ${typeBadgeHtml}
           ${ratingBadgeHtml}
@@ -5791,7 +5791,7 @@ async function checkSeriesUpdates(seriesId) {
     if (!data.success) throw new Error(data.error || 'Failed to check updates');
 
     if (titleEl) titleEl.textContent = data.title || 'Series';
-    if (posterEl) posterEl.src = data.poster || 'assets/fobs_logo.png';
+    if (posterEl) posterEl.src = data.poster || '/assets/fobs_logo.png';
     if (statusEl) {
       statusEl.innerHTML = `Current in FOBS TV: <strong>${data.currentEpisodesTotal} Episodes</strong> &bull; Released on MovieBox: <strong>${data.mbReleasedTotal} Episodes</strong> ${data.isOngoing ? '<span class="badge-tag" style="background:rgba(245,158,11,0.2); color:#fbbf24; border:1px solid rgba(245,158,11,0.4); margin-left:6px;"><i class="fa-solid fa-clock"></i> Ongoing Drama</span>' : ''}`;
     }
@@ -6889,7 +6889,7 @@ function applyLatestFilters(resetLimit = true) {
     return `
       <div class="importer-card" onclick="openLatestCardClickById('${escapeHtml(it.id)}')" style="cursor: pointer; position: relative;">
         <div class="importer-card-poster-wrap">
-          <img src="${getOptimizedImageUrl(it.poster)}" loading="lazy" decoding="async" onerror="this.src='assets/fobs_logo.png'" alt="${escapeHtml(it.title)}">
+          <img src="${getOptimizedImageUrl(it.poster)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='/assets/fobs_logo.png'" alt="${escapeHtml(it.title)}">
           <span class="latest-badge-tag ${badgeClass}">
             ${it.updateType === 'new_episode' ? '<i class=\"fa-solid fa-clock-rotate-left\"></i> ' : ''}${escapeHtml(it.updateBadge)}
           </span>
@@ -7085,7 +7085,7 @@ function renderCuratorList() {
     const title = item ? item.title : `Item ${id}`;
     const year = item ? (item.year || '2026') : '2026';
     const rating = item ? (item.rating || '8.5') : '8.5';
-    const poster = item ? item.poster : 'assets/fobs_logo.png';
+    const poster = item ? item.poster : '/assets/fobs_logo.png';
     const type = item ? (item.type || (item.episodes ? 'series' : 'movie')) : 'media';
     const category = item ? (item.category || item.industry || 'Catalog') : 'Catalog';
     const audio = item ? (item.isHindi ? 'Hindi' : (item.dubLanguage || 'Original')) : 'Audio';
@@ -7104,7 +7104,7 @@ function renderCuratorList() {
             style="width: 48px; height: 34px; text-align: center; border-radius: 8px; font-weight: 800; font-size: 14px; background: ${rankBadgeColor}; color: #fff; border: 1px solid rgba(255,255,255,0.25); outline: none;">
         </td>
         <td>
-          <img src="${getOptimizedImageUrl(poster)}" style="width: 44px; height: 60px; object-fit: cover; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1);" onerror="this.src='assets/fobs_logo.png'">
+          <img src="${getOptimizedImageUrl(poster)}" style="width: 44px; height: 60px; object-fit: cover; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1);" onerror="this.onerror=null;this.src='/assets/fobs_logo.png'">
         </td>
         <td>
           <div style="font-weight: 700; color: #f1f5f9; font-size: 13.5px;">${escapeHtml(title)}</div>
@@ -7223,7 +7223,7 @@ function searchCuratorCandidates(query, showRecent = false) {
     return `
       <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,0.05); gap: 10px;">
         <div style="display: flex; align-items: center; gap: 10px;">
-          <img src="${getOptimizedImageUrl(m.poster)}" style="width: 32px; height: 44px; object-fit: cover; border-radius: 4px;" onerror="this.src='assets/fobs_logo.png'">
+          <img src="${getOptimizedImageUrl(m.poster)}" style="width: 32px; height: 44px; object-fit: cover; border-radius: 4px;" onerror="this.onerror=null;this.src='/assets/fobs_logo.png'">
           <div>
             <div style="font-size: 13px; font-weight: 700; color: #f8fafc;">${escapeHtml(m.title)}</div>
             <div style="font-size: 10.5px; color: #94a3b8;">${m.year || '2026'} &bull; ${escapeHtml(m.category || m.industry || 'Media')}</div>
@@ -7436,7 +7436,7 @@ function renderOngoingList() {
     const title = item ? item.title : `Item ${sId}`;
     const year = item ? (item.year || '2026') : '2026';
     const rating = item ? (item.rating || '8.5') : '8.5';
-    const poster = item ? item.poster : 'assets/fobs_logo.png';
+    const poster = item ? item.poster : '/assets/fobs_logo.png';
     const isSeries = item ? (item.type === 'series' || Boolean(item.episodes)) : true;
     const type = isSeries ? 'SERIES' : 'MOVIE';
     const category = item ? (item.category || item.industry || 'Catalog') : 'Catalog';
@@ -7472,7 +7472,7 @@ function renderOngoingList() {
         <!-- Column 2: Poster & 3-Badge Live Preview -->
         <td style="text-align: center; vertical-align: middle;">
           <div style="position: relative; width: 62px; height: 88px; margin: 0 auto; border-radius: 8px; overflow: hidden; border: 1.5px solid rgba(0,242,254,0.4); box-shadow: 0 4px 12px rgba(0,0,0,0.6);">
-            <img src="${getOptimizedImageUrl(poster)}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.src='assets/fobs_logo.png'">
+            <img src="${getOptimizedImageUrl(poster)}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.onerror=null;this.src='/assets/fobs_logo.png'">
             
             <!-- 1. Top Left Badge (Ongoing - Vibrant Orange) -->
             <span id="prev-bl-${index}" style="position: absolute; top: 3px; left: 3px; background: linear-gradient(135deg, #ff7a00 0%, #ff3d00 100%); color: #fff; font-size: 7.5px; font-weight: 800; padding: 1px 4px; border-radius: 3px; box-shadow: 0 2px 6px rgba(255,102,0,0.6); max-width: 54px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid rgba(255,255,255,0.3);">
@@ -7647,13 +7647,13 @@ function searchOngoingCandidates(query) {
 
   dropdown.innerHTML = matches.map(item => {
     const isAdded = currentSet.has(item.id);
-    const poster = item.poster || 'assets/fobs_logo.png';
+    const poster = item.poster || '/assets/fobs_logo.png';
     const type = item.type || (item.episodes ? 'series' : 'movie');
     const epsCount = item.episodes ? `${item.episodes.length} Episodes` : (item.duration || 'Full Movie');
     return `
       <div style="display: flex; align-items: center; justify-content: space-between; padding: 7px 10px; border-bottom: 1px solid rgba(255,255,255,0.06); gap: 10px;">
         <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
-          <img src="${getOptimizedImageUrl(poster)}" style="width: 32px; height: 44px; object-fit: cover; border-radius: 4px;" onerror="this.src='assets/fobs_logo.png'">
+          <img src="${getOptimizedImageUrl(poster)}" style="width: 32px; height: 44px; object-fit: cover; border-radius: 4px;" onerror="this.onerror=null;this.src='/assets/fobs_logo.png'">
           <div style="min-width: 0;">
             <div style="font-size: 13px; font-weight: 700; color: #f1f5f9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(item.title)}</div>
             <div style="font-size: 11px; color: #94a3b8;">${item.year || '2026'} &bull; ${type.toUpperCase()} &bull; ${epsCount}</div>
@@ -7829,7 +7829,7 @@ function renderAddOngoingModalList() {
 
   listEl.innerHTML = pool.slice(0, 80).map(item => {
     const isAdded = currentSet.has(item.id);
-    const poster = item.poster || 'assets/fobs_logo.png';
+    const poster = item.poster || '/assets/fobs_logo.png';
     const isSeries = item.type === 'series' || Boolean(item.episodes);
     const typeLabel = isSeries ? 'SERIES' : 'MOVIE';
     const epsCount = item.episodes ? `${item.episodes.length} Episodes` : (item.duration || 'Full Movie');
@@ -7838,7 +7838,7 @@ function renderAddOngoingModalList() {
     return `
       <div style="background: rgba(255, 255, 255, 0.03); border: 1px solid ${isAdded ? 'rgba(0, 242, 254, 0.4)' : 'rgba(255, 255, 255, 0.07)'}; border-radius: 10px; padding: 10px 12px; display: flex; gap: 12px; align-items: center; justify-content: space-between; transition: all 0.2s ease;">
         <div style="display: flex; gap: 10px; align-items: center; min-width: 0; flex: 1;">
-          <img src="${getOptimizedImageUrl(poster)}" style="width: 42px; height: 58px; object-fit: cover; border-radius: 6px; flex-shrink: 0;" onerror="this.src='assets/fobs_logo.png'">
+          <img src="${getOptimizedImageUrl(poster)}" style="width: 42px; height: 58px; object-fit: cover; border-radius: 6px; flex-shrink: 0;" onerror="this.onerror=null;this.src='/assets/fobs_logo.png'">
           <div style="min-width: 0; flex: 1;">
             <div style="font-size: 13px; font-weight: 700; color: #f1f5f9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(item.title)}">
               ${escapeHtml(item.title)}
@@ -8268,7 +8268,7 @@ function renderSpecialSectionList(key) {
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
           <div style="display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1;">
             <span style="font-weight: 800; color: #00f2fe; width: 24px;">#${idx + 1}</span>
-            <img src="${getOptimizedImageUrl(it.poster || 'assets/fobs_logo.png')}" style="width: 38px; height: 54px; object-fit: cover; border-radius: 6px;" onerror="this.src='assets/fobs_logo.png'">
+            <img src="${getOptimizedImageUrl(it.poster || '/assets/fobs_logo.png')}" style="width: 38px; height: 54px; object-fit: cover; border-radius: 6px;" onerror="this.onerror=null;this.src='/assets/fobs_logo.png'">
             <div style="min-width: 0;">
               <div style="font-weight: 700; font-size: 13.5px; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(it.title || 'Untitled')}</div>
               <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:4px;">
@@ -8337,7 +8337,7 @@ async function searchSpecialCandidate(key, query, showDefault = true) {
     return `
       <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; background: rgba(15,23,42,0.85); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px;">
         <div style="display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1;">
-          <img src="${getOptimizedImageUrl(it.poster || 'assets/fobs_logo.png')}" style="width: 30px; height: 42px; object-fit: cover; border-radius: 4px;" onerror="this.src='assets/fobs_logo.png'">
+          <img src="${getOptimizedImageUrl(it.poster || '/assets/fobs_logo.png')}" style="width: 30px; height: 42px; object-fit: cover; border-radius: 4px;" onerror="this.onerror=null;this.src='/assets/fobs_logo.png'">
           <div style="min-width: 0;">
             <div style="font-size: 12px; font-weight: 600; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(it.title)}</div>
             <div style="font-size: 10.5px; color: #94a3b8;">${it.type === 'series' ? '📺 Series' : '🎬 Movie'} • ${escapeHtml(it.year || '')}</div>
@@ -8912,7 +8912,7 @@ function renderHdhubFeedGrid(items) {
     return `
       <div class="importer-card" onclick="openHdhubAutoImportModal(${idx})" style="position:relative; cursor:pointer;">
         <div class="importer-card-poster-wrap">
-          <img src="${escapeHtml(item.poster || 'assets/fobs_logo.png')}" referrerpolicy="no-referrer" loading="lazy" decoding="async" onerror="this.src='assets/fobs_logo.png'" alt="${escapeHtml(item.title)}">
+          <img src="${escapeHtml(item.poster || '/assets/fobs_logo.png')}" referrerpolicy="no-referrer" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='/assets/fobs_logo.png'" alt="${escapeHtml(item.title)}">
           ${audioBadge}
           ${typeBadge}
           ${resBadge}
@@ -9031,7 +9031,7 @@ function renderHdhubExtractPreview(item) {
   if (!box || !item) return;
 
   const isSeries = item.type === 'series';
-  const posterUrl = item.poster || 'assets/fobs_logo.png';
+  const posterUrl = item.poster || '/assets/fobs_logo.png';
   const typeBadge = `<span class="card-badge-top-right"><i class="fa-solid ${isSeries ? 'fa-tv' : 'fa-film'}"></i> ${isSeries ? `${item.seasonsCount || 1}S • ${item.episodesCount || 1} Ep` : 'Movie'}</span>`;
   const audioBadge = item.isHindi
     ? `<span class="card-badge-top-left badge-audio-hindi"><i class="fa-solid fa-volume-high"></i> Hindi Dubbed</span>`
@@ -9057,7 +9057,7 @@ function renderHdhubExtractPreview(item) {
       </div>
       <div class="importer-card" style="width: 260px; box-shadow: 0 10px 30px rgba(0,0,0,0.65); border: 1.5px solid rgba(56, 189, 248, 0.45); background: rgba(15, 23, 42, 0.95); position: relative; overflow: hidden;">
         <div class="importer-card-poster-wrap">
-          <img src="${escapeHtml(posterUrl)}" loading="lazy" onerror="this.src='assets/fobs_logo.png'" alt="${escapeHtml(item.title)}">
+          <img src="${escapeHtml(posterUrl)}" loading="lazy" onerror="this.onerror=null;this.src='/assets/fobs_logo.png'" alt="${escapeHtml(item.title)}">
           ${audioBadge}
           ${typeBadge}
           ${resBadge}
@@ -9153,7 +9153,7 @@ function populateHdhubCustomizeFields(item) {
   if (!item) return;
   document.getElementById('hdhub-cust-title').value = item.title || '';
   const posterEl = document.getElementById('hdhub-cust-poster-img');
-  if (posterEl) posterEl.src = item.poster || 'assets/fobs_logo.png';
+  if (posterEl) posterEl.src = item.poster || '/assets/fobs_logo.png';
   const indSel = document.getElementById('hdhub-cust-industry');
   if (indSel && item.industry) {
     ensureIndustryOption?.('hdhub-cust-industry', item.industry);
@@ -9555,7 +9555,7 @@ function renderRtallyFeedGrid(items) {
     return `
       <div class="importer-card" onclick="quickImportRtallyItem(${idx}, this.querySelector('button'))" style="position:relative; cursor:pointer;">
         <div class="importer-card-poster-wrap">
-          <img src="${escapeHtml(item.poster || 'assets/fobs_logo.png')}" referrerpolicy="no-referrer" loading="lazy" decoding="async" onerror="this.src='assets/fobs_logo.png'" alt="${escapeHtml(item.title)}">
+          <img src="${escapeHtml(item.poster || '/assets/fobs_logo.png')}" referrerpolicy="no-referrer" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='/assets/fobs_logo.png'" alt="${escapeHtml(item.title)}">
           ${audioBadge}
           ${typeBadge}
           ${resBadge}
@@ -9723,7 +9723,7 @@ function renderKdramasmazaFeedGrid(items) {
     return `
       <div class="importer-card" onclick="quickImportKdramasmazaItem(${idx}, this.querySelector('button'))" style="position:relative; cursor:pointer;">
         <div class="importer-card-poster-wrap">
-          <img src="${escapeHtml(item.poster || 'assets/fobs_logo.png')}" referrerpolicy="no-referrer" loading="lazy" decoding="async" onerror="this.src='assets/fobs_logo.png'" alt="${escapeHtml(item.title)}">
+          <img src="${escapeHtml(item.poster || '/assets/fobs_logo.png')}" referrerpolicy="no-referrer" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='/assets/fobs_logo.png'" alt="${escapeHtml(item.title)}">
           ${audioBadge}
           ${typeBadge}
         </div>
@@ -10223,7 +10223,7 @@ function applyMbHomeFeedFilters() {
     return `
       <div class="importer-card" onclick="openMbHomeImportModalById('${escapeHtml(it.id)}')" style="cursor: pointer; position: relative;">
         <div class="importer-card-poster-wrap">
-          <img src="${getOptimizedImageUrl(it.poster)}" loading="lazy" decoding="async" onerror="this.src='assets/fobs_logo.png'" alt="${escapeHtml(it.title)}">
+          <img src="${getOptimizedImageUrl(it.poster)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='/assets/fobs_logo.png'" alt="${escapeHtml(it.title)}">
           <span class="latest-badge-tag" style="background: rgba(15, 23, 42, 0.88); color: #fbbf24; font-weight: 700; border: 1px solid rgba(251,191,36,0.4);">
             ${escapeHtml(it.sectionTitle || 'Home')}
           </span>
@@ -10291,7 +10291,7 @@ async function loadUpcomingTab() {
       return `
       <div class="importer-card" onclick="openUpcomingBookings('${escapeHtml(u.id)}', '${safeTitleAttr}')" style="position:relative; cursor:pointer;">
         <div class="importer-card-poster-wrap">
-          <img src="${getOptimizedImageUrl(u.poster || u.cover || '')}" loading="lazy" decoding="async" onerror="this.src='assets/fobs_logo.png'" alt="${escapeHtml(u.title || '')}">
+          <img src="${getOptimizedImageUrl(u.poster || u.cover || '')}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='/assets/fobs_logo.png'" alt="${escapeHtml(u.title || '')}">
           <span class="latest-badge-tag" style="background:rgba(244,114,182,0.92); color:#0f172a; font-weight:800;">
             ${escapeHtml(leftB)}
           </span>
@@ -10553,7 +10553,7 @@ function renderOmbCardHtml(it) {
   return `
     <div class="omb-card" onclick="openOfficialMbItemImport('${escapeHtml(it.id)}')">
       <div class="omb-poster-box">
-        <img src="${getOptimizedImageUrl(it.poster)}" loading="lazy" decoding="async" onerror="this.src='assets/fobs_logo.png'" alt="${escapeHtml(it.title)}">
+        <img src="${getOptimizedImageUrl(it.poster)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='/assets/fobs_logo.png'" alt="${escapeHtml(it.title)}">
         <span class="omb-badge-tl" style="${badgeStyle}">${escapeHtml(it.audioTag || 'Original')}</span>
         <span class="omb-badge-tr">⭐ ${escapeHtml(it.rating || '7.8')}</span>
         ${it.alreadyImported ? `<span class="omb-badge-imported"><i class="fa-solid fa-check"></i> In FOBS TV</span>` : ''}
@@ -10617,7 +10617,7 @@ async function loadOfficialMovieBoxBrowser(page = 1, append = false, forceRefres
               _ombItemsMap.set(String(h.id), h);
               return `
                 <div class="omb-hero-card" onclick="openOfficialMbItemImport('${escapeHtml(h.id)}')">
-                  <img src="${getOptimizedImageUrl(h.backdrop || h.poster)}" loading="lazy" onerror="this.src='assets/fobs_logo.png'" alt="${escapeHtml(h.title)}">
+                  <img src="${getOptimizedImageUrl(h.backdrop || h.poster)}" loading="lazy" onerror="this.onerror=null;this.src='/assets/fobs_logo.png'" alt="${escapeHtml(h.title)}">
                   <div class="omb-hero-overlay">
                     <div style="display:flex; gap:6px; align-items:center;">
                       <span style="font-size:10px; font-weight:800; padding:2px 8px; border-radius:999px; background:#f43f5e; color:#fff;">${escapeHtml(h.sectionTitle || 'Featured')}</span>
@@ -10818,7 +10818,7 @@ function renderAiMediaCardsHtml(cards) {
       : (isBn ? 'background:rgba(34,197,94,0.94);color:#052e16;' : 'background:rgba(56,189,248,0.92);color:#0f172a;');
     const audLabel = isHi ? 'Hindi' : (isBn ? 'Bangla' : (aud || 'Original'));
     const typeLabel = c.type === 'series' ? 'Series' : 'Movie';
-    return `<div class="fobs-ai-mcard"><div class="fobs-ai-mcard-poster"><img src="${getOptimizedImageUrl(c.poster)}" loading="lazy" onerror="this.src='assets/fobs_logo.png'" alt="${escapeHtml(c.title)}"><span class="fobs-ai-mcard-audio" style="${audStyle}">${escapeHtml(audLabel)}</span>${c.rating ? `<span class="fobs-ai-mcard-rating">⭐ ${escapeHtml(c.rating)}</span>` : ''}</div><div class="fobs-ai-mcard-info"><div class="fobs-ai-mcard-title" title="${escapeHtml(c.title)}">${escapeHtml(c.title)}</div><div class="fobs-ai-mcard-meta"><span>${escapeHtml(c.year || '2026')}</span><span>${typeLabel}</span></div></div></div>`;
+    return `<div class="fobs-ai-mcard"><div class="fobs-ai-mcard-poster"><img src="${getOptimizedImageUrl(c.poster)}" loading="lazy" onerror="this.onerror=null;this.src='/assets/fobs_logo.png'" alt="${escapeHtml(c.title)}"><span class="fobs-ai-mcard-audio" style="${audStyle}">${escapeHtml(audLabel)}</span>${c.rating ? `<span class="fobs-ai-mcard-rating">⭐ ${escapeHtml(c.rating)}</span>` : ''}</div><div class="fobs-ai-mcard-info"><div class="fobs-ai-mcard-title" title="${escapeHtml(c.title)}">${escapeHtml(c.title)}</div><div class="fobs-ai-mcard-meta"><span>${escapeHtml(c.year || '2026')}</span><span>${typeLabel}</span></div></div></div>`;
   }).join('');
   return `<div class="fobs-ai-cards-row">${itemsHtml}</div>`;
 }
