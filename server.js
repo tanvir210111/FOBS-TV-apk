@@ -3287,9 +3287,10 @@ app.get('/download/apk', (req, res) => {
   return res.redirect(directApkUrl);
 });
 
-// Direct Smart TV v3.4.0 APK Download route
+// Direct Smart TV v3.3.5 APK Download route
 app.get('/download/tv-apk', (req, res) => {
   const candidates = [
+    path.join(__dirname, 'public', 'download', 'FOBS_TV_SmartTV_v3.3.5.apk'),
     path.join(__dirname, 'public', 'download', 'FOBS_TV_SmartTV_v3.4.0.apk'),
     path.join(__dirname, 'public', 'download', 'FOBS_TV_SmartTV_v3.3.4.apk'),
     path.join(__dirname, 'public', 'download', 'FOBS_TV_TV_and_Mobile.apk')
